@@ -105,6 +105,19 @@ namespace SimWorldHost
         /// <summary>The import hook's shader for a model with its own textures or vertex colours.</summary>
         public const string FidelityLitShaderName = "SimWorld/FidelityLit";
 
+        /// <summary>
+        /// A model's far LOD: <c>Resources/&lt;FarModelFolder&gt;/&lt;Model&gt;.fbx</c>, the same name as the model in
+        /// <c>Resources/Models</c>. Drawn instead of it when the camera's ViewSize is above
+        /// <see cref="FarLodViewSize"/>. Optional per model; see CLAUDE.md §0.
+        /// </summary>
+        public const string FarModelFolder = "ModelsFar";
+
+        /// <summary>
+        /// ViewSize above which a model with a far LOD draws it. At 20 a cell is about 27 pixels tall at
+        /// 1080p, where detail under a few pixels no longer reads but silhouettes still do.
+        /// </summary>
+        public const float FarLodViewSize = 20f;
+
         /// <summary>The light that moves on open water, drawn over the terrain's water cells.</summary>
         public const string WaterGlintShaderName = "SimWorld/WaterGlint";
 
@@ -221,6 +234,7 @@ namespace SimWorldHost
         // ---- shared caches ----
         private readonly Dictionary<string, GameObject> _prefabByBatchKey = new Dictionary<string, GameObject>();
         private readonly Dictionary<string, Mesh> _meshByBatchKey = new Dictionary<string, Mesh>();
+        private readonly Dictionary<string, Mesh> _farMeshByBatchKey = new Dictionary<string, Mesh>();   // null: none
         private readonly Dictionary<string, Matrix4x4> _modelMatrixByBatchKey = new Dictionary<string, Matrix4x4>();
         private readonly Dictionary<string, float> _modelBackByBatchKey = new Dictionary<string, float>();
         private readonly Dictionary<string, Material> _matByBatchKey = new Dictionary<string, Material>();
@@ -1258,6 +1272,10 @@ namespace SimWorldHost
                 new Vector3(_sizeX * 0.5f, 2f, _sizeZ * 0.5f),
                 new Vector3(_sizeX + 8f, 16f, _sizeZ + 8f));
 
+            Camera cam = Camera.main;
+            float viewSize = cam != null ? cam.orthographicSize : 60f;
+            bool far = viewSize > FarLodViewSize;
+
             if (_drawTerrain && _terrainMat != null)
             {
                 if (_fidelityTerrain)
@@ -1268,9 +1286,7 @@ namespace SimWorldHost
                         RebuildOcclusion();
                     }
                     // Sub-cell ground detail only at the close zooms, where a cell is tens of pixels across.
-                    Camera cam = Camera.main;
-                    float size = cam != null ? cam.orthographicSize : 60f;
-                    _terrainMat.SetFloat(DetailId, Mathf.Clamp01((16f - size) / 8f));
+                    _terrainMat.SetFloat(DetailId, Mathf.Clamp01((16f - viewSize) / 8f));
                 }
                 Graphics.RenderMesh(
                     new RenderParams(_terrainMat) { worldBounds = bounds, shadowCastingMode = ShadowCastingMode.Off },
@@ -1296,15 +1312,15 @@ namespace SimWorldHost
 
             if (_drawThings)
             {
-                MergeVisibleThingBatches(Camera.main);
-                DrawBatches(_thingBatches, bounds, null);
+                MergeVisibleThingBatches(cam);
+                DrawBatches(_thingBatches, bounds, null, far);
             }
 
             if (_drawPawns)
             {
                 RebuildPawnBatches();
-                DrawBatches(_pawnBatches, bounds, _capsule);
-                DrawBatches(_pawnModelBatches, bounds, null);
+                DrawBatches(_pawnBatches, bounds, _capsule, false);
+                DrawBatches(_pawnModelBatches, bounds, null, far);
             }
 
             DrawSelection(bounds);
@@ -1445,14 +1461,16 @@ namespace SimWorldHost
             return true;
         }
 
-        private void DrawBatches(Dictionary<string, List<Matrix4x4>> batches, Bounds bounds, Mesh forced)
+        private void DrawBatches(Dictionary<string, List<Matrix4x4>> batches, Bounds bounds, Mesh forced, bool far)
         {
             foreach (KeyValuePair<string, List<Matrix4x4>> kv in batches)
             {
                 List<Matrix4x4> list = kv.Value;
                 if (list.Count == 0) continue;
 
-                Mesh mesh = forced != null ? forced : MeshFor(kv.Key);
+                Mesh mesh = forced;
+                if (mesh == null && far) mesh = FarMeshFor(kv.Key);
+                if (mesh == null) mesh = MeshFor(kv.Key);
                 if (mesh == null) continue;
 
                 // A mark on the ground casts nothing; everything else does.
@@ -1569,6 +1587,51 @@ namespace SimWorldHost
 
             _meshByBatchKey[batchKey] = mesh;
             return mesh;
+        }
+
+        /// <summary>
+        /// The model's far LOD mesh (<see cref="FarModelFolder"/>), or null when it has none or the one delivered
+        /// cannot stand in for it. Drawn with the model's own material and child transform, so it must share
+        /// both; a mismatch is logged once, as a warning, and the model keeps its detailed mesh. Read once per key.
+        /// </summary>
+        private Mesh FarMeshFor(string batchKey)
+        {
+            Mesh mesh;
+            if (_farMeshByBatchKey.TryGetValue(batchKey, out mesh)) return mesh;
+
+            GameObject farPrefab = _prefabByBatchKey.ContainsKey(batchKey)
+                ? Resources.Load<GameObject>(FarModelFolder + "/" + batchKey)
+                : null;
+            MeshRenderer farRenderer = farPrefab != null ? farPrefab.GetComponentInChildren<MeshRenderer>() : null;
+            if (farRenderer != null)
+            {
+                string mismatch = FarLodMismatch(VisualRendererFor(batchKey), farRenderer);
+                if (mismatch == null) mesh = farRenderer.GetComponent<MeshFilter>().sharedMesh;
+                else Debug.LogWarning($"[MapRenderer] {FarModelFolder}/{batchKey} not used as a far LOD: {mismatch}.");
+            }
+
+            _farMeshByBatchKey[batchKey] = mesh;
+            return mesh;
+        }
+
+        /// <summary>
+        /// Why <paramref name="far"/> cannot be drawn in place of <paramref name="near"/>, or null when it can: it
+        /// needs a mesh, the same child transform (the instance matrices carry the near model's), and a material
+        /// on the same shader (it is drawn with the near model's material, so palette UVs or vertex colours
+        /// must mean the same thing on both).
+        /// </summary>
+        public static string FarLodMismatch(MeshRenderer near, MeshRenderer far)
+        {
+            if (near == null) return "the model has no renderer";
+            MeshFilter filter = far.GetComponent<MeshFilter>();
+            if (filter == null || filter.sharedMesh == null) return "it has no mesh";
+            Matrix4x4 a = near.transform.localToWorldMatrix, b = far.transform.localToWorldMatrix;
+            for (int i = 0; i < 16; i++)
+                if (Mathf.Abs(a[i] - b[i]) > 1e-4f) return "its child transform differs from the model's";
+            Shader nearShader = near.sharedMaterial != null ? near.sharedMaterial.shader : null;
+            Shader farShader = far.sharedMaterial != null ? far.sharedMaterial.shader : null;
+            if (nearShader != farShader) return "its material's shader differs from the model's";
+            return null;
         }
 
         private Material MaterialFor(string batchKey)

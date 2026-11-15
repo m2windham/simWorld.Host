@@ -53,7 +53,11 @@ namespace SimWorldHost.EditorTools
         // 3: vertex colour without UVs gets no base map instead of the palette atlas.
         public override uint GetVersion() => 3;
 
-        private static bool InRoot(string path) => path.StartsWith(ModelsRoot) || path.StartsWith(FixturesRoot);
+        /// <summary>Far LODs (MapRenderer.FarModelFolder) are art like any other model.</summary>
+        private const string FarModelsRoot = "Assets/Resources/ModelsFar/";
+
+        private static bool InRoot(string path) =>
+            path.StartsWith(ModelsRoot) || path.StartsWith(FarModelsRoot) || path.StartsWith(FixturesRoot);
 
         private static bool IsCollisionHull(string name)
         {

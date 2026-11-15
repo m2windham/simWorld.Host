@@ -138,6 +138,14 @@ the map's instance counts are in `docs/triangle-budget.md` ("Measured cost per t
 `tools/measure_triangles.py` (trees 1,200, other plants 600, buildings 3,000, walls and doors 1,200,
 beds 1,500, pawns 2,500, rock and scatter still 400; `--budget PREFIX=N` tries another value).
 
+**Far LOD by zoom (step 5).** A model may ship a cheaper mesh in `Resources/ModelsFar/` under its own
+name; above ViewSize 20 `MapRenderer` draws that instead (convention in CLAUDE.md §0). Measured with the
+4,096-triangle headroom poplars as the model and the 1,024-triangle ones as its far LOD (Release player,
+same conditions as above, GPU ms median): ViewSize 6 2.90, 12 3.58 (the detailed poplars' own 2.91,
+3.59); ViewSize 30 4.32, 60 5.23 (the 1,024 set's own 4.32, 5.23, against 5.32 and 6.71 without the
+LOD). So a far LOD returns the far zooms to its own cost and leaves the close zooms untouched. No model
+ships one yet; the Model repo would deliver them.
+
 ## If you are picking this up after a gap
 
 **The machine changed under this project in late September 2026**: the `A:` drive
