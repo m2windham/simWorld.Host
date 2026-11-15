@@ -62,6 +62,26 @@ namespace SimWorldHost.Tests
         }
 
         [Test]
+        public void Universal_Renderer_Has_Active_TiltShift_With_Its_Shader()
+        {
+            var data = AssetDatabase.LoadAssetAtPath<UnityEngine.Rendering.Universal.UniversalRendererData>("Assets/Settings/UniversalRenderer.asset");
+            Assert.IsNotNull(data);
+
+            TiltShiftFeature tilt = null;
+            foreach (var feature in data.rendererFeatures)
+                if (feature is TiltShiftFeature found) tilt = found;
+
+            Assert.IsNotNull(tilt, "The tilt-shift renderer feature must be on the UniversalRenderer.");
+            Assert.IsTrue(tilt.isActive, "Tilt-shift must be active; its strength, not this flag, turns it off up close.");
+            var shader = (Shader)new SerializedObject(tilt).FindProperty("_shader").objectReferenceValue;
+            Assert.IsNotNull(shader, "Tilt-shift has no shader, so it would silently draw nothing.");
+            Assert.AreEqual("Hidden/SimWorld/TiltShift", shader.name);
+            var material = new Material(shader);
+            Assert.AreEqual(2, material.passCount, "Horizontal and vertical passes.");
+            Object.DestroyImmediate(material);
+        }
+
+        [Test]
         public void Global_Volume_Profile_Contains_Required_Overrides()
         {
             var profile = AssetDatabase.LoadMainAssetAtPath("Assets/Settings/GlobalVolumeProfile.asset");

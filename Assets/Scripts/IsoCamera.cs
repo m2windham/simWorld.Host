@@ -339,6 +339,15 @@ namespace SimWorldHost
 
             _camera.orthographic = true;
             _camera.orthographicSize = _viewSize;
+
+            // Tilt-shift follows the zoom: none at the settlement band, full at the region band.
+            TiltShiftFeature.Strength = DioramaBlend;
+        }
+
+        private void OnDisable()
+        {
+            // A stale strength would blur the Game view in edit mode after play stops.
+            TiltShiftFeature.Strength = 0f;
         }
     }
 }

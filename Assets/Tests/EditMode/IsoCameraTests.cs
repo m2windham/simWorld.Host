@@ -142,6 +142,22 @@ namespace SimWorldHost.Tests
         }
 
         [Test]
+        public void TiltShift_Strength_Follows_DioramaBlend()
+        {
+            _cam.ViewSize = 12f;
+            Assert.AreEqual(0f, TiltShiftFeature.Strength, 1e-5f, "No tilt-shift at the settlement band.");
+            _cam.ViewSize = 40f;
+            Assert.AreEqual(_cam.DioramaBlend, TiltShiftFeature.Strength, 1e-5f);
+            Assert.That(TiltShiftFeature.Strength, Is.InRange(0.4f, 0.6f));
+            _cam.ViewSize = 60f;
+            Assert.AreEqual(1f, TiltShiftFeature.Strength, 1e-5f, "Full tilt-shift at the region band.");
+
+            // Clearing on OnDisable is not testable here: EditMode never calls OnDisable on a component that
+            // is not ExecuteAlways. It is checked after a play run instead (strength 0 once play stops).
+            TiltShiftFeature.Strength = 0f;
+        }
+
+        [Test]
         public void FramingFor_Settlers_Is_Their_Centroid_At_Region_Band()
         {
             var pts = new List<Vector3> { new Vector3(10f, 0f, 20f), new Vector3(20f, 0f, 20f), new Vector3(15f, 0f, 50f) };
