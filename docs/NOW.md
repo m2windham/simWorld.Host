@@ -6,6 +6,36 @@ zero, so do not plan from it. Plan from this file.
 
 _Updated 2026-10-07._
 
+## Fidelity lane (branch `fidelity/main`, worktree `H:\dev\simWorld.Host.Fidelity`)
+
+Doug, 2026-11-15: the October fidelity rules (flat palette colour per face, no texture detail, the
+per-class triangle budgets, base-colour-only import) are lifted for any upgrade that is proven: better
+at ViewSize 6/12/30/60, frame cost measured (target 60 fps with margin on the RX 6650 XT at ViewSize 60
+on the pivot), zero console errors, EditMode green, before/after captures. Work happens on this branch;
+the coordinator merges into the playable branch after Doug has seen the comparison.
+
+**Frame-cost method**: `tools/unity/FrameCost.cs`, run in play mode with
+`unity command --project-path H:\dev\simWorld.Host.Fidelity run_script --file tools/unity/FrameCost.cs --entry FrameCost.Run --args '["<outDir>","<label>"]'`.
+It pauses the sim, puts the camera on (100,0,100), and per ViewSize settles 60 frames, samples 200
+(UnityStats draw calls / SetPass / triangles, profiler "Main Thread", FrameTimingManager GPU time, a
+frame-to-frame stopwatch) and saves a capture with UI and one with every canvas off. Game view fixed at
+1920x1080 (`PlayModeWindow.SetCustomRenderingResolution`). Caveats: Editor numbers, not a player
+build; the playable host's Editor runs on the same GPU and CPU at the same time; CPU p90 is noisy
+(Editor overhead). Two runs agreed within 5% on every median.
+
+**Baseline at `f3e2883`** (Blackland, seed `simworld-host`, tick 0, paused), medians (p90):
+
+| ViewSize | Draw calls | SetPass | Triangles | CPU main ms | GPU ms | Visible chunks |
+| -: | -: | -: | -: | -: | -: | -: |
+| 6 | 110 | 17 | 0.49M | 7.13 (16.1) | 2.20 (4.1) | 4/49 |
+| 12 | 134 | 17 | 1.46M | 7.25 (18.9) | 2.30 (5.5) | 12/49 |
+| 30 | 209 | 17 | 2.89M | 7.90 (22.0) | 3.10 (5.4) | 24/49 |
+| 60 | 266 | 17 | 4.70M | 9.37 (27.8) | 3.99 (13.7) | 46/49 |
+
+Captures: `docs/baseline/fidelity/2026-11-15_baseline_vs{6,12,30,60}.png` (world only) and
+`..._vs60_ui.png`. The older 9.03M-triangle figure above (2026-10-07) was a different framing and game
+view size; compare against this table, not that one.
+
 ## If you are picking this up after a gap
 
 **The machine changed under this project in late September 2026**: the `A:` drive
