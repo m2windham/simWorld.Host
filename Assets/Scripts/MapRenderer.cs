@@ -5,6 +5,7 @@ using System.Collections.Generic;
 // live object comes with it.
 using SimWorld.Defs;
 using SimWorld.Things;
+using SimWorld.Map;
 using SimWorld.Map.View;
 
 using UnityEngine;
@@ -20,8 +21,8 @@ namespace SimWorldHost
 {
     /// <summary>
     /// Steps 1-3 of the renderer brief (<c>docs/host/renderer-brief.md</c> in the core repo): terrain as a
-    /// palette-decoded texture, things as GPU-instanced boxes batched per defName, pawns as capsules
-    /// interpolated between ticks by their stable <c>ThingId</c>.
+    /// palette-decoded texture, things as GPU-instanced boxes batched per defName, pawns as their race's
+    /// model (or a capsule where there is no art) interpolated between ticks by their stable <c>ThingId</c>.
     ///
     /// <para/><b>Binds to <c>SimWorld.Map.View</c> and nothing else.</b> Everything that crosses into this
     /// file is a defName string or a number. No <c>Def</c>, <c>Thing</c> or <c>Map</c> can reach it — the
@@ -52,11 +53,49 @@ namespace SimWorldHost
         /// </summary>
         private const float RoofOverlayHeight = 0.02f;
 
+        /// <summary>
+        /// The height a chunk's culling box reaches. The tallest model, the poplar, is 2.76 before growth
+        /// and nothing scales a thing up, so 4 leaves room without letting a box reach far enough up to
+        /// keep a chunk alive that the camera only sees the sky above.
+        /// </summary>
+        private const float ChunkCullHeight = 4f;
+
+        /// <summary>
+        /// Cells a chunk's culling box reaches past its own rect. Footprint spill is encapsulated exactly
+        /// in <see cref="RebuildChunk"/>; this is for what is not footprint — a canopy or a roof edge that
+        /// overhangs its cell.
+        /// </summary>
+        private const float ChunkCullPad = 1f;
+
+        /// <summary>
+        /// The selection tile floats this far above the ground: over the roof overlay at
+        /// <see cref="RoofOverlayHeight"/>, so an unroofed and a roofed cell highlight the same, and low
+        /// enough that anything standing on the cell still occludes it.
+        /// </summary>
+        private const float SelectionHeight = 0.03f;
+
+        /// <summary>A frame of a building is its own defName, <c>Frame_&lt;X&gt;</c>; see <see cref="FrameHeightScale"/>.</summary>
+        private const string FramePrefix = "Frame_";
+
+        /// <summary>
+        /// The interior of a field of <c>X</c> draws the art family <c>XMass</c>, where the model pipeline has
+        /// delivered one: a cell-filling slab in place of a boulder, so a rock field reads as one mass rather
+        /// than a grid of stones. Not a defName; see <see cref="FamilyFor"/>.
+        /// </summary>
+        public const string MassSuffix = "Mass";
+
+        // The four sides of a chunk, as bits, for "which neighbours must look again".
+        private const int West = 1, East = 2, South = 4, North = 8;
+
         [Header("Layers")]
         [SerializeField] private bool _drawTerrain = true;
         [SerializeField] private bool _drawRoofs = true;
         [SerializeField] private bool _drawThings = true;
         [SerializeField] private bool _drawPawns = true;
+
+        [Header("In-place changes (brief trap 1)")]
+        [Tooltip("Seconds of host time between full re-pulls that catch plant growth stages and stack counts, which change without a chunk delta.")]
+        [SerializeField] private float _repullSeconds = 2f;
 
         [Header("Optional status readout")]
         [SerializeField] private Text _status;
@@ -77,13 +116,41 @@ namespace SimWorldHost
         // ---- things: chunk is the batch boundary, which is why they are chunked at all ----
         private readonly Dictionary<int, Dictionary<string, List<Matrix4x4>>> _chunkBatches =
             new Dictionary<int, Dictionary<string, List<Matrix4x4>>>();
+        private readonly Dictionary<int, Bounds> _chunkBounds = new Dictionary<int, Bounds>();
         private readonly Dictionary<string, List<Matrix4x4>> _thingBatches =
             new Dictionary<string, List<Matrix4x4>>();
-        private bool _thingBatchesDirty;
+        private readonly Plane[] _frustum = new Plane[6];
+        private int _visibleChunks;
+
+        // ---- mass fields: which cell holds which mass-capable thing, so "is it surrounded" is four reads ----
+        // The grid is map-wide because a cell's neighbour can be in the next chunk. Each chunk's last view is
+        // kept so that chunk can be re-emitted when a neighbour's border changes; it is exactly what is drawn.
+        private readonly Dictionary<string, MassFamily> _massByDefName = new Dictionary<string, MassFamily>();
+        private readonly Dictionary<int, MapViewChunk> _chunkViews = new Dictionary<int, MapViewChunk>();
+        private int[] _massGrid;      // per cell: MassFamily.Id of the single-cell thing standing on it, 0 for none
+        private int[] _massScratch;   // one chunk's worth of the same, while it is being rewritten
+        private int _chunksX;
+
+        // ---- in-place re-pull: what each chunk's growth stages and stack counts were when last rebuilt ----
+        private readonly Dictionary<int, int> _chunkSignatures = new Dictionary<int, int>();
+        private float _nextRepullTime;
+
+        // ---- selection: one flat tile, one draw ----
+        private Material _selectionMat;
+
+        // ---- placement ghost: one translucent draw of the pending blueprint's art ----
+        private const string BlueprintPrefix = "Blueprint_";
+        private const float GhostAlpha = 0.5f;
+        private Material _ghostMat;
+        private string _ghostDefName;   // the defName the cache below was resolved for
+        private string _ghostKey;
+        private bool _ghostIsFallback;
 
         // ---- pawns: never chunked, never versioned, always complete ----
         private readonly Dictionary<int, PawnDraw> _pawns = new Dictionary<int, PawnDraw>();
         private readonly Dictionary<string, List<Matrix4x4>> _pawnBatches =
+            new Dictionary<string, List<Matrix4x4>>();
+        private readonly Dictionary<string, List<Matrix4x4>> _pawnModelBatches =
             new Dictionary<string, List<Matrix4x4>>();
         private readonly List<int> _retired = new List<int>();
         private Mesh _capsule;
@@ -92,7 +159,10 @@ namespace SimWorldHost
         private float _tickPeriod = 1f / 60f;
 
         // ---- shared caches ----
+        private readonly Dictionary<string, GameObject> _prefabByBatchKey = new Dictionary<string, GameObject>();
         private readonly Dictionary<string, Mesh> _meshByBatchKey = new Dictionary<string, Mesh>();
+        private readonly Dictionary<string, Matrix4x4> _modelMatrixByBatchKey = new Dictionary<string, Matrix4x4>();
+        private readonly Dictionary<string, float> _modelBackByBatchKey = new Dictionary<string, float>();
         private readonly Dictionary<string, Material> _matByBatchKey = new Dictionary<string, Material>();
         private static readonly Matrix4x4[] Scratch = new Matrix4x4[MaxInstancesPerBatch];
 
@@ -112,8 +182,18 @@ namespace SimWorldHost
         /// <summary>Distinct instanced batches things currently draw in — one per defName per variant.</summary>
         public int ThingBatchCount => _thingBatches.Count;
 
+        /// <summary>Chunks whose things the map holds geometry for. Zero when there is no scene.</summary>
+        public int ChunkCount => _chunkBatches.Count;
+
+        /// <summary>Chunks that passed the frustum test last frame and had their things drawn.</summary>
+        public int VisibleChunkCount => _visibleChunks;
+
         /// <summary>Pawns currently drawn. A pawn that left the map or died is retired, not stale.</summary>
         public int PawnCount => _pawns.Count;
+
+        /// <summary>Chunks the last scheduled re-pull rebuilt because a plant changed growth stage or a stack
+        /// changed count. Zero when nothing grew; public so the Editor can verify the schedule runs.</summary>
+        public int RepulledChunksLastPass { get; private set; }
 
         private void Awake()
         {
@@ -163,17 +243,23 @@ namespace SimWorldHost
             SetPawns(delta.Pawns, delta.TicksGame);
 
             _held = delta.Versions;
+
+            if (Time.unscaledTime >= _nextRepullTime)
+            {
+                _nextRepullTime = Time.unscaledTime + _repullSeconds;
+                RepullInPlaceChanges();
+            }
             Status = $"{_sizeX}x{_sizeZ} — tick {delta.TicksGame} — {_pawns.Count} pawns, {_thingBatches.Count} batches";
         }
 
         private void BuildScene(MapViewSnapshot snapshot)
         {
-            _sizeX = snapshot.SizeX;
-            _sizeZ = snapshot.SizeZ;
+            SizeMassGrid(snapshot.SizeX, snapshot.SizeZ, snapshot.ChunksX);
             RebuildTerrain(snapshot.Terrain);
             RebuildRoofs(snapshot.Roofs);
             for (int i = 0; i < snapshot.Chunks.Count; i++) RebuildChunk(snapshot.Chunks[i]);
             SetPawns(snapshot.Pawns, snapshot.TicksGame);
+            _nextRepullTime = Time.unscaledTime + _repullSeconds;
             Status = $"Opened {snapshot.SettlementName} — {_sizeX}x{_sizeZ}, {_pawns.Count} pawns";
         }
 
@@ -184,13 +270,84 @@ namespace SimWorldHost
             _sizeX = 0;
             _sizeZ = 0;
             _chunkBatches.Clear();
+            _chunkBounds.Clear();
+            _chunkSignatures.Clear();
+            _chunkViews.Clear();
+            _massGrid = null;
+            _chunksX = 0;
+            RepulledChunksLastPass = 0;
             _thingBatches.Clear();
             _pawns.Clear();
             _pawnBatches.Clear();
-            _thingBatchesDirty = false;
+            _pawnModelBatches.Clear();
+            _visibleChunks = 0;
             _lastTicksGame = int.MinValue;
             if (_terrainTex != null) { Destroy(_terrainTex); _terrainTex = null; }
             if (_roofTex != null) { Destroy(_roofTex); _roofTex = null; }
+        }
+
+        /// <summary>
+        /// The answer to the brief's trap 1. Plant growth and stack counts are field writes that dirty no
+        /// chunk, so no delta ever carries them; this re-captures the whole map on a slow schedule and
+        /// rebuilds only the chunks whose <see cref="InPlaceSignature"/> moved since that chunk was last
+        /// built. Versions stay the delta path's business: a chunk rebuilt here from a newer read is rebuilt
+        /// again by the next delta, which costs one chunk and is never wrong.
+        /// </summary>
+        private void RepullInPlaceChanges()
+        {
+            MapViewSnapshot snapshot = MapViewSnapshot.Capture();
+
+            // A different session or no map is the delta path's to handle next frame, as a resync.
+            if (!snapshot.HasMap || _held == null || snapshot.SessionId != _held.SessionId) return;
+
+            int rebuilt = 0;
+            IReadOnlyList<MapViewChunk> chunks = snapshot.Chunks;
+            for (int i = 0; i < chunks.Count; i++)
+            {
+                MapViewChunk chunk = chunks[i];
+                int held;
+                if (_chunkSignatures.TryGetValue(chunk.Index, out held) && held == InPlaceSignature(chunk.Things)) continue;
+                RebuildChunk(chunk);
+                rebuilt++;
+            }
+            RepulledChunksLastPass = rebuilt;
+        }
+
+        /// <summary>
+        /// Growth stage of a plant, from <see cref="ThingView.PlantGrowth"/>: 0 below 25%, 1 from 25% to
+        /// below 60%, 2 from 60%. The core's suggested thresholds, the same 25/60 bands REQ-001 section 3
+        /// uses for construction. Only a stage change triggers a re-pull rebuild; the drawn scale stays
+        /// continuous.
+        /// </summary>
+        public static int GrowthStage(float growth)
+        {
+            if (growth < 0.25f) return 0;
+            if (growth < 0.60f) return 1;
+            return 2;
+        }
+
+        /// <summary>
+        /// One number for everything in a chunk that changes in place: each plant's growth stage and each
+        /// item's stack count, keyed by ThingId. Anything else that changes moves the chunk's version and
+        /// arrives as a delta. A hash, so a collision could hide one change until the next one; that is a
+        /// few seconds' staleness at worst and the price of comparing without allocating.
+        /// </summary>
+        private static int InPlaceSignature(IReadOnlyList<ThingView> things)
+        {
+            unchecked
+            {
+                int h = 17;
+                for (int i = 0; i < things.Count; i++)
+                {
+                    ThingView t = things[i];
+                    int value;
+                    if (t.Category == ThingCategory.Plant) value = GrowthStage(t.PlantGrowth);
+                    else if (t.Category == ThingCategory.Item) value = t.StackCount;
+                    else continue;
+                    h = (h * 31 + t.ThingId) * 31 + value;
+                }
+                return h;
+            }
         }
 
         // ------------------------------------------------------------------ terrain and roofs
@@ -211,8 +368,10 @@ namespace SimWorldHost
 
             if (_terrainMat == null)
             {
-                Shader terrainShader = Shader.Find("SimWorld/StylizedTerrain") ?? RequireShader("Universal Render Pipeline/Unlit");
-                _terrainMat = new Material(terrainShader) { name = "SimWorld/TerrainMat" };
+                // The ground takes the palette colour straight: a lit, matte surface with the cell texture
+                // as its base map, so shadows and SSAO ground things on it but nothing tints it.
+                _terrainMat = new Material(RequireShader("Universal Render Pipeline/Lit")) { name = "SimWorld/TerrainMat" };
+                _terrainMat.SetFloat("_Smoothness", 0f);
             }
             _terrainMat.mainTexture = _terrainTex;
         }
@@ -276,7 +435,161 @@ namespace SimWorldHost
 
         // ------------------------------------------------------------------ things
 
+        /// <summary>A mass family for a defName: its id in <see cref="_massGrid"/> (0 when the defName has no
+        /// mass art, which is nearly every defName) and the family's name, composed once.</summary>
+        private readonly struct MassFamily
+        {
+            public MassFamily(int id, string name)
+            {
+                Id = id;
+                Name = name;
+            }
+
+            public int Id { get; }
+            public string Name { get; }
+        }
+
+        /// <summary>Whether <paramref name="defName"/> has an <c>XMass</c> family in the registry. Asked of
+        /// the registry once per defName; after that it is one dictionary read and no string is built.</summary>
+        private MassFamily MassFor(string defName)
+        {
+            MassFamily mass;
+            if (_massByDefName.TryGetValue(defName, out mass)) return mass;
+
+            string family = defName + MassSuffix;
+            mass = VisualRegistry.Has(family) ? new MassFamily(_massByDefName.Count + 1, family) : default(MassFamily);
+            _massByDefName[defName] = mass;
+            return mass;
+        }
+
+        /// <summary>Sizes the mass grid for a map of this many cells, whose chunks run
+        /// <paramref name="chunksX"/> to a row, and forgets what stood on the last one.</summary>
+        private void SizeMassGrid(int sizeX, int sizeZ, int chunksX)
+        {
+            _sizeX = sizeX;
+            _sizeZ = sizeZ;
+            _chunksX = chunksX;
+            _chunkViews.Clear();
+
+            int cells = sizeX * sizeZ;
+            if (_massGrid == null || _massGrid.Length != cells) _massGrid = new int[cells];
+            else System.Array.Clear(_massGrid, 0, cells);
+        }
+
+        /// <summary>
+        /// The art family a single-cell thing on (<paramref name="x"/>, <paramref name="z"/>) draws:
+        /// <c>XMass</c> when its defName <c>X</c> has that family and the four orthogonal neighbour cells
+        /// each hold an <c>X</c> too, otherwise <c>X</c> itself. A cell on the map's edge has a side with no
+        /// neighbour at all, so it is never surrounded and keeps its boulder: the field's rim is always
+        /// ordinary art, which is what gives it a silhouette. Four reads of <see cref="_massGrid"/>; the
+        /// variant is still chosen from the thing id by <see cref="BatchKeyFor"/>.
+        /// </summary>
+        private string FamilyFor(string defName, int x, int z, out bool isMass)
+        {
+            isMass = false;
+            MassFamily mass = MassFor(defName);
+            if (mass.Id == 0) return defName;
+            if (x <= 0 || z <= 0 || x >= _sizeX - 1 || z >= _sizeZ - 1) return defName;
+
+            int i = z * _sizeX + x;
+            isMass = _massGrid[i - 1] == mass.Id && _massGrid[i + 1] == mass.Id
+                && _massGrid[i - _sizeX] == mass.Id && _massGrid[i + _sizeX] == mass.Id;
+            return isMass ? mass.Name : defName;
+        }
+
+        /// <summary>
+        /// How many quarter turns about Y a mass slab is given, 0 to 3, from its thing id. Every rock on a
+        /// map faces north and the four slab variants share one rim, so unturned they repeat as a lattice;
+        /// the rim maps onto itself under a quarter turn, so a turned slab still meets its neighbours.
+        ///
+        /// <para/>A pure function of the id, like the variant: no roll, the same slab the same way round in
+        /// every session and on every machine. It is a different mix from the one
+        /// <see cref="VisualRegistry.Resolve"/> picks the variant with (murmur3's finaliser, not Knuth's
+        /// multiplicative hash), because bits of one multiplicative hash move together across consecutive
+        /// ids and would tie the turn to the variant; with two mixes all sixteen variant and turn pairings
+        /// occur. Never a mirror: a negative scale would flip the winding.
+        /// </summary>
+        public static int MassTurn(int thingId)
+        {
+            unchecked
+            {
+                uint h = (uint)thingId;
+                h ^= h >> 16;
+                h *= 0x85EBCA6Bu;
+                h ^= h >> 13;
+                h *= 0xC2B2AE35u;
+                h ^= h >> 16;
+                return (int)(h & 3u);
+            }
+        }
+
+        /// <summary>
+        /// Rewrites <paramref name="chunk"/>'s cells of <see cref="_massGrid"/> from its things and returns
+        /// the sides (<see cref="West"/>, <see cref="East"/>, <see cref="South"/>, <see cref="North"/>) on
+        /// which a border cell changed. Only single-cell things with a mass family are written; everything
+        /// else leaves its cell 0.
+        /// </summary>
+        private int WriteMassGrid(MapViewChunk chunk)
+        {
+            int w = chunk.Width, h = chunk.Height;
+            if (_massScratch == null || _massScratch.Length < w * h) _massScratch = new int[w * h];
+            System.Array.Clear(_massScratch, 0, w * h);
+
+            IReadOnlyList<ThingView> things = chunk.Things;
+            for (int i = 0; i < things.Count; i++)
+            {
+                ThingView t = things[i];
+                if (t.OccupiedSize.x > 1 || t.OccupiedSize.z > 1) continue;
+                int id = MassFor(t.DefName).Id;
+                if (id != 0) _massScratch[(t.Position.z - chunk.MinZ) * w + (t.Position.x - chunk.MinX)] = id;
+            }
+
+            int sides = 0;
+            for (int lz = 0; lz < h; lz++)
+            {
+                int row = (chunk.MinZ + lz) * _sizeX + chunk.MinX;
+                for (int lx = 0; lx < w; lx++)
+                {
+                    int id = _massScratch[lz * w + lx];
+                    if (_massGrid[row + lx] == id) continue;
+                    _massGrid[row + lx] = id;
+
+                    if (lx == 0) sides |= West;
+                    if (lx == w - 1) sides |= East;
+                    if (lz == 0) sides |= South;
+                    if (lz == h - 1) sides |= North;
+                }
+            }
+            return sides;
+        }
+
+        /// <summary>
+        /// Takes a chunk's new view: the mass grid first, then this chunk's geometry, then the geometry of
+        /// any neighbour whose facing border changed. That last step is what keeps a field honest across a
+        /// chunk border: a rock mined on this side takes a neighbour away from the cell beside it on the
+        /// other, which must go back from slab to boulder although its own chunk's version never moved.
+        /// A neighbour not yet seen (the first build runs in index order) is skipped; its own turn comes.
+        /// </summary>
         private void RebuildChunk(MapViewChunk chunk)
+        {
+            _chunkViews[chunk.Index] = chunk;
+            int sides = WriteMassGrid(chunk);
+            EmitChunk(chunk);
+            if (sides == 0) return;
+
+            if ((sides & West) != 0 && chunk.MinX > 0) ReemitChunk(chunk.Index - 1);
+            if ((sides & East) != 0 && chunk.MinX + chunk.Width < _sizeX) ReemitChunk(chunk.Index + 1);
+            if ((sides & South) != 0 && chunk.MinZ > 0) ReemitChunk(chunk.Index - _chunksX);
+            if ((sides & North) != 0 && chunk.MinZ + chunk.Height < _sizeZ) ReemitChunk(chunk.Index + _chunksX);
+        }
+
+        private void ReemitChunk(int index)
+        {
+            MapViewChunk neighbour;
+            if (_chunkViews.TryGetValue(index, out neighbour)) EmitChunk(neighbour);
+        }
+
+        private void EmitChunk(MapViewChunk chunk)
         {
             // Replace this chunk's contribution wholesale. A multi-cell thing is emitted once, in the chunk
             // that owns its Position, even where OccupiedSize spills into the neighbour — so rebuilding the
@@ -292,13 +605,23 @@ namespace SimWorldHost
                 foreach (KeyValuePair<string, List<Matrix4x4>> kv in batches) kv.Value.Clear();
             }
 
+            Bounds cull = ChunkBounds(chunk.MinX, chunk.MinZ, chunk.Width, chunk.Height);
+
             IReadOnlyList<ThingView> things = chunk.Things;
             for (int i = 0; i < things.Count; i++)
             {
                 ThingView t = things[i];
                 if (t.Category == ThingCategory.Mote || t.Category == ThingCategory.Ethereal) continue;
 
-                string key = BatchKeyFor(t.DefName, t.ThingId);
+                float sx = Mathf.Max(1, t.OccupiedSize.x);
+                float sz = Mathf.Max(1, t.OccupiedSize.z);
+
+                // A slab fills one cell, so only a single-cell thing can be the interior of a mass. A slab is
+                // also turned by its id (MassTurn); a boulder and everything else keeps the thing's own facing.
+                bool isMass = false;
+                string family = sx > 1f || sz > 1f ? t.DefName : FamilyFor(t.DefName, t.Position.x, t.Position.z, out isMass);
+                int quarterTurns = isMass ? t.Rotation.AsInt + MassTurn(t.ThingId) : t.Rotation.AsInt;
+                string key = BatchKeyFor(family, t.ThingId);
                 List<Matrix4x4> list;
                 if (!batches.TryGetValue(key, out list))
                 {
@@ -306,21 +629,70 @@ namespace SimWorldHost
                     batches[key] = list;
                 }
 
-                float height = HeightFor(t);
-                float sx = Mathf.Max(1, t.OccupiedSize.x);
-                float sz = Mathf.Max(1, t.OccupiedSize.z);
+                // A thing is emitted by the chunk holding its Position, so a footprint that spills into the
+                // neighbour must widen this chunk's box, or culling the owner would clip the spill.
+                cull.Encapsulate(new Vector3(t.OccupiedMin.x - ChunkCullPad, 0f, t.OccupiedMin.z - ChunkCullPad));
+                cull.Encapsulate(new Vector3(t.OccupiedMin.x + sx + ChunkCullPad, 0f, t.OccupiedMin.z + sz + ChunkCullPad));
+
+                float rise = t.DefName.StartsWith(FramePrefix, System.StringComparison.Ordinal)
+                    ? FrameHeightScale(t.BuildProgress)
+                    : 1f;
+
+                if (_prefabByBatchKey.ContainsKey(key))
+                {
+                    // A model is authored at one unit per cell, base on the ground, centred on its unrotated
+                    // footprint and facing north. The core turns the footprint about the thing's own cell
+                    // (GenAdj.OccupiedRect), so the footprint's centre plus its Rot4 lands the model exactly;
+                    // nothing is stretched to fit. Plants still grow: the same ramp the cube used, uniform.
+                    // A frame rises about its base (y=0) as it is built; see FrameHeightScale.
+                    float grow = t.Category == ThingCategory.Plant ? 0.25f + 0.75f * Mathf.Clamp01(t.PlantGrowth) : 1f;
+                    var centre = new Vector3(t.OccupiedMin.x + sx * 0.5f, 0f, t.OccupiedMin.z + sz * 0.5f);
+                    list.Add(Matrix4x4.TRS(centre, Quaternion.Euler(0f, 90f * quarterTurns, 0f), new Vector3(grow, grow * rise, grow))
+                        * ModelMatrixFor(key));
+                    continue;
+                }
+
+                float height = HeightFor(t) * rise;
                 var pos = new Vector3(t.OccupiedMin.x + sx * 0.5f, height * 0.5f, t.OccupiedMin.z + sz * 0.5f);
                 list.Add(Matrix4x4.TRS(pos, Quaternion.identity, new Vector3(sx, height, sz)));
             }
 
-            _thingBatchesDirty = true;
+            _chunkBounds[chunk.Index] = cull;
+            _chunkSignatures[chunk.Index] = InPlaceSignature(things);
         }
 
         /// <summary>
-        /// How tall a thing's box stands. Plant growth is read here and will not refresh on its own: stack
+        /// How tall a <c>Frame_&lt;X&gt;</c> stands, as a fraction of its model, from
+        /// <see cref="ThingView.BuildProgress"/>: <c>lerp(0.25, 1, progress)</c>, so a frame visibly rises as
+        /// it is built and never vanishes at 0.
+        ///
+        /// <para/>How this maps onto REQ-001 section 3's four-stage convention: <c>Blueprint_&lt;X&gt;</c>
+        /// (progress 0, its own ghost-outline art) and <c>&lt;X&gt;</c> (complete) are already separate
+        /// defNames and need nothing here. Stages 0-2 (0-25%, 25-60%, 60-100%) are all <c>Frame_&lt;X&gt;</c>
+        /// and share the bare-frame model until per-stage art exists; this continuous rise stands in for
+        /// them rather than inventing stage meshes. Deltas carry progress every 5%, so the rise moves in 5%
+        /// steps.
+        /// </summary>
+        public static float FrameHeightScale(float progress) => Mathf.Lerp(0.25f, 1f, Mathf.Clamp01(progress));
+
+        /// <summary>
+        /// The box a chunk is frustum-tested with: its cell rect padded by <see cref="ChunkCullPad"/>, from
+        /// the ground to <see cref="ChunkCullHeight"/>. Public and static so a test can cull without a scene.
+        /// </summary>
+        public static Bounds ChunkBounds(int minX, int minZ, int width, int height)
+        {
+            var b = new Bounds();
+            b.SetMinMax(
+                new Vector3(minX - ChunkCullPad, 0f, minZ - ChunkCullPad),
+                new Vector3(minX + width + ChunkCullPad, ChunkCullHeight, minZ + height + ChunkCullPad));
+            return b;
+        }
+
+        /// <summary>
+        /// How tall a thing's box stands. Plant growth is read here and will not refresh from a delta: stack
         /// count, hit points and growth are in-place field writes with no grid call to hook, so they dirty
-        /// no chunk. That is the seam's documented trap 1, not a bug to chase — a renderer that wants live
-        /// growth stages must re-pull them on its own schedule.
+        /// no chunk. That is the seam's documented trap 1; <see cref="RepullInPlaceChanges"/> re-pulls
+        /// growth stages and stack counts on its own schedule instead.
         /// </summary>
         private static float HeightFor(ThingView t)
         {
@@ -343,12 +715,26 @@ namespace SimWorldHost
             }
         }
 
-        private void MergeThingBatches()
+        /// <summary>
+        /// Merges the chunks the camera can see into one list per batch key, every frame. Merging rather than
+        /// drawing each chunk's lists on their own keeps the draw-call count at or below the unculled one —
+        /// per chunk it would be up to 49 times the keys at ViewSize 60 — and the copy is the same size as the
+        /// one <see cref="DrawBatches"/> already makes into <see cref="Scratch"/>. Lists are cleared, never
+        /// replaced, so after the first frame this allocates nothing.
+        /// </summary>
+        private void MergeVisibleThingBatches(Camera cam)
         {
             foreach (KeyValuePair<string, List<Matrix4x4>> kv in _thingBatches) kv.Value.Clear();
 
+            // No camera (a test, a scene mid-load) is not a reason to draw nothing; skip the culling instead.
+            if (cam != null) GeometryUtility.CalculateFrustumPlanes(cam, _frustum);
+            _visibleChunks = 0;
+
             foreach (KeyValuePair<int, Dictionary<string, List<Matrix4x4>>> chunk in _chunkBatches)
             {
+                if (cam != null && !GeometryUtility.TestPlanesAABB(_frustum, _chunkBounds[chunk.Key])) continue;
+                _visibleChunks++;
+
                 foreach (KeyValuePair<string, List<Matrix4x4>> kv in chunk.Value)
                 {
                     if (kv.Value.Count == 0) continue;
@@ -361,8 +747,6 @@ namespace SimWorldHost
                     merged.AddRange(kv.Value);
                 }
             }
-
-            _thingBatchesDirty = false;
         }
 
         // ------------------------------------------------------------------ pawns
@@ -392,7 +776,9 @@ namespace SimWorldHost
                 PawnDraw draw;
                 if (!_pawns.TryGetValue(p.ThingId, out draw))
                 {
-                    draw = new PawnDraw { From = to };
+                    // The race never changes under a ThingId, so the model is resolved once, here, and
+                    // every later frame reads the key back rather than ask the registry again.
+                    draw = new PawnDraw { From = to, ModelKey = ModelKeyFor(p.DefName, p.ThingId) };
                     _pawns[p.ThingId] = draw;
                 }
                 else if (newTick)
@@ -404,6 +790,7 @@ namespace SimWorldHost
                 draw.Seen = true;
                 draw.Lying = p.Lying;
                 draw.BodySize = Mathf.Max(0.2f, p.BodySize);
+                draw.Yaw = 90f * p.Rotation.AsInt;
                 draw.Key = PawnBatchKey(p);
             }
 
@@ -428,12 +815,19 @@ namespace SimWorldHost
         private void RebuildPawnBatches()
         {
             foreach (KeyValuePair<string, List<Matrix4x4>> kv in _pawnBatches) kv.Value.Clear();
+            foreach (KeyValuePair<string, List<Matrix4x4>> kv in _pawnModelBatches) kv.Value.Clear();
 
             float t = Mathf.Clamp01((Time.unscaledTime - _lastTickRealTime) / _tickPeriod);
 
             foreach (KeyValuePair<int, PawnDraw> kv in _pawns)
             {
                 PawnDraw d = kv.Value;
+
+                if (d.ModelKey != null)
+                {
+                    AddPawnModel(d, Vector3.Lerp(d.From, d.To, t));
+                    continue;
+                }
 
                 List<Matrix4x4> list;
                 if (!_pawnBatches.TryGetValue(d.Key, out list))
@@ -459,6 +853,49 @@ namespace SimWorldHost
             }
         }
 
+        /// <summary>
+        /// A pawn model is authored like a thing's: one unit per cell, centred, feet at y=0, facing -Z, so a
+        /// 1.0 body stands one cell tall. Lying, it tips onto its back about the feet, slides back half a
+        /// body so it still covers its own cell, and lifts by its own depth so the back does not sink.
+        /// </summary>
+        private void AddPawnModel(PawnDraw d, Vector3 pos)
+        {
+            List<Matrix4x4> list;
+            if (!_pawnModelBatches.TryGetValue(d.ModelKey, out list))
+            {
+                list = new List<Matrix4x4>();
+                _pawnModelBatches[d.ModelKey] = list;
+            }
+
+            // The model's own child transform goes on last, as it does for a thing (ModelMatrixFor), and the
+            // depth a lying pawn lifts by is measured in the same space, so an swm-built race draws at size.
+            float s = d.BodySize;
+            Quaternion yaw = Quaternion.Euler(0f, d.Yaw, 0f);
+            Matrix4x4 model = ModelMatrixFor(d.ModelKey);
+            if (d.Lying)
+            {
+                pos -= yaw * new Vector3(0f, 0f, 0.5f * s);
+                pos.y = ModelBackFor(d.ModelKey) * s;
+                list.Add(Matrix4x4.TRS(pos, yaw * Quaternion.Euler(90f, 0f, 0f), Vector3.one * s) * model);
+            }
+            else
+            {
+                list.Add(Matrix4x4.TRS(pos, yaw, Vector3.one * s) * model);
+            }
+        }
+
+        /// <summary>
+        /// The batch key a pawn's model draws under, or null when its race has no art and it stays a
+        /// capsule. Same key space as things, so the batch table, mesh and material caches cover it too.
+        /// </summary>
+        private string ModelKeyFor(string defName, int thingId)
+        {
+            if (VisualRegistry.Resolve(defName, thingId) == null) return null;
+            string key = BatchKeyFor(defName, thingId);
+            MeshFor(key);   // populate the batch table now rather than on the first frame it draws
+            return key;
+        }
+
         private sealed class PawnDraw
         {
             public Vector3 From;
@@ -466,7 +903,9 @@ namespace SimWorldHost
             public bool Seen;
             public bool Lying;
             public float BodySize = 1f;
+            public float Yaw;
             public string Key = "\0wild";
+            public string ModelKey;
         }
 
         // ------------------------------------------------------------------ drawing
@@ -497,7 +936,7 @@ namespace SimWorldHost
 
             if (_drawThings)
             {
-                if (_thingBatchesDirty) MergeThingBatches();
+                MergeVisibleThingBatches(Camera.main);
                 DrawBatches(_thingBatches, bounds, null);
             }
 
@@ -505,7 +944,145 @@ namespace SimWorldHost
             {
                 RebuildPawnBatches();
                 DrawBatches(_pawnBatches, bounds, _capsule);
+                DrawBatches(_pawnModelBatches, bounds, null);
             }
+
+            DrawSelection(bounds);
+            DrawGhost(bounds);
+        }
+
+        /// <summary>
+        /// The placement ghost: the art of what the player is about to place, once, at half alpha. Art order
+        /// is <c>Blueprint_&lt;defName&gt;</c> (the outline art), then the def's own model, then the fallback
+        /// cube. The resolve (and the one string concat) runs only when the pending defName changes; every
+        /// other frame is a string compare and one <c>Graphics.RenderMesh</c>.
+        /// </summary>
+        private void DrawGhost(Bounds bounds)
+        {
+            Matrix4x4 m;
+            if (!GhostPlacement(SimWorldHost.UI.UiSelection.Pending, out m)) return;
+
+            string defName = SimWorldHost.UI.UiSelection.Pending.Value.defName;
+            if (!string.Equals(defName, _ghostDefName)) ResolveGhost(defName);
+
+            Mesh mesh = MeshFor(_ghostKey);
+            if (mesh == null) return;
+
+            Graphics.RenderMesh(
+                new RenderParams(_ghostMat) { worldBounds = bounds, shadowCastingMode = ShadowCastingMode.Off },
+                mesh, 0, GhostMeshMatrix(m, _ghostKey, _ghostIsFallback));
+        }
+
+        /// <summary>
+        /// The matrix the ghost's mesh is drawn with, from where the ghost is placed. The fallback cube is
+        /// centred on its origin, not based on the ground like a model, so it is lifted half its height; a
+        /// model takes its own child transform, as it does when it is drawn as a thing (ModelMatrixFor).
+        /// </summary>
+        private Matrix4x4 GhostMeshMatrix(Matrix4x4 placement, string batchKey, bool isFallback)
+        {
+            return isFallback
+                ? placement * Matrix4x4.Translate(new Vector3(0f, 0.5f, 0f))
+                : placement * ModelMatrixFor(batchKey);
+        }
+
+        private void ResolveGhost(string defName)
+        {
+            _ghostDefName = defName;
+            // The solid model at half alpha, not the blueprint outline: an outline at half alpha is too
+            // faint to see at ViewSize 8, and the preview's job is to show what will stand here.
+            string key = BatchKeyFor(defName, 0);
+            if (!_prefabByBatchKey.ContainsKey(key)) key = BatchKeyFor(BlueprintPrefix + defName, 0);
+            _ghostKey = key;
+            _ghostIsFallback = !_prefabByBatchKey.ContainsKey(key);
+
+            // Our own material: the palette material is shared by every model, so making it translucent
+            // would make the whole map translucent. The ghost borrows only its texture.
+            if (_ghostMat == null)
+            {
+                _ghostMat = new Material(RequireShader("Universal Render Pipeline/Unlit")) { name = "SimWorld/GhostMat" };
+                if (_ghostMat.HasProperty("_Surface"))
+                {
+                    _ghostMat.SetFloat("_Surface", 1.0f); // Transparent
+                    _ghostMat.SetFloat("_Blend", 0.0f);   // Alpha blend
+                    _ghostMat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                    _ghostMat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                    _ghostMat.SetFloat("_ZWrite", 0.0f);
+                    _ghostMat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+                    _ghostMat.SetOverrideTag("RenderType", "Transparent");
+                    _ghostMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                }
+            }
+
+            MeshRenderer renderer = VisualRendererFor(key);
+            Texture palette = renderer != null && renderer.sharedMaterial != null ? renderer.sharedMaterial.mainTexture : null;
+            Color tint = _ghostIsFallback || palette == null ? new Color32(0xB7, 0x90, 0x3F, 0xFF) : Color.white;
+            tint.a = GhostAlpha;
+            _ghostMat.SetTexture("_BaseMap", palette != null ? palette : Texture2D.whiteTexture);
+            _ghostMat.SetColor("_BaseColor", tint);
+        }
+
+        /// <summary>
+        /// Whether a ghost draws and where: false when nothing is pending (or the defName is empty), else
+        /// <see cref="GhostMatrix"/>. Public and static so a test can check the null case without a camera.
+        /// </summary>
+        public static bool GhostPlacement((Vector3Int cell, int rot, string defName)? pending, out Matrix4x4 matrix)
+        {
+            if (!pending.HasValue || string.IsNullOrEmpty(pending.Value.defName))
+            {
+                matrix = Matrix4x4.identity;
+                return false;
+            }
+
+            matrix = GhostMatrix(pending.Value.cell, pending.Value.rot);
+            return true;
+        }
+
+        /// <summary>
+        /// Where a ghost lands: the centre of the cell's 1x1, turned rot*90 degrees about Y. The footprint of
+        /// an unplaced def is not on the seam, so a larger one is anchored by its own cell, which matches
+        /// <c>GenAdj.OccupiedRect</c> ("turns about the thing's own cell") for the unrotated case only.
+        /// </summary>
+        public static Matrix4x4 GhostMatrix(Vector3Int cell, int rot) =>
+            Matrix4x4.TRS(new Vector3(cell.x + 0.5f, 0f, cell.z + 0.5f), Quaternion.Euler(0f, 90f * rot, 0f), Vector3.one);
+
+        /// <summary>
+        /// One flat tile on the cell the UI has selected, nothing when it has none. The colour is the
+        /// settlement register's thatch (#B7903F, <c>UiStyle.Thatch</c>), written out rather than read from
+        /// the UI so the renderer's only dependency on the UI lane is <c>UiSelection</c>.
+        /// </summary>
+        private void DrawSelection(Bounds bounds)
+        {
+            Matrix4x4 m;
+            if (!SelectionMatrix(SimWorldHost.UI.UiSelection.SelectedCell, out m)) return;
+
+            if (_selectionMat == null)
+            {
+                _selectionMat = new Material(RequireShader("Universal Render Pipeline/Unlit")) { name = "SimWorld/SelectionMat" };
+                Color thatch = new Color32(0xB7, 0x90, 0x3F, 0xFF);
+                if (_selectionMat.HasProperty("_BaseColor")) _selectionMat.SetColor("_BaseColor", thatch);
+            }
+
+            Graphics.RenderMesh(
+                new RenderParams(_selectionMat) { worldBounds = bounds, shadowCastingMode = ShadowCastingMode.Off },
+                _groundQuad, 0, m);
+        }
+
+        /// <summary>
+        /// Where the selection tile goes: the unit ground quad on cell (x, z), lifted to
+        /// <see cref="SelectionHeight"/>. False, and nothing to draw, when no cell is selected. Public and
+        /// static so a test can check the null case without a camera.
+        /// </summary>
+        public static bool SelectionMatrix(Vector3Int? cell, out Matrix4x4 matrix)
+        {
+            if (!cell.HasValue)
+            {
+                matrix = Matrix4x4.identity;
+                return false;
+            }
+
+            Vector3Int c = cell.Value;
+            matrix = Matrix4x4.Translate(new Vector3(c.x, SelectionHeight, c.z));
+            return true;
         }
 
         private void DrawBatches(Dictionary<string, List<Matrix4x4>> batches, Bounds bounds, Mesh forced)
@@ -541,11 +1118,72 @@ namespace SimWorldHost
         /// The batch key is the resolved prefab's name where a model exists and the defName otherwise.
         /// That matters: rock ships as Granite_a..Granite_d and the variants are different meshes, so they
         /// have to batch apart — while still sharing one colour, which is keyed off the defName.
+        ///
+        /// <para/>The prefab is remembered against its key here, because the registry is keyed by defName
+        /// and cannot be asked for "Granite_a" later: <see cref="MeshFor"/> and <see cref="MaterialFor"/>
+        /// read the prefab back from the key rather than resolve a name the registry does not know.
         /// </summary>
-        private static string BatchKeyFor(string defName, int thingId)
+        private string BatchKeyFor(string defName, int thingId)
         {
             GameObject prefab = VisualRegistry.Resolve(defName, thingId);
-            return prefab != null ? prefab.name : defName;
+            if (prefab == null) return defName;
+            _prefabByBatchKey[prefab.name] = prefab;
+            return prefab.name;
+        }
+
+        /// <summary>
+        /// The one child the import hook left a <see cref="MeshRenderer"/> on. A model also carries a
+        /// UCX_/UBX_ collision child with a MeshFilter and no renderer, and it is often first in the
+        /// hierarchy, so the first MeshFilter is the wrong thing to draw.
+        /// </summary>
+        private MeshRenderer VisualRendererFor(string batchKey)
+        {
+            GameObject prefab;
+            return _prefabByBatchKey.TryGetValue(batchKey, out prefab) ? prefab.GetComponentInChildren<MeshRenderer>() : null;
+        }
+
+        /// <summary>
+        /// Where a model's visual mesh sits inside its prefab, which is part of what the model looks like.
+        /// The original pipeline bakes it into the vertices and leaves the child at identity. An swm-built
+        /// FBX (CollapsedRocks, SandstoneMass) arrives in centimetres and Z-up with the conversion left on
+        /// the child as a 100x scale and a quarter turn about X, so its bare mesh is a hundredth of a cell
+        /// across and lying on its side: drawn without this it is there, and invisible. Read once per key.
+        /// </summary>
+        private Matrix4x4 ModelMatrixFor(string batchKey)
+        {
+            Matrix4x4 m;
+            if (_modelMatrixByBatchKey.TryGetValue(batchKey, out m)) return m;
+
+            MeshRenderer renderer = VisualRendererFor(batchKey);
+            m = renderer != null ? renderer.transform.localToWorldMatrix : Matrix4x4.identity;
+            _modelMatrixByBatchKey[batchKey] = m;
+            return m;
+        }
+
+        /// <summary>
+        /// How far a model reaches behind its origin: the greatest +Z of its mesh's box in the prefab's own
+        /// space, which is the mesh's box through <see cref="ModelMatrixFor"/>. A lying pawn is lifted by
+        /// this so its back rests on the ground. Read once per key.
+        /// </summary>
+        private float ModelBackFor(string batchKey)
+        {
+            float back;
+            if (_modelBackByBatchKey.TryGetValue(batchKey, out back)) return back;
+
+            Bounds box = MeshFor(batchKey).bounds;
+            Matrix4x4 model = ModelMatrixFor(batchKey);
+            back = float.NegativeInfinity;
+            for (int corner = 0; corner < 8; corner++)
+            {
+                Vector3 p = model.MultiplyPoint3x4(new Vector3(
+                    (corner & 1) != 0 ? box.max.x : box.min.x,
+                    (corner & 2) != 0 ? box.max.y : box.min.y,
+                    (corner & 4) != 0 ? box.max.z : box.min.z));
+                if (p.z > back) back = p.z;
+            }
+
+            _modelBackByBatchKey[batchKey] = back;
+            return back;
         }
 
         private Mesh MeshFor(string batchKey)
@@ -553,12 +1191,9 @@ namespace SimWorldHost
             Mesh mesh;
             if (_meshByBatchKey.TryGetValue(batchKey, out mesh)) return mesh;
 
-            GameObject prefab = VisualRegistry.Resolve(batchKey, 0);
-            if (prefab != null)
-            {
-                MeshFilter filter = prefab.GetComponentInChildren<MeshFilter>();
-                if (filter != null) mesh = filter.sharedMesh;
-            }
+            MeshRenderer renderer = VisualRendererFor(batchKey);
+            MeshFilter filter = renderer != null ? renderer.GetComponent<MeshFilter>() : null;
+            if (filter != null) mesh = filter.sharedMesh;
             if (mesh == null) mesh = VisualRegistry.FallbackMesh;
 
             _meshByBatchKey[batchKey] = mesh;
@@ -569,6 +1204,16 @@ namespace SimWorldHost
         {
             Material mat;
             if (_matByBatchKey.TryGetValue(batchKey, out mat)) return mat;
+
+            // A real model draws with the material the import hook gave it — the one shared M_Palette.
+            // Its colour is in its UVs into the palette atlas, so there is nothing to override here.
+            MeshRenderer renderer = VisualRendererFor(batchKey);
+            if (renderer != null) mat = renderer.sharedMaterial;
+            if (mat != null)
+            {
+                _matByBatchKey[batchKey] = mat;
+                return mat;
+            }
 
             // One material per batch key, so colour is an ordinary material property and never an
             // instancing-buffer question. Per-batch is exactly the granularity the brief asks for.

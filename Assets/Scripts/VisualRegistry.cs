@@ -105,9 +105,12 @@ namespace SimWorldHost
             if (!_byDefName.TryGetValue(defName, out GameObject[] variants) || variants.Length == 0) return null;
             if (variants.Length == 1) return variants[0];
 
-            // Mask rather than Abs: int.MinValue has no positive counterpart and Abs throws on it, which
-            // would be a crash that only appears once a thing id happens to land there.
-            return variants[(thingId & int.MaxValue) % variants.Length];
+            // Ids arrive in strides (settlers spawn six apart), and a plain modulo would then pick the same
+            // one or two variants forever. Knuth's multiplicative hash spreads them; still a pure function of
+            // the id, so the same thing looks the same across frames, saves and machines. Unsigned, so
+            // int.MinValue needs no special case.
+            uint mixed = unchecked((uint)thingId * 2654435761u);
+            return variants[(int)((mixed >> 16) % (uint)variants.Length)];
         }
 
         public static bool Has(string defName)

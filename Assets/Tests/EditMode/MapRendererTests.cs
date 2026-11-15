@@ -4,6 +4,10 @@ using System.Reflection;
 
 using NUnit.Framework;
 
+using SimWorld.Defs;
+using SimWorld.Map;
+using SimWorld.Map.View;
+
 using UnityEngine;
 
 namespace SimWorldHost.Tests
@@ -15,6 +19,10 @@ namespace SimWorldHost.Tests
     /// </summary>
     public sealed class MapRendererTests
     {
+        // The colour tests pin the hashed fallback; the palette has its own tests in DefColorsPaletteTests.
+        [SetUp] public void SetUp() => DefColors.LoadPaletteJson(null);
+        [TearDown] public void TearDown() => DefColors.ReloadPalette();
+
         // ---------------------------------------------------------------- colour: stability
 
         /// <summary>
@@ -156,6 +164,578 @@ namespace SimWorldHost.Tests
             }
         }
 
+        // ---------------------------------------------------------------- chunk culling
+
+        /// <summary>
+        /// The culling predicate the renderer runs every frame, against a camera framed like the game's:
+        /// orthographic, looking straight down at the origin, ten units half-height. A chunk under it is
+        /// drawn; a chunk a hundred cells away is not.
+        /// </summary>
+        [Test]
+        public void ChunkOutsideTheFrustumIsCulledAndOneUnderTheCameraIsKept()
+        {
+            var go = new GameObject("MapRendererTests.Camera");
+            try
+            {
+                Camera cam = go.AddComponent<Camera>();
+                cam.orthographic = true;
+                cam.orthographicSize = 10f;
+                cam.aspect = 1f;
+                cam.nearClipPlane = 0.3f;
+                cam.farClipPlane = 100f;
+                go.transform.SetPositionAndRotation(new Vector3(0f, 20f, 0f), Quaternion.Euler(90f, 0f, 0f));
+
+                var planes = new Plane[6];
+                GeometryUtility.CalculateFrustumPlanes(cam, planes);
+
+                Assert.IsTrue(GeometryUtility.TestPlanesAABB(planes, MapRenderer.ChunkBounds(0, 0, 32, 32)),
+                    "The chunk at the origin is under the camera and must draw.");
+                Assert.IsFalse(GeometryUtility.TestPlanesAABB(planes, MapRenderer.ChunkBounds(96, 96, 32, 32)),
+                    "A chunk a hundred cells away must be culled.");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        // ---------------------------------------------------------------- construction, growth, selection
+
+        /// <summary>A frame rises as it is built: a quarter of its height when unstarted, full at 1, and
+        /// never lower at more progress. Out-of-range progress clamps rather than inverting or overshooting.</summary>
+        [Test]
+        public void FrameHeightRisesMonotonicallyFromAQuarterToFull()
+        {
+            Assert.AreEqual(0.25f, MapRenderer.FrameHeightScale(0f), 1e-6f);
+            Assert.AreEqual(1f, MapRenderer.FrameHeightScale(1f), 1e-6f);
+            Assert.AreEqual(0.25f, MapRenderer.FrameHeightScale(-1f), 1e-6f);
+            Assert.AreEqual(1f, MapRenderer.FrameHeightScale(2f), 1e-6f);
+
+            float previous = MapRenderer.FrameHeightScale(0f);
+            for (int step = 1; step <= 20; step++)   // the 5% steps deltas deliver progress in
+            {
+                float h = MapRenderer.FrameHeightScale(step / 20f);
+                Assert.GreaterOrEqual(h, previous, $"Frame height fell at progress {step / 20f:F2}.");
+                previous = h;
+            }
+        }
+
+        [TestCase(-1f, 0)]      // not a plant at all; never reaches the signature, but must not throw
+        [TestCase(0f, 0)]
+        [TestCase(0.2499f, 0)]
+        [TestCase(0.25f, 1)]
+        [TestCase(0.5999f, 1)]
+        [TestCase(0.60f, 2)]
+        [TestCase(1f, 2)]
+        public void GrowthStageBucketsAtTwentyFiveAndSixtyPercent(float growth, int stage)
+        {
+            Assert.AreEqual(stage, MapRenderer.GrowthStage(growth));
+        }
+
+        /// <summary>No selection, no tile. The draw itself needs a camera; the decision it makes does not.</summary>
+        [Test]
+        public void SelectionTileIsOnlyPlacedWhenACellIsSelected()
+        {
+            Matrix4x4 m;
+            Assert.IsFalse(MapRenderer.SelectionMatrix(null, out m), "Nothing selected must draw nothing.");
+
+            Assert.IsTrue(MapRenderer.SelectionMatrix(new Vector3Int(7, 0, 3), out m));
+            Vector3 at = m.GetColumn(3);
+            Assert.AreEqual(7f, at.x, 1e-6f, "The tile sits on the selected cell's x.");
+            Assert.AreEqual(3f, at.z, 1e-6f, "The tile sits on the selected cell's z.");
+            Assert.Greater(at.y, 0f, "The tile floats just above the ground, not in it.");
+            Assert.Less(at.y, 0.1f, "The tile hugs the ground; anything on the cell should still occlude it.");
+        }
+
+        /// <summary>Rot4 0..3 is North, East, South, West: the model's +Z forward turns to +Z, +X, -Z, -X.</summary>
+        [TestCase(0, 0f, 1f)]
+        [TestCase(1, 1f, 0f)]
+        [TestCase(2, 0f, -1f)]
+        [TestCase(3, -1f, 0f)]
+        public void GhostMatrixSitsAtCellCentreAndTurnsByRot(int rot, float fx, float fz)
+        {
+            Matrix4x4 m = MapRenderer.GhostMatrix(new Vector3Int(100, 0, 40), rot);
+
+            Vector3 at = m.GetColumn(3);
+            Assert.AreEqual(100.5f, at.x, 1e-5f);
+            Assert.AreEqual(0f, at.y, 1e-5f);
+            Assert.AreEqual(40.5f, at.z, 1e-5f);
+
+            Vector3 forward = m.MultiplyVector(Vector3.forward);
+            Assert.AreEqual(fx, forward.x, 1e-5f);
+            Assert.AreEqual(fz, forward.z, 1e-5f);
+        }
+
+        /// <summary>Nothing pending, nothing drawn; a pending placement draws at GhostMatrix.</summary>
+        [Test]
+        public void GhostIsOnlyPlacedWhenAPlacementIsPending()
+        {
+            Matrix4x4 m;
+            Assert.IsFalse(MapRenderer.GhostPlacement(null, out m), "No pending placement must draw nothing.");
+            Assert.IsFalse(MapRenderer.GhostPlacement((new Vector3Int(1, 0, 1), 0, ""), out m), "No defName, no ghost.");
+
+            Assert.IsTrue(MapRenderer.GhostPlacement((new Vector3Int(5, 0, 6), 1, "Bed"), out m));
+            Assert.AreEqual(MapRenderer.GhostMatrix(new Vector3Int(5, 0, 6), 1), m);
+        }
+
+        // ---------------------------------------------------------------- the lookup from key to art
+
+        /// <summary>
+        /// Drives the renderer's own path from a defName to what it draws, not <see cref="VisualRegistry"/>
+        /// directly. The defect this pins: the batch key is the variant prefab's name, which the registry
+        /// (keyed by defName) cannot resolve, so every rock fell back to the cube — and the single-variant
+        /// models that did resolve drew their first MeshFilter, which is the collision hull.
+        /// </summary>
+        [Test]
+        public void VariantModelsDrawTheirOwnMeshWithThePaletteMaterial()
+        {
+            VisualRegistry.Reload();
+            string defName = FirstWithVariants("Granite", "Sandstone", "Limestone");
+            if (defName == null) Assert.Ignore("No multi-variant rock art imported; the fallback path covers this case.");
+
+            var go = new GameObject("MapRendererTests");
+            try
+            {
+                MapRenderer renderer = go.AddComponent<MapRenderer>();
+                var meshes = new HashSet<Mesh>();
+
+                for (int thingId = 0; thingId < 8; thingId++)
+                {
+                    string key = (string)Invoke(renderer, "BatchKeyFor", defName, thingId);
+                    Mesh mesh = (Mesh)Invoke(renderer, "MeshFor", key);
+                    AssertIsVisualMesh(mesh, key);
+                    meshes.Add(mesh);
+
+                    var mat = (Material)Invoke(renderer, "MaterialFor", key);
+                    Texture baseMap = mat.HasProperty("_BaseMap") ? mat.GetTexture("_BaseMap") : null;
+                    Assert.IsNotNull(baseMap, $"'{key}' should draw with the shared palette material, not a flat colour.");
+                    Assert.AreEqual("Palette", baseMap.name, $"'{key}' should sample the palette atlas.");
+                    Assert.IsTrue(mat.enableInstancing, $"'{key}' material must instance; the renderer draws ~13,000 at once.");
+                }
+
+                Assert.Greater(meshes.Count, 1, $"every {defName} thing id drew the same mesh; variants are not batching apart");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public void SingleVariantModelDrawsItsVisualMeshNotItsHull()
+        {
+            VisualRegistry.Reload();
+            if (VisualRegistry.VariantCount("Wall") == 0) Assert.Ignore("No Wall art imported; the fallback path covers this case.");
+
+            var go = new GameObject("MapRendererTests");
+            try
+            {
+                MapRenderer renderer = go.AddComponent<MapRenderer>();
+                string key = (string)Invoke(renderer, "BatchKeyFor", "Wall", 0);
+                AssertIsVisualMesh((Mesh)Invoke(renderer, "MeshFor", key), key);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        /// <summary>
+        /// A pawn draws through the same path a thing does once its race has art: the visual mesh, never the
+        /// hull or the cube, with the shared palette material.
+        /// </summary>
+        [Test]
+        public void HumanPawnModelDrawsItsVisualMeshWithThePaletteMaterial()
+        {
+            VisualRegistry.Reload();
+            if (VisualRegistry.VariantCount("Human") == 0) Assert.Ignore("No Human art yet; pawns draw as capsules");
+
+            var go = new GameObject("MapRendererTests");
+            try
+            {
+                MapRenderer renderer = go.AddComponent<MapRenderer>();
+                for (int pawnId = 0; pawnId < 8; pawnId++)
+                {
+                    string key = (string)Invoke(renderer, "BatchKeyFor", "Human", pawnId);
+                    AssertIsVisualMesh((Mesh)Invoke(renderer, "MeshFor", key), key);
+
+                    var mat = (Material)Invoke(renderer, "MaterialFor", key);
+                    Texture baseMap = mat.HasProperty("_BaseMap") ? mat.GetTexture("_BaseMap") : null;
+                    Assert.IsNotNull(baseMap, $"'{key}' should draw with the shared palette material, not a flat colour.");
+                    Assert.AreEqual("Palette", baseMap.name, $"'{key}' should sample the palette atlas.");
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        /// <summary>A race with no art has no model key, so it keeps drawing the capsule, which must exist.</summary>
+        [Test]
+        public void PawnWithNoArtStaysACapsule()
+        {
+            var go = new GameObject("MapRendererTests");
+            try
+            {
+                MapRenderer renderer = go.AddComponent<MapRenderer>();
+                Assert.IsNull(Invoke(renderer, "ModelKeyFor", "Zzyzx_NoSuchRace", 0),
+                    "A race with no art must not get a model key.");
+
+                MethodInfo builtin = typeof(MapRenderer).GetMethod("BuiltinMesh", BindingFlags.Static | BindingFlags.NonPublic);
+                Assert.IsNotNull(builtin, "MapRenderer.BuiltinMesh is where the capsule comes from; rename it here too.");
+                Assert.IsNotNull(builtin.Invoke(null, new object[] { PrimitiveType.Capsule }), "No capsule mesh to fall back to.");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        // ---------------------------------------------------------------- mass fields
+
+        /// <summary>
+        /// The interior of a rock field draws the <c>XMass</c> family and its rim draws the ordinary one.
+        /// Driven through the renderer's own chunk path on a small map of real view values, then read back
+        /// from what it batched, so the grid, the family choice and the batch key are all under test.
+        /// </summary>
+        [Test]
+        public void ACellSurroundedOnAllFourSidesDrawsTheMassFamilyAndTheFieldsRimDoesNot()
+        {
+            RequireSandstoneMassArt();
+            var map = new TestMap();
+            map.Fill("Sandstone", 1, 1, 3, 3);   // a 3x3 field inside chunk 0
+
+            WithRenderer(map, renderer =>
+            {
+                Assert.AreEqual("SandstoneMass", FamilyDrawnAt(renderer, 2, 2), "The one cell with rock on all four sides.");
+                for (int z = 1; z <= 3; z++)
+                {
+                    for (int x = 1; x <= 3; x++)
+                    {
+                        if (x == 2 && z == 2) continue;
+                        Assert.AreEqual("Sandstone", FamilyDrawnAt(renderer, x, z), $"({x}, {z}) is on the field's edge.");
+                    }
+                }
+            });
+        }
+
+        /// <summary>Only the four orthogonal neighbours count: a missing diagonal changes nothing, a missing
+        /// or different orthogonal one does.</summary>
+        [Test]
+        public void OnlyTheFourOrthogonalNeighboursOfTheSameDefNameCount()
+        {
+            RequireSandstoneMassArt();
+            var map = new TestMap();
+            map.Fill("Sandstone", 1, 1, 3, 3);
+
+            map.Remove(1, 1);
+            WithRenderer(map, renderer =>
+                Assert.AreEqual("SandstoneMass", FamilyDrawnAt(renderer, 2, 2), "A diagonal neighbour is not one of the four."));
+
+            map.Set(2, 3, "Granite");
+            WithRenderer(map, renderer =>
+            {
+                Assert.AreEqual("Sandstone", FamilyDrawnAt(renderer, 2, 2), "A different rock to the north is not the same mass.");
+                Assert.AreEqual("Granite", FamilyDrawnAt(renderer, 2, 3));
+            });
+        }
+
+        /// <summary>A whole map of rock: the cells on the map's edge have no neighbour on one side, so they
+        /// keep the boulder; every other cell is interior, including those that sit on a chunk border.</summary>
+        [Test]
+        public void CellsOnTheMapEdgeAreNeverSurroundedAndChunkBordersAreNotEdges()
+        {
+            RequireSandstoneMassArt();
+            var map = new TestMap();
+            map.Fill("Sandstone", 0, 0, TestMap.Size - 1, TestMap.Size - 1);
+
+            WithRenderer(map, renderer =>
+            {
+                for (int z = 0; z < TestMap.Size; z++)
+                {
+                    for (int x = 0; x < TestMap.Size; x++)
+                    {
+                        bool mapEdge = x == 0 || z == 0 || x == TestMap.Size - 1 || z == TestMap.Size - 1;
+                        Assert.AreEqual(mapEdge ? "Sandstone" : "SandstoneMass", FamilyDrawnAt(renderer, x, z), $"({x}, {z})");
+                    }
+                }
+            });
+        }
+
+        /// <summary>The rule is the suffix, not a list of rocks: a defName with no <c>XMass</c> art keeps its
+        /// own family however it is surrounded.</summary>
+        [Test]
+        public void ADefNameWithNoMassArtDrawsItsOrdinaryFamilyEvenWhenSurrounded()
+        {
+            VisualRegistry.Reload();
+            Assert.IsFalse(VisualRegistry.Has("Wall" + MapRenderer.MassSuffix), "Precondition: there is no WallMass art.");
+            var map = new TestMap();
+            map.Fill("Wall", 1, 1, 3, 3);
+
+            WithRenderer(map, renderer => Assert.AreEqual("Wall", FamilyDrawnAt(renderer, 2, 2)));
+        }
+
+        [Test]
+        public void RemovingANeighbourFlipsTheCellBackToTheOrdinaryFamily()
+        {
+            RequireSandstoneMassArt();
+            var map = new TestMap();
+            map.Fill("Sandstone", 1, 1, 3, 3);
+
+            WithRenderer(map, renderer =>
+            {
+                Assert.AreEqual("SandstoneMass", FamilyDrawnAt(renderer, 2, 2));
+
+                map.Remove(2, 3);
+                Rebuild(renderer, map, 0);
+                Assert.AreEqual("Sandstone", FamilyDrawnAt(renderer, 2, 2), "Mined to the north: no longer surrounded.");
+                Assert.IsNull(FamilyDrawnAt(renderer, 2, 3), "And the mined rock is gone.");
+
+                map.Set(2, 3, "Sandstone");
+                Rebuild(renderer, map, 0);
+                Assert.AreEqual("SandstoneMass", FamilyDrawnAt(renderer, 2, 2), "Rock back: surrounded again.");
+            });
+        }
+
+        /// <summary>
+        /// The stale-edge defect a per-chunk rebuild invites. (3, 2) is in chunk 0 and its east neighbour
+        /// (4, 2) is in chunk 1. Mining (4, 2) moves only chunk 1's version, so only chunk 1 arrives; chunk
+        /// 0's cell must still go back to the boulder.
+        /// </summary>
+        [Test]
+        public void RemovingANeighbourAcrossAChunkBorderFlipsTheCellInTheOtherChunk()
+        {
+            RequireSandstoneMassArt();
+            var map = new TestMap();
+            map.Fill("Sandstone", 2, 1, 5, 3);   // spans the border between chunk 0 (x 0..3) and chunk 1 (x 4..7)
+
+            WithRenderer(map, renderer =>
+            {
+                Assert.AreEqual("SandstoneMass", FamilyDrawnAt(renderer, 3, 2), "Precondition: surrounded, across the border.");
+                Assert.AreEqual("SandstoneMass", FamilyDrawnAt(renderer, 4, 2));
+
+                map.Remove(4, 2);
+                Rebuild(renderer, map, 1);   // chunk 1 only, as a delta would deliver it
+                Assert.AreEqual("Sandstone", FamilyDrawnAt(renderer, 3, 2),
+                    "Chunk 0 was not sent again, but its cell lost a neighbour in chunk 1 and must not keep a stale slab.");
+
+                map.Set(4, 2, "Sandstone");
+                Rebuild(renderer, map, 1);
+                Assert.AreEqual("SandstoneMass", FamilyDrawnAt(renderer, 3, 2), "And back again when the rock returns.");
+            });
+        }
+
+        /// <summary>Which slab a cell gets is a pure function of its thing id, the same path as every other
+        /// variant: stable across rebuilds, and not one slab repeated.</summary>
+        [Test]
+        public void TheMassVariantIsChosenByThingIdAndIsStableAcrossRebuilds()
+        {
+            RequireSandstoneMassArt();
+            var map = new TestMap();
+            map.Fill("Sandstone", 0, 0, TestMap.Size - 1, TestMap.Size - 1);
+
+            WithRenderer(map, renderer =>
+            {
+                var variants = new HashSet<string>();
+                var first = new Dictionary<Vector2Int, string>();
+                for (int z = 1; z < TestMap.Size - 1; z++)
+                {
+                    for (int x = 1; x < TestMap.Size - 1; x++)
+                    {
+                        string key = KeyDrawnAt(renderer, x, z);
+                        Assert.AreEqual(VisualRegistry.Resolve("SandstoneMass", TestMap.ThingIdAt(x, z)).name, key,
+                            $"({x}, {z}) should draw the variant its thing id selects.");
+                        variants.Add(key);
+                        first[new Vector2Int(x, z)] = key;
+                    }
+                }
+                Assert.Greater(variants.Count, 1, "Every interior cell drew the same slab.");
+
+                for (int index = 0; index < TestMap.ChunkCount; index++) Rebuild(renderer, map, index);
+                foreach (KeyValuePair<Vector2Int, string> kv in first)
+                {
+                    Assert.AreEqual(kv.Value, KeyDrawnAt(renderer, kv.Key.x, kv.Key.y), $"{kv.Key} changed slab on a rebuild.");
+                }
+            });
+        }
+
+        /// <summary>
+        /// The defect only the screen showed. An swm-built model (SandstoneMass, CollapsedRocks) keeps its
+        /// unit and axis conversion on the prefab's child, a 100x scale and a quarter turn about X, where the
+        /// original pipeline bakes it into the vertices. Drawing the bare mesh put every slab on the map at
+        /// a hundredth of its size, so a field's interior drew as a hole. Whatever is drawn on a cell must
+        /// stand on that cell, on the ground, at about a cell's size.
+        /// </summary>
+        [Test]
+        public void ASlabAndABoulderEachStandOnTheirOwnCellAtCellSize()
+        {
+            RequireSandstoneMassArt();
+            var map = new TestMap();
+            map.Fill("Sandstone", 1, 1, 3, 3);
+
+            WithRenderer(map, renderer =>
+            {
+                // (2, 2) is the slab; (1, 2) is a boulder on the rim.
+                foreach (Vector2Int cell in new[] { new Vector2Int(2, 2), new Vector2Int(1, 2) })
+                {
+                    string what = $"{FamilyDrawnAt(renderer, cell.x, cell.y)} on ({cell.x}, {cell.y})";
+                    Bounds b = BoundsDrawnAt(renderer, cell.x, cell.y);
+
+                    Assert.AreEqual(cell.x + 0.5f, b.center.x, 0.1f, $"{what} is not centred on its cell in x.");
+                    Assert.AreEqual(cell.y + 0.5f, b.center.z, 0.1f, $"{what} is not centred on its cell in z.");
+                    Assert.AreEqual(0f, b.min.y, 0.02f, $"{what} does not rest on the ground.");
+                    Assert.That(b.size.x, Is.InRange(0.6f, 1.02f), $"{what} is {b.size.x:F3} cells wide.");
+                    Assert.That(b.size.z, Is.InRange(0.6f, 1.02f), $"{what} is {b.size.z:F3} cells deep.");
+                    Assert.That(b.size.y, Is.InRange(0.5f, 1.1f), $"{what} is {b.size.y:F3} cells tall.");
+                }
+            });
+        }
+
+        /// <summary>
+        /// The turn is a pure function of the thing id, as the variant is, and the two must not move
+        /// together: every one of the sixteen variant and turn pairings has to turn up over a run of
+        /// consecutive ids, or the turn adds nothing a variant did not already say.
+        /// </summary>
+        [Test]
+        public void TheMassTurnIsAPureFunctionOfTheThingIdAndIndependentOfTheVariant()
+        {
+            RequireSandstoneMassArt();
+            Assert.AreEqual(4, VisualRegistry.VariantCount("SandstoneMass"), "Precondition: four slab variants.");
+
+            foreach (int id in new[] { 0, 1, 2, 1000, 12987, -1, int.MaxValue, int.MinValue })
+            {
+                int turn = MapRenderer.MassTurn(id);
+                Assert.That(turn, Is.InRange(0, 3), $"Thing {id}: a turn is 0 to 3 quarter turns.");
+                Assert.AreEqual(turn, MapRenderer.MassTurn(id), $"Thing {id} must always turn the same way.");
+            }
+
+            var pairings = new HashSet<string>();
+            for (int id = 1000; id < 1256; id++)
+            {
+                pairings.Add(VisualRegistry.Resolve("SandstoneMass", id).name + " turned " + MapRenderer.MassTurn(id));
+            }
+            Assert.AreEqual(16, pairings.Count,
+                "Over 256 consecutive ids every variant should appear at every turn; the turn is tied to the variant.");
+        }
+
+        /// <summary>A slab is drawn turned by its id; a boulder on the rim keeps the thing's own facing, and
+        /// a rebuild turns nothing again.</summary>
+        [Test]
+        public void ASlabIsTurnedByItsThingIdAndABoulderIsNot()
+        {
+            RequireSandstoneMassArt();
+            var map = new TestMap();
+            map.Fill("Sandstone", 0, 0, TestMap.Size - 1, TestMap.Size - 1);
+
+            WithRenderer(map, renderer =>
+            {
+                var turns = new HashSet<int>();
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    for (int z = 0; z < TestMap.Size; z++)
+                    {
+                        for (int x = 0; x < TestMap.Size; x++)
+                        {
+                            bool slab = FamilyDrawnAt(renderer, x, z) == "SandstoneMass";
+                            int expected = slab ? MapRenderer.MassTurn(TestMap.ThingIdAt(x, z)) : 0;
+                            Assert.AreEqual(expected, QuarterTurnsDrawnAt(renderer, x, z),
+                                $"({x}, {z}) is a {(slab ? "slab" : "boulder")}, pass {pass}.");
+                            if (slab) turns.Add(expected);
+                        }
+                    }
+
+                    for (int index = 0; index < TestMap.ChunkCount; index++) Rebuild(renderer, map, index);
+                }
+                Assert.Greater(turns.Count, 1, "Every slab was turned the same way.");
+            });
+        }
+
+        // ---------------------------------------------------------------- the child transform, on every path
+
+        /// <summary>
+        /// A pawn's model goes through the same child transform a thing's does. No race is swm-built today,
+        /// so an swm-built rock stands in for one: standing, it is on its cell, on the ground, at size, not a
+        /// hundredth of it; lying, its back rests on the ground. A baked model draws exactly as it did.
+        /// </summary>
+        [Test]
+        public void APawnModelDrawsThroughItsPrefabChildsTransformStandingAndLying()
+        {
+            VisualRegistry.Reload();
+            var go = new GameObject("MapRendererTests");
+            try
+            {
+                MapRenderer renderer = go.AddComponent<MapRenderer>();
+                string key = KeyWithAChildTransform(renderer);
+                var pos = new Vector3(12.5f, 0f, 7.5f);
+
+                Bounds standing = Through(PawnMatrix(renderer, key, pos, 90f, 1f, lying: false), MeshOf(renderer, key).bounds);
+                Assert.AreEqual(pos.x, standing.center.x, 0.2f, $"'{key}' is not standing on its cell in x.");
+                Assert.AreEqual(pos.z, standing.center.z, 0.2f, $"'{key}' is not standing on its cell in z.");
+                Assert.AreEqual(0f, standing.min.y, 0.02f, $"'{key}' does not stand on the ground.");
+                Assert.That(Mathf.Max(standing.size.x, standing.size.z), Is.InRange(0.3f, 1.2f),
+                    $"'{key}' drew {standing.size} cells across: its child transform was not applied.");
+
+                Bounds lying = Through(PawnMatrix(renderer, key, pos, 90f, 1f, lying: true), MeshOf(renderer, key).bounds);
+                Assert.AreEqual(0f, lying.min.y, 0.02f, $"'{key}' lying down: its back must rest on the ground.");
+                Assert.That(Mathf.Max(lying.size.x, lying.size.z), Is.InRange(0.3f, 1.2f), $"'{key}' lying drew {lying.size}.");
+
+                // A model with its transform baked in: the matrix is what it was before the child transform
+                // was applied at all, to the last bit.
+                if (VisualRegistry.VariantCount("Sandstone") == 0) Assert.Ignore("No baked model imported to compare against.");
+                string baked = (string)Invoke(renderer, "BatchKeyFor", "Sandstone", 0);
+                Assert.AreEqual(Matrix4x4.identity, (Matrix4x4)Invoke(renderer, "ModelMatrixFor", baked), "Precondition: Sandstone is baked.");
+
+                Quaternion yaw = Quaternion.Euler(0f, 90f, 0f);
+                Assert.AreEqual(Matrix4x4.TRS(pos, yaw, Vector3.one * 1.5f), PawnMatrix(renderer, baked, pos, 90f, 1.5f, lying: false),
+                    "A baked model standing must not move.");
+
+                Vector3 down = pos - yaw * new Vector3(0f, 0f, 0.5f * 1.5f);
+                down.y = MeshOf(renderer, baked).bounds.max.z * 1.5f;
+                Assert.AreEqual(Matrix4x4.TRS(down, yaw * Quaternion.Euler(90f, 0f, 0f), Vector3.one * 1.5f),
+                    PawnMatrix(renderer, baked, pos, 90f, 1.5f, lying: true), "A baked model lying must not move.");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        /// <summary>The placement ghost likewise: an swm-built model on its cell at size, a baked one exactly
+        /// where it was placed, and the fallback cube lifted half its height as before.</summary>
+        [Test]
+        public void AGhostDrawsThroughItsPrefabChildsTransform()
+        {
+            VisualRegistry.Reload();
+            var go = new GameObject("MapRendererTests");
+            try
+            {
+                MapRenderer renderer = go.AddComponent<MapRenderer>();
+                string key = KeyWithAChildTransform(renderer);
+                Matrix4x4 placement = MapRenderer.GhostMatrix(new Vector3Int(5, 0, 6), 1);
+
+                Bounds ghost = Through((Matrix4x4)Invoke(renderer, "GhostMeshMatrix", placement, key, false), MeshOf(renderer, key).bounds);
+                Assert.AreEqual(5.5f, ghost.center.x, 0.2f, $"'{key}' ghost is not on its cell in x.");
+                Assert.AreEqual(6.5f, ghost.center.z, 0.2f, $"'{key}' ghost is not on its cell in z.");
+                Assert.AreEqual(0f, ghost.min.y, 0.02f, $"'{key}' ghost does not stand on the ground.");
+                Assert.That(Mathf.Max(ghost.size.x, ghost.size.z), Is.InRange(0.3f, 1.2f),
+                    $"'{key}' ghost drew {ghost.size} cells across: its child transform was not applied.");
+
+                Assert.AreEqual(placement * Matrix4x4.Translate(new Vector3(0f, 0.5f, 0f)),
+                    (Matrix4x4)Invoke(renderer, "GhostMeshMatrix", placement, "Zzyzx_NoArt", true),
+                    "The fallback cube is still lifted half its height.");
+
+                if (VisualRegistry.VariantCount("Sandstone") == 0) Assert.Ignore("No baked model imported to compare against.");
+                string baked = (string)Invoke(renderer, "BatchKeyFor", "Sandstone", 0);
+                Assert.AreEqual(placement, (Matrix4x4)Invoke(renderer, "GhostMeshMatrix", placement, baked, false),
+                    "A baked model's ghost must not move.");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
         // ---------------------------------------------------------------- the seam, structurally
 
         /// <summary>
@@ -224,6 +804,270 @@ namespace SimWorldHost.Tests
         }
 
         // ---------------------------------------------------------------- helpers
+
+        private static void RequireSandstoneMassArt()
+        {
+            VisualRegistry.Reload();
+            if (VisualRegistry.VariantCount("Sandstone") == 0 || VisualRegistry.VariantCount("Sandstone" + MapRenderer.MassSuffix) == 0)
+            {
+                Assert.Ignore("No Sandstone or SandstoneMass art imported; the mass rule has nothing to draw.");
+            }
+        }
+
+        /// <summary>Builds every chunk of <paramref name="map"/> on a fresh renderer, in index order as the
+        /// first capture does, then hands it to <paramref name="check"/>.</summary>
+        private static void WithRenderer(TestMap map, Action<MapRenderer> check)
+        {
+            var go = new GameObject("MapRendererTests");
+            try
+            {
+                MapRenderer renderer = go.AddComponent<MapRenderer>();
+                Invoke(renderer, "SizeMassGrid", TestMap.Size, TestMap.Size, TestMap.ChunksX);
+                for (int index = 0; index < TestMap.ChunkCount; index++) Rebuild(renderer, map, index);
+                check(renderer);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        private static void Rebuild(MapRenderer renderer, TestMap map, int chunkIndex)
+        {
+            Invoke(renderer, "RebuildChunk", map.Chunk(chunkIndex));
+        }
+
+        /// <summary>The art family drawn on a cell (the batch key with its variant suffix stripped), or null
+        /// when nothing is drawn there.</summary>
+        private static string FamilyDrawnAt(MapRenderer renderer, int x, int z)
+        {
+            string key = KeyDrawnAt(renderer, x, z);
+            return key == null ? null : VisualRegistry.BaseNameOf(key);
+        }
+
+        /// <summary>The batch key holding an instance centred on cell (x, z), read from what the renderer
+        /// batched per chunk. Fails if the cell is drawn twice.</summary>
+        private static string KeyDrawnAt(MapRenderer renderer, int x, int z)
+        {
+            return KeyDrawnAt(renderer, x, z, out _);
+        }
+
+        /// <summary>The world-space box of what is drawn on cell (x, z): its mesh's bounds through the
+        /// instance matrix the renderer batched for it.</summary>
+        private static Bounds BoundsDrawnAt(MapRenderer renderer, int x, int z)
+        {
+            string key = KeyDrawnAt(renderer, x, z, out Matrix4x4 matrix);
+            Assert.IsNotNull(key, $"Nothing is drawn on ({x}, {z}).");
+            return Through(matrix, MeshOf(renderer, key).bounds);
+        }
+
+        /// <summary>How many quarter turns about Y the model on cell (x, z) is drawn at, 0 to 3: the instance
+        /// matrix with the model's own child transform taken back off, read by where it sends forward.</summary>
+        private static int QuarterTurnsDrawnAt(MapRenderer renderer, int x, int z)
+        {
+            string key = KeyDrawnAt(renderer, x, z, out Matrix4x4 matrix);
+            Assert.IsNotNull(key, $"Nothing is drawn on ({x}, {z}).");
+
+            Matrix4x4 placed = matrix * ((Matrix4x4)Invoke(renderer, "ModelMatrixFor", key)).inverse;
+            Vector3 forward = placed.MultiplyVector(Vector3.forward);
+            float yaw = Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg;
+            Assert.AreEqual(0f, Mathf.DeltaAngle(yaw, Mathf.Round(yaw / 90f) * 90f), 0.01f, $"({x}, {z}) is turned {yaw} degrees, not a quarter turn.");
+            return ((Mathf.RoundToInt(yaw / 90f) % 4) + 4) % 4;
+        }
+
+        private static Mesh MeshOf(MapRenderer renderer, string key) => (Mesh)Invoke(renderer, "MeshFor", key);
+
+        /// <summary>The batch key of a model whose visual child is not at identity, which is how an swm-built
+        /// FBX imports. Ignores the test when no such model is in the project.</summary>
+        private static string KeyWithAChildTransform(MapRenderer renderer)
+        {
+            foreach (string defName in new[] { "CollapsedRocks", "SandstoneMass" })
+            {
+                if (VisualRegistry.VariantCount(defName) == 0) continue;
+                string key = (string)Invoke(renderer, "BatchKeyFor", defName, 0);
+                if ((Matrix4x4)Invoke(renderer, "ModelMatrixFor", key) != Matrix4x4.identity) return key;
+            }
+
+            Assert.Ignore("No model with a transform on its visual child is imported; nothing to draw at the wrong size.");
+            return null;
+        }
+
+        /// <summary>The instance matrix the pawn path batches for a model at <paramref name="pos"/>,
+        /// through the renderer's own <c>AddPawnModel</c>.</summary>
+        private static Matrix4x4 PawnMatrix(MapRenderer renderer, string key, Vector3 pos, float yaw, float bodySize, bool lying)
+        {
+            Type drawType = typeof(MapRenderer).GetNestedType("PawnDraw", BindingFlags.NonPublic);
+            Assert.IsNotNull(drawType, "MapRenderer.PawnDraw is what the pawn path draws from; rename it here too.");
+            object draw = Activator.CreateInstance(drawType, true);
+            drawType.GetField("ModelKey").SetValue(draw, key);
+            drawType.GetField("BodySize").SetValue(draw, bodySize);
+            drawType.GetField("Yaw").SetValue(draw, yaw);
+            drawType.GetField("Lying").SetValue(draw, lying);
+
+            Invoke(renderer, "AddPawnModel", draw, pos);
+
+            FieldInfo field = typeof(MapRenderer).GetField("_pawnModelBatches", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.IsNotNull(field, "MapRenderer._pawnModelBatches is where pawn models are batched; rename it here too.");
+            List<Matrix4x4> list = ((Dictionary<string, List<Matrix4x4>>)field.GetValue(renderer))[key];
+            return list[list.Count - 1];
+        }
+
+        /// <summary>The world-space box of <paramref name="local"/> through <paramref name="matrix"/>.</summary>
+        private static Bounds Through(Matrix4x4 matrix, Bounds local)
+        {
+            var world = new Bounds(matrix.MultiplyPoint3x4(local.min), Vector3.zero);
+            for (int corner = 1; corner < 8; corner++)
+            {
+                world.Encapsulate(matrix.MultiplyPoint3x4(new Vector3(
+                    (corner & 1) != 0 ? local.max.x : local.min.x,
+                    (corner & 2) != 0 ? local.max.y : local.min.y,
+                    (corner & 4) != 0 ? local.max.z : local.min.z)));
+            }
+            return world;
+        }
+
+        private static string KeyDrawnAt(MapRenderer renderer, int x, int z, out Matrix4x4 matrix)
+        {
+            matrix = Matrix4x4.identity;
+            FieldInfo field = typeof(MapRenderer).GetField("_chunkBatches", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.IsNotNull(field, "MapRenderer._chunkBatches is where a chunk's instances live; rename it here too.");
+            var chunks = (Dictionary<int, Dictionary<string, List<Matrix4x4>>>)field.GetValue(renderer);
+
+            string found = null;
+            foreach (KeyValuePair<int, Dictionary<string, List<Matrix4x4>>> chunk in chunks)
+            {
+                foreach (KeyValuePair<string, List<Matrix4x4>> batch in chunk.Value)
+                {
+                    foreach (Matrix4x4 m in batch.Value)
+                    {
+                        Vector3 at = m.GetColumn(3);
+                        if (Mathf.Abs(at.x - (x + 0.5f)) > 1e-4f || Mathf.Abs(at.z - (z + 0.5f)) > 1e-4f) continue;
+                        Assert.IsNull(found, $"Cell ({x}, {z}) is drawn twice: '{found}' and '{batch.Key}'.");
+                        found = batch.Key;
+                        matrix = m;
+                    }
+                }
+            }
+            return found;
+        }
+
+        /// <summary>
+        /// An 8x8 map in four 4x4 chunks, row-major like the tracker's: chunk 0 is x 0..3, z 0..3; chunk 1
+        /// is x 4..7, z 0..3. One single-cell thing per cell at most. The view types have internal
+        /// constructors, so they are built by reflection, matching parameters by name.
+        /// </summary>
+        private sealed class TestMap
+        {
+            public const int Size = 8;
+            public const int Edge = 4;
+            public const int ChunksX = Size / Edge;
+            public const int ChunkCount = ChunksX * ChunksX;
+
+            private readonly string[] _cells = new string[Size * Size];
+
+            public static int ThingIdAt(int x, int z) => 1000 + z * Size + x;
+
+            public void Set(int x, int z, string defName) => _cells[z * Size + x] = defName;
+
+            public void Remove(int x, int z) => _cells[z * Size + x] = null;
+
+            public void Fill(string defName, int minX, int minZ, int maxX, int maxZ)
+            {
+                for (int z = minZ; z <= maxZ; z++)
+                {
+                    for (int x = minX; x <= maxX; x++) Set(x, z, defName);
+                }
+            }
+
+            public MapViewChunk Chunk(int index)
+            {
+                int minX = index % ChunksX * Edge;
+                int minZ = index / ChunksX * Edge;
+
+                var things = new List<ThingView>();
+                for (int z = minZ; z < minZ + Edge; z++)
+                {
+                    for (int x = minX; x < minX + Edge; x++)
+                    {
+                        string defName = _cells[z * Size + x];
+                        if (defName != null) things.Add(Thing(ThingIdAt(x, z), defName, x, z));
+                    }
+                }
+
+                return (MapViewChunk)Construct(typeof(MapViewChunk), name =>
+                {
+                    switch (name)
+                    {
+                        case "index": return index;
+                        case "rect": return new CellRect(minX, minZ, Edge, Edge);
+                        case "things": return things;
+                        default: return null;
+                    }
+                });
+            }
+
+            private static ThingView Thing(int thingId, string defName, int x, int z)
+            {
+                return (ThingView)Construct(typeof(ThingView), name =>
+                {
+                    switch (name)
+                    {
+                        case "thingId": return thingId;
+                        case "defName": return defName;
+                        case "position":
+                        case "occupiedMin": return new IntVec3(x, 0, z);
+                        case "occupiedSize": return new IntVec2(1, 1);
+                        case "stackCount": return 1;
+                        case "category": return ThingCategory.Building;
+                        case "healthFraction":
+                        case "buildProgress": return 1f;
+                        default: return null;
+                    }
+                });
+            }
+
+            /// <summary>Calls <paramref name="type"/>'s one internal constructor; a parameter
+            /// <paramref name="valueFor"/> does not name takes its type's default.</summary>
+            private static object Construct(Type type, Func<string, object> valueFor)
+            {
+                ConstructorInfo[] ctors = type.GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic);
+                Assert.AreEqual(1, ctors.Length, $"{type.Name} should have exactly one internal constructor.");
+
+                ParameterInfo[] parameters = ctors[0].GetParameters();
+                var args = new object[parameters.Length];
+                for (int i = 0; i < parameters.Length; i++)
+                {
+                    Type t = parameters[i].ParameterType;
+                    args[i] = valueFor(parameters[i].Name) ?? (t.IsValueType ? Activator.CreateInstance(t) : null);
+                }
+                return ctors[0].Invoke(args);
+            }
+        }
+
+        /// <summary>The lookups are private on purpose; the test reaches them by name rather than widen them.</summary>
+        private static object Invoke(MapRenderer renderer, string method, params object[] args)
+        {
+            MethodInfo m = typeof(MapRenderer).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.IsNotNull(m, $"MapRenderer.{method} is the renderer's own lookup; rename it here too.");
+            return m.Invoke(renderer, args);
+        }
+
+        private static string FirstWithVariants(params string[] defNames)
+        {
+            foreach (string defName in defNames)
+            {
+                if (VisualRegistry.VariantCount(defName) >= 2) return defName;
+            }
+            return null;
+        }
+
+        private static void AssertIsVisualMesh(Mesh mesh, string key)
+        {
+            Assert.IsNotNull(mesh, $"'{key}' drew nothing.");
+            Assert.AreNotSame(VisualRegistry.FallbackMesh, mesh, $"'{key}' has art but drew the fallback cube.");
+            Assert.IsFalse(mesh.name.StartsWith("UCX_") || mesh.name.StartsWith("UBX_"),
+                $"'{key}' drew its collision hull '{mesh.name}' instead of its visual mesh.");
+        }
 
         private static void AssertHueNear(string defName, float expected)
         {
