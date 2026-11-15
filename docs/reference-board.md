@@ -3,6 +3,8 @@
 > **Aesthetic Target:** Timberborn adapted to settlement on sloped terrain.  
 > **Authority:** `AGENTS.md` §3 & §11 Step 2, approved in Lane Zero closeout (`docs/after-lane-0.md`).
 
+> **Update 2026-10-06:** the target is now "two registers" (soft warm-earth land, crisp dark-trimmed settlement), per `simWorld.Model/orders/MANIFEST.md` and the host brief section 3, which supersede the Timberborn target below. The Timberborn material hexes in section 2 are superseded by the palette atlas (`Assets/Art/Palette/Palette.png` through `M_Palette.mat`). The original board is kept as history.
+
 ![Timberborn Aesthetic Reference](timberborn_reference.jpg)
 
 ---
@@ -42,6 +44,8 @@ All shaders and material assets must align with these base tonal targets to main
 
 ## 3. Lighting Specification (Lane 1 Contract)
 
+> Sun yaw and ambient colours below are the original contract; the committed values are the lane-1 recalibration in `docs/lane-1-closeout.md` section 2B.
+
 ### Key Directional Sun
 - **Rotation**: Pitch `35°`, Yaw `45°` (matches isometric camera angle to cast soft shadows across map X/Z).
 - **Color**: Warm golden sunlight, `#FFF1D6` (Color Temperature: `~5400 K`).
@@ -61,6 +65,8 @@ All shaders and material assets must align with these base tonal targets to main
 ## 4. Post-Processing & Camera Pipeline (URP Volume)
 
 Configured via `Assets/Settings/GlobalVolumeProfile.asset` assigned to a scene `Global Volume`:
+
+> SSAO, exposure and contrast values below are the original contract; the committed values are the lane-1 recalibration in `docs/lane-1-closeout.md` section 2B.
 
 | Volume Override | Setting | Value | Rationale |
 | :--- | :--- | :--- | :--- |

@@ -69,7 +69,11 @@ change and no shared file edited** — the variant suffix convention (`Sandstone
 
 That is the single highest-value asset in the project and it is one model.
 
+*Delivered: the sandstone rocks retired the fallback cubes (REQ-002).*
+
 ## The prerequisite nobody has done yet
+
+*Done since: `docs/reference-board.md`, itself superseded on 2026-10-06 by the two-register statement in `simWorld.Model/orders/MANIFEST.md`.*
 
 `AGENTS.md` §11 step 2, still outstanding:
 

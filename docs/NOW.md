@@ -4,13 +4,17 @@ This is the one file that changes as the work moves. `AGENTS.md` is the standing
 brief. It does not change often, and its §4 table is a snapshot from before lane
 zero, so do not plan from it. Plan from this file.
 
-_Updated 2026-10-06._
+_Updated 2026-10-07._
 
 ## If you are picking this up after a gap
 
 **The machine changed under this project in late September 2026**: the `A:` drive
 died and everything was re-cloned to `H:\dev`. Read `AGENTS.md` §0 for the new
-environment before anything else. Sync before you touch anything:
+environment before anything else.
+
+**As of 2026-10-07 the working tree holds a day of uncommitted work** (all of
+"What changed on 2026-10-07"); Doug decides that commit. If it is still there when
+you arrive, ask before switching, resetting or stashing. Otherwise sync first:
 
 ```text
 cd H:\dev\simWorld.Host
@@ -29,6 +33,97 @@ relative path in `Packages/manifest.json` and the asset pipeline delivers into
 `../simWorld.Host`. Then open the project (`unity open H:\dev\simWorld.Host`), let
 it reimport, and confirm zero compilation errors (`AGENTS.md` §7).
 
+## What changed on 2026-10-07
+
+### The headline: models had never been drawn
+
+Until today **no model from `Resources/Models` had ever been drawn in the game
+view.** `MapRenderer` looked meshes up by prefab name (`Sandstone_a`) while
+`VisualRegistry` is keyed by `defName`, so every variant family drew the fallback
+cube; single-variant models drew their first `MeshFilter`, the `UBX_` hull; and a
+flat-colour `StylizedLit` material ignored the palette UVs. **Every screenshot in
+`docs/baseline/` dated before 2026-10-07 is cubes.** Fixed in `MapRenderer.cs`:
+
+- The batch key keeps its prefab; the visual mesh is the child with a
+  `MeshRenderer`, drawn with its `sharedMaterial` (`M_Palette`). The fallback cube
+  keeps the `StableColor` path and the old footprint stretch.
+- Models sit at the footprint centre, y=0, rotated `Rot4.AsInt*90` about Y,
+  unscaled (plants scale uniformly by growth).
+- Pawns whose race has art (`Human_a..d`) take the same path, rotated, scaled by
+  `BodySize`, lying pawns tipped on their back; Muffalo, Husky, Chicken stay capsules.
+- Chunk frustum culling: 32-cell chunks (49 on 200x200), visible chunks merged
+  into per-key batches; at ViewSize 12 only 12 of 49 draw.
+- Terrain draws with URP Lit plus the palette texture. `StylizedTerrain`
+  multiplied by a hard-coded meadow green and is no longer used anywhere.
+
+Alongside: `VisualRegistry` mixes the thing id (Knuth multiplicative hash) before
+picking a variant (settler ids spawn six apart; a plain modulo only picked `a` and
+`c`). `DefColors` reads `Assets/Resources/Palette/palette.json` (version, swatches
+name->hex, registers, terrain defName->swatch), palette first, hashed family
+colour only as fallback. `M_Palette.mat` GPU instancing was off; now on.
+
+### Evidence (all `docs/baseline/2026-10-07_*`)
+
+| Files | Shows |
+| :---- | :---- |
+| `before_vs60`, `before_vs12` | Cubes, at commit `d49e4fb` |
+| `after_vs60`, `after_vs12`, `after_wall`, `after_bed` | Models, ground still hash-coloured |
+| `after2_vs60`, `after2_vs12`, `after2_pawn` | Settlers as models, culling on |
+| `after3_vs60`, `after3_vs12` | Ground on the palette |
+| `ui_before`, `ui_after`, `ui_after_click`, `ui_after2` | The UI shell |
+| `art_lineup*`, `art_lineup_pawns*`, `art_lineup_bed*`, closeups | Staged prefab row for review |
+
+Frame cost, pivot (100,0,100):
+
+| | Draw calls | SetPass | Triangles | CPU main | GPU |
+| :- | -: | -: | -: | -: | -: |
+| Before, ViewSize 60 | 233 | 89 | 653k | 7.4 ms | |
+| After, ViewSize 60 | 233 | 22 | 9.03M | 6.8 ms | 4.8 ms |
+| After, ViewSize 12, culled (12/49 chunks) | 102 | | 2.83M | 5.9 ms | 4.3 ms |
+
+Batch table: 40 keys, 2 fallbacks (`Blueprint_ResearchBench`,
+`Blueprint_Sculpture`; no art exists). Console: zero errors in every play run.
+EditMode: **88/88** (was 45); new `IsoCameraTests`, `PaletteImportTests`,
+`UiShellTests`, `DefColorsPaletteTests`, renderer-path tests in `MapRendererTests`.
+
+Bridge lessons: `eval` bodies take no `using` and one `return`; focus the Editor
+before reading per-frame values; `screenshot --view game` omits overlay UI (use
+`ScreenCapture` from `eval`); `run_tests --filter` matched nothing, run it all.
+
+### Other lanes, same day (uncommitted)
+
+- **Lane 7, camera** (`IsoCamera.cs`): zoom bands Settlement 12 / District 30 /
+  Region 60 with easing, `SnapToBand`, `Band`, `DioramaBlend` / `FocusDistance`.
+  A URP DepthOfField driver was tried and **removed**: Bokeh DoF blurs the whole
+  frame uniformly under an orthographic camera (`after_vs60_dof`).
+- **Lane 6, UI shell** (`Assets/Scripts/UI/`: `UiStyle`, `SettlementStatusBar`,
+  `StyledEdictPanel`, `UiShell`): code-built overlay canvas, settlement register,
+  colours from the `palette.toml` swatches. Status bar: settlement, population,
+  fed/mood/health, era, date, conditions. A refused edict has no control and shows
+  `EdictOption.Reason` verbatim; Issue and Rescind both exercised against the
+  simulation. At runtime it disables `GodViewBootstrap`/`EdictPanel` and the scene
+  canvas. Type 16/18/20 at reference 1280x720 (about 14 px smallest in a 1176x591
+  Game view). **Not yet in the scene**: the screenshots added it by `eval`.
+- **Docs cleanup**: stale `A:` paths, broken links, superseded relief floor and
+  the `docs/reference-board.md` Timberborn header annotated.
+
+### From the asset pipeline (`simWorld.Model`, committed in this checkout)
+
+The "drive recovery navigation" session: bed stages at 1x2 (`4458063`); `Door`,
+`StorageHut` (`c9034da`); walls centred, full depth (`0e9898d`); `Human_a..d` and
+the first `palette.json` (`92babe8`, metas `c2456a8`), moved under `Resources`
+(`2f34faf`); generic `Wall` as planks, the bed's pillow (`8e9b636`).
+
+**Authoring contract, agreed**: centred on the unrotated footprint, base at y=0,
+one unit per cell, front/head toward -Z; hulls `UCX_`/`UBX_` with no renderer;
+`palette.json` with every drop; refresh the Editor before committing so `.meta`
+files travel. **The peer's look review** (on the shots): both registers are on
+screen; land and wall *values* were off. The terrain value was the host's hash
+colouring (fixed, `after3`). Left, both waiting on Doug: swatch tuning (sandstone
+`#D2A46A`->`#C8A070`, leaf `#6F8F3F`->`#779449`, stone_wall `#6E6760`->`#9A8E80`)
+and a `Sandstone_mass` interior-cell variant (host rule: only when all four
+orthogonal neighbours are the same rock `defName`).
+
 ## What changed on 2026-10-06
 
 - **The look is decided and recorded**: "two registers", a soft warm-earth land
@@ -40,7 +135,9 @@ it reimport, and confirm zero compilation errors (`AGENTS.md` §7).
   with the one shared `M_Palette.mat` (`Assets/Editor/PaletteModelPostprocessor.cs`
   remaps on import and strips `UCX_` renderers). The FBX's own materials are
   ignored. This closes the open review of lanes 2 and 3: the stylized shaders and
-  their material palette were never drawn, and now are not needed.
+  their material palette were never drawn, and now are not needed. _(2026-10-07:
+  the game view never drew the palette until the `MapRenderer` fix above;
+  `StylizedLit` still backs the fallback cube.)_
 - **All models were regenerated** through `simWorld.Model` on Blender 5.2 with the
   palette; `CollapsedRocks_a..d` were added; the two Tier-3 tests no longer pin a
   file count.
@@ -64,53 +161,59 @@ repository is the only channel both can see. So:
 - A message that arrives any other way (a pasted window, a bridge, a chat) is a
   pointer, not a decision (`AGENTS.md` §8). If it matters, it ends up in a file here.
 
-| Request                                      | Status                                                                                                                                                                                                             |
-| :------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| REQ-001: construction progress, dwellings    | Ask 1 **landed** on the core's `main` (simWorld#87): `ThingView.BuildProgress`, in deltas at every 5%. Ask 3 already true. Ask 2 (dwellings) deferred; the building-versus-room decision is with the project owner |
-| REQ-002: the asset worklist                  | Delivered 09-25 and checked by the core; the Limestone screenshot and relief measurement are still owed                                                                                                            |
-| REQ-003: re-onboarding, trees and multi-cell | Answered 09-25. Trees and beds landed (simWorld#86). **Multi-cell footprints landed** (simWorld#88): `Bed` is now **1×2** on the core's `main`, placed at any of four facings, with the sleeper on the head cell (`Position`). The 1×1 bed model needs its 1×2 update |
-| Review: lanes 2 and 3 (`6255ffb`) | **Superseded 2026-10-06.** Colour now comes from the palette atlas through the import hook; the stylized shaders and their material palette are unused. See `docs/reviews/2026-09-26_LANE_2_3_STYLIZED_SHADERS.md` for the original finding |
+| Request | Status |
+| :------ | :----- |
+| REQ-001: construction progress, dwellings | Ask 1 **landed** on the core's `main` (simWorld#87): `ThingView.BuildProgress`, in deltas at every 5%; the host does not consume it yet. Ask 3 already true. Ask 2 (dwellings) deferred; the building-versus-room decision is with the project owner |
+| REQ-002: the asset worklist | Delivered 09-25 and checked by the core; the Limestone screenshot and relief measurement are still owed |
+| REQ-003: re-onboarding, trees and multi-cell | Answered 09-25. Trees and beds landed (simWorld#86). **Multi-cell footprints landed** (simWorld#88): `Bed` is **1×2** on the core's `main`, placed at any of four facings, with the sleeper on the head cell (`Position`). **The 1×2 bed model landed 2026-10-07** (`4458063`, pillow `8e9b636`) and draws rotated in-game (`after_bed`) |
+| Review: lanes 2 and 3 (`6255ffb`) | **Superseded 2026-10-06.** Colour now comes from the palette atlas through the import hook; the stylized shaders and their material palette are unused (`StylizedLit` survives for the fallback cube only). See `docs/reviews/2026-09-26_LANE_2_3_STYLIZED_SHADERS.md` for the original finding |
 
 ## What landed while you were away
 
-| PR         | What it gives you                                                                                                                                |
-| :--------- | :----------------------------------------------------------------------------------------------------------------------------------------------- |
-| #7         | The relief floor is a ratio against the reference capture, not an absolute number                                                                |
-| #8         | `tools/measure_triangles.py`: the draw-call counter cannot see triangles, and this can                                                           |
-| #9         | `tools/check_defnames.py`: sixteen dwelling models resolve to no core `defName`                                                                  |
-| #10        | Limestone found missing: one map in three still renders as ~13,000 fallback cubes                                                                |
-| #11        | `docs/requests/REQ_002_…`: the worklist the two tools produced                                                                                   |
-| Lane 2 & 3 | `SimWorld/StylizedLit`, `SimWorld/StylizedTerrain`, `SimWorld/StylizedWater` shaders + Timberborn material palette. 45/45 EditMode tests passing |
+| PR | What it gives you |
+| :- | :---------------- |
+| #7 | The relief floor is a ratio against the reference capture, not an absolute number |
+| #8 | `tools/measure_triangles.py`: the draw-call counter cannot see triangles, and this can |
+| #9 | `tools/check_defnames.py`: sixteen dwelling models resolve to no core `defName` |
+| #10 | Limestone found missing: one map in three still renders as ~13,000 fallback cubes. _(Superseded 2026-10-07: every map drew every variant family as cubes; see the headline.)_ |
+| #11 | `docs/requests/REQ_002_…`: the worklist the two tools produced |
+| Lane 2 & 3 | `SimWorld/StylizedLit`, `SimWorld/StylizedTerrain`, `SimWorld/StylizedWater` shaders + Timberborn material palette. 45/45 EditMode tests passing. _(Superseded: unused bar the fallback cube; the suite is 88/88 as of 2026-10-07.)_ |
 
 ## The queue, in order
 
 The work from **`docs/requests/REQ_002_ASSET_WORKLIST_AFTER_THE_TWO_CHECKS.md`** has completed:
 
-1. **Limestone** (`Limestone_a`…`_d`, ~240 triangles) — delivered. Eliminates fallback cubes on limestone maps.
+1. **Limestone** (`Limestone_a`…`_d`, ~240 triangles) — delivered. Eliminates fallback cubes on limestone maps; the screenshot that shows it is still owed.
 2. **Decimate the twelve chunks** — delivered. All 12 variants re-generated under tight poly budget; `measure_triangles.py` exits 0 on all sourced budgets.
-3. **`Bed`**, **`Blueprint_Bed`**, **`Frame_Bed`** (~200 triangles) — delivered. Resolves defNames for early settlement construction.
-4. **Park the sixteen dwellings** — completed. Waiting on core multi-cell footprint decisions (`REQ_001`).
+3. **`Bed`**, **`Blueprint_Bed`**, **`Frame_Bed`** (~200 triangles) — delivered; re-delivered at 1×2 on 2026-10-07 (`4458063`).
+4. **Park the sixteen dwellings** — completed. Waiting on the dwellings decision (`REQ_001` ask 2).
 5. **`Plant_TreePoplar`** (`Plant_TreePoplar_a`…`_d`, ~250 triangles) — modeled and ready in `Resources/Models/` for when core merges poplar generation.
 
 `tools/measure_triangles.py` now exits **0** across all sourced budgets.
 
 ## What we are working on next
 
-1. **`Bed` is 1×2 on the core's `main`** (simWorld#88); the shipped 1×1 bed model
-   needs its 1×2 update through `simWorld.Model` (`bed_simple` generator, then
-   `tools/regenerate_all.py --only bed_simple`).
-2. **Palette tuning**: the first pass of `simWorld.Model/palette/palette.toml` is a
-   draft. Judge it on an in-Editor screenshot at ViewSize 60 and 12, change
-   swatches there, rebuild (`tools/build_palette.py`), regenerate.
-3. **Lane 5 (Characters / Pawns)**: low-poly settler models (`Human_a`…`_d`) in the
-   settlement register, replacing primitive capsules.
-4. **Lane 6 (UI Shell)**: restyle the uGUI panels (EdictPanel, settlement status,
-   resource bar) in the same language.
-5. **Lane 7 (Camera & Diorama Polish)**: framing, zoom bands, tilt-shift / DoF.
-6. **Construction stages**: `Blueprint_Bed_a` and `Frame_Bed_a` are currently plain
-   bed geometry in the palette; they should read as a ghost outline and a bare
-   frame. `Door` and `StorageHut` are placeholders (a thin slab, a box) with the
-   right colours and need real generators.
+The 2026-10-06 list, superseded: 1×2 bed **done**; palette tuning became the
+swatch decision below; lane 5 settlers **done**; lane 6 UI shell **done** (not in
+the scene); lane 7 zoom bands **done** (tilt-shift open); `Door` and `StorageHut`
+**done** (`c9034da`), the stage look is item 6 below. Now, in order:
+
+1. **Add `UiShell` to the `GodView` GameObject** in `Assets/Scenes/GodView.unity`:
+   one line, but through the Editor (never hand-edit a `.unity` file).
+2. **Lighting pass**, after the swatch tuning: soft shadows and ambient per the
+   register (`AGENTS.md` §3), before/after at ViewSize 60 and 12.
+3. **Tilt-shift for an orthographic camera**: a custom URP renderer feature, not
+   Bokeh DoF. Lanes 1 and 7 both touch it; agree the owner first.
+4. **REQ-002 evidence still owed**: the Limestone screenshot and a relief-ratio
+   run (`docs/relief-measurement-note.md`).
+5. **A REQ to the core for the UI's missing snapshot fields**: per-settlement
+   stock counts and mood/health/food means; edict slot limit and used; hour of
+   day; formatted condition time left. Not yet filed.
+6. **Construction stages**: `ThingView.BuildProgress` is not consumed; `Blueprint_*`
+   and `Frame_*` are already separate `defName`s.
+7. **Plant growth and stack counts mutate in place without a delta** (core brief
+   trap 1); the host does not re-pull, so what it draws can go stale.
+8. **World motion** (sway, water, smoke) has no lane yet.
 
 Twenty-three models (Granite, Sandstone, WildPlant, Plant_Berry, the walls, Door,
 StorageHut, the bed stages) were rebuilt with new seeds because their original
@@ -119,3 +222,47 @@ now records them so this cannot recur.
 
 Asset work happens in `simWorld.Model`, never by hand-editing an FBX: write or
 adjust a generator, regenerate, deliver, run the two Host checks, screenshot.
+
+## Decisions waiting on the owner
+
+1. **Swatch tuning and `Sandstone_mass`**, from the peer's look review.
+2. **Dwellings: buildings or rooms.** Unparks the 16 `House_*` models (REQ-001 ask 2).
+3. **UI technology**: legacy uGUI `Text`, or TextMeshPro / UI Toolkit. Its own
+   lane, decided and recorded first (`AGENTS.md` §6).
+4. **The unused stylized assets**: the three shaders in `Assets/Shaders/`, the ten
+   Timberborn materials in `Assets/Materials/`, their 18 tests in
+   `StylizedVisualTests.cs`. `StylizedLit` still backs the fallback cube material.
+5. **The commit**: all of "What changed on 2026-10-07" is uncommitted.
+
+## In flight at the 2026-10-08 session cutoff (usage limit)
+
+Everything below is uncommitted. Worktrees live under the session scratchpad
+`C:\Users\pzod\AppData\Local\Temp\claude\H--dev-simworld-host\80f5599d-de7a-4922-8293-c20c7222d2ee\scratchpad\`
+(host-ui, host-render, host-cam, core-place, core-pressure, core-seam, core-dwell); copy files out
+before the scratchpad is cleaned.
+
+**Host, in the main tree, compile clean, 137/137 EditMode:** playable UI (time controls, click-to-inspect,
+settlement picker, save/load, new game; `UiShell` is on the `GodView` object in the scene), build mode on
+`MapCommands` (place/cancel blueprints, stockpile and growing-zone rects, verbatim refusals, verified in
+play), placement ghost (solid model at half alpha), frames rise with `BuildProgress`, growth re-pull, start
+and post-load framing on the settlers at ViewSize 60. `ProjectSettings` now has Run In Background on and
+the Editor is set to no-throttle so bridge captures never need `editor_focus` (Doug asked that focus is
+never stolen).
+
+**Host, not yet merged:** `host-ui` worktree holds the right-column fix (Edicts above Build, edict rows
+scroll, no overlap) and the inspector hiding on a null selection with a 2 s refresh; apply `UiShell.cs`,
+`StyledEdictPanel.cs`, `UiPlayableTests.cs`, compile, run the suite, screenshot at 1176x591.
+
+**Core, all in worktrees of `H:\dev\simWorld`, none merged to its main:** `core-place` (anchored layout:
+bed block, wall ring with a door at the east gap, storage outside; deterministic; Building tests green,
+full suite was still running); `core-seam` (five god-view fields for the UI: `SettlementSummary.Stock/
+StoredUnits/StoredNutrition/MeanMood/MeanHealth/MeanFoodNeed`, `GodViewSnapshot.EdictSlotLimit/
+EdictSlotsUsed/DateTimeLabel/HourOfDay`, `ConditionLine.TimeLeftLabel`; seam tests green, full suite
+running); `core-pressure` (storyteller aimed at a band of 20-40, growth measured at 20/40/80; agent still
+working at cutoff); `core-dwell` (dwellings as BUILDINGS on the era ladder, 4x5, pending the owner's
+confirmation; agent still working at cutoff). Merge order: place, then dwell on top of it, seam, pressure;
+one full `dotnet test` after the merge, then the host recompiles against the core and the status bar and
+inspector take the new fields.
+
+**Decisions still with the owner:** buildings vs rooms (default taken: buildings); the peer's swatch
+tuning and `Sandstone_mass`; UI technology; the unused stylized shaders; what to commit.

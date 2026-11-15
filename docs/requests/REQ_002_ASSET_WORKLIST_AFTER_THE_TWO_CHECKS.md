@@ -105,12 +105,12 @@ core relatively:
 ```
 
 ```text
-A:\simWorld\            <- the engine-free core
-A:\simWorld.Host\       <- this repository
+H:\dev\simWorld\       <- the engine-free core
+H:\dev\simWorld.Host\  <- this repository
 ```
 
 Both tools resolve the core through that manifest entry, so they work from
-`A:\simWorld.Host` with no configuration. If `check_defnames.py` cannot find the core, the
+`H:\dev\simWorld.Host` with no configuration. If `check_defnames.py` cannot find the core, the
 sibling layout is wrong — fix the layout, not the tool.
 
 **Never let Package Manager rewrite that path.** It replaces it with an absolute path at

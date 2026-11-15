@@ -14,8 +14,8 @@ In accordance with [`docs/after-lane-0.md`](after-lane-0.md) and [`docs/referenc
    - **Shadow Distance Extended**: Set `m_ShadowDistance = 700` on `Assets/Settings/UniversalRP.asset` so directional shadows reach the terrain under the 500-unit orthographic camera standoff.
    - **Global Volume & Profile**: Established `Assets/Settings/GlobalVolumeProfile.asset` containing Neutral Tonemapping, Color Adjustments (Exposure `+0.15`, Contrast `14.0`, Saturation `10.0`), White Balance (Temp `10.0`), and Vignette (`0.22` / `0.35`). Assigned to scene `Global Volume` GameObject.
    - **Directional Light & Ambient Fill**: Configured warm golden sun (`pitch 35°`, `yaw 45°`, `#FFF1D6`, `1.25 lux`, Soft Shadows) and Trilight ambient fill (`#7EA2B8` sky, `#9E8A74` equator, `#574635` ground) eliminating pitch-black crevices.
-   - **Diurnal Progression**: Authored [`Assets/Scripts/TimeOfDay.cs`](file:///a:/dev/simWorld.Host/Assets/Scripts/TimeOfDay.cs) attached to the Directional Light, managing diurnal progression and baseline Hour 14:00 golden afternoon.
-   - **Test Suite**: Authored [`Assets/Tests/EditMode/LightingAndPostProcessingTests.cs`](file:///a:/dev/simWorld.Host/Assets/Tests/EditMode/LightingAndPostProcessingTests.cs) adding 4 automated tests locking these settings against regression.
+   - **Diurnal Progression**: Authored [`Assets/Scripts/TimeOfDay.cs`](Assets/Scripts/TimeOfDay.cs) attached to the Directional Light, managing diurnal progression and baseline Hour 14:00 golden afternoon.
+   - **Test Suite**: Authored [`Assets/Tests/EditMode/LightingAndPostProcessingTests.cs`](Assets/Tests/EditMode/LightingAndPostProcessingTests.cs) adding 4 automated tests locking these settings against regression.
 
 2. **3D Asset Delivery (`simWorld.Model` → `simWorld.Host`)**:
    - Generated 4 natural rock variants (`Sandstone_a`..`d.fbx`, seeds 101, 202, 303, 404) via headless Blender pipeline, each meeting the 192-triangle, watertight pre-flight gate.
@@ -38,7 +38,7 @@ Benchmarked in Play Mode under identical controlled camera framing (`Pivot = (10
 | **Draw Calls** | 112 | 61 | **68** | **-39.3%** vs. Built-in |
 | **SetPass Calls** | 34 | 22 | **25** | **-26.5%** vs. Built-in |
 | **Runtime Exceptions** | 0 | 0 | **0** | Clean console log |
-| **Passing EditMode Tests** | 21 | 21 | **26 / 26** | +5 new invariant tests |
+| **Passing EditMode Tests** | 21 | 21 | **26 / 26** (at that commit; 45 at d49e4fb) | +5 new invariant tests |
 
 ---
 
@@ -51,6 +51,8 @@ Following Claude's empirical audit (`origin/claude/lane-1-legibility-check`), lo
 | **Local Relief (ViewSize 60)** | 2.3437 | 1.1206 (FAIL) | **2.2236** (PASS) | $\ge 2.20$ |
 | **Local Relief (Full Map)** | N/A | 0.8422 (FAIL) | **3.4064** (PASS) | $\ge 2.20$ |
 | **Overall Contrast (stdev)** | 23.11 | 14.9651 | **22.9421** | ~23.0 |
+
+> Superseded: the absolute floor of $\ge 2.20$ above was replaced by the ratio rule against the reference capture (`docs/relief-measurement-note.md`).
 
 ### Key Calibration Adjustments:
 - **Sun Yaw**: Rotated from $45^\circ$ (collinear with isometric camera) to $25^\circ$ ($20^\circ$ cross-light offset), casting crisp facet shadows across slopes.

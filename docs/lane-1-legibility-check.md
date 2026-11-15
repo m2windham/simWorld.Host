@@ -13,9 +13,8 @@ test and no frame-cost number can catch.
 Measured on the two committed screenshots, same 800×450 region of terrain, same
 method on both:
 
-| Local relief (mean neighbour delta) | 2.22 | **1.05** | **−53%** |
-| :--- | ---: | ---: | ---: |
 | Local relief (mean neighbour-pixel delta) | 2.22 | **1.05** | **−53%** |
+| :--- | ---: | ---: | ---: |
 | Overall contrast (stdev of luminance) | 23.17 | **15.50** | **−33%** |
 
 Local relief halved. That is a direct measurement of how much the surface reads
@@ -72,12 +71,14 @@ Treat local relief as a lane deliverable, not an impression. It costs one line
 of measurement per screenshot and it is the only number so far that tracks what
 the reference board actually asks for:
 
-- [ ] Re-render at `ViewSize = 60` with ambient fill reduced and SSAO
+- [x] Re-render at `ViewSize = 60` with ambient fill reduced and SSAO
       `DirectLightingStrength` lowered, and report local relief alongside frame
       cost.
-- [ ] Hold **local relief ≥ 2.2** at that zoom as the floor, since that is what
+- [x] Hold **local relief ≥ 2.2** at that zoom as the floor, since that is what
       the placeholder cubes achieved and no art pass should read flatter than
-      the thing it replaced.
+      the thing it replaced. (Met at 2.2236 per `docs/lane-1-closeout.md` §2B;
+      the absolute floor was later superseded by the ratio rule in
+      `docs/relief-measurement-note.md`.)
 - [ ] If the rocks turn out to be the cause, that is a silhouette note for the
       model pipeline — taller, more angular forms at this scale — not a reason
       to keep cubes.
