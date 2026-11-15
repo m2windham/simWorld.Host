@@ -735,6 +735,7 @@ namespace SimWorldHost.Tests
         /// <summary>Both motion shaders exist under the names the renderer finds them by, and compile.</summary>
         [TestCase(MapRenderer.SwayShaderName)]
         [TestCase(MapRenderer.WaterGlintShaderName)]
+        [TestCase(MapRenderer.FidelitySwayShaderName)]
         public void MotionShaderCompiles(string shaderName)
         {
             Shader shader = Shader.Find(shaderName);
@@ -754,6 +755,7 @@ namespace SimWorldHost.Tests
         [TestCase(MapRenderer.SwayShaderName)]
         [TestCase(MapRenderer.WaterGlintShaderName)]
         [TestCase("Universal Render Pipeline/Unlit")]
+        [TestCase(MapRenderer.FidelitySwayShaderName)]
         public void ShaderFoundByNameIsPinnedIntoTheBuild(string shaderName)
         {
             Material pin = Array.Find(Resources.LoadAll<Material>("BuildShaders"), m => m.shader.name == shaderName);
@@ -777,6 +779,49 @@ namespace SimWorldHost.Tests
                 m => m.shader.name == "Universal Render Pipeline/Unlit" && m.IsKeywordEnabled("_SURFACE_TYPE_TRANSPARENT") == transparent);
             Assert.IsNotNull(pin, $"No {(transparent ? "transparent" : "opaque")} URP Unlit pin.");
             Assert.IsTrue(pin.enableInstancing, "Filth draws instanced.");
+        }
+
+        /// <summary>
+        /// A textured or vertex-coloured plant sways in its own FidelityLit surface: the sway copy is on
+        /// FidelitySway with the same textures and keywords (so _VERTEX_COLOR survives), instanced.
+        /// </summary>
+        [TestCase("FixtureVertexColour")]
+        [TestCase("FixtureTextured_a")]
+        public void FidelityLitPlantSwaysWithItsOwnColours(string fixture)
+        {
+            var go = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Tests/Fixtures/Models/" + fixture + ".fbx");
+            Material still = go.GetComponentInChildren<MeshRenderer>().sharedMaterial;
+            Assert.AreEqual(MapRenderer.FidelityLitShaderName, still.shader.name, "Precondition: the fixture imports onto FidelityLit.");
+
+            Material sway = MapRenderer.BuildSwayMaterial(still);
+            try
+            {
+                Assert.IsNotNull(sway);
+                Assert.AreEqual(MapRenderer.FidelitySwayShaderName, sway.shader.name);
+                Assert.AreSame(still.GetTexture("_BaseMap"), sway.GetTexture("_BaseMap"));
+                Assert.IsTrue(sway.enableInstancing);
+                CollectionAssert.AreEquivalent(still.shaderKeywords, sway.shaderKeywords);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(sway);
+            }
+        }
+
+        /// <summary>
+        /// FidelitySway is generated from FidelityLit (tools/make_fidelity_sway.py). If FidelityLit gains or
+        /// loses a property and the script is not rerun, a swaying plant would silently lose that property.
+        /// </summary>
+        [Test]
+        public void FidelitySwayIsInStepWithFidelityLit()
+        {
+            Shader lit = Shader.Find(MapRenderer.FidelityLitShaderName);
+            Shader sway = Shader.Find(MapRenderer.FidelitySwayShaderName);
+            var litNames = new List<string>();
+            var swayNames = new List<string>();
+            for (int i = 0; i < lit.GetPropertyCount(); i++) litNames.Add(lit.GetPropertyName(i));
+            for (int i = 0; i < sway.GetPropertyCount(); i++) swayNames.Add(sway.GetPropertyName(i));
+            CollectionAssert.AreEqual(litNames, swayNames, "Rerun tools/make_fidelity_sway.py.");
         }
 
         /// <summary>
