@@ -10,7 +10,7 @@ namespace SimWorldHost.Tests
     /// <c>Assets/Tests/Fixtures/Models/</c> (built by <c>tools/make_fidelity_fixtures.py</c>): a model with
     /// nothing beside it keeps M_Palette exactly; a <c>_albedo.png</c> beside it (its own, or its family's)
     /// gives it its own instanced FidelityLit material with the delivered maps bound; a mesh with vertex
-    /// colours draws them. Every model under Resources/Models is covered by <see cref="PaletteImportTests"/>.
+    /// colours and no maps draws them with one of two shared materials. Every model under Resources/Models is covered by <see cref="PaletteImportTests"/>.
     /// </summary>
     public sealed class FidelityImportTests
     {
@@ -35,10 +35,11 @@ namespace SimWorldHost.Tests
         }
 
         [Test]
-        public void Vertex_colours_give_a_palette_model_its_own_FidelityLit_copy_of_the_palette()
+        public void Vertex_colours_without_maps_share_one_FidelityLit_copy_of_the_palette()
         {
             Material mat = MaterialOf("FixtureVertexColour");
-            Assert.AreNotSame(Palette(), mat);
+            Assert.AreSame(AssetDatabase.LoadAssetAtPath<Material>(PaletteModelPostprocessor.PaletteVertexColourMaterial), mat,
+                "One shared material, not one per model: each distinct material is its own SetPass.");
             Assert.AreEqual(FidelityShaderName, mat.shader.name);
             Assert.IsTrue(mat.IsKeywordEnabled(PaletteModelPostprocessor.VertexColorKeyword));
             Assert.AreSame(Palette().GetTexture("_BaseMap"), mat.GetTexture("_BaseMap"), "Colour still comes from the palette atlas.");
@@ -49,6 +50,7 @@ namespace SimWorldHost.Tests
         public void Vertex_colours_without_UVs_are_the_whole_colour_with_no_atlas_under_them()
         {
             Material mat = MaterialOf("FixtureVertexColourNoUv");
+            Assert.AreSame(AssetDatabase.LoadAssetAtPath<Material>(PaletteModelPostprocessor.VertexColourMaterial), mat);
             Assert.AreEqual(FidelityShaderName, mat.shader.name);
             Assert.IsTrue(mat.IsKeywordEnabled(PaletteModelPostprocessor.VertexColorKeyword));
             Assert.IsNull(mat.GetTexture("_BaseMap"), "No UVs to read the palette atlas with.");
@@ -77,15 +79,55 @@ namespace SimWorldHost.Tests
             Assert.AreEqual("FixtureFamily_albedo", MaterialOf(model).GetTexture("_BaseMap").name);
         }
 
-        [TestCase("FixtureVertexColour")]
-        [TestCase("FixtureVertexColourNoUv")]
         [TestCase("FixtureTextured_a")]
         [TestCase("FixtureFamily_a")]
-        public void Every_fidelity_material_is_GPU_instanced_and_a_sub_asset_of_its_model(string model)
+        public void A_textured_models_material_is_GPU_instanced_and_a_sub_asset_of_its_model(string model)
         {
             Material mat = MaterialOf(model);
             Assert.IsTrue(mat.enableInstancing, "MapRenderer draws with RenderMeshInstanced.");
             Assert.AreEqual(Fixtures + model + ".fbx", AssetDatabase.GetAssetPath(mat));
+        }
+
+        /// <summary>
+        /// The two shared vertex-colour materials are committed assets built from M_Palette, so a change to
+        /// M_Palette would leave them behind. This fails until <c>WriteSharedMaterials</c> is run again.
+        /// </summary>
+        [TestCase(PaletteModelPostprocessor.PaletteVertexColourMaterial, true)]
+        [TestCase(PaletteModelPostprocessor.VertexColourMaterial, false)]
+        public void The_shared_vertex_colour_materials_match_M_Palette(string path, bool hasUv)
+        {
+            var committed = AssetDatabase.LoadAssetAtPath<Material>(path);
+            Assert.IsNotNull(committed, $"{path} is missing: run PaletteModelPostprocessor.WriteSharedMaterials().");
+            Assert.IsTrue(committed.enableInstancing, "MapRenderer draws with RenderMeshInstanced.");
+            Material fresh = PaletteModelPostprocessor.NewVertexColourMaterial(Palette(), Shader.Find(FidelityShaderName), hasUv);
+            try
+            {
+                Assert.AreSame(fresh.shader, committed.shader);
+                CollectionAssert.AreEquivalent(fresh.shaderKeywords, committed.shaderKeywords);
+                Shader shader = fresh.shader;
+                const string stale = " differs from M_Palette's: run PaletteModelPostprocessor.WriteSharedMaterials().";
+                for (int i = 0; i < shader.GetPropertyCount(); i++)
+                {
+                    string name = shader.GetPropertyName(i);
+                    switch (shader.GetPropertyType(i))
+                    {
+                        case UnityEngine.Rendering.ShaderPropertyType.Texture:
+                            Assert.AreSame(fresh.GetTexture(name), committed.GetTexture(name), name + stale);
+                            break;
+                        case UnityEngine.Rendering.ShaderPropertyType.Color:
+                        case UnityEngine.Rendering.ShaderPropertyType.Vector:
+                            Assert.AreEqual(fresh.GetVector(name), committed.GetVector(name), name + stale);
+                            break;
+                        default:
+                            Assert.AreEqual(fresh.GetFloat(name), committed.GetFloat(name), 1e-6f, name + stale);
+                            break;
+                    }
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(fresh);
+            }
         }
 
         [TestCase("FixtureTextured_a", PaletteModelPostprocessor.AlbedoSuffix, Fixtures + "FixtureTextured_a_albedo.png")]

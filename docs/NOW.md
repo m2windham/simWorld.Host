@@ -91,8 +91,7 @@ second). It cost about 1.0 ms GPU at ViewSize 60 and 1.4-1.65 ms closer in; most
 value noise, about 30 hashes per pixel (a no-noise build saved 0.6-1.1 ms). The noise is now baked once
 into a 256x256 tiling, mipmapped texture (`MapRenderer.BuildNoiseTexture`) and the shader reads it:
 GPU, Release player, merged lighting, before -> after: ViewSize 6 3.60 -> 2.68, 12 3.91 -> 2.99,
-30 4.72 -> 3.99, 60 5.23 -> 4.71 ms (two runs each, within 0.01 ms), and the captures look the same. Known: the queue must stay
-`Geometry` (at Geometry+1 tree shadows on the ground vanished, cause not found); the dark roof
+30 4.72 -> 3.99, 60 5.23 -> 4.71 ms (two runs each, within 0.01 ms), and the captures look the same. Known: the dark roof
 overlay at cliff bases is still a hard, point-filtered edge. FidelityTerrain sits under
 `Resources/` so a player build keeps it; the other shaders found by name are pinned by the playable
 branch's `Assets/Resources/BuildShaders/*.mat`.
@@ -138,6 +137,21 @@ the map's instance counts are in `docs/triangle-budget.md` ("Measured cost per t
 `tools/measure_triangles.py` (trees 1,200, other plants 600, buildings 3,000, walls and doors 1,200,
 beds 1,500, pawns 2,500, rock and scatter still 400; `--budget PREFIX=N` tries another value).
 
+**Tree shadows and the ground's queue (resolved, 2026-11-15).** The earlier note that tree shadows on the
+ground vanish at queue Geometry+1 was wrong about the cause. Captured in the Editor at ViewSize 12,
+alternating 2001, 2000, 2001, 2000 with the camera settled, tree shadows look the same at both queues
+(mean brightness of a forest crop 133.11-133.68 at 2000 and 2001 alike). What
+changes them from capture to capture is the shadow map: one cascade over `shadowDistance` 700 from a
+camera standing 500 units off the ground (`IsoCamera.CameraDistance`), in a 2048 map, puts a texel at
+roughly a third of a cell (estimate from the bounding sphere, not measured), so a poplar's shadow is two or three texels and soft
+filtering smears it to almost nothing, varying with sway and camera. At 4096 the same trees cast crisp,
+strong shadows at both queues (crop 131.77-131.94 against 133.43-133.49 at 2048); at `shadowDistance`
+150 the ground lies beyond the shadow range and only the trees' self-shadowing remains (136.9).
+Rock masses are cells wide, so they keep visible shadows at any of these. Levers, none taken here
+(they belong to the pipeline, camera and lighting lanes, and each needs a frame-cost run): a
+`shadowDistance` that ends just past the ground (about 560-600 instead of 700), a smaller
+`CameraDistance` so the distance can shrink with it, or a 4096 map.
+
 **Far LOD by zoom (step 5).** A model may ship a cheaper mesh in `Resources/ModelsFar/` under its own
 name; above ViewSize 20 `MapRenderer` draws that instead (convention in CLAUDE.md §0). Measured with the
 4,096-triangle headroom poplars as the model and the 1,024-triangle ones as its far LOD (Release player,
@@ -145,6 +159,13 @@ same conditions as above, GPU ms median): ViewSize 6 2.90, 12 3.58 (the detailed
 3.59); ViewSize 30 4.32, 60 5.23 (the 1,024 set's own 4.32, 5.23, against 5.32 and 6.71 without the
 LOD). So a far LOD returns the far zooms to its own cost and leaves the close zooms untouched. No model
 ships one yet; the Model repo would deliver them.
+
+**Shared vertex-colour materials (step 6).** The log-cabin huts and stages and the new settlers carry
+vertex colours and no maps, and each had its own FidelityLit material. They now share two
+(`M_PaletteVertexColour`, `M_VertexColour`; convention in CLAUDE.md §0): ten materials became two. Release
+player, same conditions as above, before -> after: SetPass 29 -> 23 at ViewSize 6 and 12, 31 -> 25 at 30
+and 60; draw calls, triangles and GPU time unchanged (4.72 ms at ViewSize 60 both). Captures differ only
+where plants sway and water glints (time), not on the settlers. Textured models keep their own material.
 
 ## If you are picking this up after a gap
 

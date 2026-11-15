@@ -75,6 +75,7 @@ outcomes.
 | Items | 400 | Proposed |
 | Ore | 1,200 | Proposed |
 | Anything unclassified | 1,200 | Proposed |
+| Construction stages (`Frame_`, `Blueprint_`) | the building's | Follows the building it stages: `Frame_StorageHut_a` is checked against `StorageHut` |
 
 **Sourced and measured budgets fail the run; a proposed one only prints a note.**
 `--budget PREFIX=N` (repeatable) tries a different budget for one run without editing the file. A proposed budget prints a note and does not set the exit

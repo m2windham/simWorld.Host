@@ -76,9 +76,16 @@ BUDGETS = {
 }
 DEFAULT_BUDGET = (1200, PROPOSED)
 
+# Construction stages (Frame_StorageHut_a, Blueprint_Wall) stand in the building's place while it is
+# built, so each takes the budget of the building it stages.
+STAGE_PREFIXES = ("Frame_", "Blueprint_")
+
 
 def budget_for(name: str) -> "tuple[int, str, bool]":
-    """Returns (budget, basis, classified). Longest matching prefix wins."""
+    """Returns (budget, basis, classified). Longest matching prefix wins; a stage takes its building's."""
+    for stage in STAGE_PREFIXES:
+        if name.startswith(stage):
+            return budget_for(name[len(stage) :])
     best, best_len = None, -1
     for prefix, entry in BUDGETS.items():
         if name.startswith(prefix) and len(prefix) > best_len:

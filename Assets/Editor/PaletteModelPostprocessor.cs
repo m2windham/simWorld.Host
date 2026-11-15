@@ -18,11 +18,14 @@ namespace SimWorldHost.EditorTools
     /// metallic, A smoothness) when they are there too. The UVs are then ordinary texture UVs.
     ///
     /// <para/><b>Vertex colour</b>: a mesh that carries colours draws with them, on either path: RGB multiplies
-    /// albedo (gradients, baked shading), A multiplies occlusion (baked AO). A palette model with colours gets
-    /// its own copy of M_Palette on FidelityLit; one without keeps M_Palette itself, unchanged.
+    /// albedo (gradients, baked shading), A multiplies occlusion (baked AO). A palette model with colours and
+    /// no maps of its own draws with one shared material, M_PaletteVertexColour (M_Palette on FidelityLit with
+    /// vertex colour on), or M_VertexColour when its mesh has no UVs; one without colours keeps M_Palette.
+    /// Shared rather than one per model, because every distinct material costs SetPass calls in every pass.
     ///
-    /// <para/>Every material made here is a sub-asset of the model, instanced and SRP Batcher compatible
-    /// (FidelityLit is URP Lit plus vertex colour). The convention is written down in CLAUDE.md §0.
+    /// <para/>A textured model's material is a sub-asset of the model; the two shared ones are committed under
+    /// Assets/Art/Palette and written by <see cref="WriteSharedMaterials"/>. All are instanced and SRP Batcher
+    /// compatible (FidelityLit is URP Lit plus vertex colour). The convention is written down in CLAUDE.md §0.
     /// </summary>
     public sealed class PaletteModelPostprocessor : AssetPostprocessor
     {
@@ -34,6 +37,10 @@ namespace SimWorldHost.EditorTools
         private const string PalettePng = "Assets/Art/Palette/Palette.png";
         private const string PaletteMaterial = "Assets/Art/Palette/M_Palette.mat";
         private const string FidelityShader = "Assets/Shaders/FidelityLit.shader";
+
+        /// <summary>The shared vertex-colour materials: on the palette atlas, and (no UVs) on white.</summary>
+        public const string PaletteVertexColourMaterial = "Assets/Art/Palette/M_PaletteVertexColour.mat";
+        public const string VertexColourMaterial = "Assets/Art/Palette/M_VertexColour.mat";
 
         /// <summary>The texture maps a model may ship beside its FBX, by file-name suffix.</summary>
         public const string AlbedoSuffix = "_albedo", NormalSuffix = "_normal", AoSuffix = "_ao", MaskSuffix = "_mask";
@@ -51,7 +58,8 @@ namespace SimWorldHost.EditorTools
         // 1: UBX_/USP_/UCP_ hulls stripped like UCX_ (902cf54).
         // 2: textured and vertex-colour paths (fidelity lane).
         // 3: vertex colour without UVs gets no base map instead of the palette atlas.
-        public override uint GetVersion() => 3;
+        // 4: vertex colour without maps shares M_PaletteVertexColour / M_VertexColour.
+        public override uint GetVersion() => 4;
 
         /// <summary>Far LODs (MapRenderer.FarModelFolder) are art like any other model.</summary>
         private const string FarModelsRoot = "Assets/Resources/ModelsFar/";
@@ -170,10 +178,15 @@ namespace SimWorldHost.EditorTools
                 bool hasUv = filter != null && filter.sharedMesh != null && filter.sharedMesh.uv.Length > 0;
                 Material material = palette;
                 string albedo = MapPathFor(assetPath, AlbedoSuffix);
-                if (albedo != null || vertexColour)
+                if (albedo != null)
                 {
-                    if (own == null) own = BuildMaterial(palette, albedo, vertexColour, hasUv);
+                    if (own == null) own = BuildMaterial(palette, albedo, vertexColour);
                     if (own != null) material = own;
+                }
+                else if (vertexColour)
+                {
+                    Material shared = LoadSharedMaterial(hasUv ? PaletteVertexColourMaterial : VertexColourMaterial);
+                    if (shared != null) material = shared;
                 }
 
                 var materials = new Material[Mathf.Max(1, renderer.sharedMaterials.Length)];
@@ -182,14 +195,74 @@ namespace SimWorldHost.EditorTools
             }
         }
 
+        /// <summary>One of the shared vertex-colour materials; null, and a logged error, when it is missing (run
+        /// <see cref="WriteSharedMaterials"/>), so the model falls back to M_Palette visibly.</summary>
+        private Material LoadSharedMaterial(string path)
+        {
+            context.DependsOnSourceAsset(path);
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null) context.LogImportError($"{path} did not load; {assetPath} keeps M_Palette.");
+            return mat;
+        }
+
         /// <summary>
-        /// The model's own FidelityLit material, added to the import result as a sub-asset. Starts from
-        /// M_Palette's settings (smoothness, specular, receive shadows) so a textured model and a palette
-        /// model are lit alike; a textured one swaps the palette for its albedo. Null, and a logged error,
-        /// when the shader or a delivered map could not be loaded, so the model falls back to M_Palette
-        /// visibly rather than drawing magenta.
+        /// A shared vertex-colour material as the hook means it: M_Palette's settings on FidelityLit with vertex
+        /// colour on; with no UVs, no base map and white, since sampling the atlas would tint every face with
+        /// the swatch at (0,0). FidelityImportTests compares the committed assets against this.
         /// </summary>
-        private Material BuildMaterial(Material palette, string albedoPath, bool vertexColour, bool hasUv)
+        public static Material NewVertexColourMaterial(Material palette, Shader fidelity, bool hasUv)
+        {
+            var mat = new Material(palette)
+            {
+                name = hasUv ? "M_PaletteVertexColour" : "M_VertexColour",
+                shader = fidelity,
+                enableInstancing = true,
+            };
+            mat.EnableKeyword(VertexColorKeyword);
+            if (!hasUv)
+            {
+                mat.SetTexture("_BaseMap", null);
+                mat.SetTexture("_MainTex", null);
+                mat.SetColor("_BaseColor", Color.white);
+            }
+            return mat;
+        }
+
+        /// <summary>
+        /// Writes (or rewrites) the two shared vertex-colour materials from M_Palette, then reimports the models
+        /// and fixtures. Run after changing M_Palette: <c>unity command eval
+        /// 'SimWorldHost.EditorTools.PaletteModelPostprocessor.WriteSharedMaterials(); return "ok";'</c>.
+        /// </summary>
+        public static void WriteSharedMaterials()
+        {
+            Material palette = AssetDatabase.LoadAssetAtPath<Material>(PaletteMaterial);
+            Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(FidelityShader);
+            foreach (bool hasUv in new[] { true, false })
+            {
+                string path = hasUv ? PaletteVertexColourMaterial : VertexColourMaterial;
+                Material fresh = NewVertexColourMaterial(palette, shader, hasUv);
+                Material existing = AssetDatabase.LoadAssetAtPath<Material>(path);
+                if (existing == null) AssetDatabase.CreateAsset(fresh, path);
+                else
+                {
+                    EditorUtility.CopySerialized(fresh, existing);
+                    Object.DestroyImmediate(fresh);
+                }
+            }
+            AssetDatabase.SaveAssets();
+            const ImportAssetOptions again = ImportAssetOptions.ImportRecursive | ImportAssetOptions.ForceUpdate;
+            AssetDatabase.ImportAsset(ModelsRoot.TrimEnd('/'), again);
+            AssetDatabase.ImportAsset(FixturesRoot.TrimEnd('/'), again);
+        }
+
+        /// <summary>
+        /// A textured model's own FidelityLit material, added to the import result as a sub-asset. Starts from
+        /// M_Palette's settings (smoothness, specular, receive shadows) so a textured model and a palette
+        /// model are lit alike, then swaps the palette for its albedo. Null, and a logged error, when the
+        /// shader or a delivered map could not be loaded, so the model falls back to M_Palette visibly rather
+        /// than drawing magenta.
+        /// </summary>
+        private Material BuildMaterial(Material palette, string albedoPath, bool vertexColour)
         {
             context.DependsOnSourceAsset(FidelityShader);
             Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(FidelityShader);
@@ -206,26 +279,14 @@ namespace SimWorldHost.EditorTools
                 enableInstancing = true,
             };
             if (vertexColour) mat.EnableKeyword(VertexColorKeyword);
-            if (vertexColour && !hasUv && albedoPath == null)
-            {
-                // No UVs: the vertex colour is the whole surface. Sampling the atlas would tint every face
-                // with the swatch at (0,0); no base map is the shader's default white.
-                mat.SetTexture("_BaseMap", null);
-                mat.SetTexture("_MainTex", null);
-                mat.SetColor("_BaseColor", Color.white);
-            }
-
-            if (albedoPath != null)
-            {
-                if (!Bind(mat, albedoPath, "_BaseMap", null)) return null;
-                mat.SetTexture("_MainTex", mat.GetTexture("_BaseMap"));
-                mat.SetColor("_BaseColor", Color.white);
-                Bind(mat, MapPathFor(assetPath, NormalSuffix), "_BumpMap", "_NORMALMAP");
-                Bind(mat, MapPathFor(assetPath, AoSuffix), "_OcclusionMap", "_OCCLUSIONMAP");
-                string mask = MapPathFor(assetPath, MaskSuffix);
-                // URP scales the mask's smoothness by _Smoothness, which M_Palette keeps at 0.08.
-                if (mask != null && Bind(mat, mask, "_MetallicGlossMap", "_METALLICSPECGLOSSMAP")) mat.SetFloat("_Smoothness", 1f);
-            }
+            if (!Bind(mat, albedoPath, "_BaseMap", null)) return null;
+            mat.SetTexture("_MainTex", mat.GetTexture("_BaseMap"));
+            mat.SetColor("_BaseColor", Color.white);
+            Bind(mat, MapPathFor(assetPath, NormalSuffix), "_BumpMap", "_NORMALMAP");
+            Bind(mat, MapPathFor(assetPath, AoSuffix), "_OcclusionMap", "_OCCLUSIONMAP");
+            string mask = MapPathFor(assetPath, MaskSuffix);
+            // URP scales the mask's smoothness by _Smoothness, which M_Palette keeps at 0.08.
+            if (mask != null && Bind(mat, mask, "_MetallicGlossMap", "_METALLICSPECGLOSSMAP")) mat.SetFloat("_Smoothness", 1f);
 
             context.AddObjectToAsset("FidelityMaterial", mat);
             return mat;

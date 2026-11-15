@@ -29,8 +29,8 @@ Shader "SimWorld/FidelityTerrain"
 
     SubShader
     {
-        // Queue stays Geometry: at Geometry+1 or +400 (to let the depth test skip ground hidden under rock
-        // and trees) the ground lost every tree shadow in captures, cause not yet found.
+        // The queue does not decide tree shadows (an earlier note blamed Geometry+1): captured alternately
+        // at 2000 and 2001 they are the same. What decides them is shadow-map texel size; see docs/NOW.md.
         Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" "Queue" = "Geometry" }
 
         HLSLINCLUDE
