@@ -69,6 +69,18 @@ def main() -> None:
         attr.data[loop.index].color = (v, v, v, 1.0)
     export("FixtureVertexColour")
 
+    # Vertex colour and no UVs at all, as the SDF and mesh-library generators deliver: the colour is
+    # the whole surface, so it must not be multiplied by whatever palette swatch sits at UV (0,0).
+    reset()
+    obj = cube("FixtureVertexColourNoUv")
+    mesh = obj.data
+    while mesh.uv_layers:
+        mesh.uv_layers.remove(mesh.uv_layers[0])
+    attr = mesh.color_attributes.new("Col", "BYTE_COLOR", "CORNER")
+    for loop in mesh.loops:
+        attr.data[loop.index].color = (0.3, 0.6, 0.2, 1.0)
+    export("FixtureVertexColourNoUv")
+
     # Textured, own maps: albedo checker, flat normal map, AO.
     reset()
     cube("FixtureTextured_a")

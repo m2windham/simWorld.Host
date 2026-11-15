@@ -4,6 +4,8 @@ using System.Text;
 using SimWorld.Map.View;
 using Unity.Profiling;
 using UnityEngine;
+using UnityEngine.LowLevel;
+using UnityEngine.PlayerLoop;
 
 namespace SimWorldHost
 {
@@ -12,9 +14,11 @@ namespace SimWorldHost
     /// Editor-side <c>tools/unity/FrameCost.cs</c> cannot run. Inert unless the player is launched with
     /// <c>-framecost &lt;outDir&gt; [-framecost-label &lt;label&gt;]</c>; then it runs the sim to tick
     /// <see cref="WarmTick"/>, pauses it, and for ViewSize 6, 12, 30 and 60 on the pivot (100,0,100) settles
-    /// 60 frames, samples 200 (profiler draw calls, SetPass, triangles, main thread
-    /// with and without its waits; FrameTimingManager render thread and GPU time; vsync off), writes one capture per ViewSize and a markdown table, then quits. Counters need
-    /// a Development build; GPU time needs PlayerSettings.enableFrameTimingStats.
+    /// 60 frames, samples 200 (render counters; wall-clock frame time; main-thread work timed in the player
+    /// loop; FrameTimingManager render thread and GPU time; vsync off), writes one capture per ViewSize and a markdown table, then
+    /// quits. Built as a Release player (tools/unity/BuildPlayer.cs), which opens no player connection: the
+    /// timing comes from FrameTimingManager (needs PlayerSettings.enableFrameTimingStats), and a render
+    /// counter that is not recorded in this build reads NaN rather than 0.
     /// </summary>
     public sealed class FrameCostProbe : MonoBehaviour
     {
@@ -32,14 +36,23 @@ namespace SimWorldHost
         private int _pausedAtTick;
         private int _step;
         private int _frame;
-        private ProfilerRecorder _setPass, _tris, _main;
+        private ProfilerRecorder _setPass, _tris;
         // Unity 6.5 has no single draw-call total: standard, instanced and SRP Batcher draws are separate counters.
         private readonly ProfilerRecorder[] _draws = new ProfilerRecorder[3];
-        // Time the main thread spends waiting on the frame cap, vsync or the previous present, not working.
-        private readonly ProfilerRecorder[] _waits = new ProfilerRecorder[3];
         private readonly FrameTiming[] _timing = new FrameTiming[1];
         private readonly List<double>[] _series = new List<double>[7];
         private readonly StringBuilder _report = new StringBuilder();
+
+        // Main-thread work: from the start of Initialization to the end of FinishFrameRendering, timed by two
+        // systems spliced into the player loop. That skips TimeUpdate (where the frame cap and the wait for
+        // the last present sit) and PresentAfterDraw; it keeps scripts, culling and render submission, and
+        // any wait for a render thread that is behind. FrameTimingManager's cpuMainThreadFrameTime minus
+        // cpuMainThreadPresentWaitTime came out negative in this player, and profiler markers are not
+        // recorded in a Release build.
+        private static readonly System.Diagnostics.Stopwatch WorkClock = new System.Diagnostics.Stopwatch();
+        private static double _lastWorkMs = double.NaN;
+        private struct WorkStart { }
+        private struct WorkEnd { }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Install()
@@ -47,10 +60,34 @@ namespace SimWorldHost
             string[] args = System.Environment.GetCommandLineArgs();
             int i = System.Array.IndexOf(args, "-framecost");
             if (i < 0 || i + 1 >= args.Length) return;
+            PlayerLoopSystem loop = PlayerLoop.GetCurrentPlayerLoop();
+            for (int s = 0; s < loop.subSystemList.Length; s++)
+            {
+                ref PlayerLoopSystem phase = ref loop.subSystemList[s];
+                if (phase.type == typeof(Initialization))
+                    phase.subSystemList = Splice(phase.subSystemList, 0, new PlayerLoopSystem { type = typeof(WorkStart), updateDelegate = WorkClock.Restart });
+                else if (phase.type == typeof(PostLateUpdate))
+                {
+                    int at = System.Array.FindIndex(phase.subSystemList, x => x.type == typeof(PostLateUpdate.FinishFrameRendering)) + 1;
+                    phase.subSystemList = Splice(phase.subSystemList, at, new PlayerLoopSystem
+                    {
+                        type = typeof(WorkEnd),
+                        updateDelegate = () => _lastWorkMs = WorkClock.Elapsed.TotalMilliseconds,
+                    });
+                }
+            }
+            PlayerLoop.SetPlayerLoop(loop);
             var probe = new GameObject("FrameCostProbe").AddComponent<FrameCostProbe>();
             probe._outDir = args[i + 1];
             int l = System.Array.IndexOf(args, "-framecost-label");
             if (l >= 0 && l + 1 < args.Length) probe._label = args[l + 1];
+        }
+
+        private static PlayerLoopSystem[] Splice(PlayerLoopSystem[] systems, int at, PlayerLoopSystem added)
+        {
+            var list = new List<PlayerLoopSystem>(systems);
+            list.Insert(at, added);
+            return list.ToArray();
         }
 
         private void Start()
@@ -63,17 +100,13 @@ namespace SimWorldHost
             _draws[0] = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Standard Draw Calls Count");
             _draws[1] = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Standard Instanced Draw Calls Count");
             _draws[2] = ProfilerRecorder.StartNew(ProfilerCategory.Render, "SRP Batcher Draw Calls Count");
-            _waits[0] = ProfilerRecorder.StartNew(new ProfilerCategory("VSync"), "WaitForTargetFPS");
-            _waits[1] = ProfilerRecorder.StartNew(new ProfilerCategory("VSync"), "TimeUpdate.WaitForLastPresentationAndUpdateTime");
-            _waits[2] = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Gfx.WaitForPresentOnGfxThread");
             _setPass = ProfilerRecorder.StartNew(ProfilerCategory.Render, "SetPass Calls Count");
             _tris = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Triangles Count");
-            _main = ProfilerRecorder.StartNew(ProfilerCategory.Internal, "Main Thread", 15);
             _report.AppendLine($"# Frame cost: {_label} (player, {Application.version}, {SystemInfo.graphicsDeviceName})");
             _report.AppendLine();
             _report.AppendLine($"Pivot (100,0,100), sim paused at tick ~{WarmTick}, {Screen.width}x{Screen.height}, {SettleFrames} settle + {SampleFrames} sampled frames per ViewSize. Medians (p90).");
             _report.AppendLine();
-            _report.AppendLine("| ViewSize | Draw calls | SetPass | Triangles | CPU main ms | CPU main work ms | CPU render ms | GPU ms |");
+            _report.AppendLine("| ViewSize | Draw calls | SetPass | Triangles | Frame ms | CPU main work ms | CPU render ms | GPU ms |");
             _report.AppendLine("| -: | -: | -: | -: | -: | -: | -: | -: |");
         }
 
@@ -100,15 +133,13 @@ namespace SimWorldHost
             if (_frame <= SettleFrames) return;
 
             uint n = FrameTimingManager.GetLatestTimings(1, _timing);
-            long draws = 0, waits = 0;
+            long draws = 0;
             foreach (ProfilerRecorder r in _draws) draws += r.LastValue;
-            foreach (ProfilerRecorder r in _waits) waits += r.LastValue;
-            _series[0].Add(draws);
-            _series[1].Add(_setPass.LastValue);
-            _series[2].Add(_tris.LastValue);
-            _series[3].Add(_main.LastValue * 1e-6);
-            // Main-thread time minus its waits: the main thread's own work this frame.
-            _series[4].Add((_main.LastValue - waits) * 1e-6);
+            _series[0].Add(_draws[0].Valid ? draws : double.NaN);
+            _series[1].Add(_setPass.Valid ? _setPass.LastValue : double.NaN);
+            _series[2].Add(_tris.Valid ? _tris.LastValue : double.NaN);
+            _series[3].Add(Time.unscaledDeltaTime * 1000.0);
+            _series[4].Add(_lastWorkMs);  // the previous frame's, complete; this one's is still running
             _series[6].Add(n > 0 ? _timing[0].cpuRenderThreadFrameTime : double.NaN);
             _series[5].Add(n > 0 ? _timing[0].gpuFrameTime : double.NaN);
             if (_series[0].Count < SampleFrames) return;
@@ -147,10 +178,8 @@ namespace SimWorldHost
         private void OnDestroy()
         {
             foreach (ProfilerRecorder r in _draws) r.Dispose();
-            foreach (ProfilerRecorder r in _waits) r.Dispose();
             _setPass.Dispose();
             _tris.Dispose();
-            _main.Dispose();
         }
     }
 }

@@ -50,7 +50,8 @@ namespace SimWorldHost.EditorTools
         // changes, so a code-only fix otherwise leaves old prefabs in Library/ untouched.
         // 1: UBX_/USP_/UCP_ hulls stripped like UCX_ (902cf54).
         // 2: textured and vertex-colour paths (fidelity lane).
-        public override uint GetVersion() => 2;
+        // 3: vertex colour without UVs gets no base map instead of the palette atlas.
+        public override uint GetVersion() => 3;
 
         private static bool InRoot(string path) => path.StartsWith(ModelsRoot) || path.StartsWith(FixturesRoot);
 
@@ -162,11 +163,12 @@ namespace SimWorldHost.EditorTools
                 if (palette == null) continue;
                 MeshFilter filter = renderer.GetComponent<MeshFilter>();
                 bool vertexColour = filter != null && filter.sharedMesh != null && filter.sharedMesh.colors32.Length > 0;
+                bool hasUv = filter != null && filter.sharedMesh != null && filter.sharedMesh.uv.Length > 0;
                 Material material = palette;
                 string albedo = MapPathFor(assetPath, AlbedoSuffix);
                 if (albedo != null || vertexColour)
                 {
-                    if (own == null) own = BuildMaterial(palette, albedo, vertexColour);
+                    if (own == null) own = BuildMaterial(palette, albedo, vertexColour, hasUv);
                     if (own != null) material = own;
                 }
 
@@ -183,7 +185,7 @@ namespace SimWorldHost.EditorTools
         /// when the shader or a delivered map could not be loaded, so the model falls back to M_Palette
         /// visibly rather than drawing magenta.
         /// </summary>
-        private Material BuildMaterial(Material palette, string albedoPath, bool vertexColour)
+        private Material BuildMaterial(Material palette, string albedoPath, bool vertexColour, bool hasUv)
         {
             context.DependsOnSourceAsset(FidelityShader);
             Shader shader = AssetDatabase.LoadAssetAtPath<Shader>(FidelityShader);
@@ -200,6 +202,14 @@ namespace SimWorldHost.EditorTools
                 enableInstancing = true,
             };
             if (vertexColour) mat.EnableKeyword(VertexColorKeyword);
+            if (vertexColour && !hasUv && albedoPath == null)
+            {
+                // No UVs: the vertex colour is the whole surface. Sampling the atlas would tint every face
+                // with the swatch at (0,0); no base map is the shader's default white.
+                mat.SetTexture("_BaseMap", null);
+                mat.SetTexture("_MainTex", null);
+                mat.SetColor("_BaseColor", Color.white);
+            }
 
             if (albedoPath != null)
             {

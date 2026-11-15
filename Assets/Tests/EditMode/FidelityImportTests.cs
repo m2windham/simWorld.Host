@@ -46,6 +46,16 @@ namespace SimWorldHost.Tests
         }
 
         [Test]
+        public void Vertex_colours_without_UVs_are_the_whole_colour_with_no_atlas_under_them()
+        {
+            Material mat = MaterialOf("FixtureVertexColourNoUv");
+            Assert.AreEqual(FidelityShaderName, mat.shader.name);
+            Assert.IsTrue(mat.IsKeywordEnabled(PaletteModelPostprocessor.VertexColorKeyword));
+            Assert.IsNull(mat.GetTexture("_BaseMap"), "No UVs to read the palette atlas with.");
+            Assert.AreEqual(Color.white, mat.GetColor("_BaseColor"));
+        }
+
+        [Test]
         public void A_model_with_its_own_albedo_draws_it_with_the_maps_delivered_beside_it()
         {
             Material mat = MaterialOf("FixtureTextured_a");
@@ -68,6 +78,7 @@ namespace SimWorldHost.Tests
         }
 
         [TestCase("FixtureVertexColour")]
+        [TestCase("FixtureVertexColourNoUv")]
         [TestCase("FixtureTextured_a")]
         [TestCase("FixtureFamily_a")]
         public void Every_fidelity_material_is_GPU_instanced_and_a_sub_asset_of_its_model(string model)
@@ -106,8 +117,13 @@ namespace SimWorldHost.Tests
             Assert.IsNotNull(shader);
             Assert.IsTrue(shader.isSupported);
             Assert.AreEqual(0, ShaderUtil.GetShaderMessageCount(shader), "Shader compile messages.");
-            // ForwardLit plus URP Lit's own shadow, GBuffer, depth, depth-normals (SSAO), meta and motion passes.
-            Assert.AreEqual(Shader.Find("Universal Render Pipeline/Lit").passCount - 1, shader.passCount);
+            // ForwardLit plus URP Lit's shadow, depth, depth-normals (SSAO), meta and motion passes, written out
+            // in the file: a player build dropped every UsePass pass, and without DepthOnly nothing drew.
+            var modes = new System.Collections.Generic.List<string>();
+            for (int i = 0; i < shader.passCount; i++)
+                modes.Add(shader.FindPassTagValue(i, new UnityEngine.Rendering.ShaderTagId("LightMode")).name.ToUpperInvariant());  // Unity reports built-in modes upper-case
+            CollectionAssert.IsSupersetOf(modes, new[] { "UNIVERSALFORWARD", "SHADOWCASTER", "DEPTHONLY", "DEPTHNORMALS" });
+            StringAssert.DoesNotMatch(@"(?m)^\s*UsePass", System.IO.File.ReadAllText(AssetDatabase.GetAssetPath(shader)));
         }
     }
 }

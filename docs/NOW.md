@@ -49,31 +49,37 @@ assembly so the tests can call the postprocessor.
 
 **Measurement rule (Doug, 2026-11-15)**: Editor timings (the table above, `FrameCost.cs`) are for
 relative comparisons within one session only and are labelled "Editor, contended". Any number that
-decides a budget, an LOD threshold or a merge comes from a standalone Development player:
+decides a budget, an LOD threshold or a merge comes from a standalone **Release** player:
 `tools/unity/BuildPlayer.cs` builds the GodView scene to `H:\dev\_builds\fidelity\<name>` (outside every
-repo, never committed), and `Assets/Scripts/FrameCostProbe.cs` measures it when launched with
+repo, never committed). Never a Development build: it opens a player connection and compiles in the
+`com.unity.pipeline` runtime bridge (its asmdef is constrained to `UNITY_EDITOR || ENABLE_PROFILER`), so
+it listens on the network and Windows raises a firewall prompt; nothing in a fidelity build may listen
+or raise a dialog. `Assets/Scripts/FrameCostProbe.cs` measures the player when it is launched with
 `-framecost <outDir> [-framecost-label <label>]` (same warm-up, pivot, ViewSizes and 60+200 frames as
 the Editor probe; vsync off; writes `<label>_frame_cost.md` and one capture per ViewSize, then quits).
 The player needs `SIMWORLD_DATA=H:\dev\simWorld\src\SimWorld.Core\Data` because it is not a sibling of
-the core. Record the conditions with each run. Columns: *CPU main* is the whole main-thread frame
-including waits (a minimized window throttles it, so it is not a cost); *CPU main work* is that minus
-the frame-cap, vsync and present waits, which is the main thread's own cost; *GPU* is
-FrameTimingManager GPU time. Frame cost is max(main work, render thread, GPU).
+the core. Record the conditions with each run. Columns: *Frame* is wall-clock frame time, inflated by
+the minimized window's throttling, so not a cost; *CPU main work* is the main thread from the start of
+Initialization to the end of FinishFrameRendering, timed by two systems the probe splices into the
+player loop (it skips the frame-cap and present waits); *CPU render* and *GPU* are FrameTimingManager.
+Frame cost is max(main work, render thread, GPU). Render counters (draw calls, SetPass, triangles) are
+recorded in a Release player.
 
-**Baseline and ground, player** (1920x1080 windowed, minimized; medians (p90); conditions for both:
-a core test suite running, 3 testhost processes using 118 and 142 CPU-seconds during the runs, both
-Editors open, the playable Editor reported `ready` by `unity status`):
+**Baseline and ground, Release player** (1920x1080 windowed, minimized; medians (p90); a core test
+suite running throughout, 3 testhost processes using ~130 CPU-seconds per run, both Editors open, the
+playable Editor reported `ready` by `unity status`):
 
 | ViewSize | Draw calls | SetPass | Triangles | Main work ms, baseline | ground | GPU ms, baseline | ground |
 | -: | -: | -: | -: | -: | -: | -: | -: |
-| 6 | 104 | 17 | 0.49M | 1.52 (1.94) | 1.85 (4.24) | 1.87 (1.89) | 3.52 (3.54) |
-| 12 | 128 | 17 | 1.46M | 1.81 (2.24) | 1.86 (2.37) | 2.14 (2.16) | 3.79 (3.82) |
-| 30 | 203 | 17 | 2.88M | 2.15 (2.67) | 2.26 (2.90) | 2.94 (2.96) | 4.30 (4.36) |
-| 60 | 260 | 17 | 4.70M | 2.44 (3.06) | 2.85 (3.74) | 3.82 (3.86) | 4.82 (4.90) |
+| 6 | 103 | 16 | 0.49M | 0.94 (1.44) | 1.21 (1.52) | 1.87 (1.88) | 3.52 (3.73) |
+| 12 | 127 | 16 | 1.46M | 1.33 (1.99) | 1.51 (1.83) | 2.14 (2.16) | 3.79 (4.06) |
+| 30 | 202 | 16 | 2.88M | 1.71 (2.18) | 1.78 (2.22) | 2.93 (2.95) | 4.31 (5.03) |
+| 60 | 259 | 16 | 4.70M | 2.14 (2.67) | 2.12 (2.61) | 3.83 (3.86) | 4.80 (4.87) |
 
-The game is GPU-bound in the player: at ViewSize 60 the frame costs about 3.8 ms (baseline) and 4.8 ms
-(ground), against 16.7 ms for 60 fps. Render thread stays at or under 1.2 ms.
-Captures: `docs/baseline/fidelity/2026-11-15_{baseline,terrain}_player_vs{6,12,30,60}.png`.
+The game is GPU-bound in the player: at ViewSize 60 a frame costs about 3.8 ms (baseline) and 4.8 ms
+(ground), against 16.7 ms for 60 fps. Render thread stays under 1 ms. GPU medians repeat within 0.03 ms
+across runs. Captures: `docs/baseline/fidelity/2026-11-15_{baseline,terrain}_player_vs{6,12,30,60}.png`
+(taken from the earlier Development build of the same scene; the image is the same).
 
 **Ground (step 3)**: `Assets/Resources/Shaders/FidelityTerrain.shader` (`SimWorld/FidelityTerrain`,
 picked up by `MapRenderer`, old URP Lit ground as fallback). Each cell's colour and class (water,
@@ -86,6 +92,31 @@ cost); unexplained so far, and the obvious lever if the budget gets tight. Known
 `Geometry` (at Geometry+1 tree shadows on the ground vanished, cause not found); the dark roof
 overlay at cliff bases is still a hard, point-filtered edge. Shaders looked up by name in a player
 build are kept by `Assets/Resources/Shaders/BuildRef_*.mat`.
+
+**Model comparison (methods spike 705bbe2, T1/T2 spike 32bcee5), Release players, GPU ms medians
+(p90), same conditions as above.** Each set replaced the shipped files by name, then the tree was
+restored with `git checkout`; humans were T1 in all three sets, so the tree columns differ only in
+the tree:
+
+| ViewSize | ground (shipped models) | S1: sdf trees, meshlib hut | S2: meshlib trees, Blender hut | S3: T2 textured trees |
+| -: | -: | -: | -: | -: |
+| 6 | 3.52 / 0.49M tris | 3.61 / 0.97M | 3.73 / 0.98M | 3.77 / 1.37M |
+| 12 | 3.79 / 1.46M | 4.00 / 2.72M | 4.33 / 2.76M | 4.31 / 3.84M |
+| 30 | 4.31 / 2.88M | 4.79 / 5.39M | 5.62 / 5.49M | 5.45 / 7.67M |
+| 60 | 4.80 / 4.70M | 5.54 / 8.62M | 6.76 / 8.78M | 6.55 / 12.22M |
+
+A repeat run matched every median within 0.03 ms. Main-thread work moved by at most 0.1 ms; SetPass
+went 16 to 33 (each FidelityLit material is its own forward and shadow pass). The meshlib tree costs
+about 1.2 ms more GPU than the SDF tree at ViewSize 60 for the same triangle count; it is flat-faceted,
+so it carries about three times the vertices (a guess at the cause, not measured). Close-ups come from
+`tools/unity/StageLineup.cs` (places the models on open ground in play mode; the sim at tick 600 has
+no finished hut).
+
+Two defects found by the comparison, both fixed: (1) `SimWorld/FidelityLit` took its shadow, depth and
+depth-normals passes by `UsePass`, and a player build kept only the forward pass, so every textured or
+vertex-coloured model was invisible in a player (the Editor drew it). The passes are now copied from URP
+17.5's Lit.shader. (2) A vertex-coloured model with no UVs (SDF, mesh-library and three.js exports) was
+tinted by the palette swatch at UV (0,0); it now gets no base map.
 
 ## If you are picking this up after a gap
 
