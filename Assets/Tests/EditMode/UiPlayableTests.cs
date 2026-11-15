@@ -25,6 +25,10 @@ namespace SimWorldHost.Tests
     {
         private const string ButtonTypeName = "UnityEngine.UI.Button";
 
+        /// <summary>Reference pixels of edict rows that must stay in view beside Build at its tallest, on the
+        /// smaller reference screen: about five refused rows. One column of Build buttons left 145.</summary>
+        private const float MinimumEdictRowsHeight = 250f;
+
         private readonly List<GameObject> _created = new List<GameObject>();
 
         [SetUp]
@@ -255,6 +259,40 @@ namespace SimWorldHost.Tests
             Assert.AreEqual(viewRect.yMin, RectIn(canvas, rows).yMin, 0.5f, "Scrolled to the end, the last row is in view.");
             scroll.GetType().GetProperty("verticalNormalizedPosition").SetValue(scroll, 1f);
             Assert.AreEqual(viewRect.yMax, RectIn(canvas, rows).yMax, 0.5f, "Scrolled back, the first row is in view.");
+
+            // Clipped rows say so: a bar down the right edge, its handle shorter than its track, clear of the rows.
+            Transform bar = view.Find("Scrollbar");
+            Assert.IsTrue(bar != null && bar.gameObject.activeInHierarchy, "Rows are clipped and nothing on screen says so.");
+            Rect track = RectIn(canvas, bar);
+            Rect handle = RectIn(canvas, bar.Find("Handle"));
+            Assert.AreEqual(viewRect.height, track.height, 0.5f, "The bar runs the height of the rows' view.");
+            Assert.Less(handle.height, track.height, "The handle is the share of the rows in view, so less than the track.");
+            Assert.Greater(handle.height, 0f);
+            Assert.LessOrEqual(RectIn(canvas, rows).xMax, track.xMin, "The rows run under the bar.");
+
+            // Build is two to a row, in the order of its lists reading left to right, so Edicts has the room.
+            AssertTwoPerRow(canvas, shell.BuildPanel.transform.Find("Fill/Buildables"), BuildPanel.Buildables.Length);
+            AssertTwoPerRow(canvas, shell.BuildPanel.transform.Find("Fill/Zones"), 1 + BuildPanel.Crops.Length);
+            Assert.GreaterOrEqual(viewRect.height, MinimumEdictRowsHeight,
+                $"Edicts shows {viewRect.height} of rows beside a Build {build.height} tall.");
+        }
+
+        private static void AssertTwoPerRow(RectTransform canvas, Transform list, int expected)
+        {
+            Assert.AreEqual(expected, list.childCount);
+            Rect panel = RectIn(canvas, list);
+            for (int i = 0; i < list.childCount; i++)
+            {
+                Rect entry = RectIn(canvas, list.GetChild(i));
+                Assert.IsTrue(entry.xMin >= panel.xMin && entry.xMax <= panel.xMax, $"'{list.GetChild(i).name}' runs off the panel.");
+                if (i % 2 == 0) continue;
+
+                Rect left = RectIn(canvas, list.GetChild(i - 1));
+                Assert.AreEqual(left.yMin, entry.yMin, 0.01f, $"'{list.GetChild(i).name}' is not beside the entry before it.");
+                Assert.Greater(entry.xMin, left.xMax, $"'{list.GetChild(i).name}' is not to the right of the entry before it.");
+            }
+            if (list.childCount > 2)
+                Assert.Less(RectIn(canvas, list.GetChild(2)).yMax, RectIn(canvas, list.GetChild(0)).yMin, "The third entry starts a new row.");
         }
 
         /// <summary>The shell's canvas, sized as its scaler sizes it on a screen of that many pixels. EditMode

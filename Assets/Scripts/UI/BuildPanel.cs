@@ -24,7 +24,7 @@ namespace SimWorldHost.UI
 
     /// <summary>
     /// "Build this here", "store things here", "farm this": the settlement-scale orders, in the settlement
-    /// register, bottom right. Every one goes through <see cref="MapCommands"/> and nothing else, and every
+    /// register, bottom right, two to a row. Every one goes through <see cref="MapCommands"/> and nothing else, and every
     /// result's <see cref="MapCommandResult.Reason"/> is shown verbatim, success or refusal.
     ///
     /// <para/><b>Why the list is fixed, and why it is not filtered.</b> The seam carries no list of what can
@@ -54,9 +54,13 @@ namespace SimWorldHost.UI
     /// </summary>
     public sealed class BuildPanel : MonoBehaviour
     {
-        public const float Width = 260f;
+        public const float Width = 320f;
 
         private const float ButtonHeight = 26f;
+
+        /// <summary>Two entries to a row, so the panel is half as tall and the edicts above it get the
+        /// difference. The width is what the longest label ("Field: Plant Potato") needs at the small size.</summary>
+        private const float ButtonWidth = (Width - 2f * UiStyle.TrimWidth - UiStyle.Padding - UiStyle.Spacing) * 0.5f;
 
         /// <summary>The first era's buildable defNames, from the core's own content. See the class doc.</summary>
         public static readonly string[] Buildables =
@@ -109,7 +113,7 @@ namespace SimWorldHost.UI
 
             Header(inner, "Build");
             RectTransform list = UiStyle.CreateRect("Buildables", inner);
-            UiStyle.AddVerticalStack(list.gameObject, UiStyle.Padding * 0.5f, UiStyle.Spacing);
+            AddTwoPerRow(list.gameObject);
             foreach (string defName in Buildables)
             {
                 string captured = defName;
@@ -118,7 +122,7 @@ namespace SimWorldHost.UI
 
             Header(inner, "Zones");
             RectTransform zones = UiStyle.CreateRect("Zones", inner);
-            UiStyle.AddVerticalStack(zones.gameObject, UiStyle.Padding * 0.5f, UiStyle.Spacing);
+            AddTwoPerRow(zones.gameObject);
             AddEntry(zones, "Stockpile", BuildMode.Stockpile, null, Lever.MarkStockpile, () => Toggle(BuildMode.Stockpile, null));
             foreach (string crop in Crops)
             {
@@ -286,13 +290,26 @@ namespace SimWorldHost.UI
             UiStyle.CreateText("Title", header, UiStyle.TitleSize, UiStyle.HeaderInk, FontStyle.Bold).text = title;
         }
 
+        /// <summary>Lays a list's entries out two to a row, in the order added, reading left to right.</summary>
+        private static void AddTwoPerRow(GameObject go)
+        {
+            var grid = go.AddComponent<GridLayoutGroup>();
+            int pad = Mathf.RoundToInt(UiStyle.Padding * 0.5f);
+            grid.padding = new RectOffset(pad, pad, pad, pad);
+            grid.spacing = new Vector2(UiStyle.Spacing, UiStyle.Spacing);
+            grid.cellSize = new Vector2(ButtonWidth, ButtonHeight);
+            grid.startCorner = GridLayoutGroup.Corner.UpperLeft;
+            grid.startAxis = GridLayoutGroup.Axis.Horizontal;
+            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            grid.constraintCount = 2;
+        }
+
         private void AddEntry(RectTransform parent, string text, BuildMode mode, string defName, Lever lever,
             UnityEngine.Events.UnityAction action)
         {
             Button button = UiStyle.CreateButton(text, parent, UiStyle.Thatch, UiStyle.TimberDark, out Text label);
             label.text = text;
             label.fontSize = UiStyle.SmallSize;
-            UiStyle.Size(button.gameObject, -1f, ButtonHeight);
             UiLever.Tag(button, lever);
             button.onClick.AddListener(action);
             _entries.Add(new Entry(mode, defName, (Image)button.targetGraphic, label));

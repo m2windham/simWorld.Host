@@ -57,6 +57,10 @@ namespace SimWorldHost.UI
         /// <summary>Reference pixels the rows move per wheel notch: about one refused row.</summary>
         private const float WheelStep = 48f;
 
+        /// <summary>The scrollbar down the rows' right edge, and the gap between it and the rows.</summary>
+        private const float ScrollbarWidth = 6f;
+        private const float ScrollbarGap = 4f;
+
         private readonly List<Row> _rows = new List<Row>();
 
         private RectTransform _list;
@@ -151,6 +155,7 @@ namespace SimWorldHost.UI
             _list.anchorMax = Vector2.one;
             _list.pivot = new Vector2(0.5f, 1f);
             _list.sizeDelta = Vector2.zero;
+            _list.offsetMax = new Vector2(-(ScrollbarWidth + ScrollbarGap), 0f); // the bar's lane, kept clear
             UiStyle.AddVerticalStack(_list.gameObject, UiStyle.Padding, UiStyle.Spacing * 2f);
             _list.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
@@ -159,6 +164,36 @@ namespace SimWorldHost.UI
             scroll.horizontal = false;
             scroll.movementType = ScrollRect.MovementType.Clamped; // flat and angular: no elastic overshoot
             scroll.scrollSensitivity = WheelStep;
+            scroll.verticalScrollbar = CreateScrollbar(view);
+            scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+        }
+
+        /// <summary>
+        /// A slim bar down the right edge of the rows: a daub track with a dark handle whose length is the
+        /// share of the rows in view. It is there only while rows are clipped, which is what it is for: a
+        /// list cut off at a row boundary otherwise looks complete. Flat, like everything else here.
+        /// </summary>
+        private static Scrollbar CreateScrollbar(RectTransform view)
+        {
+            RectTransform track = UiStyle.CreateRect("Scrollbar", view);
+            track.anchorMin = new Vector2(1f, 0f);
+            track.anchorMax = Vector2.one;
+            track.pivot = new Vector2(1f, 0.5f);
+            track.sizeDelta = new Vector2(ScrollbarWidth, 0f);
+            track.anchoredPosition = Vector2.zero;
+            UiStyle.AddFill(track.gameObject, UiStyle.Daub);
+
+            RectTransform handle = UiStyle.CreateRect("Handle", track);
+            handle.offsetMin = Vector2.zero;
+            handle.offsetMax = Vector2.zero;
+            Image fill = UiStyle.AddFill(handle.gameObject, UiStyle.Trim);
+
+            Scrollbar bar = track.gameObject.AddComponent<Scrollbar>();
+            bar.direction = Scrollbar.Direction.BottomToTop;
+            bar.handleRect = handle;
+            bar.targetGraphic = fill;
+            bar.transition = Selectable.Transition.None;
+            return bar;
         }
 
         /// <summary>
