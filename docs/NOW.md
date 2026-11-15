@@ -16,25 +16,36 @@ the coordinator merges into the playable branch after Doug has seen the comparis
 
 **Frame-cost method**: `tools/unity/FrameCost.cs`, run in play mode with
 `unity command --project-path H:\dev\simWorld.Host.Fidelity run_script --file tools/unity/FrameCost.cs --entry FrameCost.Run --args '["<outDir>","<label>"]'`.
-It pauses the sim, puts the camera on (100,0,100), and per ViewSize settles 60 frames, samples 200
-(UnityStats draw calls / SetPass / triangles, profiler "Main Thread", FrameTimingManager GPU time, a
-frame-to-frame stopwatch) and saves a capture with UI and one with every canvas off. Game view fixed at
-1920x1080 (`PlayModeWindow.SetCustomRenderingResolution`). Caveats: Editor numbers, not a player
-build; the playable host's Editor runs on the same GPU and CPU at the same time; CPU p90 is noisy
-(Editor overhead). Two runs agreed within 5% on every median.
+It runs the sim to tick 600 (settlers have placed their first blueprints) and pauses it, puts the
+camera on (100,0,100), and per ViewSize settles 60 frames, samples 200 (UnityStats draw calls /
+SetPass / triangles, profiler "Main Thread", FrameTimingManager GPU time, a frame-to-frame stopwatch)
+and saves a capture with UI and one with every canvas off. Game view fixed at 1920x1080
+(`PlayModeWindow.SetCustomRenderingResolution`). Caveats: Editor numbers, not a player build; the
+playable host's Editor runs on the same GPU and CPU at the same time; CPU main includes Editor
+overhead and its p90 is noisy. Two runs: GPU medians within 0.3 ms, CPU medians within ~10%.
 
-**Baseline at `f3e2883`** (Blackland, seed `simworld-host`, tick 0, paused), medians (p90):
+**Baseline at `f3e2883`** (Blackland, seed `simworld-host`, tick 600, paused), medians (p90), two runs:
 
 | ViewSize | Draw calls | SetPass | Triangles | CPU main ms | GPU ms | Visible chunks |
 | -: | -: | -: | -: | -: | -: | -: |
-| 6 | 110 | 17 | 0.49M | 7.13 (16.1) | 2.20 (4.1) | 4/49 |
-| 12 | 134 | 17 | 1.46M | 7.25 (18.9) | 2.30 (5.5) | 12/49 |
-| 30 | 209 | 17 | 2.89M | 7.90 (22.0) | 3.10 (5.4) | 24/49 |
-| 60 | 266 | 17 | 4.70M | 9.37 (27.8) | 3.99 (13.7) | 46/49 |
+| 6 | 110 | 17 | 0.49M | 7.8-8.2 | 2.0-2.4 | 4/49 |
+| 12 | 134 | 17 | 1.46M | 7.9-8.3 | 2.3-2.6 | 12/49 |
+| 30 | 209 | 17 | 2.88M | 7.4-8.1 | 3.1-3.2 | 24/49 |
+| 60 | 266 | 17 | 4.70M | 9.8-10.5 (p90 ~30) | 4.0 (p90 9-15) | 46/49 |
 
 Captures: `docs/baseline/fidelity/2026-11-15_baseline_vs{6,12,30,60}.png` (world only) and
-`..._vs60_ui.png`. The older 9.03M-triangle figure above (2026-10-07) was a different framing and game
+`..._vs60_ui.png`. The older 9.03M-triangle figure below (2026-10-07) was a different framing and game
 view size; compare against this table, not that one.
+
+**Import levers (step 2)**: textured materials, vertex colour and the `SimWorld/FidelityLit` shader;
+the delivery convention is in `CLAUDE.md` §0 ("Textures and vertex colour"). Every existing model
+still imports to `M_Palette` (EditMode `PaletteImportTests`), so the game is unchanged until art
+arrives. Checked in play by giving the four poplars the palette as an albedo map (temporary, removed):
+they drew identically through FidelityLit, the shader reported SRP Batcher compatible, and SetPass
+went 17 -> 25 (each own material costs a forward and a shadow pass); draw calls, triangles and GPU
+time unchanged. Fixtures for the import tests: `Assets/Tests/Fixtures/Models/`, rebuilt by
+`tools/make_fidelity_fixtures.py` (Blender). `Assets/Editor` is now the `SimWorld.Host.Editor`
+assembly so the tests can call the postprocessor.
 
 ## If you are picking this up after a gap
 

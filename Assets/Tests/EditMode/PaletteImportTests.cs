@@ -66,16 +66,30 @@ namespace SimWorldHost.Tests
             Assert.IsEmpty(bad, string.Join("\n", bad));
         }
 
+        /// <summary>
+        /// The shared palette material, unless the model was delivered with an albedo map or vertex colours;
+        /// then its own instanced SimWorld/FidelityLit material (FidelityImportTests covers those paths).
+        /// </summary>
         [Test]
-        public void Every_renderer_uses_the_shared_palette_material()
+        public void Every_renderer_uses_the_shared_palette_material_unless_it_ships_maps_or_colours()
         {
             Material palette = PaletteMaterial();
             var bad = new List<string>();
             foreach (GameObject model in Models())
+            {
+                string path = AssetDatabase.GetAssetPath(model);
+                bool textured = SimWorldHost.EditorTools.PaletteModelPostprocessor.MapPathFor(
+                    path, SimWorldHost.EditorTools.PaletteModelPostprocessor.AlbedoSuffix) != null;
                 foreach (MeshRenderer renderer in model.GetComponentsInChildren<MeshRenderer>(true))
-                    if (renderer.sharedMaterials.Any(m => m != palette))
-                        bad.Add($"{model.name}/{renderer.name}");
-            Assert.IsEmpty(bad, "Renderers not on M_Palette:\n" + string.Join("\n", bad));
+                {
+                    bool coloured = renderer.GetComponent<MeshFilter>().sharedMesh.colors32.Length > 0;
+                    bool ok = textured || coloured
+                        ? renderer.sharedMaterials.All(m => m != null && m.shader.name == "SimWorld/FidelityLit" && m.enableInstancing)
+                        : renderer.sharedMaterials.All(m => m == palette);
+                    if (!ok) bad.Add($"{model.name}/{renderer.name}");
+                }
+            }
+            Assert.IsEmpty(bad, "Renderers on the wrong material:\n" + string.Join("\n", bad));
         }
 
         [Test]

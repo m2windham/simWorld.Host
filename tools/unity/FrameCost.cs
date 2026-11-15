@@ -1,6 +1,6 @@
 // Frame-cost probe for the fidelity lane, run in a live Editor in play mode with
 //   unity command run_script --file tools/unity/FrameCost.cs --entry FrameCost.Run --args '["<outDir>","<label>"]'
-// It pauses the simulation, puts the IsoCamera on the usual pivot (100,0,100) and, for each of
+// It runs the simulation to tick 600 and pauses it there, puts the IsoCamera on the usual pivot (100,0,100) and, for each of
 // ViewSize 6, 12, 30 and 60: settles 60 frames, samples 200 frames (draw calls, SetPass, triangles,
 // main-thread CPU, GPU frame time, frame-to-frame stopwatch) and saves a game-view capture.
 // Results land in <outDir>/<label>_frame_cost.md, <label>_vs<N>.png (with UI) and
@@ -23,6 +23,7 @@ public static class FrameCost
     private static readonly float[] ViewSizes = { 6f, 12f, 30f, 60f };
     private const int SettleFrames = 60;
     private const int SampleFrames = 200;
+    private const int WarmTick = 600;
     private static readonly Vector3 PivotPoint = new Vector3(100f, 0f, 100f);
 
     private sealed class Sample
@@ -40,6 +41,9 @@ public static class FrameCost
     private static readonly FrameTiming[] Timing = new FrameTiming[1];
     private static IsoCamera _cam;
     private static MapRenderer _renderer;
+    private static SimHarness _harness;
+    private static bool _warm;
+    private static int _pausedAtTick;
 
     public static string Run(string outDir, string label)
     {
@@ -47,8 +51,10 @@ public static class FrameCost
         _renderer = Object.FindAnyObjectByType<MapRenderer>();
         _cam = Object.FindAnyObjectByType<IsoCamera>();
         if (_renderer == null || !_renderer.HasScene) return "no scene yet";
-        var harness = Object.FindAnyObjectByType<SimHarness>();
-        if (harness != null) harness.Paused = true;
+        _harness = Object.FindAnyObjectByType<SimHarness>();
+        if (_harness == null) return "no SimHarness";
+        _harness.Paused = false;
+        _warm = false;
 
         _outDir = outDir;
         _label = label;
@@ -59,7 +65,7 @@ public static class FrameCost
         Report.Clear();
         Report.AppendLine($"# Frame cost: {label}");
         Report.AppendLine();
-        Report.AppendLine($"Pivot (100,0,100), sim paused, {Screen.width}x{Screen.height} game view, {SettleFrames} settle + {SampleFrames} sampled frames per ViewSize. Medians (p90 in brackets).");
+        Report.AppendLine($"Pivot (100,0,100), sim paused at tick ~{WarmTick}, {Screen.width}x{Screen.height} game view, {SettleFrames} settle + {SampleFrames} sampled frames per ViewSize. Medians (p90 in brackets).");
         Report.AppendLine();
         Report.AppendLine("| ViewSize | Draw calls | SetPass | Triangles | CPU main ms | GPU ms | Frame interval ms | Visible chunks | Thing batches |");
         Report.AppendLine("| -: | -: | -: | -: | -: | -: | -: | -: | -: |");
@@ -89,6 +95,19 @@ public static class FrameCost
         Clock.Restart();
         FrameTimingManager.CaptureFrameTimings();
         _frame++;
+        if (!_warm)
+        {
+            // Every run measures the same moment: the sim runs to WarmTick (settlers have placed their
+            // first blueprints by then) and is paused there, a few ticks either side at most.
+            if (_frame % 15 != 0) return;
+            int tick = SimWorld.Map.View.MapViewSnapshot.Capture().TicksGame;
+            if (tick < WarmTick) return;
+            _harness.Paused = true;
+            _pausedAtTick = tick;
+            _warm = true;
+            _frame = 0;
+            return;
+        }
         if (_frame <= SettleFrames) return;
         if (_capturePhase > 0) { CaptureStep(); return; }
 
@@ -96,7 +115,7 @@ public static class FrameCost
         _samples.Add(new Sample
         {
             // UnityStats, the Game view Stats overlay's own numbers (the counters NOW.md quotes); the
-            // profiler's "Draw Calls Count" read 0 here and its triangle count excluded shadow passes.
+            // profiler's "Draw Calls Count" recorder read 0 in play mode here.
             DrawCalls = UnityStats.drawCalls,
             SetPass = UnityStats.setPassCalls,
             Tris = UnityStats.triangles,
@@ -136,6 +155,8 @@ public static class FrameCost
         _frame = 0;
         if (_step < ViewSizes.Length) { Apply(); return; }
 
+        Report.AppendLine();
+        Report.AppendLine($"Paused at tick {_pausedAtTick}.");
         File.WriteAllText(Path.Combine(_outDir, $"{_label}_frame_cost.md"), Report.ToString());
         Stop();
     }

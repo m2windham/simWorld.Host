@@ -4,6 +4,7 @@
   "references": [
     "SimWorld.Core",
     "SimWorld.Host.Runtime",
+    "SimWorld.Host.Editor",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner"
   ],

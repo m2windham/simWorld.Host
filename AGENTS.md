@@ -33,6 +33,7 @@ The old `A:` drive died in September 2026. Everything now lives on `H:` and any
 | Python | `python` is 3.12 via uv; both tools run from the repo root |
 | Art | never hand-edit an FBX: generators live in `simWorld.Model`; `tools/regenerate_all.py` there rebuilds and delivers everything, `uv run swm …` handles TOML-ordered families |
 | Colour | `Assets/Art/Palette/Palette.png` + `M_Palette.mat`; `Assets/Editor/PaletteModelPostprocessor.cs` remaps every imported model to it and strips `UCX_` renderers. Change colours in `simWorld.Model/palette/palette.toml`, not here |
+| Textures and vertex colour (fidelity lane, 2026-11-15) | Deliver maps as PNG files **beside the FBX** in `Resources/Models/`: `<Model>_albedo.png` (required; sRGB), optional `<Model>_normal.png` (tangent-space, OpenGL/+Y as Blender bakes), `<Model>_ao.png` (linear, R), `<Model>_mask.png` (URP metallic/smoothness: R metallic, A smoothness). A family can share one set: `House_Paleo_albedo.png` serves `House_Paleo_a..d` unless a variant ships its own. The model's UVs are then ordinary texture UVs. Vertex colours in the FBX (Blender colour attribute, exported sRGB) are used whenever present: RGB multiplies albedo (gradients, baked shading), A multiplies occlusion (baked AO, indirect light only); works on the palette path too. A model with neither keeps `M_Palette` exactly. The hook gives a textured or coloured model its own instanced `SimWorld/FidelityLit` material (URP Lit plus vertex colour, SRP Batcher compatible) as a sub-asset; adding, changing or deleting a map re-imports its FBX. Each such material costs 2 SetPass per frame (forward + shadow) when visible; share a family texture to keep variants close |
 
 Blender 5.2 (`H:\tools\Blender`) with the `blender` / `blender-lab` MCP servers is
 the modelling side; it is the Model repository's concern, not this one's.
@@ -88,6 +89,11 @@ Three consequences you will feel daily:
 ---
 
 ## 3. The aesthetic: two registers (decided 2026-10-06)
+
+> **Partly superseded 2026-11-15 (Doug):** the fidelity limits below (flat swatch per face, no texture
+> detail) and the per-class triangle budgets are lifted for any upgrade that is proven at ViewSize
+> 6/12/30/60 with frame cost measured; see `docs/NOW.md`, "Fidelity lane". The two registers, the mood,
+> chunky silhouettes and the moving world still stand.
 
 The direction is our own, Whiskerwood-adjacent in spirit, not a Timberborn
 clone. The canonical statement is `simWorld.Model/orders/MANIFEST.md`, "Style:
