@@ -743,6 +743,26 @@ namespace SimWorldHost.Tests
         }
 
         /// <summary>
+        /// A shader the renderer finds by name is only in a player build if an asset in the build uses it.
+        /// Each is pinned by a material under Resources/BuildShaders rather than Always Included Shaders,
+        /// which compiles every shader_feature variant; a material brings only the keywords it uses, so the
+        /// sway material's keywords must stay those of M_Palette, which every plant's sway material copies.
+        /// </summary>
+        [TestCase("SimWorld/StylizedLit")]
+        [TestCase(MapRenderer.SwayShaderName)]
+        [TestCase(MapRenderer.WaterGlintShaderName)]
+        public void ShaderFoundByNameIsPinnedIntoTheBuild(string shaderName)
+        {
+            Material pin = Array.Find(Resources.LoadAll<Material>("BuildShaders"), m => m.shader.name == shaderName);
+            Assert.IsNotNull(pin, $"No material under Resources/BuildShaders uses '{shaderName}'.");
+            if (shaderName != MapRenderer.SwayShaderName) return;
+
+            var palette = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Palette/M_Palette.mat");
+            Assert.IsTrue(pin.enableInstancing, "Plants draw instanced.");
+            CollectionAssert.AreEquivalent(palette.shaderKeywords, pin.shaderKeywords);
+        }
+
+        /// <summary>
         /// A plant's sway material is still the palette: the same atlas and keywords, instanced, so a swaying
         /// poplar draws the same colours in the same one call per batch as a still one.
         /// </summary>
