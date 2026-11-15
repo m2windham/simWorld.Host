@@ -747,10 +747,13 @@ namespace SimWorldHost.Tests
         /// Each is pinned by a material under Resources/BuildShaders rather than Always Included Shaders,
         /// which compiles every shader_feature variant; a material brings only the keywords it uses, so the
         /// sway material's keywords must stay those of M_Palette, which every plant's sway material copies.
+        /// URP Unlit (roofs, selection, ghost, filth) is in no build asset of its own: without its pin a
+        /// player throws on the first map.
         /// </summary>
         [TestCase("SimWorld/StylizedLit")]
         [TestCase(MapRenderer.SwayShaderName)]
         [TestCase(MapRenderer.WaterGlintShaderName)]
+        [TestCase("Universal Render Pipeline/Unlit")]
         public void ShaderFoundByNameIsPinnedIntoTheBuild(string shaderName)
         {
             Material pin = Array.Find(Resources.LoadAll<Material>("BuildShaders"), m => m.shader.name == shaderName);
@@ -760,6 +763,20 @@ namespace SimWorldHost.Tests
             var palette = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Palette/M_Palette.mat");
             Assert.IsTrue(pin.enableInstancing, "Plants draw instanced.");
             CollectionAssert.AreEquivalent(palette.shaderKeywords, pin.shaderKeywords);
+        }
+
+        /// <summary>
+        /// Roofs, the ghost and filth draw URP Unlit transparent, which is a different variant from the
+        /// opaque selection tile; each needs a pin with its own keyword or the build strips it.
+        /// </summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void UnlitIsPinnedOpaqueAndTransparent(bool transparent)
+        {
+            Material pin = Array.Find(Resources.LoadAll<Material>("BuildShaders"),
+                m => m.shader.name == "Universal Render Pipeline/Unlit" && m.IsKeywordEnabled("_SURFACE_TYPE_TRANSPARENT") == transparent);
+            Assert.IsNotNull(pin, $"No {(transparent ? "transparent" : "opaque")} URP Unlit pin.");
+            Assert.IsTrue(pin.enableInstancing, "Filth draws instanced.");
         }
 
         /// <summary>
