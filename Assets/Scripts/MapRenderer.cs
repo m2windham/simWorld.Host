@@ -105,6 +105,9 @@ namespace SimWorldHost
         /// <summary>The import hook's shader for a model with its own textures or vertex colours.</summary>
         public const string FidelityLitShaderName = "SimWorld/FidelityLit";
 
+        /// <summary>FidelityLit's plant variant: the same surface, bent by the wind (tools/make_fidelity_sway.py).</summary>
+        public const string FidelitySwayShaderName = "SimWorld/FidelitySway";
+
         /// <summary>
         /// A model's far LOD: <c>Resources/&lt;FarModelFolder&gt;/&lt;Model&gt;.fbx</c>, the same name as the model in
         /// <c>Resources/Models</c>. Drawn instead of it when the camera's ViewSize is above
@@ -170,6 +173,7 @@ namespace SimWorldHost
         // ---- motion (AGENTS.md section 3): plants sway in their own material, water glints in one overlay ----
         private readonly HashSet<string> _plantKeys = new HashSet<string>();
         private Material _swayMat;
+        private readonly Dictionary<Material, Material> _fidelitySwayByMaterial = new Dictionary<Material, Material>();
         private Texture2D _waterTex;
         private Material _waterMat;
         private bool _hasWater;
@@ -1652,10 +1656,8 @@ namespace SimWorldHost
             if (renderer != null) mat = renderer.sharedMaterial;
             if (mat != null)
             {
-                // A plant bends in the wind; nothing built does, so plants alone take the sway variant. Only a
-                // palette plant: the sway material is one shared copy of M_Palette, and a plant with its own
-                // FidelityLit material (vertex colour, textures) would lose them, so it stands still for now.
-                if (_plantKeys.Contains(batchKey) && mat.shader.name != FidelityLitShaderName) mat = SwayMaterialFor(mat);
+                // A plant bends in the wind; nothing built does, so plants alone take the sway variant.
+                if (_plantKeys.Contains(batchKey)) mat = SwayMaterialFor(mat);
                 _matByBatchKey[batchKey] = mat;
                 return mat;
             }
@@ -1674,25 +1676,41 @@ namespace SimWorldHost
         }
 
         /// <summary>
-        /// The one material every plant model draws with: built once from the first plant's own material,
-        /// so it keeps M_Palette's atlas and surface. Without the sway shader the plant keeps its material
-        /// and stands still.
+        /// The material a plant model sways with. Every palette plant shares one, built from the first
+        /// plant's M_Palette so it keeps the atlas. A FidelityLit plant has its own textures and vertex
+        /// colours, so each FidelityLit material gets its own sway copy, built once. Without the sway shader
+        /// the plant keeps its material and stands still.
         /// </summary>
         private Material SwayMaterialFor(Material still)
         {
+            if (still.shader.name == FidelityLitShaderName)
+            {
+                Material fidelitySway;
+                if (!_fidelitySwayByMaterial.TryGetValue(still, out fidelitySway))
+                {
+                    fidelitySway = BuildSwayMaterial(still);
+                    _fidelitySwayByMaterial[still] = fidelitySway;
+                }
+                return fidelitySway != null ? fidelitySway : still;
+            }
+
             if (_swayMat == null) _swayMat = BuildSwayMaterial(still);
             return _swayMat != null ? _swayMat : still;
         }
 
         /// <summary>
-        /// <paramref name="still"/>'s properties and keywords on <see cref="SwayShaderName"/>, instanced; null
-        /// when that shader is not in the build. Public and static so a test can check it keeps the atlas.
+        /// <paramref name="still"/>'s properties and keywords on its sway shader, instanced:
+        /// <see cref="FidelitySwayShaderName"/> for a FidelityLit material, <see cref="SwayShaderName"/> for
+        /// anything else. Null when that shader is not in the build. Public and static so a test can check
+        /// it keeps the textures.
         /// </summary>
         public static Material BuildSwayMaterial(Material still)
         {
-            Shader shader = Shader.Find(SwayShaderName);
+            bool fidelity = still.shader.name == FidelityLitShaderName;
+            Shader shader = Shader.Find(fidelity ? FidelitySwayShaderName : SwayShaderName);
             if (shader == null) return null;
-            var mat = new Material(shader) { name = "SimWorld/PaletteSway", enableInstancing = true };
+            string name = fidelity ? still.name + " (sway)" : "SimWorld/PaletteSway";
+            var mat = new Material(shader) { name = name, enableInstancing = true };
             mat.CopyPropertiesFromMaterial(still);
             mat.shaderKeywords = still.shaderKeywords;
             return mat;
