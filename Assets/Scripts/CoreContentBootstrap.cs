@@ -33,9 +33,15 @@ namespace SimWorldHost
         {
             if (DefDatabase.Global != null && DefDatabase<EdictDef>.DefCount > 0) return;
 
-            string dataDir = System.IO.Path.GetFullPath(
-                System.IO.Path.Combine(Application.dataPath, "..", "..", "simWorld", "src", "SimWorld.Core", "Data"));
-            Environment.SetEnvironmentVariable(CoreContent.DataEnvironmentVariable, dataDir);
+            // A standalone player (e.g. the fidelity lane's measurement builds under H:\dev\_builds) is not a
+            // sibling of the core, so an SIMWORLD_DATA that already names a real directory wins.
+            string dataDir = Environment.GetEnvironmentVariable(CoreContent.DataEnvironmentVariable);
+            if (string.IsNullOrEmpty(dataDir) || !System.IO.Directory.Exists(dataDir))
+            {
+                dataDir = System.IO.Path.GetFullPath(
+                    System.IO.Path.Combine(Application.dataPath, "..", "..", "simWorld", "src", "SimWorld.Core", "Data"));
+                Environment.SetEnvironmentVariable(CoreContent.DataEnvironmentVariable, dataDir);
+            }
 
             var database = new DefDatabase();
             DefLoadResult result = CoreContent.Load(database, new DefTypeResolver(), new DefLoadOptions { BindDefOfs = true });

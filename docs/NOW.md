@@ -47,6 +47,46 @@ time unchanged. Fixtures for the import tests: `Assets/Tests/Fixtures/Models/`, 
 `tools/make_fidelity_fixtures.py` (Blender). `Assets/Editor` is now the `SimWorld.Host.Editor`
 assembly so the tests can call the postprocessor.
 
+**Measurement rule (Doug, 2026-11-15)**: Editor timings (the table above, `FrameCost.cs`) are for
+relative comparisons within one session only and are labelled "Editor, contended". Any number that
+decides a budget, an LOD threshold or a merge comes from a standalone Development player:
+`tools/unity/BuildPlayer.cs` builds the GodView scene to `H:\dev\_builds\fidelity\<name>` (outside every
+repo, never committed), and `Assets/Scripts/FrameCostProbe.cs` measures it when launched with
+`-framecost <outDir> [-framecost-label <label>]` (same warm-up, pivot, ViewSizes and 60+200 frames as
+the Editor probe; vsync off; writes `<label>_frame_cost.md` and one capture per ViewSize, then quits).
+The player needs `SIMWORLD_DATA=H:\dev\simWorld\src\SimWorld.Core\Data` because it is not a sibling of
+the core. Record the conditions with each run. Columns: *CPU main* is the whole main-thread frame
+including waits (a minimized window throttles it, so it is not a cost); *CPU main work* is that minus
+the frame-cap, vsync and present waits, which is the main thread's own cost; *GPU* is
+FrameTimingManager GPU time. Frame cost is max(main work, render thread, GPU).
+
+**Baseline and ground, player** (1920x1080 windowed, minimized; medians (p90); conditions for both:
+a core test suite running, 3 testhost processes using 118 and 142 CPU-seconds during the runs, both
+Editors open, the playable Editor reported `ready` by `unity status`):
+
+| ViewSize | Draw calls | SetPass | Triangles | Main work ms, baseline | ground | GPU ms, baseline | ground |
+| -: | -: | -: | -: | -: | -: | -: | -: |
+| 6 | 104 | 17 | 0.49M | 1.52 (1.94) | 1.85 (4.24) | 1.87 (1.89) | 3.52 (3.54) |
+| 12 | 128 | 17 | 1.46M | 1.81 (2.24) | 1.86 (2.37) | 2.14 (2.16) | 3.79 (3.82) |
+| 30 | 203 | 17 | 2.88M | 2.15 (2.67) | 2.26 (2.90) | 2.94 (2.96) | 4.30 (4.36) |
+| 60 | 260 | 17 | 4.70M | 2.44 (3.06) | 2.85 (3.74) | 3.82 (3.86) | 4.82 (4.90) |
+
+The game is GPU-bound in the player: at ViewSize 60 the frame costs about 3.8 ms (baseline) and 4.8 ms
+(ground), against 16.7 ms for 60 fps. Render thread stays at or under 1.2 ms.
+Captures: `docs/baseline/fidelity/2026-11-15_{baseline,terrain}_player_vs{6,12,30,60}.png`.
+
+**Ground (step 3)**: `Assets/Resources/Shaders/FidelityTerrain.shader` (`SimWorld/FidelityTerrain`,
+picked up by `MapRenderer`, old URP Lit ground as fallback). Each cell's colour and class (water,
+bare, vegetated) are blended with their neighbours through a noise-warped edge, so terrain borders
+are soft and organic instead of square; vegetated ground gets dry/lush patch tint, a fine blade and
+grit detail that fades out above ViewSize ~16, a wet-sand band along water, and darkening under
+trees and buildings from a blurred occlusion map (`MapRenderer.RebuildOcclusion`, at most twice a
+second). It costs about 1.0 ms GPU at ViewSize 60 and 1.4-1.65 ms closer in (whole-screen pixel
+cost); unexplained so far, and the obvious lever if the budget gets tight. Known: the queue must stay
+`Geometry` (at Geometry+1 tree shadows on the ground vanished, cause not found); the dark roof
+overlay at cliff bases is still a hard, point-filtered edge. Shaders looked up by name in a player
+build are kept by `Assets/Resources/Shaders/BuildRef_*.mat`.
+
 ## If you are picking this up after a gap
 
 **The machine changed under this project in late September 2026**: the `A:` drive

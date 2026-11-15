@@ -128,6 +128,13 @@ namespace SimWorldHost
         private Texture2D _terrainTex;
         private Texture2D _roofTex;
         private Material _terrainMat;
+        private bool _fidelityTerrain;  // _terrainMat is SimWorld/FidelityTerrain, not the URP Lit fallback
+        private Texture2D _occTex;      // ground darkening near trees and buildings, one texel per cell
+        private float[] _occWeight;     // per cell: how much stands on it, then blurred
+        private float[] _occScratch;
+        private byte[] _occBytes;
+        private bool _occDirty;
+        private float _nextOccTime;
         private Material _roofMat;
         private int _sizeX;
         private int _sizeZ;
@@ -177,6 +184,15 @@ namespace SimWorldHost
         private int _lastTicksGame = int.MinValue;
         private float _lastTickRealTime;
         private float _tickPeriod = 1f / 60f;
+
+        // ---- fidelity ground: shader properties, read once ----
+        private static readonly int CellTexId = Shader.PropertyToID("_CellTex");
+        private static readonly int OccTexId = Shader.PropertyToID("_OccTex");
+        private static readonly int MapSizeId = Shader.PropertyToID("_MapSize");
+        private static readonly int DetailId = Shader.PropertyToID("_Detail");
+
+        /// <summary>Seconds between rebuilds of the ground occlusion map while chunks keep changing.</summary>
+        private const float OcclusionRebuildSeconds = 0.5f;
 
         // ---- shared caches ----
         private readonly Dictionary<string, GameObject> _prefabByBatchKey = new Dictionary<string, GameObject>();
@@ -303,6 +319,8 @@ namespace SimWorldHost
             _visibleChunks = 0;
             _lastTicksGame = int.MinValue;
             if (_terrainTex != null) { Destroy(_terrainTex); _terrainTex = null; }
+            if (_occTex != null) { Destroy(_occTex); _occTex = null; }
+            _occDirty = false;
             if (_roofTex != null) { Destroy(_roofTex); _roofTex = null; }
         }
 
@@ -378,7 +396,12 @@ namespace SimWorldHost
             _sizeZ = layer.SizeZ;
 
             var palette = new Color32[layer.Palette.Count];
-            for (int i = 0; i < palette.Length; i++) palette[i] = StableColor(layer.Palette[i]);
+            for (int i = 0; i < palette.Length; i++)
+            {
+                Color32 c = StableColor(layer.Palette[i]);
+                c.a = TerrainClass(layer.Palette[i]);   // read only by FidelityTerrain; URP Lit ignores it
+                palette[i] = c;
+            }
 
             EnsureTexture(ref _terrainTex, "SimWorld/Terrain", layer.SizeX, layer.SizeZ);
             var pixels = new Color32[layer.Cells.Count];
@@ -388,12 +411,128 @@ namespace SimWorldHost
 
             if (_terrainMat == null)
             {
-                // The ground takes the palette colour straight: a lit, matte surface with the cell texture
-                // as its base map, so shadows and SSAO ground things on it but nothing tints it.
-                _terrainMat = new Material(RequireShader("Universal Render Pipeline/Lit")) { name = "SimWorld/TerrainMat" };
-                _terrainMat.SetFloat("_Smoothness", 0f);
+                // The fidelity ground (FidelityTerrain: blended cell edges, noise, shoreline, occlusion near
+                // what stands on it). If that shader is missing, the old ground: the palette colour straight on
+                // a lit, matte surface with the cell texture as its base map.
+                Shader ground = Shader.Find("SimWorld/FidelityTerrain");
+                _fidelityTerrain = ground != null;
+                _terrainMat = new Material(ground != null ? ground : RequireShader("Universal Render Pipeline/Lit")) { name = "SimWorld/TerrainMat" };
+                if (!_fidelityTerrain) _terrainMat.SetFloat("_Smoothness", 0f);
             }
-            _terrainMat.mainTexture = _terrainTex;
+            if (_fidelityTerrain)
+            {
+                _terrainMat.SetTexture(CellTexId, _terrainTex);
+                _terrainMat.SetVector(MapSizeId, new Vector4(layer.SizeX, layer.SizeZ, 0f, 0f));
+                EnsureOcclusion(layer.SizeX, layer.SizeZ);
+            }
+            else
+            {
+                _terrainMat.mainTexture = _terrainTex;
+            }
+        }
+
+        /// <summary>
+        /// What kind of ground a terrain defName is, for FidelityTerrain, in the cell texture's alpha:
+        /// 0 water, 128 bare ground, 255 vegetated ground. Blended across cell edges by the shader, so the
+        /// shoreline and the edge of a meadow come out soft. By name, as the palette maps terrain.
+        /// </summary>
+        public static byte TerrainClass(string defName)
+        {
+            if (string.IsNullOrEmpty(defName)) return 128;
+            if (defName.StartsWith("Water", System.StringComparison.Ordinal)) return 0;
+            if (defName.StartsWith("Soil", System.StringComparison.Ordinal) || defName.StartsWith("Marsh", System.StringComparison.Ordinal)) return 255;
+            return 128;
+        }
+
+        // ------------------------------------------------------------------ ground occlusion
+
+        private void EnsureOcclusion(int w, int h)
+        {
+            int cells = w * h;
+            if (_occTex == null || _occTex.width != w || _occTex.height != h)
+            {
+                if (_occTex != null) Destroy(_occTex);
+                _occTex = new Texture2D(w, h, TextureFormat.R8, false, true)
+                {
+                    name = "SimWorld/GroundOcclusion",
+                    filterMode = FilterMode.Bilinear,
+                    wrapMode = TextureWrapMode.Clamp,
+                };
+                _occWeight = new float[cells];
+                _occScratch = new float[cells];
+                _occBytes = new byte[cells];
+            }
+            _terrainMat.SetTexture(OccTexId, _occTex);
+            _occDirty = true;
+        }
+
+        /// <summary>
+        /// How much a thing darkens the ground it stands on (before the blur spreads it to the neighbours):
+        /// a grown tree and a building fully, a bush or crop a little, a floor, an item or filth not at all.
+        /// </summary>
+        public static float OcclusionWeight(ThingCategory category, AltitudeLayer altitude, string defName, float plantGrowth)
+        {
+            switch (category)
+            {
+                case ThingCategory.Plant:
+                    float grown = 0.25f + 0.75f * Mathf.Clamp01(plantGrowth);
+                    return (defName != null && defName.Contains("Tree") ? 1f : 0.25f) * grown;
+                case ThingCategory.Building:
+                    return altitude == AltitudeLayer.Floor || altitude == AltitudeLayer.FloorEmplacement ? 0f : 0.9f;
+                default:
+                    return 0f;
+            }
+        }
+
+        /// <summary>
+        /// Rebuilds the ground occlusion map from every chunk's last view: each thing's weight on its
+        /// footprint, then two passes of a separable [1 2 1] blur so the darkening reaches about two cells
+        /// out. Whole-map (40,000 cells on 200x200), at most every <see cref="OcclusionRebuildSeconds"/> and
+        /// only when a chunk changed. Allocates nothing after the first build.
+        /// </summary>
+        private void RebuildOcclusion()
+        {
+            _occDirty = false;
+            int w = _sizeX, h = _sizeZ;
+            System.Array.Clear(_occWeight, 0, _occWeight.Length);
+            foreach (KeyValuePair<int, MapViewChunk> kv in _chunkViews)
+            {
+                IReadOnlyList<ThingView> things = kv.Value.Things;
+                for (int i = 0; i < things.Count; i++)
+                {
+                    ThingView t = things[i];
+                    float weight = OcclusionWeight(t.Category, t.Altitude, t.DefName, t.PlantGrowth);
+                    if (weight <= 0f) continue;
+                    int x1 = Mathf.Min(w, t.OccupiedMin.x + Mathf.Max(1, t.OccupiedSize.x));
+                    int z1 = Mathf.Min(h, t.OccupiedMin.z + Mathf.Max(1, t.OccupiedSize.z));
+                    for (int z = Mathf.Max(0, t.OccupiedMin.z); z < z1; z++)
+                        for (int x = Mathf.Max(0, t.OccupiedMin.x); x < x1; x++)
+                            _occWeight[z * w + x] = Mathf.Max(_occWeight[z * w + x], weight);
+                }
+            }
+
+            for (int pass = 0; pass < 2; pass++)
+            {
+                BlurAxis(_occWeight, _occScratch, w, 1, w);
+                BlurAxis(_occScratch, _occWeight, w, w, h);
+            }
+
+            for (int i = 0; i < _occBytes.Length; i++) _occBytes[i] = (byte)(Mathf.Clamp01(_occWeight[i] * 1.4f) * 255f);
+            _occTex.SetPixelData(_occBytes, 0);
+            _occTex.Apply(false);
+        }
+
+        /// <summary>One [1 2 1]/4 pass along an axis: <paramref name="step"/> 1 runs along rows (whose
+        /// <paramref name="length"/> is the width), step w along columns (length the height). Edges clamp.</summary>
+        public static void BlurAxis(float[] src, float[] dst, int w, int step, int length)
+        {
+            for (int i = 0; i < src.Length; i++)
+            {
+                int along = step == 1 ? i % w : i / w;
+                float prev = along > 0 ? src[i - step] : src[i];
+                float next = along < length - 1 ? src[i + step] : src[i];
+                dst[i] = (prev + 2f * src[i] + next) * 0.25f;
+            }
         }
 
         private void RebuildRoofs(RoofLayer layer)
@@ -724,6 +863,7 @@ namespace SimWorldHost
 
             _chunkBounds[chunk.Index] = cull;
             _chunkSignatures[chunk.Index] = InPlaceSignature(things);
+            _occDirty = true;
         }
 
         /// <summary>
@@ -985,6 +1125,18 @@ namespace SimWorldHost
 
             if (_drawTerrain && _terrainMat != null)
             {
+                if (_fidelityTerrain)
+                {
+                    if (_occDirty && Time.unscaledTime >= _nextOccTime)
+                    {
+                        _nextOccTime = Time.unscaledTime + OcclusionRebuildSeconds;
+                        RebuildOcclusion();
+                    }
+                    // Sub-cell ground detail only at the close zooms, where a cell is tens of pixels across.
+                    Camera cam = Camera.main;
+                    float size = cam != null ? cam.orthographicSize : 60f;
+                    _terrainMat.SetFloat(DetailId, Mathf.Clamp01((16f - size) / 8f));
+                }
                 Graphics.RenderMesh(
                     new RenderParams(_terrainMat) { worldBounds = bounds, shadowCastingMode = ShadowCastingMode.Off },
                     _groundQuad, 0,
