@@ -138,8 +138,13 @@ namespace SimWorldHost.Tests
             Assert.AreEqual(14f, tod.Hour, 0.001f);
             Assert.AreEqual(35f, go.transform.eulerAngles.x, 0.5f, "Sun pitch should be ~35° at canonical hour 14.");
             Assert.AreEqual(25f, go.transform.eulerAngles.y, 0.5f, "Sun yaw should be ~25° for cross-light relief relative to 45° camera.");
-            Assert.AreEqual(1.35f, light.intensity, 0.05f, "Sun intensity should be 1.35 at canonical hour 14.");
+            Assert.AreEqual(1.25f, light.intensity, 0.05f, "Sun intensity should be 1.25 at canonical hour 14.");
             Assert.AreEqual(LightShadows.Soft, light.shadows, "Sun shadows should be Soft.");
+            Assert.That(light.shadowStrength, Is.InRange(0.6f, 0.85f), "Gentle shadows: the ambient fill shows through.");
+
+            // Strong ambient fill: the shaded side is lit well above black (it was ~0.24 at the sky).
+            Assert.Greater(RenderSettings.ambientSkyColor.grayscale, 0.45f, "Ambient sky fill is too weak.");
+            Assert.Greater(RenderSettings.ambientEquatorColor.grayscale, 0.35f, "Ambient equator fill is too weak.");
 
             Object.DestroyImmediate(go);
         }

@@ -27,14 +27,18 @@ namespace SimWorldHost
         [Header("Canonical Baseline (Hour 14)")]
         [SerializeField] private float _basePitch = 35f;
         [SerializeField] private float _baseYaw = 25f;
-        [SerializeField] private float _baseIntensity = 1.35f;
+        [SerializeField] private float _baseIntensity = 1.25f;
         [SerializeField] private Color _sunColor = new Color(1f, 0.9451f, 0.8392f, 1f); // #FFF1D6
 
+        [Tooltip("How dark the sun's shadows are, 0 to 1. Below 1 the ambient fill shows through: gentle shadows (AGENTS.md §3).")]
+        [SerializeField, Range(0f, 1f)] private float _shadowStrength = 0.75f;
+
         [Header("Ambient Lighting (Trilight)")]
+        [Tooltip("Strong fill: the shaded side of a thing stays readable, so silhouette and palette carry it, not darkness.")]
         [SerializeField] private bool _manageAmbient = true;
-        [SerializeField] private Color _skyColor = new Color(0.1804f, 0.2431f, 0.2784f, 1f);     // #2E3E47
-        [SerializeField] private Color _equatorColor = new Color(0.2196f, 0.1882f, 0.1569f, 1f); // #383028
-        [SerializeField] private Color _groundColor = new Color(0.1098f, 0.0863f, 0.0667f, 1f);  // #1C1611
+        [SerializeField] private Color _skyColor = new Color(0.50f, 0.56f, 0.62f, 1f);     // #808F9E
+        [SerializeField] private Color _equatorColor = new Color(0.47f, 0.42f, 0.36f, 1f); // #786B5C
+        [SerializeField] private Color _groundColor = new Color(0.28f, 0.24f, 0.19f, 1f);  // #473D30
 
         /// <summary>
         /// Current hour of the day (0–24). Setting this recalculates sun position and ambient values.
@@ -131,6 +135,7 @@ namespace SimWorldHost
                 _sun.color = _sunColor;
                 _sun.intensity = _baseIntensity;
                 _sun.shadows = LightShadows.Soft;
+                _sun.shadowStrength = _shadowStrength;
             }
             else
             {
@@ -148,6 +153,7 @@ namespace SimWorldHost
                 _sun.intensity = _baseIntensity * intensityFactor;
                 _sun.color = _sunColor;
                 _sun.shadows = intensityFactor > 0.05f ? LightShadows.Soft : LightShadows.None;
+                _sun.shadowStrength = _shadowStrength;
             }
 
             if (_manageAmbient)

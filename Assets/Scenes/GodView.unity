@@ -20,9 +20,9 @@ RenderSettings:
   m_FogDensity: 0.01
   m_LinearFogStart: 0
   m_LinearFogEnd: 300
-  m_AmbientSkyColor: {r: 0.18039216, g: 0.24313726, b: 0.2784314, a: 1}
-  m_AmbientEquatorColor: {r: 0.21960784, g: 0.1882353, b: 0.15686275, a: 1}
-  m_AmbientGroundColor: {r: 0.10980392, g: 0.08627451, b: 0.06666667, a: 1}
+  m_AmbientSkyColor: {r: 0.5, g: 0.56, b: 0.62, a: 1}
+  m_AmbientEquatorColor: {r: 0.47, g: 0.42, b: 0.36, a: 1}
+  m_AmbientGroundColor: {r: 0.28, g: 0.24, b: 0.19, a: 1}
   m_AmbientIntensity: 1
   m_AmbientMode: 1
   m_SubtractiveShadowColor: {r: 0.42, g: 0.478, b: 0.627, a: 1}
@@ -663,7 +663,7 @@ Light:
   serializedVersion: 13
   m_Type: 1
   m_Color: {r: 1, g: 0.9451, b: 0.8392, a: 1}
-  m_Intensity: 1.35
+  m_Intensity: 1.25
   m_Range: 10
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
@@ -672,7 +672,7 @@ Light:
     m_Type: 2
     m_Resolution: -1
     m_CustomResolution: -1
-    m_Strength: 1
+    m_Strength: 0.75
     m_Bias: 0.05
     m_NormalBias: 0.15
     m_NearPlane: 0.2
@@ -779,12 +779,13 @@ MonoBehaviour:
   _dayLengthSeconds: 120
   _basePitch: 35
   _baseYaw: 25
-  _baseIntensity: 1.35
+  _baseIntensity: 1.25
   _sunColor: {r: 1, g: 0.9451, b: 0.8392, a: 1}
+  _shadowStrength: 0.75
   _manageAmbient: 1
-  _skyColor: {r: 0.18039216, g: 0.24313726, b: 0.2784314, a: 1}
-  _equatorColor: {r: 0.21960784, g: 0.1882353, b: 0.15686275, a: 1}
-  _groundColor: {r: 0.10980392, g: 0.08627451, b: 0.06666667, a: 1}
+  _skyColor: {r: 0.5, g: 0.56, b: 0.62, a: 1}
+  _equatorColor: {r: 0.47, g: 0.42, b: 0.36, a: 1}
+  _groundColor: {r: 0.28, g: 0.24, b: 0.19, a: 1}
 --- !u!1 &1736695870
 GameObject:
   m_ObjectHideFlags: 0
@@ -1283,6 +1284,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: SimWorld.Host.Runtime::SimWorldHost.UI.UiShell
   _refreshSeconds: 0.5
+  _inspectorRefreshSeconds: 2
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
