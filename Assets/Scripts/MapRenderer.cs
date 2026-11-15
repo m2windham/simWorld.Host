@@ -78,10 +78,17 @@ namespace SimWorldHost
         private const string FramePrefix = "Frame_";
 
         /// <summary>
-        /// The one batch every piece of filth draws in, whatever its def. Not a defName (no def starts with
-        /// a tilde), so it can never collide with a thing's own key or resolve to art by accident.
+        /// The batch every piece of filth draws in unless its def means something else (see
+        /// <see cref="FilthKeyFor"/>). Not a defName (no def starts with a tilde), so it can never collide
+        /// with a thing's own key or resolve to art by accident. Every filth batch key starts with it.
         /// </summary>
         public const string FilthKey = "~Filth";
+
+        /// <summary>Blood: its own batch, so it draws red and the player reads a wound or a kill, not mud.</summary>
+        public const string BloodFilthKey = FilthKey + "_Blood";
+
+        /// <summary>What an animal leaves: its own batch, a darker, greener brown than tracked-in dirt.</summary>
+        public const string AnimalFilthKey = FilthKey + "_AnimalFilth";
 
         /// <summary>Filth lies this far above the ground: clear of the terrain, under the selection tile.</summary>
         private const float FilthHeight = 0.02f;
@@ -166,6 +173,7 @@ namespace SimWorldHost
             new Dictionary<string, List<Matrix4x4>>();
         private readonly List<int> _retired = new List<int>();
         private Mesh _capsule;
+        private Mesh _smudgeMesh;
         private int _lastTicksGame = int.MinValue;
         private float _lastTickRealTime;
         private float _tickPeriod = 1f / 60f;
@@ -544,7 +552,7 @@ namespace SimWorldHost
 
         /// <summary>
         /// Where a piece of filth on cell (x, z) is drawn: the smudge mesh flat on the ground at the cell's
-        /// centre, <see cref="FilthHeight"/> up, turned, sized (0.45 to 0.70 of a cell across) and squashed
+        /// centre, <see cref="FilthHeight"/> up, turned, sized (0.60 to 0.85 of a cell across) and squashed
         /// along one axis by its thing id, so a dirty yard is a scatter of unlike marks and not a tiling. A
         /// pure function of the id, no roll: the same mark in every frame, session and machine. Always well
         /// inside its cell, which is what keeps it from reading as a floor.
@@ -553,7 +561,7 @@ namespace SimWorldHost
         {
             uint h = MixId(thingId);
             float yaw = (h & 0xFFu) / 256f * 360f;
-            float across = 0.45f + ((h >> 8) & 0xFFu) / 255f * 0.25f;
+            float across = 0.60f + ((h >> 8) & 0xFFu) / 255f * 0.25f;
             float squash = 0.65f + ((h >> 16) & 0xFFu) / 255f * 0.35f;
             return Matrix4x4.TRS(
                 new Vector3(x + 0.5f, FilthHeight, z + 0.5f),
@@ -655,11 +663,12 @@ namespace SimWorldHost
                 // not by name, so a kind of filth content adds later is a smudge too.
                 if (t.Category == ThingCategory.Filth)
                 {
+                    string filthKey = FilthKeyFor(t.DefName);
                     List<Matrix4x4> smudges;
-                    if (!batches.TryGetValue(FilthKey, out smudges))
+                    if (!batches.TryGetValue(filthKey, out smudges))
                     {
                         smudges = new List<Matrix4x4>();
-                        batches[FilthKey] = smudges;
+                        batches[filthKey] = smudges;
                     }
                     smudges.Add(FilthMatrix(t.Position.x, t.Position.z, t.ThingId));
                     continue;
@@ -1152,7 +1161,7 @@ namespace SimWorldHost
                 if (mesh == null) continue;
 
                 // A mark on the ground casts nothing; everything else does.
-                bool smudge = kv.Key == FilthKey;
+                bool smudge = IsFilthKey(kv.Key);
                 var rp = new RenderParams(MaterialFor(kv.Key))
                 {
                     worldBounds = bounds,
@@ -1249,9 +1258,11 @@ namespace SimWorldHost
             Mesh mesh;
             if (_meshByBatchKey.TryGetValue(batchKey, out mesh)) return mesh;
 
-            if (batchKey == FilthKey)
+            if (IsFilthKey(batchKey))
             {
-                mesh = BuildSmudgeMesh();
+                // Every filth batch draws the one smudge; only its material's colour differs.
+                if (_smudgeMesh == null) _smudgeMesh = BuildSmudgeMesh();
+                mesh = _smudgeMesh;
                 _meshByBatchKey[batchKey] = mesh;
                 return mesh;
             }
@@ -1270,9 +1281,9 @@ namespace SimWorldHost
             Material mat;
             if (_matByBatchKey.TryGetValue(batchKey, out mat)) return mat;
 
-            if (batchKey == FilthKey)
+            if (IsFilthKey(batchKey))
             {
-                mat = BuildSmudgeMaterial();
+                mat = BuildSmudgeMaterial(SmudgeColorFor(batchKey));
                 _matByBatchKey[batchKey] = mat;
                 return mat;
             }
@@ -1365,12 +1376,44 @@ namespace SimWorldHost
         }
 
         /// <summary>
-        /// Filth's material: dark earth, mostly see-through, unlit and instanced. Blended over whatever
-        /// ground is under it, it comes out as that ground a little darker, on soil, sand or stone alike,
-        /// which is the land register's low contrast and needs no colour per terrain. It writes no depth and
-        /// casts no shadow (see <see cref="DrawBatches"/>).
+        /// The batch a piece of filth draws in, by the defName the seam gives it: blood and animal filth
+        /// each in their own colour, because they tell the player something different (someone bled here;
+        /// animals are living here); dirt and any filth content adds later share <see cref="FilthKey"/>.
         /// </summary>
-        private static Material BuildSmudgeMaterial()
+        public static string FilthKeyFor(string defName)
+        {
+            switch (defName)
+            {
+                case "Filth_Blood": return BloodFilthKey;
+                case "Filth_AnimalFilth": return AnimalFilthKey;
+                default: return FilthKey;
+            }
+        }
+
+        /// <summary>Whether a batch key is one of the filth batches. Ordinal, so it allocates nothing per frame.</summary>
+        public static bool IsFilthKey(string batchKey)
+        {
+            return batchKey.StartsWith(FilthKey, System.StringComparison.Ordinal);
+        }
+
+        /// <summary>The colour a filth batch draws in; see <see cref="FilthKeyFor"/>.</summary>
+        public static Color SmudgeColorFor(string batchKey)
+        {
+            switch (batchKey)
+            {
+                case BloodFilthKey: return BloodSmudgeColor;
+                case AnimalFilthKey: return AnimalSmudgeColor;
+                default: return SmudgeColor;
+            }
+        }
+
+        /// <summary>
+        /// Filth's material: a dark mark, partly see-through, unlit and instanced. Blended over whatever
+        /// ground is under it, dirt comes out as that ground clearly darker, on soil, sand or stone alike,
+        /// which needs no colour per terrain. It writes no depth and casts no shadow (see
+        /// <see cref="DrawBatches"/>).
+        /// </summary>
+        private static Material BuildSmudgeMaterial(Color color)
         {
             var mat = new Material(RequireShader("Universal Render Pipeline/Unlit")) { name = "SimWorld/SmudgeMat", enableInstancing = true };
             if (mat.HasProperty("_Surface"))
@@ -1384,12 +1427,21 @@ namespace SimWorldHost
                 mat.SetOverrideTag("RenderType", "Transparent");
                 mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             }
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", SmudgeColor);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
             return mat;
         }
 
-        /// <summary>Dark earth (the soil swatch taken well down), at a little over a third opacity.</summary>
-        public static readonly Color SmudgeColor = new Color(0.20f, 0.14f, 0.08f, 0.38f);
+        /// <summary>
+        /// Dark earth (the soil swatch taken well down). At 0.38 opacity and half a cell a dirty yard did
+        /// not read at ViewSize 12; at 0.62 and two thirds of a cell it does, and the ground still shows.
+        /// </summary>
+        public static readonly Color SmudgeColor = new Color(0.17f, 0.12f, 0.07f, 0.62f);
+
+        /// <summary>Dried blood: a dark, saturated red, the one red mark on the land.</summary>
+        public static readonly Color BloodSmudgeColor = new Color(0.46f, 0.04f, 0.03f, 0.72f);
+
+        /// <summary>Animal filth: a darker, greener brown than dirt.</summary>
+        public static readonly Color AnimalSmudgeColor = new Color(0.16f, 0.15f, 0.05f, 0.66f);
 
         /// <summary>
         /// A unit quad in the XZ plane, wound both ways. The shaders it carries are unlit, so a back face

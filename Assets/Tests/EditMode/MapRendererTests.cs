@@ -695,7 +695,36 @@ namespace SimWorldHost.Tests
                 var material = (Material)Invoke(renderer, "MaterialFor", MapRenderer.FilthKey);
                 Assert.IsTrue(material.enableInstancing, "Filth is instanced like everything else.");
                 Assert.AreEqual((int)UnityEngine.Rendering.RenderQueue.Transparent, material.renderQueue, "Blended over the ground, so it darkens it.");
-                Assert.Less(material.GetColor("_BaseColor").a, 0.6f, "Low contrast: the ground shows through.");
+                Assert.Less(material.GetColor("_BaseColor").a, 0.8f, "The ground shows through.");
+                Assert.Greater(material.GetColor("_BaseColor").a, 0.5f, "Too faint to tell the player the yard is dirty.");
+            });
+        }
+
+        /// <summary>
+        /// Blood is filth that means something else: someone bled here. It draws in its own batch and its
+        /// own red, the same smudge on the same matrix; dirt and filth with no colour of its own stay dark earth.
+        /// </summary>
+        [Test]
+        public void BloodDrawsAsItsOwnRedSmudge()
+        {
+            var map = new TestMap();
+            map.Set(1, 1, "Filth_Blood", ThingCategory.Filth);
+            map.Set(3, 1, "Filth_Dirt", ThingCategory.Filth);
+            map.Set(5, 1, "Filth_AnimalFilth", ThingCategory.Filth);
+
+            WithRenderer(map, renderer =>
+            {
+                Assert.AreEqual(MapRenderer.BloodFilthKey, KeyDrawnAt(renderer, 1, 1, out Matrix4x4 blood));
+                Assert.AreEqual(MapRenderer.FilthMatrix(1, 1, TestMap.ThingIdAt(1, 1)), blood);
+                Assert.AreEqual(MapRenderer.FilthKey, KeyDrawnAt(renderer, 3, 1, out _));
+                Assert.AreEqual(MapRenderer.AnimalFilthKey, KeyDrawnAt(renderer, 5, 1, out _));
+                Assert.AreSame(MeshOf(renderer, MapRenderer.FilthKey), MeshOf(renderer, MapRenderer.BloodFilthKey), "One smudge mesh.");
+
+                Color red = ((Material)Invoke(renderer, "MaterialFor", MapRenderer.BloodFilthKey)).GetColor("_BaseColor");
+                Color dirt = ((Material)Invoke(renderer, "MaterialFor", MapRenderer.FilthKey)).GetColor("_BaseColor");
+                Assert.Greater(red.r, red.g * 4f, "Blood is red.");
+                Assert.Greater(red.r, dirt.r * 2f, "Blood is not dirt.");
+                Assert.IsTrue(((Material)Invoke(renderer, "MaterialFor", MapRenderer.BloodFilthKey)).enableInstancing);
             });
         }
 
