@@ -17,7 +17,7 @@ namespace SimWorldHost.UI
     /// <item><b>Place and population</b>: which settlement the god is attending (the read-back of focus,
     /// <see cref="GodViewSnapshot.FocusedSettlementTile"/>, never a host-side memory of it) and how many
     /// people the next decision affects.</item>
-    /// <item><b>Fed, mood, health</b>: the civilization's population-weighted means. These are what an edict
+    /// <item><b>Food, mood, health</b>: the civilization's population-weighted means. These are what an edict
     /// is chosen to move, so they sit beside the edict panel's options. They are civilization-wide: the
     /// snapshot carries no per-settlement means, and labelling them as the settlement's would be a lie
     /// at the first second settlement.</item>
@@ -133,12 +133,12 @@ namespace SimWorldHost.UI
 
         private string FormatNeeds(CivilizationSummary civ)
         {
-            // A mean over nobody is not zero, it is nothing. Printing "Fed 0%" for an empty civilization
+            // A mean over nobody is not zero, it is nothing. Printing "Food 0%" for an empty civilization
             // would read as a famine.
-            if (civ.TotalPopulation == 0) return "Fed —   Mood —   Health —";
+            if (civ.TotalPopulation == 0) return "Food —   Mood —   Health —";
 
             _builder.Clear();
-            _builder.Append("Fed ").Append(Percent(civ.MeanFoodNeed))
+            _builder.Append("Food ").Append(Percent(civ.MeanFoodNeed))
                 .Append("   Mood ").Append(Percent(civ.MeanMood))
                 .Append("   Health ").Append(Percent(civ.MeanHealth));
             return _builder.ToString();
