@@ -160,6 +160,13 @@ same conditions as above, GPU ms median): ViewSize 6 2.90, 12 3.58 (the detailed
 LOD). So a far LOD returns the far zooms to its own cost and leaves the close zooms untouched. No model
 ships one yet; the Model repo would deliver them.
 
+**Shared vertex-colour materials (step 6).** The log-cabin huts and stages and the new settlers carry
+vertex colours and no maps, and each had its own FidelityLit material. They now share two
+(`M_PaletteVertexColour`, `M_VertexColour`; convention in CLAUDE.md §0): ten materials became two. Release
+player, same conditions as above, before -> after: SetPass 29 -> 23 at ViewSize 6 and 12, 31 -> 25 at 30
+and 60; draw calls, triangles and GPU time unchanged (4.72 ms at ViewSize 60 both). Captures differ only
+where plants sway and water glints (time), not on the settlers. Textured models keep their own material.
+
 ## If you are picking this up after a gap
 
 **The machine changed under this project in late September 2026**: the `A:` drive

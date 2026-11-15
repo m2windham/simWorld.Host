@@ -786,6 +786,7 @@ namespace SimWorldHost.Tests
         /// FidelitySway with the same textures and keywords (so _VERTEX_COLOR survives), instanced.
         /// </summary>
         [TestCase("FixtureVertexColour")]
+        [TestCase("FixtureVertexColourNoUv")]
         [TestCase("FixtureTextured_a")]
         public void FidelityLitPlantSwaysWithItsOwnColours(string fixture)
         {
