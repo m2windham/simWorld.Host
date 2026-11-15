@@ -336,6 +336,76 @@ namespace SimWorldHost.Tests
             Assert.IsFalse(shell.Menu.gameObject.activeSelf);
         }
 
+        // ---- New game puts the camera back on the settlers ----
+
+        /// <summary>
+        /// New game replaces the world under a camera the player may have panned anywhere. Like Load, it
+        /// puts the camera back on the settlers at the Region band. A real game, twice: the first is the
+        /// one being played (the renderer holds its map, as it does in play when the button is pressed),
+        /// the second comes from the menu's own button.
+        /// </summary>
+        [Test]
+        public void NewGameReframesTheCameraOnTheSettlers()
+        {
+            Assert.IsNull(Find.CurrentGame, "Precondition: no world in EditMode.");
+            try
+            {
+                var harnessGo = new GameObject("NewGameTest.Harness");
+                _created.Add(harnessGo);
+                SimHarness harness = harnessGo.AddComponent<SimHarness>();
+                harness.StartGame();
+                Assert.IsTrue(harness.Running, harness.Status);
+
+                var rendererGo = new GameObject("NewGameTest.Renderer");
+                _created.Add(rendererGo);
+                MapRenderer renderer = rendererGo.AddComponent<MapRenderer>();
+                CallPrivate(renderer, "Awake");
+                CallPrivate(renderer, "Pump");
+                Assert.IsTrue(renderer.HasScene, renderer.Status);
+
+                var cameraGo = new GameObject("NewGameTest.Camera", typeof(Camera), typeof(IsoCamera));
+                _created.Add(cameraGo);
+                IsoCamera camera = cameraGo.GetComponent<IsoCamera>();
+                typeof(IsoCamera).GetField("_renderer", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(camera, renderer);
+
+                GameMenu menu = NewComponent<GameMenu>();
+                menu.Bind(harness);
+                menu.Camera = camera;
+
+                // The player has wandered off to a corner of the map, zoomed in.
+                camera.Pivot = new Vector3(5f, 0f, 5f);
+                camera.ViewSize = 12f;
+
+                Click(menu.gameObject, Lever.NewGame, 0);
+                Assert.IsTrue(harness.Running, harness.Status);
+
+                Vector3 sum = Vector3.zero;
+                int settlers = 0;
+                foreach (PawnView pawn in MapViewSnapshot.Capture().Pawns)
+                {
+                    if (pawn.DefName != "Human" || pawn.Dead || pawn.FactionDefName == null) continue;
+                    sum += new Vector3(pawn.Position.x + 0.5f, 0f, pawn.Position.z + 0.5f);
+                    settlers++;
+                }
+                Assert.Greater(settlers, 0, "The new game founded nobody, so this test proved nothing.");
+
+                Vector3 centre = sum / settlers;
+                Assert.AreEqual(centre.x, camera.Pivot.x, 1e-3f, "Not centred on the settlers.");
+                Assert.AreEqual(centre.z, camera.Pivot.z, 1e-3f, "Not centred on the settlers.");
+                Assert.AreEqual(60f, camera.ViewSize, 1e-4f, "The Region band, as after a load.");
+            }
+            finally
+            {
+                // What the harness does when play ends; EditMode sends it no OnDestroy.
+                Find.Reset();
+            }
+        }
+
+        private static void CallPrivate(object target, string method)
+        {
+            target.GetType().GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic).Invoke(target, null);
+        }
+
         // ---- the lever test ----
 
         [Test]

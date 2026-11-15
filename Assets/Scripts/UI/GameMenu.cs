@@ -22,11 +22,23 @@ namespace SimWorldHost.UI
 
         private SimHarness _harness;
         private Text _feedback;
+        private IsoCamera _camera;
 
         /// <summary>The one save slot, under the player's data folder.</summary>
         public static string SavePath => Path.Combine(Application.persistentDataPath, "simworld-save.xml");
 
         public string ShownFeedback => _feedback != null ? _feedback.text : null;
+
+        /// <summary>The camera New game and Load put back on the settlers. The scene's own unless one is given.</summary>
+        public IsoCamera Camera
+        {
+            get
+            {
+                if (_camera == null) _camera = FindAnyObjectByType<IsoCamera>();
+                return _camera;
+            }
+            set { _camera = value; }
+        }
 
         public void Build()
         {
@@ -58,6 +70,7 @@ namespace SimWorldHost.UI
         {
             if (_harness == null) return;
             _harness.StartGame();
+            if (_harness.Running) Reframe();
             Show(_harness.Running);
         }
 
@@ -71,8 +84,15 @@ namespace SimWorldHost.UI
         {
             if (_harness == null) return;
             bool ok = _harness.LoadGame(SavePath);
-        if (ok) FindAnyObjectByType<IsoCamera>()?.ReframeOnSettlement();
-        Show(ok);
+            if (ok) Reframe();
+            Show(ok);
+        }
+
+        /// <summary>A new or loaded world is not where the camera was looking: put it back on the settlers.</summary>
+        private void Reframe()
+        {
+            IsoCamera camera = Camera;
+            if (camera != null) camera.ReframeOnSettlement();
         }
 
         private void Show(bool ok)
