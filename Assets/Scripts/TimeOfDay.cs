@@ -31,7 +31,7 @@ namespace SimWorldHost
         [SerializeField] private Color _sunColor = new Color(1f, 0.9451f, 0.8392f, 1f); // #FFF1D6
 
         [Tooltip("How dark the sun's shadows are, 0 to 1. Below 1 the ambient fill shows through: gentle shadows (AGENTS.md §3).")]
-        [SerializeField, Range(0f, 1f)] private float _shadowStrength = 0.75f;
+        [SerializeField, Range(0f, 1f)] private float _shadowStrength = 0.5f;
 
         [Header("Ambient Lighting (Trilight)")]
         [Tooltip("Strong fill: the shaded side of a thing stays readable, so silhouette and palette carry it, not darkness.")]
