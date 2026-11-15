@@ -211,6 +211,8 @@ namespace SimWorldHost
         private static readonly int CellTexId = Shader.PropertyToID("_CellTex");
         private static readonly int OccTexId = Shader.PropertyToID("_OccTex");
         private static readonly int MapSizeId = Shader.PropertyToID("_MapSize");
+        private static readonly int NoiseTexId = Shader.PropertyToID("_NoiseTex");
+        private Texture2D _noiseTex;
         private static readonly int DetailId = Shader.PropertyToID("_Detail");
 
         /// <summary>Seconds between rebuilds of the ground occlusion map while chunks keep changing.</summary>
@@ -342,6 +344,7 @@ namespace SimWorldHost
             _lastTicksGame = int.MinValue;
             if (_terrainTex != null) { Destroy(_terrainTex); _terrainTex = null; }
             if (_occTex != null) { Destroy(_occTex); _occTex = null; }
+            if (_noiseTex != null) { Destroy(_noiseTex); _noiseTex = null; }
             _occDirty = false;
             if (_roofTex != null) { Destroy(_roofTex); _roofTex = null; }
             if (_waterTex != null) { Destroy(_waterTex); _waterTex = null; }
@@ -446,6 +449,8 @@ namespace SimWorldHost
             if (_fidelityTerrain)
             {
                 _terrainMat.SetTexture(CellTexId, _terrainTex);
+                if (_noiseTex == null) _noiseTex = BuildNoiseTexture();
+                _terrainMat.SetTexture(NoiseTexId, _noiseTex);
                 _terrainMat.SetVector(MapSizeId, new Vector4(layer.SizeX, layer.SizeZ, 0f, 0f));
                 EnsureOcclusion(layer.SizeX, layer.SizeZ);
             }
@@ -546,6 +551,73 @@ namespace SimWorldHost
             for (int i = 0; i < _occBytes.Length; i++) _occBytes[i] = (byte)(Mathf.Clamp01(_occWeight[i] * 1.4f) * 255f);
             _occTex.SetPixelData(_occBytes, 0);
             _occTex.Apply(false);
+        }
+
+        /// <summary>Side of <see cref="BuildNoiseTexture"/>, in texels.</summary>
+        public const int NoiseSize = 256;
+
+        /// <summary>Noise lattice cells across <see cref="BuildNoiseTexture"/>: FidelityTerrain samples it at
+        /// noise coordinate / NoisePeriod, so one unit of noise coordinate is one lattice cell.</summary>
+        public const int NoisePeriod = 32;
+
+        /// <summary>
+        /// FidelityTerrain's value noise, baked once into a tiling, mipmapped texture so the ground pays a few
+        /// texture reads per pixel instead of about thirty hashes (that arithmetic was 0.6 to 1.1 ms of GPU
+        /// per frame in a Release player). R, G, A: single value-noise octaves with different seeds; B: three
+        /// octaves (periods 32, 64, 128 at weights 0.6, 0.3, 0.1), the patch noise. Wraps exactly at the edge.
+        /// </summary>
+        public static Texture2D BuildNoiseTexture()
+        {
+            var pixels = new Color32[NoiseSize * NoiseSize];
+            float scale = (float)NoisePeriod / NoiseSize;
+            for (int y = 0; y < NoiseSize; y++)
+                for (int x = 0; x < NoiseSize; x++)
+                {
+                    float u = x * scale, v = y * scale;
+                    float fbm = TileNoise(u, v, NoisePeriod, 3) * 0.6f
+                                + TileNoise(u * 2f, v * 2f, NoisePeriod * 2, 4) * 0.3f
+                                + TileNoise(u * 4f, v * 4f, NoisePeriod * 4, 5) * 0.1f;
+                    pixels[y * NoiseSize + x] = new Color32(
+                        (byte)(TileNoise(u, v, NoisePeriod, 0) * 255f + 0.5f),
+                        (byte)(TileNoise(u, v, NoisePeriod, 1) * 255f + 0.5f),
+                        (byte)(fbm * 255f + 0.5f),
+                        (byte)(TileNoise(u, v, NoisePeriod, 2) * 255f + 0.5f));
+                }
+            var tex = new Texture2D(NoiseSize, NoiseSize, TextureFormat.RGBA32, true, true)
+            {
+                name = "SimWorld/GroundNoise",
+                wrapMode = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Trilinear,
+            };
+            tex.SetPixels32(pixels);
+            tex.Apply(true);
+            return tex;
+        }
+
+        /// <summary>Value noise in [0,1] at (u, v), smooth across lattice cells and periodic in both axes.</summary>
+        public static float TileNoise(float u, float v, int period, int seed)
+        {
+            int ix = Mathf.FloorToInt(u), iy = Mathf.FloorToInt(v);
+            float fx = u - ix, fy = v - iy;
+            fx = fx * fx * (3f - 2f * fx);
+            fy = fy * fy * (3f - 2f * fy);
+            float a = LatticeHash(ix, iy, period, seed), b = LatticeHash(ix + 1, iy, period, seed);
+            float c = LatticeHash(ix, iy + 1, period, seed), d = LatticeHash(ix + 1, iy + 1, period, seed);
+            return Mathf.Lerp(Mathf.Lerp(a, b, fx), Mathf.Lerp(c, d, fx), fy);
+        }
+
+        private static float LatticeHash(int x, int y, int period, int seed)
+        {
+            x = ((x % period) + period) % period;
+            y = ((y % period) + period) % period;
+            unchecked
+            {
+                uint h = (uint)x * 0x8da6b343u ^ (uint)y * 0xd8163841u ^ (uint)seed * 0xcb1ab31fu;
+                h ^= h >> 13;
+                h *= 0x5bd1e995u;
+                h ^= h >> 15;
+                return (h & 0xffffff) / 16777215f;
+            }
         }
 
         /// <summary>One [1 2 1]/4 pass along an axis: <paramref name="step"/> 1 runs along rows (whose

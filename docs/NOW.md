@@ -87,8 +87,11 @@ bare, vegetated) are blended with their neighbours through a noise-warped edge, 
 are soft and organic instead of square; vegetated ground gets dry/lush patch tint, a fine blade and
 grit detail that fades out above ViewSize ~16, a wet-sand band along water, and darkening under
 trees and buildings from a blurred occlusion map (`MapRenderer.RebuildOcclusion`, at most twice a
-second). It costs about 1.0 ms GPU at ViewSize 60 and 1.4-1.65 ms closer in (whole-screen pixel
-cost); unexplained so far, and the obvious lever if the budget gets tight. Known: the queue must stay
+second). It cost about 1.0 ms GPU at ViewSize 60 and 1.4-1.65 ms closer in; most of that was the
+value noise, about 30 hashes per pixel (a no-noise build saved 0.6-1.1 ms). The noise is now baked once
+into a 256x256 tiling, mipmapped texture (`MapRenderer.BuildNoiseTexture`) and the shader reads it:
+GPU, Release player, merged lighting, before -> after: ViewSize 6 3.60 -> 2.68, 12 3.91 -> 2.99,
+30 4.72 -> 3.99, 60 5.23 -> 4.71 ms (two runs each, within 0.01 ms), and the captures look the same. Known: the queue must stay
 `Geometry` (at Geometry+1 tree shadows on the ground vanished, cause not found); the dark roof
 overlay at cliff bases is still a hard, point-filtered edge. FidelityTerrain sits under
 `Resources/` so a player build keeps it; the other shaders found by name are pinned by the playable

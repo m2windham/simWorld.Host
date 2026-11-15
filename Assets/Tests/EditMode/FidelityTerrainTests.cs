@@ -72,6 +72,29 @@ namespace SimWorldHost.Tests
         }
 
         [Test]
+        public void The_ground_noise_wraps_without_a_seam_and_spans_most_of_its_range()
+        {
+            Texture2D tex = MapRenderer.BuildNoiseTexture();
+            try
+            {
+                Assert.AreEqual(TextureWrapMode.Repeat, tex.wrapMode);
+                Assert.Greater(tex.mipmapCount, 1, "Mipmapped, so far zooms average the fine noise instead of aliasing.");
+                int p = MapRenderer.NoisePeriod;
+                for (int seed = 0; seed < 3; seed++)
+                    for (float t = 0f; t < p; t += 0.37f)
+                    {
+                        Assert.AreEqual(MapRenderer.TileNoise(0f, t, p, seed), MapRenderer.TileNoise(p, t, p, seed), 1e-5f);
+                        Assert.AreEqual(MapRenderer.TileNoise(t, 0f, p, seed), MapRenderer.TileNoise(t, p, p, seed), 1e-5f);
+                    }
+                byte lo = 255, hi = 0;
+                foreach (Color32 c in tex.GetPixels32()) { if (c.r < lo) lo = c.r; if (c.r > hi) hi = c.r; }
+                Assert.Less(lo, 40);
+                Assert.Greater(hi, 215);
+            }
+            finally { Object.DestroyImmediate(tex); }
+        }
+
+        [Test]
         public void The_fidelity_terrain_shader_resolves_by_name_and_compiles()
         {
             Shader shader = Shader.Find("SimWorld/FidelityTerrain");
