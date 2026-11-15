@@ -90,8 +90,9 @@ trees and buildings from a blurred occlusion map (`MapRenderer.RebuildOcclusion`
 second). It costs about 1.0 ms GPU at ViewSize 60 and 1.4-1.65 ms closer in (whole-screen pixel
 cost); unexplained so far, and the obvious lever if the budget gets tight. Known: the queue must stay
 `Geometry` (at Geometry+1 tree shadows on the ground vanished, cause not found); the dark roof
-overlay at cliff bases is still a hard, point-filtered edge. Shaders looked up by name in a player
-build are kept by `Assets/Resources/Shaders/BuildRef_*.mat`.
+overlay at cliff bases is still a hard, point-filtered edge. FidelityTerrain sits under
+`Resources/` so a player build keeps it; the other shaders found by name are pinned by the playable
+branch's `Assets/Resources/BuildShaders/*.mat`.
 
 **Model comparison (methods spike 705bbe2, T1/T2 spike 32bcee5), Release players, GPU ms medians
 (p90), same conditions as above.** Each set replaced the shipped files by name, then the tree was

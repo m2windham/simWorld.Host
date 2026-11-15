@@ -13,7 +13,7 @@ namespace SimWorldHost
     /// empty <see cref="DefDatabase"/>, which reads as "no edicts" indistinguishably from "content never
     /// loaded". Mirrors <c>tools/bench/SimWorld.Bench/Bootstrap.cs</c> on the core side.
     ///
-    /// <para/>Points <see cref="CoreContent.DataEnvironmentVariable"/> at the sibling repo explicitly
+    /// <para/>Points <see cref="CoreContent.DataEnvironmentVariable"/>, unless it is already set, at the sibling repo explicitly
     /// rather than relying on <c>CoreContent</c>'s own directory-walking discovery: that walk looks for
     /// <c>src/SimWorld.Core/Data</c> under each ancestor of the running assembly's location, which finds
     /// it when the core is a subdirectory of the host but not when the two are sibling repos under
@@ -33,10 +33,10 @@ namespace SimWorldHost
         {
             if (DefDatabase.Global != null && DefDatabase<EdictDef>.DefCount > 0) return;
 
-            // A standalone player (e.g. the fidelity lane's measurement builds under H:\dev\_builds) is not a
-            // sibling of the core, so an SIMWORLD_DATA that already names a real directory wins.
+            // Already set wins: a player built outside the repo has no sibling simWorld next to it, and
+            // is pointed at the core by whoever launches it.
             string dataDir = Environment.GetEnvironmentVariable(CoreContent.DataEnvironmentVariable);
-            if (string.IsNullOrEmpty(dataDir) || !System.IO.Directory.Exists(dataDir))
+            if (string.IsNullOrEmpty(dataDir))
             {
                 dataDir = System.IO.Path.GetFullPath(
                     System.IO.Path.Combine(Application.dataPath, "..", "..", "simWorld", "src", "SimWorld.Core", "Data"));

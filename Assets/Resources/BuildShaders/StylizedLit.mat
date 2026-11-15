@@ -7,7 +7,7 @@ Material:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: BuildRef_StylizedLit
+  m_Name: StylizedLit
   m_Shader: {fileID: 4800000, guid: c2844b7a4b246e685f8f877bb88b4a5c, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
