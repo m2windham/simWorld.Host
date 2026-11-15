@@ -1348,6 +1348,52 @@ namespace SimWorldHost.Tests
             Assert.Less(delta, 0.04f, $"'{defName}' hue {h:F3} is not in the family at {expected:F3}.");
         }
 
+        // ---------------------------------------------------------------- far LOD
+
+        /// <summary>
+        /// A far LOD is drawn with the model's own instance matrices and material, so it is refused (and the
+        /// model keeps its detailed mesh) unless it shares the child transform and the shader.
+        /// </summary>
+        [Test]
+        public void A_far_LOD_stands_in_only_with_the_same_child_transform_and_shader()
+        {
+            var made = new List<UnityEngine.Object>();
+            try
+            {
+                Shader lit = Shader.Find("Universal Render Pipeline/Lit");
+                Shader unlit = Shader.Find("Universal Render Pipeline/Unlit");
+                Mesh mesh = new Mesh();
+                made.Add(mesh);
+                Material litMat = new Material(lit), unlitMat = new Material(unlit);
+                made.Add(litMat);
+                made.Add(unlitMat);
+
+                MeshRenderer Model(Vector3 childScale, Material mat, Mesh m)
+                {
+                    var root = new GameObject("Model");
+                    made.Add(root);
+                    var child = new GameObject("Visual");
+                    child.transform.SetParent(root.transform, false);
+                    child.transform.localScale = childScale;
+                    child.AddComponent<MeshFilter>().sharedMesh = m;
+                    var r = child.AddComponent<MeshRenderer>();
+                    r.sharedMaterial = mat;
+                    return r;
+                }
+
+                MeshRenderer near = Model(Vector3.one * 100f, litMat, mesh);
+                Assert.IsNull(MapRenderer.FarLodMismatch(near, Model(Vector3.one * 100f, litMat, mesh)));
+                StringAssert.Contains("transform", MapRenderer.FarLodMismatch(near, Model(Vector3.one, litMat, mesh)));
+                StringAssert.Contains("shader", MapRenderer.FarLodMismatch(near, Model(Vector3.one * 100f, unlitMat, mesh)));
+                StringAssert.Contains("mesh", MapRenderer.FarLodMismatch(near, Model(Vector3.one * 100f, litMat, null)));
+                StringAssert.Contains("renderer", MapRenderer.FarLodMismatch(null, near));
+            }
+            finally
+            {
+                foreach (UnityEngine.Object o in made) UnityEngine.Object.DestroyImmediate(o);
+            }
+        }
+
         private static float Hue(string defName)
         {
             float h, s, v;

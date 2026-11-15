@@ -108,6 +108,19 @@ namespace SimWorldHost
         /// <summary>FidelityLit's plant variant: the same surface, bent by the wind (tools/make_fidelity_sway.py).</summary>
         public const string FidelitySwayShaderName = "SimWorld/FidelitySway";
 
+        /// <summary>
+        /// A model's far LOD: <c>Resources/&lt;FarModelFolder&gt;/&lt;Model&gt;.fbx</c>, the same name as the model in
+        /// <c>Resources/Models</c>. Drawn instead of it when the camera's ViewSize is above
+        /// <see cref="FarLodViewSize"/>. Optional per model; see CLAUDE.md §0.
+        /// </summary>
+        public const string FarModelFolder = "ModelsFar";
+
+        /// <summary>
+        /// ViewSize above which a model with a far LOD draws it. At 20 a cell is about 27 pixels tall at
+        /// 1080p, where detail under a few pixels no longer reads but silhouettes still do.
+        /// </summary>
+        public const float FarLodViewSize = 20f;
+
         /// <summary>The light that moves on open water, drawn over the terrain's water cells.</summary>
         public const string WaterGlintShaderName = "SimWorld/WaterGlint";
 
@@ -215,6 +228,8 @@ namespace SimWorldHost
         private static readonly int CellTexId = Shader.PropertyToID("_CellTex");
         private static readonly int OccTexId = Shader.PropertyToID("_OccTex");
         private static readonly int MapSizeId = Shader.PropertyToID("_MapSize");
+        private static readonly int NoiseTexId = Shader.PropertyToID("_NoiseTex");
+        private Texture2D _noiseTex;
         private static readonly int DetailId = Shader.PropertyToID("_Detail");
 
         /// <summary>Seconds between rebuilds of the ground occlusion map while chunks keep changing.</summary>
@@ -223,6 +238,7 @@ namespace SimWorldHost
         // ---- shared caches ----
         private readonly Dictionary<string, GameObject> _prefabByBatchKey = new Dictionary<string, GameObject>();
         private readonly Dictionary<string, Mesh> _meshByBatchKey = new Dictionary<string, Mesh>();
+        private readonly Dictionary<string, Mesh> _farMeshByBatchKey = new Dictionary<string, Mesh>();   // null: none
         private readonly Dictionary<string, Matrix4x4> _modelMatrixByBatchKey = new Dictionary<string, Matrix4x4>();
         private readonly Dictionary<string, float> _modelBackByBatchKey = new Dictionary<string, float>();
         private readonly Dictionary<string, Material> _matByBatchKey = new Dictionary<string, Material>();
@@ -346,6 +362,7 @@ namespace SimWorldHost
             _lastTicksGame = int.MinValue;
             if (_terrainTex != null) { Destroy(_terrainTex); _terrainTex = null; }
             if (_occTex != null) { Destroy(_occTex); _occTex = null; }
+            if (_noiseTex != null) { Destroy(_noiseTex); _noiseTex = null; }
             _occDirty = false;
             if (_roofTex != null) { Destroy(_roofTex); _roofTex = null; }
             if (_waterTex != null) { Destroy(_waterTex); _waterTex = null; }
@@ -450,6 +467,8 @@ namespace SimWorldHost
             if (_fidelityTerrain)
             {
                 _terrainMat.SetTexture(CellTexId, _terrainTex);
+                if (_noiseTex == null) _noiseTex = BuildNoiseTexture();
+                _terrainMat.SetTexture(NoiseTexId, _noiseTex);
                 _terrainMat.SetVector(MapSizeId, new Vector4(layer.SizeX, layer.SizeZ, 0f, 0f));
                 EnsureOcclusion(layer.SizeX, layer.SizeZ);
             }
@@ -550,6 +569,73 @@ namespace SimWorldHost
             for (int i = 0; i < _occBytes.Length; i++) _occBytes[i] = (byte)(Mathf.Clamp01(_occWeight[i] * 1.4f) * 255f);
             _occTex.SetPixelData(_occBytes, 0);
             _occTex.Apply(false);
+        }
+
+        /// <summary>Side of <see cref="BuildNoiseTexture"/>, in texels.</summary>
+        public const int NoiseSize = 256;
+
+        /// <summary>Noise lattice cells across <see cref="BuildNoiseTexture"/>: FidelityTerrain samples it at
+        /// noise coordinate / NoisePeriod, so one unit of noise coordinate is one lattice cell.</summary>
+        public const int NoisePeriod = 32;
+
+        /// <summary>
+        /// FidelityTerrain's value noise, baked once into a tiling, mipmapped texture so the ground pays a few
+        /// texture reads per pixel instead of about thirty hashes (that arithmetic was 0.6 to 1.1 ms of GPU
+        /// per frame in a Release player). R, G, A: single value-noise octaves with different seeds; B: three
+        /// octaves (periods 32, 64, 128 at weights 0.6, 0.3, 0.1), the patch noise. Wraps exactly at the edge.
+        /// </summary>
+        public static Texture2D BuildNoiseTexture()
+        {
+            var pixels = new Color32[NoiseSize * NoiseSize];
+            float scale = (float)NoisePeriod / NoiseSize;
+            for (int y = 0; y < NoiseSize; y++)
+                for (int x = 0; x < NoiseSize; x++)
+                {
+                    float u = x * scale, v = y * scale;
+                    float fbm = TileNoise(u, v, NoisePeriod, 3) * 0.6f
+                                + TileNoise(u * 2f, v * 2f, NoisePeriod * 2, 4) * 0.3f
+                                + TileNoise(u * 4f, v * 4f, NoisePeriod * 4, 5) * 0.1f;
+                    pixels[y * NoiseSize + x] = new Color32(
+                        (byte)(TileNoise(u, v, NoisePeriod, 0) * 255f + 0.5f),
+                        (byte)(TileNoise(u, v, NoisePeriod, 1) * 255f + 0.5f),
+                        (byte)(fbm * 255f + 0.5f),
+                        (byte)(TileNoise(u, v, NoisePeriod, 2) * 255f + 0.5f));
+                }
+            var tex = new Texture2D(NoiseSize, NoiseSize, TextureFormat.RGBA32, true, true)
+            {
+                name = "SimWorld/GroundNoise",
+                wrapMode = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Trilinear,
+            };
+            tex.SetPixels32(pixels);
+            tex.Apply(true);
+            return tex;
+        }
+
+        /// <summary>Value noise in [0,1] at (u, v), smooth across lattice cells and periodic in both axes.</summary>
+        public static float TileNoise(float u, float v, int period, int seed)
+        {
+            int ix = Mathf.FloorToInt(u), iy = Mathf.FloorToInt(v);
+            float fx = u - ix, fy = v - iy;
+            fx = fx * fx * (3f - 2f * fx);
+            fy = fy * fy * (3f - 2f * fy);
+            float a = LatticeHash(ix, iy, period, seed), b = LatticeHash(ix + 1, iy, period, seed);
+            float c = LatticeHash(ix, iy + 1, period, seed), d = LatticeHash(ix + 1, iy + 1, period, seed);
+            return Mathf.Lerp(Mathf.Lerp(a, b, fx), Mathf.Lerp(c, d, fx), fy);
+        }
+
+        private static float LatticeHash(int x, int y, int period, int seed)
+        {
+            x = ((x % period) + period) % period;
+            y = ((y % period) + period) % period;
+            unchecked
+            {
+                uint h = (uint)x * 0x8da6b343u ^ (uint)y * 0xd8163841u ^ (uint)seed * 0xcb1ab31fu;
+                h ^= h >> 13;
+                h *= 0x5bd1e995u;
+                h ^= h >> 15;
+                return (h & 0xffffff) / 16777215f;
+            }
         }
 
         /// <summary>One [1 2 1]/4 pass along an axis: <paramref name="step"/> 1 runs along rows (whose
@@ -1190,6 +1276,10 @@ namespace SimWorldHost
                 new Vector3(_sizeX * 0.5f, 2f, _sizeZ * 0.5f),
                 new Vector3(_sizeX + 8f, 16f, _sizeZ + 8f));
 
+            Camera cam = Camera.main;
+            float viewSize = cam != null ? cam.orthographicSize : 60f;
+            bool far = viewSize > FarLodViewSize;
+
             if (_drawTerrain && _terrainMat != null)
             {
                 if (_fidelityTerrain)
@@ -1200,9 +1290,7 @@ namespace SimWorldHost
                         RebuildOcclusion();
                     }
                     // Sub-cell ground detail only at the close zooms, where a cell is tens of pixels across.
-                    Camera cam = Camera.main;
-                    float size = cam != null ? cam.orthographicSize : 60f;
-                    _terrainMat.SetFloat(DetailId, Mathf.Clamp01((16f - size) / 8f));
+                    _terrainMat.SetFloat(DetailId, Mathf.Clamp01((16f - viewSize) / 8f));
                 }
                 Graphics.RenderMesh(
                     new RenderParams(_terrainMat) { worldBounds = bounds, shadowCastingMode = ShadowCastingMode.Off },
@@ -1228,15 +1316,15 @@ namespace SimWorldHost
 
             if (_drawThings)
             {
-                MergeVisibleThingBatches(Camera.main);
-                DrawBatches(_thingBatches, bounds, null);
+                MergeVisibleThingBatches(cam);
+                DrawBatches(_thingBatches, bounds, null, far);
             }
 
             if (_drawPawns)
             {
                 RebuildPawnBatches();
-                DrawBatches(_pawnBatches, bounds, _capsule);
-                DrawBatches(_pawnModelBatches, bounds, null);
+                DrawBatches(_pawnBatches, bounds, _capsule, false);
+                DrawBatches(_pawnModelBatches, bounds, null, far);
             }
 
             DrawSelection(bounds);
@@ -1377,14 +1465,16 @@ namespace SimWorldHost
             return true;
         }
 
-        private void DrawBatches(Dictionary<string, List<Matrix4x4>> batches, Bounds bounds, Mesh forced)
+        private void DrawBatches(Dictionary<string, List<Matrix4x4>> batches, Bounds bounds, Mesh forced, bool far)
         {
             foreach (KeyValuePair<string, List<Matrix4x4>> kv in batches)
             {
                 List<Matrix4x4> list = kv.Value;
                 if (list.Count == 0) continue;
 
-                Mesh mesh = forced != null ? forced : MeshFor(kv.Key);
+                Mesh mesh = forced;
+                if (mesh == null && far) mesh = FarMeshFor(kv.Key);
+                if (mesh == null) mesh = MeshFor(kv.Key);
                 if (mesh == null) continue;
 
                 // A mark on the ground casts nothing; everything else does.
@@ -1501,6 +1591,51 @@ namespace SimWorldHost
 
             _meshByBatchKey[batchKey] = mesh;
             return mesh;
+        }
+
+        /// <summary>
+        /// The model's far LOD mesh (<see cref="FarModelFolder"/>), or null when it has none or the one delivered
+        /// cannot stand in for it. Drawn with the model's own material and child transform, so it must share
+        /// both; a mismatch is logged once, as a warning, and the model keeps its detailed mesh. Read once per key.
+        /// </summary>
+        private Mesh FarMeshFor(string batchKey)
+        {
+            Mesh mesh;
+            if (_farMeshByBatchKey.TryGetValue(batchKey, out mesh)) return mesh;
+
+            GameObject farPrefab = _prefabByBatchKey.ContainsKey(batchKey)
+                ? Resources.Load<GameObject>(FarModelFolder + "/" + batchKey)
+                : null;
+            MeshRenderer farRenderer = farPrefab != null ? farPrefab.GetComponentInChildren<MeshRenderer>() : null;
+            if (farRenderer != null)
+            {
+                string mismatch = FarLodMismatch(VisualRendererFor(batchKey), farRenderer);
+                if (mismatch == null) mesh = farRenderer.GetComponent<MeshFilter>().sharedMesh;
+                else Debug.LogWarning($"[MapRenderer] {FarModelFolder}/{batchKey} not used as a far LOD: {mismatch}.");
+            }
+
+            _farMeshByBatchKey[batchKey] = mesh;
+            return mesh;
+        }
+
+        /// <summary>
+        /// Why <paramref name="far"/> cannot be drawn in place of <paramref name="near"/>, or null when it can: it
+        /// needs a mesh, the same child transform (the instance matrices carry the near model's), and a material
+        /// on the same shader (it is drawn with the near model's material, so palette UVs or vertex colours
+        /// must mean the same thing on both).
+        /// </summary>
+        public static string FarLodMismatch(MeshRenderer near, MeshRenderer far)
+        {
+            if (near == null) return "the model has no renderer";
+            MeshFilter filter = far.GetComponent<MeshFilter>();
+            if (filter == null || filter.sharedMesh == null) return "it has no mesh";
+            Matrix4x4 a = near.transform.localToWorldMatrix, b = far.transform.localToWorldMatrix;
+            for (int i = 0; i < 16; i++)
+                if (Mathf.Abs(a[i] - b[i]) > 1e-4f) return "its child transform differs from the model's";
+            Shader nearShader = near.sharedMaterial != null ? near.sharedMaterial.shader : null;
+            Shader farShader = far.sharedMaterial != null ? far.sharedMaterial.shader : null;
+            if (nearShader != farShader) return "its material's shader differs from the model's";
+            return null;
         }
 
         private Material MaterialFor(string batchKey)

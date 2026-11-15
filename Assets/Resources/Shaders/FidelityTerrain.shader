@@ -16,12 +16,13 @@ Shader "SimWorld/FidelityTerrain"
     {
         [NoScaleOffset] _CellTex("Cells (RGB colour, A class)", 2D) = "grey" {}
         [NoScaleOffset] _OccTex("Occlusion (R)", 2D) = "black" {}
+        [NoScaleOffset] _NoiseTex("Noise (MapRenderer.BuildNoiseTexture)", 2D) = "grey" {}
         _MapSize("Map size in cells (xy)", Vector) = (200, 200, 0, 0)
         _EdgeSoftness("Edge softness (cells)", Range(0, 0.5)) = 0.42
         _EdgeWarp("Edge warp (cells)", Range(0, 1.2)) = 0.7
         _PatchStrength("Patch value noise", Range(0, 0.3)) = 0.08
         _FineStrength("Fine value noise", Range(0, 0.2)) = 0.04
-        _OccStrength("Occlusion darkening", Range(0, 1)) = 0.22
+        _OccStrength("Occlusion darkening", Range(0, 1)) = 0.1
         _ShoreTint("Shore tint", Color) = (0.78, 0.72, 0.55, 1)
         _Detail("Close-zoom detail (0..1)", Range(0, 1)) = 0
     }
@@ -29,7 +30,7 @@ Shader "SimWorld/FidelityTerrain"
     SubShader
     {
         // Queue stays Geometry: at Geometry+1 or +400 (to let the depth test skip ground hidden under rock
-        // and trees) the ground lost every tree shadow in captures, cause not yet found. Costs ~1 ms GPU.
+        // and trees) the ground lost every tree shadow in captures, cause not yet found.
         Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" "Queue" = "Geometry" }
 
         HLSLINCLUDE
@@ -50,29 +51,15 @@ Shader "SimWorld/FidelityTerrain"
         TEXTURE2D(_OccTex);
         SAMPLER(sampler_OccTex);
 
-        float Hash21(float2 p)
-        {
-            p = frac(p * float2(123.34, 456.21));
-            p += dot(p, p + 45.32);
-            return frac(p.x * p.y);
-        }
+        TEXTURE2D(_NoiseTex);
+        SAMPLER(sampler_NoiseTex);
 
-        // Value noise in [0,1], smooth across lattice cells.
-        float ValueNoise(float2 p)
+        // Value noise in [0,1] from the baked tiling texture (MapRenderer.BuildNoiseTexture, 32 lattice cells
+        // across): one unit of p is one lattice cell. Computed here it cost ~30 hashes a pixel, 0.6-1.1 ms.
+        // .r .g .a are single octaves with different seeds, .b three octaves (the patch noise).
+        half4 Noise(float2 p)
         {
-            float2 i = floor(p);
-            float2 f = frac(p);
-            float2 u = f * f * (3.0 - 2.0 * f);
-            float a = Hash21(i);
-            float b = Hash21(i + float2(1, 0));
-            float c = Hash21(i + float2(0, 1));
-            float d = Hash21(i + float2(1, 1));
-            return lerp(lerp(a, b, u.x), lerp(c, d, u.x), u.y);
-        }
-
-        float Fbm(float2 p)
-        {
-            return ValueNoise(p) * 0.6 + ValueNoise(p * 2.13 + 17.1) * 0.3 + ValueNoise(p * 4.37 + 3.7) * 0.1;
+            return SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, p * (1.0 / 32.0));
         }
 
         half4 LoadCell(int2 c)
@@ -84,7 +71,7 @@ Shader "SimWorld/FidelityTerrain"
         // The cell colour and class at world xz, blended across cell boundaries.
         half4 BlendedCell(float2 xz)
         {
-            float2 warp = float2(ValueNoise(xz * 0.55), ValueNoise(xz * 0.55 + 31.7)) - 0.5;
+            float2 warp = Noise(xz * 0.55).rg - 0.5;
             float2 t = xz + warp * _EdgeWarp - 0.5;      // texel centres sit at integer + 0.5
             float2 i = floor(t);
             float2 f = smoothstep(0.5 - _EdgeSoftness, 0.5 + _EdgeSoftness, frac(t));
@@ -151,8 +138,8 @@ Shader "SimWorld/FidelityTerrain"
                 half veg = saturate(cls * 2.0 - 1.0);             // 1 on vegetated ground
 
                 // Patches several cells across, and a fine grain: value, not hue, so the palette still reads.
-                half patch = Fbm(xz * 0.075) - 0.5;
-                half fine = ValueNoise(xz * 1.7) - 0.5;
+                half patch = Noise(xz * 0.075).b - 0.5;
+                half fine = Noise(xz * 1.7).a - 0.5;
                 half land = 1.0 - water;
                 albedo *= 1.0 + land * (patch * 2.0 * _PatchStrength + fine * 2.0 * _FineStrength);
 
@@ -164,8 +151,8 @@ Shader "SimWorld/FidelityTerrain"
                 // Close zoom: blade-like streaks on vegetated ground, grit on bare ground.
                 if (_Detail > 0.001)
                 {
-                    float blades = ValueNoise(float2(xz.x * 9.0 + xz.y * 3.0, xz.y * 22.0 - xz.x * 5.0));
-                    float grit = ValueNoise(xz * 14.0);
+                    float blades = Noise(float2(xz.x * 9.0 + xz.y * 3.0, xz.y * 22.0 - xz.x * 5.0)).a;
+                    float grit = Noise(xz * 14.0).r;
                     half detail = lerp((grit - 0.5) * 0.14, (blades - 0.5) * 0.20, veg) * land;
                     albedo *= 1.0 + detail * _Detail;
                 }

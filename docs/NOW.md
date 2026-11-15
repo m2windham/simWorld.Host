@@ -87,8 +87,11 @@ bare, vegetated) are blended with their neighbours through a noise-warped edge, 
 are soft and organic instead of square; vegetated ground gets dry/lush patch tint, a fine blade and
 grit detail that fades out above ViewSize ~16, a wet-sand band along water, and darkening under
 trees and buildings from a blurred occlusion map (`MapRenderer.RebuildOcclusion`, at most twice a
-second). It costs about 1.0 ms GPU at ViewSize 60 and 1.4-1.65 ms closer in (whole-screen pixel
-cost); unexplained so far, and the obvious lever if the budget gets tight. Known: the queue must stay
+second). It cost about 1.0 ms GPU at ViewSize 60 and 1.4-1.65 ms closer in; most of that was the
+value noise, about 30 hashes per pixel (a no-noise build saved 0.6-1.1 ms). The noise is now baked once
+into a 256x256 tiling, mipmapped texture (`MapRenderer.BuildNoiseTexture`) and the shader reads it:
+GPU, Release player, merged lighting, before -> after: ViewSize 6 3.60 -> 2.68, 12 3.91 -> 2.99,
+30 4.72 -> 3.99, 60 5.23 -> 4.71 ms (two runs each, within 0.01 ms), and the captures look the same. Known: the queue must stay
 `Geometry` (at Geometry+1 tree shadows on the ground vanished, cause not found); the dark roof
 overlay at cliff bases is still a hard, point-filtered edge. FidelityTerrain sits under
 `Resources/` so a player build keeps it; the other shaders found by name are pinned by the playable
@@ -118,6 +121,30 @@ depth-normals passes by `UsePass`, and a player build kept only the forward pass
 vertex-coloured model was invisible in a player (the Editor drew it). The passes are now copied from URP
 17.5's Lit.shader. (2) A vertex-coloured model with no UVs (SDF, mesh-library and three.js exports) was
 tinted by the palette swatch at UV (0,0); it now gets no base map.
+
+**Shadows and the darker forest (after merging the playable lighting, 419a69d).** The SDF and T2
+trees darkened the forest at ViewSize 30 and 60 mostly through their shadows, not the trees: their
+fuller crowns cast long blobs at the sun strength the playable branch uses (0.75). Editor captures
+(visual only) of current, SDF and meshlib trees at sun shadow strength 0.75 / 0.5 / 0.35 and ground
+occlusion 0.22 / 0.1 / 0: `docs/baseline/fidelity/2026-11-15_shadow_variants_vs{30,60}.png`. At 0.5 the
+SDF forest reads close to the meshlib one; at 0.35 with ground occlusion 0.1 they are hard to tell
+apart at ViewSize 60. Shadow strength is a per-light value with no frame cost; it lives in
+`TimeOfDay._shadowStrength`, which is the lighting lane's, so this lane has not changed it. The ground
+occlusion default (this lane's) is now 0.1 instead of 0.22: SSAO already grounds what stands on it.
+
+**Headroom and budgets (step 4).** GPU cost is close to linear in triangles, about 0.16 ms per million
+counted triangles at ViewSize 30 and 60 in a Release player; per-class budgets derived from that and
+the map's instance counts are in `docs/triangle-budget.md` ("Measured cost per triangle") and in
+`tools/measure_triangles.py` (trees 1,200, other plants 600, buildings 3,000, walls and doors 1,200,
+beds 1,500, pawns 2,500, rock and scatter still 400; `--budget PREFIX=N` tries another value).
+
+**Far LOD by zoom (step 5).** A model may ship a cheaper mesh in `Resources/ModelsFar/` under its own
+name; above ViewSize 20 `MapRenderer` draws that instead (convention in CLAUDE.md §0). Measured with the
+4,096-triangle headroom poplars as the model and the 1,024-triangle ones as its far LOD (Release player,
+same conditions as above, GPU ms median): ViewSize 6 2.90, 12 3.58 (the detailed poplars' own 2.91,
+3.59); ViewSize 30 4.32, 60 5.23 (the 1,024 set's own 4.32, 5.23, against 5.32 and 6.71 without the
+LOD). So a far LOD returns the far zooms to its own cost and leaves the close zooms untouched. No model
+ships one yet; the Model repo would deliver them.
 
 ## If you are picking this up after a gap
 

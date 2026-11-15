@@ -65,13 +65,19 @@ outcomes.
 
 | Class | Budget | Basis |
 | :--- | ---: | :--- |
-| Ground scatter — chunks, rocks, flora, logs | **400** | **Sourced.** `Sandstone_a..d` shipped in lane 1 at 248–258 triangles, were reviewed against the reference board, and read correctly at `ViewSize 60`. 400 leaves headroom over what is known to work. |
+| Ground scatter — chunks, rocks, rock masses, logs | **400** | **Sourced.** `Sandstone_a..d` shipped in lane 1 at 248–258 triangles, were reviewed against the reference board, and read correctly at `ViewSize 60`. 400 leaves headroom over what is known to work. Measured below: this class is the expensive one. |
+| Trees (`Plant_Tree`) | 1,200 | Measured (below) |
+| Other plants (`Plant_`, `WildPlant`) | 600 | Measured (below) |
+| Buildings (`House_`, `StorageHut`) | 3,000 | Measured (below) |
+| Walls, doors | 1,200 | Measured (below) |
+| Beds | 1,500 | Measured (below) |
+| Pawns (`Human`, `Husky`, `Chicken`, `Muffalo`) | 2,500 | Measured (below) |
 | Items | 400 | Proposed |
 | Ore | 1,200 | Proposed |
-| Dwellings | 2,500 | Proposed |
 | Anything unclassified | 1,200 | Proposed |
 
-**Only a sourced budget fails the run.** A proposed budget prints a note and does not set the exit
+**Sourced and measured budgets fail the run; a proposed one only prints a note.**
+`--budget PREFIX=N` (repeatable) tries a different budget for one run without editing the file. A proposed budget prints a note and does not set the exit
 code. The distinction is deliberate and it is the same discipline that governs every other
 instrument here: a sourced budget is derived from something this repository already shipped and
 accepted; a proposed one is a reviewer's judgement that has not been tested against a render.
@@ -79,6 +85,54 @@ Failing a lane on an opinion would make this tool an argument with an exit code.
 
 At `6151f13`: **12 models over a sourced budget** (every chunk, by 170× to 1,770×) and **7 over a
 proposed one** (the larger dwellings).
+
+## Measured cost per triangle (fidelity lane, 2026-11-15)
+
+The poplars were the probe: `Plant_TreePoplar_a..d` subdivided in Blender
+(`tools/make_headroom_trees.py`) to 1,024, 2,304 and 4,096 triangles, against 256 shipped, so the same
+trees in the same places cost more triangles and nothing else changed. Each set was built into a
+Release player and measured by `FrameCostProbe` (Blackland, seed `simworld-host`, tick 600, pivot
+(100,0,100), 1920x1080, RX 6650 XT, the playable branch's lighting, the baked-noise ground; a core test
+suite running throughout). GPU ms, median; triangles as the profiler counts them (every pass):
+
+| Poplar triangles | ViewSize 30 | | ViewSize 60 | |
+| ---: | ---: | ---: | ---: | ---: |
+| 256 (shipped) | 2.88M | 3.99 | 4.70M | 4.71 |
+| 1,024 | 4.44M | 4.32 | 7.15M | 5.23 |
+| 2,304 | 7.04M | 4.74 | 11.24M | 5.84 |
+| 4,096 | 10.68M | 5.32 | 16.97M | 6.71 |
+
+That is close to linear: **about 0.16 ms of GPU per million counted triangles** at both zooms
+(0.17 at ViewSize 30, 0.163 at 60, endpoint to endpoint). At ViewSize 60 each poplar model triangle
+counted about 3,200 times (12.27M extra over 3,840 extra triangles per tree): 1,790 poplars on the
+map, most of them on screen, in about two passes (forward and shadow). So one extra poplar triangle
+costs about 0.5 microseconds of GPU, and **+1,000 triangles per poplar is about +0.5 ms**.
+
+Scaling by instance count on the same map (things at tick 600: 12,989 `Sandstone` rock cells, 1,790
+poplars, 775 wild plants, 605 berry bushes, 74 walls, 26 pawns) gives the cost of +100 triangles per
+model at ViewSize 60:
+
+| Class | Instances | +100 triangles costs |
+| :--- | ---: | ---: |
+| Rock masses (`Sandstone`) | 12,989 | ~0.38 ms |
+| Poplars | 1,790 | ~0.05 ms |
+| Wild plants, berries | 1,380 | ~0.04 ms |
+| Walls | 74 (grows with the settlement) | ~0.002 ms |
+| Pawns | 26 | ~0.001 ms |
+
+**Budget arithmetic.** 60 fps is 16.7 ms; this lane holds the world at ViewSize 60 to half of that,
+8.3 ms, for margin on slower GPUs and for features still to come. Today it is 4.7 ms, so about 3.6 ms
+is free; the budgets spend about half of it. Trees at 1,200 (+944 over today) is ~0.5 ms; other
+plants at 600 is ~0.1 ms; buildings, walls, beds and pawns together stay under ~0.1 ms even at a
+few hundred walls; rock masses stay at 400 because every extra 100 costs ~0.4 ms. A class with far
+more instances than this map, or a model with its own material, needs its own measurement.
+
+**What triangles do not capture.** The candidate trees cost more than their triangles predict: the SDF
+tree (964 triangles) measured +0.69 ms at ViewSize 60 against ~+0.37 predicted, and the faceted
+mesh-library tree (930 triangles) +1.88 ms. Both carry their own FidelityLit material, and a
+flat-shaded mesh repeats every vertex per face (about three times the vertices for the same
+triangles, a likely cause not yet measured). Budget a faceted or own-material model by measuring it
+in a player, not by its triangle count alone.
 
 ## The softer half, stated as such
 
