@@ -51,6 +51,38 @@ namespace SimWorldHost.Tests
             GodCommands.RescindEdict(option.DefName);
         }
 
+        /// <summary>
+        /// The core holds the running game in a static, and leaving play mode destroys the scene without
+        /// reloading the domain. The harness ends its game when it is destroyed; without that, a suite run
+        /// straight after a play session finds a settlement where the tests above expect no world.
+        /// </summary>
+        [Test]
+        public void WhenTheHarnessIsDestroyedTheCoresGameEndsWithIt()
+        {
+            Assert.IsNull(SimWorld.Sim.Find.CurrentGame, "Precondition: no game in EditMode.");
+
+            var go = new UnityEngine.GameObject("GodViewSeamTests.Harness");
+            try
+            {
+                SimHarness harness = go.AddComponent<SimHarness>();
+
+                // An empty game standing in for the one a play session leaves behind.
+                SimWorld.Sim.Find.CurrentGame = new SimWorld.Sim.Game();
+
+                // EditMode sends no OnDestroy to a component that never woke, so call what leaving play calls.
+                typeof(SimHarness)
+                    .GetMethod("OnDestroy", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                    .Invoke(harness, null);
+
+                Assert.IsNull(SimWorld.Sim.Find.CurrentGame, "The harness left the core's game running.");
+            }
+            finally
+            {
+                SimWorld.Sim.Find.Reset();
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
         private static EdictOption FindAvailable(GodViewSnapshot snapshot)
         {
             foreach (EdictOption option in snapshot.Edicts)

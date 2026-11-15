@@ -178,6 +178,18 @@ namespace SimWorldHost
             if (_startOnAwake) StartGame();
         }
 
+        /// <summary>
+        /// Ends the game this harness started. The core keeps the running game in a static
+        /// (<see cref="Find.CurrentGame"/>), and leaving play mode destroys the scene but does not reload the
+        /// domain, so without this the Editor went on holding a world nobody was ticking: every seam read in
+        /// edit mode, the EditMode tests included, saw a settlement that was no longer on screen.
+        /// <see cref="Find.Reset"/> is the core's own way to drop it. Bootstrap, like <see cref="StartGame"/>.
+        /// </summary>
+        private void OnDestroy()
+        {
+            Find.Reset();
+        }
+
         [ContextMenu("Start game")]
         public void StartGame()
         {
