@@ -119,6 +119,16 @@ vertex-coloured model was invisible in a player (the Editor drew it). The passes
 17.5's Lit.shader. (2) A vertex-coloured model with no UVs (SDF, mesh-library and three.js exports) was
 tinted by the palette swatch at UV (0,0); it now gets no base map.
 
+**Shadows and the darker forest (after merging the playable lighting, 419a69d).** The SDF and T2
+trees darkened the forest at ViewSize 30 and 60 mostly through their shadows, not the trees: their
+fuller crowns cast long blobs at the sun strength the playable branch uses (0.75). Editor captures
+(visual only) of current, SDF and meshlib trees at sun shadow strength 0.75 / 0.5 / 0.35 and ground
+occlusion 0.22 / 0.1 / 0: `docs/baseline/fidelity/2026-11-15_shadow_variants_vs{30,60}.png`. At 0.5 the
+SDF forest reads close to the meshlib one; at 0.35 with ground occlusion 0.1 they are hard to tell
+apart at ViewSize 60. Shadow strength is a per-light value with no frame cost; it lives in
+`TimeOfDay._shadowStrength`, which is the lighting lane's, so this lane has not changed it. The ground
+occlusion default (this lane's) is now 0.1 instead of 0.22: SSAO already grounds what stands on it.
+
 ## If you are picking this up after a gap
 
 **The machine changed under this project in late September 2026**: the `A:` drive

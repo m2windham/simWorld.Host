@@ -21,7 +21,7 @@ Shader "SimWorld/FidelityTerrain"
         _EdgeWarp("Edge warp (cells)", Range(0, 1.2)) = 0.7
         _PatchStrength("Patch value noise", Range(0, 0.3)) = 0.08
         _FineStrength("Fine value noise", Range(0, 0.2)) = 0.04
-        _OccStrength("Occlusion darkening", Range(0, 1)) = 0.22
+        _OccStrength("Occlusion darkening", Range(0, 1)) = 0.1
         _ShoreTint("Shore tint", Color) = (0.78, 0.72, 0.55, 1)
         _Detail("Close-zoom detail (0..1)", Range(0, 1)) = 0
     }
