@@ -1,0 +1,166 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace SimWorldHost.Tests
+{
+    /// <summary>Zoom bands, the ViewSize clamp contract and the zoom easing of <see cref="IsoCamera"/>.</summary>
+    public class IsoCameraTests
+    {
+        private GameObject _go;
+        private IsoCamera _cam;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _go = new GameObject("IsoCameraTest", typeof(Camera), typeof(IsoCamera));
+            _cam = _go.GetComponent<IsoCamera>();
+            // Awake does not run on AddComponent in EditMode; a direct set initialises view and target.
+            _cam.ViewSize = 60f;
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            Object.DestroyImmediate(_go);
+        }
+
+        [TestCase(IsoCamera.ZoomBand.Settlement, 12f)]
+        [TestCase(IsoCamera.ZoomBand.District, 30f)]
+        [TestCase(IsoCamera.ZoomBand.Region, 60f)]
+        public void SnapToBand_Immediate_Lands_On_Band_Value(IsoCamera.ZoomBand band, float expected)
+        {
+            _cam.SnapToBand(band, true);
+
+            Assert.AreEqual(expected, _cam.ViewSize, 1e-4f);
+            Assert.AreEqual(expected, _cam.TargetViewSize, 1e-4f);
+            Assert.AreEqual(band, _cam.Band);
+        }
+
+        [Test]
+        public void SnapToBand_Index_Is_Clamped_To_The_Bands()
+        {
+            _cam.SnapToBand(99, true);
+            Assert.AreEqual(60f, _cam.ViewSize, 1e-4f);
+
+            _cam.SnapToBand(-5, true);
+            Assert.AreEqual(12f, _cam.ViewSize, 1e-4f);
+        }
+
+        [Test]
+        public void ViewSize_Setter_Still_Clamps_And_Cancels_Easing()
+        {
+            _cam.ViewSize = 100000f;
+            Assert.AreEqual(260f, _cam.ViewSize, 1e-4f);
+
+            _cam.ViewSize = 0f;
+            Assert.AreEqual(6f, _cam.ViewSize, 1e-4f);
+            Assert.AreEqual(6f, _cam.TargetViewSize, 1e-4f);
+        }
+
+        [Test]
+        public void Easing_Converges_Monotonically_Without_Overshoot()
+        {
+            _cam.SnapToBand(IsoCamera.ZoomBand.Settlement);
+            Assert.AreEqual(60f, _cam.ViewSize, 1e-4f, "A non-immediate snap must not jump.");
+
+            float previous = _cam.ViewSize;
+            for (int i = 0; i < 300; i++)
+            {
+                _cam.StepZoom(1f / 60f);
+                Assert.LessOrEqual(_cam.ViewSize, previous);
+                Assert.GreaterOrEqual(_cam.ViewSize, 12f);
+                previous = _cam.ViewSize;
+            }
+
+            Assert.AreEqual(12f, _cam.ViewSize, 1e-3f);
+        }
+
+        [Test]
+        public void Easing_Is_Frame_Rate_Independent()
+        {
+            var otherGo = new GameObject("IsoCameraTest2", typeof(Camera), typeof(IsoCamera));
+            var other = otherGo.GetComponent<IsoCamera>();
+            other.ViewSize = 60f;
+
+            _cam.SnapToBand(IsoCamera.ZoomBand.District);
+            other.SnapToBand(IsoCamera.ZoomBand.District);
+
+            for (int i = 0; i < 30; i++) _cam.StepZoom(1f / 60f);
+            for (int i = 0; i < 15; i++) other.StepZoom(1f / 30f);
+
+            Assert.AreEqual(_cam.ViewSize, other.ViewSize, 1e-3f);
+            Object.DestroyImmediate(otherGo);
+        }
+
+        [Test]
+        public void Wheel_Over_A_Panel_Does_Not_Zoom()
+        {
+            _cam.Zoom(1f, pointerOverUi: true);
+            Assert.AreEqual(60f, _cam.TargetViewSize, 1e-4f, "The wheel over UI is the UI's.");
+
+            _cam.Zoom(1f, pointerOverUi: false);
+            Assert.AreEqual(60f * Mathf.Exp(-0.12f), _cam.TargetViewSize, 1e-3f, "One notch over the map zooms in a step.");
+            Assert.AreEqual(60f, _cam.ViewSize, 1e-4f, "The wheel moves the target; the view eases after it.");
+        }
+
+        [Test]
+        public void A_Drag_Begun_On_A_Panel_Does_Not_Pan_And_One_Begun_On_The_Map_Does()
+        {
+            Vector3 start = _cam.Pivot;
+
+            _cam.BeginDrag(new Vector3(400f, 300f, 0f), pointerOverUi: true);
+            _cam.Drag(new Vector3(500f, 350f, 0f));
+            Assert.AreEqual(start, _cam.Pivot, "A middle-button drag that began on UI must leave the map where it is.");
+
+            _cam.BeginDrag(new Vector3(400f, 300f, 0f), pointerOverUi: false);
+            _cam.Drag(new Vector3(500f, 350f, 0f));
+            Vector3 dragged = _cam.Pivot;
+            Assert.AreNotEqual(start, dragged, "A drag that began on the map pans.");
+            Assert.AreEqual(0f, dragged.y, 1e-4f, "Panning stays on the ground plane.");
+
+            // Where the pointer is later does not matter: Drag is not told, so the drag carries on over a panel.
+            _cam.Drag(new Vector3(600f, 400f, 0f));
+            Assert.AreNotEqual(dragged, _cam.Pivot);
+        }
+
+        [Test]
+        public void With_No_EventSystem_The_Pointer_Is_Not_Over_Ui()
+        {
+            // EditMode: the scene's EventSystem is not enabled outside play, so there is none current. The
+            // camera must read that as "not over UI", not throw.
+            Assert.IsFalse(IsoCamera.PointerOverUi());
+        }
+
+        [Test]
+        public void DioramaBlend_Is_Off_Below_20_And_Full_At_60()
+        {
+            _cam.ViewSize = 12f;
+            Assert.AreEqual(0f, _cam.DioramaBlend, 1e-5f);
+            _cam.ViewSize = 60f;
+            Assert.AreEqual(1f, _cam.DioramaBlend, 1e-5f);
+        }
+
+        [Test]
+        public void FramingFor_Settlers_Is_Their_Centroid_At_Region_Band()
+        {
+            var pts = new List<Vector3> { new Vector3(10f, 0f, 20f), new Vector3(20f, 0f, 20f), new Vector3(15f, 0f, 50f) };
+
+            IsoCamera.FramingFor(pts, 200, 200, out Vector3 pivot, out float viewSize);
+
+            Assert.AreEqual(15f, pivot.x, 1e-4f);
+            Assert.AreEqual(30f, pivot.z, 1e-4f);
+            Assert.AreEqual(60f, viewSize, 1e-4f);
+        }
+
+        [Test]
+        public void FramingFor_No_Settlers_Falls_Back_To_The_Diagonal_Fit()
+        {
+            IsoCamera.FramingFor(new List<Vector3>(), 200, 100, out Vector3 pivot, out float viewSize);
+
+            Assert.AreEqual(100f, pivot.x, 1e-4f);
+            Assert.AreEqual(50f, pivot.z, 1e-4f);
+            Assert.AreEqual(Mathf.Sqrt(200f * 200f + 100f * 100f) * 0.6f, viewSize, 1e-3f);
+        }
+    }
+}
