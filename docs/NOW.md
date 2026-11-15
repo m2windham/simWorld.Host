@@ -132,6 +132,12 @@ apart at ViewSize 60. Shadow strength is a per-light value with no frame cost; i
 `TimeOfDay._shadowStrength`, which is the lighting lane's, so this lane has not changed it. The ground
 occlusion default (this lane's) is now 0.1 instead of 0.22: SSAO already grounds what stands on it.
 
+**Headroom and budgets (step 4).** GPU cost is close to linear in triangles, about 0.16 ms per million
+counted triangles at ViewSize 30 and 60 in a Release player; per-class budgets derived from that and
+the map's instance counts are in `docs/triangle-budget.md` ("Measured cost per triangle") and in
+`tools/measure_triangles.py` (trees 1,200, other plants 600, buildings 3,000, walls and doors 1,200,
+beds 1,500, pawns 2,500, rock and scatter still 400; `--budget PREFIX=N` tries another value).
+
 ## If you are picking this up after a gap
 
 **The machine changed under this project in late September 2026**: the `A:` drive

@@ -18,6 +18,10 @@ Usage:
     python3 tools/measure_triangles.py                       # check every model against budget
     python3 tools/measure_triangles.py Assets/.../Foo.fbx    # measure specific files
     python3 tools/measure_triangles.py --all                 # list every model, no pass/fail
+    python3 tools/measure_triangles.py --budget Plant_TreePoplar=1500   # try a budget (repeatable)
+
+A --budget PREFIX=N replaces or adds that prefix's budget for this run and gates like a measured one,
+so a proposed change can be checked against every model before it is written into BUDGETS.
 
 Exit status is 1 if any model is over budget, so this can gate a lane.
 """
@@ -39,10 +43,14 @@ import zlib
 #   SOURCED   ground scatter: Sandstone_a..d shipped in lane 1 at 248-258 triangles, were
 #             reviewed, and read correctly at ViewSize 60. That is a real reference for what a
 #             scattered ground object needs. 400 leaves headroom above it.
+#   MEASURED  derived from frame cost in a Release player (docs/triangle-budget.md, "Measured
+#             cost per triangle", 2026-11-15): extra GPU time per model triangle times the
+#             instances of that class on the reference map, against a share of the headroom.
 #   PROPOSED  everything else: derived from "one class should not, on its own, exceed the whole
 #             pre-asset scene" (393,000 triangles, docs/baseline/after.md) divided by a rough
 #             instance count. Reasoning, not measurement. Argue with these on the PR.
-SOURCED, PROPOSED = "sourced", "proposed"
+# SOURCED and MEASURED budgets fail the run; PROPOSED ones print a note.
+SOURCED, MEASURED, PROPOSED = "sourced", "measured", "proposed"
 
 BUDGETS = {
     "Chunk": (400, SOURCED),
@@ -50,12 +58,21 @@ BUDGETS = {
     "Sandstone": (400, SOURCED),
     "Granite": (400, SOURCED),
     "Limestone": (400, SOURCED),
-    "WildPlant": (400, SOURCED),
-    "Plant_": (400, SOURCED),
+    "WildPlant": (600, MEASURED),
+    "Plant_": (600, MEASURED),
+    "Plant_Tree": (1200, MEASURED),
     "WoodLog": (400, SOURCED),
     "Bow_": (400, PROPOSED),
     "Mineable": (1200, PROPOSED),
-    "House_": (2500, PROPOSED),
+    "House_": (3000, MEASURED),
+    "StorageHut": (3000, MEASURED),
+    "Wall": (1200, MEASURED),
+    "Door": (1200, MEASURED),
+    "Bed": (1500, MEASURED),
+    "Human": (2500, MEASURED),
+    "Husky": (2500, MEASURED),
+    "Chicken": (2500, MEASURED),
+    "Muffalo": (2500, MEASURED),
 }
 DEFAULT_BUDGET = (1200, PROPOSED)
 
@@ -132,7 +149,17 @@ def count(path: str) -> "tuple[int, int]":
 
 def main(argv: "list[str]") -> int:
     show_all = "--all" in argv
-    paths = [a for a in argv if not a.startswith("--")]
+    rest = []
+    i = 0
+    while i < len(argv):
+        if argv[i] == "--budget" and i + 1 < len(argv):
+            prefix, _, value = argv[i + 1].partition("=")
+            BUDGETS[prefix] = (int(value), MEASURED)
+            i += 2
+            continue
+        rest.append(argv[i])
+        i += 1
+    paths = [a for a in rest if not a.startswith("--")]
     if not paths:
         paths = sorted(glob.glob("Assets/Resources/Models/*.fbx"))
     if not paths:
@@ -153,7 +180,7 @@ def main(argv: "list[str]") -> int:
 
     rows.sort(key=lambda r: -(r[3] or 0))
 
-    failures = [r for r in rows if r[3] is not None and r[3] > r[4] and r[5] == SOURCED]
+    failures = [r for r in rows if r[3] is not None and r[3] > r[4] and r[5] in (SOURCED, MEASURED)]
     notes = [r for r in rows if r[3] is not None and r[3] > r[4] and r[5] == PROPOSED]
     unreadable = [r for r in rows if r[3] is None]
 
@@ -164,8 +191,8 @@ def main(argv: "list[str]") -> int:
             print(f"{name:30s} {size:>12,} {'?':>9s} {'?':>8s}  UNREADABLE: {note}")
             continue
         if tris > budget:
-            label = "OVER" if basis == SOURCED else "over (proposed budget)"
-            status = f"{label} by {tris / budget:.0f}x"
+            label = "over (proposed budget)" if basis == PROPOSED else "OVER"
+            status = f"{label} by {tris / budget:.1f}x"
         else:
             status = "ok"
         if note:
@@ -179,7 +206,7 @@ def main(argv: "list[str]") -> int:
     if unreadable:
         print(f"{len(unreadable)} model(s) could not be read — treated as failures.")
     if failures:
-        print(f"{len(failures)} model(s) over a SOURCED budget. See docs/triangle-budget.md.")
+        print(f"{len(failures)} model(s) over a SOURCED or MEASURED budget. See docs/triangle-budget.md.")
     if notes:
         print(f"{len(notes)} model(s) over a PROPOSED budget — a note for review, not a failure.")
     if not failures and not notes and not unreadable:
