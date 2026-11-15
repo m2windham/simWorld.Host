@@ -651,6 +651,90 @@ namespace SimWorldHost.Tests
             });
         }
 
+        // ---------------------------------------------------------------- filth, and things with no art
+
+        /// <summary>
+        /// Filth is a mark on the ground. It is known by the seam's category, whatever it is called, and it
+        /// draws in the smudge batch: flat, well inside its cell, never the fallback cube that read as paving.
+        /// Each mark is turned and sized by its thing id, the same way every time.
+        /// </summary>
+        [Test]
+        public void FilthDrawsAsAFlatSmudgeInsideItsCellAndNeverAsTheCube()
+        {
+            var map = new TestMap();
+            for (int x = 0; x < TestMap.Size; x++) map.Set(x, 2, x % 2 == 0 ? "Filth_Dirt" : "SomeOtherMess", ThingCategory.Filth);
+
+            WithRenderer(map, renderer =>
+            {
+                var shapes = new HashSet<string>();
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    for (int x = 0; x < TestMap.Size; x++)
+                    {
+                        Assert.AreEqual(MapRenderer.FilthKey, KeyDrawnAt(renderer, x, 2, out Matrix4x4 matrix), $"Filth on ({x}, 2).");
+                        Assert.AreEqual(MapRenderer.FilthMatrix(x, 2, TestMap.ThingIdAt(x, 2)), matrix, "A pure function of the cell and the id.");
+
+                        Bounds box = BoundsDrawnAt(renderer, x, 2);
+                        Assert.Less(box.size.y, 1e-4f, "A smudge has no height.");
+                        Assert.Greater(box.min.y, 0f, "It lies above the ground, not in it.");
+                        Assert.Less(box.max.y, 0.03f, "And under the selection tile.");
+                        Assert.Less(box.size.x, 0.95f, "It must not fill the cell: that is a floor.");
+                        Assert.Less(box.size.z, 0.95f, "It must not fill the cell: that is a floor.");
+                        Assert.Greater(Mathf.Max(box.size.x, box.size.z), 0.25f, "Too small to see is no information either.");
+                        Assert.IsTrue(box.min.x >= x && box.max.x <= x + 1f && box.min.z >= 2f && box.max.z <= 3f, "Inside its own cell.");
+                        shapes.Add(matrix.ToString("F3"));
+                    }
+                    for (int index = 0; index < TestMap.ChunkCount; index++) Rebuild(renderer, map, index);
+                }
+                Assert.AreEqual(TestMap.Size, shapes.Count, "Every mark should be turned or sized differently.");
+
+                Mesh smudge = MeshOf(renderer, MapRenderer.FilthKey);
+                Assert.AreNotSame(VisualRegistry.FallbackMesh, smudge, "Filth drew with the cube.");
+                Assert.Less(smudge.bounds.size.y, 1e-6f);
+
+                var material = (Material)Invoke(renderer, "MaterialFor", MapRenderer.FilthKey);
+                Assert.IsTrue(material.enableInstancing, "Filth is instanced like everything else.");
+                Assert.AreEqual((int)UnityEngine.Rendering.RenderQueue.Transparent, material.renderQueue, "Blended over the ground, so it darkens it.");
+                Assert.Less(material.GetColor("_BaseColor").a, 0.6f, "Low contrast: the ground shows through.");
+            });
+        }
+
+        /// <summary>
+        /// With no art, size is the only thing the cube says. An item lying on the ground says "an object
+        /// here", about a third of a cell, resting on the ground; a building, a blueprint and a frame still
+        /// fill their cell, because how much ground they take is information.
+        /// </summary>
+        [Test]
+        public void AnArtlessItemDrawsAtItemScaleAndAnArtlessBuildingStillFillsItsCell()
+        {
+            var map = new TestMap();
+            map.Set(1, 1, "NoArtForThisItem", ThingCategory.Item);
+            map.Set(3, 1, "NoArtForThisBuilding", ThingCategory.Building);
+            map.Set(5, 1, "Blueprint_NoArtForThis", ThingCategory.Blueprint);
+            map.Set(1, 5, "Frame_NoArtForThis", ThingCategory.Frame);
+
+            WithRenderer(map, renderer =>
+            {
+                Assert.AreSame(VisualRegistry.FallbackMesh, MeshOf(renderer, "NoArtForThisItem"), "Precondition: no art, so the cube.");
+
+                Bounds item = BoundsDrawnAt(renderer, 1, 1);
+                Assert.AreEqual(MapRenderer.ItemFallbackSize, item.size.x, 1e-4f);
+                Assert.AreEqual(MapRenderer.ItemFallbackSize, item.size.z, 1e-4f);
+                Assert.AreEqual(0f, item.min.y, 1e-4f, "It rests on the ground.");
+                Assert.LessOrEqual(item.size.y, 0.4f, "An object on the floor, not a pillar.");
+                Assert.AreEqual(1.5f, item.center.x, 1e-4f);
+                Assert.AreEqual(1.5f, item.center.z, 1e-4f);
+
+                foreach ((int x, int z) in new[] { (3, 1), (5, 1), (1, 5) })
+                {
+                    Bounds full = BoundsDrawnAt(renderer, x, z);
+                    Assert.AreEqual(1f, full.size.x, 1e-4f, $"({x}, {z}) should still fill its cell.");
+                    Assert.AreEqual(1f, full.size.z, 1e-4f, $"({x}, {z}) should still fill its cell.");
+                    Assert.AreEqual(0f, full.min.y, 1e-4f);
+                }
+            });
+        }
+
         // ---------------------------------------------------------------- the child transform, on every path
 
         /// <summary>
@@ -964,10 +1048,17 @@ namespace SimWorldHost.Tests
             public const int ChunkCount = ChunksX * ChunksX;
 
             private readonly string[] _cells = new string[Size * Size];
+            private readonly ThingCategory[] _categories = new ThingCategory[Size * Size];
 
             public static int ThingIdAt(int x, int z) => 1000 + z * Size + x;
 
-            public void Set(int x, int z, string defName) => _cells[z * Size + x] = defName;
+            public void Set(int x, int z, string defName) => Set(x, z, defName, ThingCategory.Building);
+
+            public void Set(int x, int z, string defName, ThingCategory category)
+            {
+                _cells[z * Size + x] = defName;
+                _categories[z * Size + x] = category;
+            }
 
             public void Remove(int x, int z) => _cells[z * Size + x] = null;
 
@@ -990,7 +1081,7 @@ namespace SimWorldHost.Tests
                     for (int x = minX; x < minX + Edge; x++)
                     {
                         string defName = _cells[z * Size + x];
-                        if (defName != null) things.Add(Thing(ThingIdAt(x, z), defName, x, z));
+                        if (defName != null) things.Add(Thing(ThingIdAt(x, z), defName, x, z, _categories[z * Size + x]));
                     }
                 }
 
@@ -1006,7 +1097,7 @@ namespace SimWorldHost.Tests
                 });
             }
 
-            private static ThingView Thing(int thingId, string defName, int x, int z)
+            private static ThingView Thing(int thingId, string defName, int x, int z, ThingCategory category)
             {
                 return (ThingView)Construct(typeof(ThingView), name =>
                 {
@@ -1018,7 +1109,7 @@ namespace SimWorldHost.Tests
                         case "occupiedMin": return new IntVec3(x, 0, z);
                         case "occupiedSize": return new IntVec2(1, 1);
                         case "stackCount": return 1;
-                        case "category": return ThingCategory.Building;
+                        case "category": return category;
                         case "healthFraction":
                         case "buildProgress": return 1f;
                         default: return null;

@@ -78,6 +78,18 @@ namespace SimWorldHost
         private const string FramePrefix = "Frame_";
 
         /// <summary>
+        /// The one batch every piece of filth draws in, whatever its def. Not a defName (no def starts with
+        /// a tilde), so it can never collide with a thing's own key or resolve to art by accident.
+        /// </summary>
+        public const string FilthKey = "~Filth";
+
+        /// <summary>Filth lies this far above the ground: clear of the terrain, under the selection tile.</summary>
+        private const float FilthHeight = 0.02f;
+
+        /// <summary>How far across, in cells, an item with no art draws: an object on the floor, not a building.</summary>
+        public const float ItemFallbackSize = 0.34f;
+
+        /// <summary>
         /// The interior of a field of <c>X</c> draws the art family <c>XMass</c>, where the model pipeline has
         /// delivered one: a cell-filling slab in place of a boulder, so a rock field reads as one mass rather
         /// than a grid of stones. Not a defName; see <see cref="FamilyFor"/>.
@@ -511,6 +523,13 @@ namespace SimWorldHost
         /// </summary>
         public static int MassTurn(int thingId)
         {
+            return (int)(MixId(thingId) & 3u);
+        }
+
+        /// <summary>Murmur3's finaliser over a thing id: every output bit depends on every input bit, so
+        /// separate bit fields of the result can be used as independent choices.</summary>
+        private static uint MixId(int thingId)
+        {
             unchecked
             {
                 uint h = (uint)thingId;
@@ -519,8 +538,27 @@ namespace SimWorldHost
                 h ^= h >> 13;
                 h *= 0xC2B2AE35u;
                 h ^= h >> 16;
-                return (int)(h & 3u);
+                return h;
             }
+        }
+
+        /// <summary>
+        /// Where a piece of filth on cell (x, z) is drawn: the smudge mesh flat on the ground at the cell's
+        /// centre, <see cref="FilthHeight"/> up, turned, sized (0.45 to 0.70 of a cell across) and squashed
+        /// along one axis by its thing id, so a dirty yard is a scatter of unlike marks and not a tiling. A
+        /// pure function of the id, no roll: the same mark in every frame, session and machine. Always well
+        /// inside its cell, which is what keeps it from reading as a floor.
+        /// </summary>
+        public static Matrix4x4 FilthMatrix(int x, int z, int thingId)
+        {
+            uint h = MixId(thingId);
+            float yaw = (h & 0xFFu) / 256f * 360f;
+            float across = 0.45f + ((h >> 8) & 0xFFu) / 255f * 0.25f;
+            float squash = 0.65f + ((h >> 16) & 0xFFu) / 255f * 0.35f;
+            return Matrix4x4.TRS(
+                new Vector3(x + 0.5f, FilthHeight, z + 0.5f),
+                Quaternion.Euler(0f, yaw, 0f),
+                new Vector3(across, 1f, across * squash));
         }
 
         /// <summary>
@@ -613,6 +651,20 @@ namespace SimWorldHost
                 ThingView t = things[i];
                 if (t.Category == ThingCategory.Mote || t.Category == ThingCategory.Ethereal) continue;
 
+                // Filth is a mark on the ground, never a thing standing on it: by the seam's own category,
+                // not by name, so a kind of filth content adds later is a smudge too.
+                if (t.Category == ThingCategory.Filth)
+                {
+                    List<Matrix4x4> smudges;
+                    if (!batches.TryGetValue(FilthKey, out smudges))
+                    {
+                        smudges = new List<Matrix4x4>();
+                        batches[FilthKey] = smudges;
+                    }
+                    smudges.Add(FilthMatrix(t.Position.x, t.Position.z, t.ThingId));
+                    continue;
+                }
+
                 float sx = Mathf.Max(1, t.OccupiedSize.x);
                 float sz = Mathf.Max(1, t.OccupiedSize.z);
 
@@ -652,9 +704,13 @@ namespace SimWorldHost
                     continue;
                 }
 
+                // No art: the cube. A building, a blueprint or a frame fills its footprint, because how much
+                // ground it takes is information. A loose item does not: it is an object lying on its cell.
                 float height = HeightFor(t) * rise;
+                bool loose = t.Category == ThingCategory.Item;
                 var pos = new Vector3(t.OccupiedMin.x + sx * 0.5f, height * 0.5f, t.OccupiedMin.z + sz * 0.5f);
-                list.Add(Matrix4x4.TRS(pos, Quaternion.identity, new Vector3(sx, height, sz)));
+                list.Add(Matrix4x4.TRS(pos, Quaternion.identity,
+                    new Vector3(loose ? ItemFallbackSize : sx, height, loose ? ItemFallbackSize : sz)));
             }
 
             _chunkBounds[chunk.Index] = cull;
@@ -1095,11 +1151,13 @@ namespace SimWorldHost
                 Mesh mesh = forced != null ? forced : MeshFor(kv.Key);
                 if (mesh == null) continue;
 
+                // A mark on the ground casts nothing; everything else does.
+                bool smudge = kv.Key == FilthKey;
                 var rp = new RenderParams(MaterialFor(kv.Key))
                 {
                     worldBounds = bounds,
-                    shadowCastingMode = ShadowCastingMode.On,
-                    receiveShadows = true,
+                    shadowCastingMode = smudge ? ShadowCastingMode.Off : ShadowCastingMode.On,
+                    receiveShadows = !smudge,
                     lightProbeUsage = LightProbeUsage.Off,
                 };
 
@@ -1191,6 +1249,13 @@ namespace SimWorldHost
             Mesh mesh;
             if (_meshByBatchKey.TryGetValue(batchKey, out mesh)) return mesh;
 
+            if (batchKey == FilthKey)
+            {
+                mesh = BuildSmudgeMesh();
+                _meshByBatchKey[batchKey] = mesh;
+                return mesh;
+            }
+
             MeshRenderer renderer = VisualRendererFor(batchKey);
             MeshFilter filter = renderer != null ? renderer.GetComponent<MeshFilter>() : null;
             if (filter != null) mesh = filter.sharedMesh;
@@ -1204,6 +1269,13 @@ namespace SimWorldHost
         {
             Material mat;
             if (_matByBatchKey.TryGetValue(batchKey, out mat)) return mat;
+
+            if (batchKey == FilthKey)
+            {
+                mat = BuildSmudgeMaterial();
+                _matByBatchKey[batchKey] = mat;
+                return mat;
+            }
 
             // A real model draws with the material the import hook gave it — the one shared M_Palette.
             // Its colour is in its UVs into the palette atlas, so there is nothing to override here.
@@ -1253,6 +1325,71 @@ namespace SimWorldHost
                 return DefColors.Family(key, hue, sat, val);
             }
         }
+
+        /// <summary>
+        /// The smudge every piece of filth draws with: a flat, uneven seven-sided blot one unit across in the
+        /// XZ plane, centred on the origin, facing up. Uneven so that turned and squashed per thing
+        /// (<see cref="FilthMatrix"/>) no two marks line up; a disc or a square would read as placed.
+        /// </summary>
+        public static Mesh BuildSmudgeMesh()
+        {
+            float[] radii = { 0.50f, 0.36f, 0.47f, 0.31f, 0.44f, 0.38f, 0.29f };
+            var vertices = new Vector3[radii.Length + 1];
+            var normals = new Vector3[radii.Length + 1];
+            var uv = new Vector2[radii.Length + 1];
+            var triangles = new int[radii.Length * 3];
+
+            vertices[0] = Vector3.zero;
+            normals[0] = Vector3.up;
+            uv[0] = new Vector2(0.5f, 0.5f);
+            for (int i = 0; i < radii.Length; i++)
+            {
+                float a = i * Mathf.PI * 2f / radii.Length;
+                vertices[i + 1] = new Vector3(Mathf.Sin(a) * radii[i], 0f, Mathf.Cos(a) * radii[i]);
+                normals[i + 1] = Vector3.up;
+                uv[i + 1] = new Vector2(0.5f + vertices[i + 1].x, 0.5f + vertices[i + 1].z);
+
+                // Clockwise seen from above, which is the side the camera is always on.
+                triangles[i * 3] = 0;
+                triangles[i * 3 + 1] = i + 1;
+                triangles[i * 3 + 2] = (i + 1) % radii.Length + 1;
+            }
+
+            var mesh = new Mesh { name = "SimWorld/Smudge" };
+            mesh.vertices = vertices;
+            mesh.normals = normals;
+            mesh.uv = uv;
+            mesh.triangles = triangles;
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        /// <summary>
+        /// Filth's material: dark earth, mostly see-through, unlit and instanced. Blended over whatever
+        /// ground is under it, it comes out as that ground a little darker, on soil, sand or stone alike,
+        /// which is the land register's low contrast and needs no colour per terrain. It writes no depth and
+        /// casts no shadow (see <see cref="DrawBatches"/>).
+        /// </summary>
+        private static Material BuildSmudgeMaterial()
+        {
+            var mat = new Material(RequireShader("Universal Render Pipeline/Unlit")) { name = "SimWorld/SmudgeMat", enableInstancing = true };
+            if (mat.HasProperty("_Surface"))
+            {
+                mat.SetFloat("_Surface", 1.0f); // Transparent
+                mat.SetFloat("_Blend", 0.0f);   // Alpha blend
+                mat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                mat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                mat.SetFloat("_ZWrite", 0.0f);
+                mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+                mat.SetOverrideTag("RenderType", "Transparent");
+                mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            }
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", SmudgeColor);
+            return mat;
+        }
+
+        /// <summary>Dark earth (the soil swatch taken well down), at a little over a third opacity.</summary>
+        public static readonly Color SmudgeColor = new Color(0.20f, 0.14f, 0.08f, 0.38f);
 
         /// <summary>
         /// A unit quad in the XZ plane, wound both ways. The shaders it carries are unlit, so a back face
