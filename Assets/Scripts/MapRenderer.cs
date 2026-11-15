@@ -1302,13 +1302,29 @@ namespace SimWorldHost
             // instancing-buffer question. Per-batch is exactly the granularity the brief asks for.
             Shader shader = Shader.Find("SimWorld/StylizedLit") ?? RequireShader("Universal Render Pipeline/Lit");
             mat = new Material(shader) { name = "SimWorld/" + batchKey, enableInstancing = true };
-            Color color = StableColor(VisualRegistry.BaseNameOf(batchKey));
+            Color color = FallbackColor(VisualRegistry.BaseNameOf(batchKey));
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
             if (mat.HasProperty("_Color")) mat.SetColor("_Color", color);
             if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.05f);
             if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", 0.05f);
             _matByBatchKey[batchKey] = mat;
             return mat;
+        }
+
+        /// <summary>
+        /// The colour a thing with no art draws its cube in. A blueprint or a frame with no stage art takes
+        /// the palette's own stage swatch, <c>blueprint</c> (a plan) or <c>plank</c> (raw timber), whatever it
+        /// is a stage of: hashed, <c>Frame_StorageHut</c> came out magenta, which every player reads as a
+        /// broken material. Anything else keeps <see cref="StableColor"/>.
+        /// </summary>
+        public static Color FallbackColor(string defName)
+        {
+            Color swatch;
+            if (defName != null && defName.StartsWith(BlueprintPrefix, System.StringComparison.Ordinal))
+                return DefColors.TryPalette("blueprint", out swatch) ? swatch : new Color(0.35f, 0.56f, 0.71f);
+            if (defName != null && defName.StartsWith(FramePrefix, System.StringComparison.Ordinal))
+                return DefColors.TryPalette("plank", out swatch) ? swatch : new Color(0.48f, 0.32f, 0.19f);
+            return StableColor(defName);
         }
 
         /// <summary>

@@ -701,6 +701,22 @@ namespace SimWorldHost.Tests
         }
 
         /// <summary>
+        /// A blueprint or a frame with no stage art draws in the palette's stage swatch, not a hash of its
+        /// name: hashed, Frame_StorageHut was magenta and read as a broken material.
+        /// </summary>
+        [TestCase("Blueprint_StorageHut", "blueprint")]
+        [TestCase("Blueprint_NoArtForThis", "blueprint")]
+        [TestCase("Frame_StorageHut", "plank")]
+        [TestCase("Frame_NoArtForThis", "plank")]
+        public void AStageWithNoArtDrawsInItsStageSwatch(string defName, string swatch)
+        {
+            DefColors.ReloadPalette(); // the delivered palette, not a fixture another test left loaded
+            Assert.IsTrue(DefColors.TryPalette(swatch, out Color expected), $"Precondition: the palette has '{swatch}'.");
+            Assert.AreEqual(expected, MapRenderer.FallbackColor(defName));
+            Assert.AreEqual(MapRenderer.StableColor("NoArtForThisBuilding"), MapRenderer.FallbackColor("NoArtForThisBuilding"), "Anything else keeps the hash.");
+        }
+
+        /// <summary>
         /// Blood is filth that means something else: someone bled here. It draws in its own batch and its
         /// own red, the same smudge on the same matrix; dirt and filth with no colour of its own stay dark earth.
         /// </summary>
