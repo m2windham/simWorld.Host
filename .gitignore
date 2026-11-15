@@ -86,3 +86,6 @@ crashlytics-build.properties
 # Multi-agent coordination scratch and test run logs
 /.agents/
 /test-results.xml
+
+# Python bytecode from the tools/ scripts
+__pycache__/
