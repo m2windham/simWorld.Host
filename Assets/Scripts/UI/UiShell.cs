@@ -24,7 +24,8 @@ namespace SimWorldHost.UI
     /// Editor; until then this keeps the screen honest without touching the scene file.
     ///
     /// <para/><b>The playable layer.</b> Down the left: <see cref="TimeControls"/> (Space, 1, 2, 3),
-    /// <see cref="GameMenu"/> (F5 save, F9 load) and, when there is a choice, <see cref="SettlementPicker"/>.
+    /// <see cref="GameMenu"/> (F5 save, F9 load), <see cref="StockReadout"/> while the focused settlement
+    /// holds anything and, when there is a choice, <see cref="SettlementPicker"/>.
     /// Bottom left: <see cref="CellInspector"/> for the cell last clicked, which is published in
     /// <see cref="UiSelection.SelectedCell"/>; a click off the map or Escape clears it. With nothing selected
     /// the inspector is not on screen at all; with a cell selected it is re-read on its own, slower timer,
@@ -54,6 +55,7 @@ namespace SimWorldHost.UI
         private StyledEdictPanel _edicts;
         private TimeControls _time;
         private GameMenu _menu;
+        private StockReadout _stock;
         private SettlementPicker _picker;
         private CellInspector _inspector;
         private BuildPanel _build;
@@ -67,6 +69,7 @@ namespace SimWorldHost.UI
         public StyledEdictPanel Edicts => _edicts;
         public TimeControls TimeControls => _time;
         public GameMenu Menu => _menu;
+        public StockReadout Stock => _stock;
         public SettlementPicker Picker => _picker;
         public CellInspector Inspector => _inspector;
         public BuildPanel BuildPanel => _build;
@@ -139,7 +142,12 @@ namespace SimWorldHost.UI
 
             // With no content there are no edicts to explain; the status bar already says why.
             _edicts.gameObject.SetActive(snapshot.ContentLoaded);
-            if (snapshot.ContentLoaded) _edicts.Render(snapshot.Edicts);
+            if (snapshot.ContentLoaded)
+            {
+                _edicts.ShowSlots(snapshot.EdictSlotsUsed, snapshot.EdictSlotLimit);
+                _edicts.Render(snapshot.Edicts);
+            }
+            _stock.Render(snapshot.ContentLoaded ? SettlementStatusBar.FindFocused(snapshot) : null);
 
             bool choice = snapshot.ContentLoaded && SettlementPicker.HasChoice(snapshot);
             _picker.gameObject.SetActive(choice);
@@ -377,6 +385,9 @@ namespace SimWorldHost.UI
             _time.Build();
             _menu = UiStyle.CreateRect("GameMenu", column).gameObject.AddComponent<GameMenu>();
             _menu.Build();
+            _stock = UiStyle.CreateRect("StockReadout", column).gameObject.AddComponent<StockReadout>();
+            _stock.Build();
+            _stock.gameObject.SetActive(false);
             _picker = UiStyle.CreateRect("SettlementPicker", column).gameObject.AddComponent<SettlementPicker>();
             _picker.Build();
             _picker.gameObject.SetActive(false);

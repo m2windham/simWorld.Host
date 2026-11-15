@@ -66,9 +66,13 @@ namespace SimWorldHost.UI
         private RectTransform _list;
         private GameObject _feedbackRow;
         private Text _feedback;
+        private Text _title;
 
         // ---- read-back: what is on screen right now, read off the components themselves. These let a test
         // (whose assembly does not reference UnityEngine.UI) check the drawn state rather than the inputs.
+
+        /// <summary>The header as shown: "Edicts", with slots used of the limit once <see cref="ShowSlots"/> has them.</summary>
+        public string ShownTitle => _title != null ? _title.text : null;
 
         /// <summary>The last command's <see cref="GodCommandResult.Reason"/> as shown, or null when none is.</summary>
         public string ShownFeedback => _feedbackRow != null && _feedbackRow.activeSelf ? _feedback.text : null;
@@ -132,7 +136,8 @@ namespace SimWorldHost.UI
             UiStyle.AddFill(header.gameObject, UiStyle.Trim);
             UiStyle.AddHorizontalRun(header.gameObject, UiStyle.Padding, 0f);
             UiStyle.Size(header.gameObject, -1f, 30f);
-            UiStyle.CreateText("Title", header, UiStyle.TitleSize, UiStyle.HeaderInk, FontStyle.Bold).text = "Edicts";
+            _title = UiStyle.CreateText("Title", header, UiStyle.TitleSize, UiStyle.HeaderInk, FontStyle.Bold);
+            _title.text = "Edicts";
 
             // The last command's answer. Hidden until there is one; padded by its own holder because the stack
             // it sits in is unpadded (the header band runs edge to edge).
@@ -194,6 +199,18 @@ namespace SimWorldHost.UI
             bar.targetGraphic = fill;
             bar.transition = Selectable.Transition.None;
             return bar;
+        }
+
+        /// <summary>
+        /// Puts the slots in the header, "Edicts 1/3": <see cref="GodViewSnapshot.EdictSlotsUsed"/> of
+        /// <see cref="GodViewSnapshot.EdictSlotLimit"/>, so the cap is on screen before the player meets it as
+        /// a refusal. The two numbers are the snapshot's; the same comparison decided every row under them.
+        /// </summary>
+        public void ShowSlots(int used, int limit)
+        {
+            Build();
+            _title.text = "Edicts " + used.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + "/" + limit.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
         /// <summary>
@@ -317,7 +334,9 @@ namespace SimWorldHost.UI
             }
 
             ShowResult(result);
-            Render(GodViewSnapshot.Capture().Edicts);
+            GodViewSnapshot after = GodViewSnapshot.Capture();
+            ShowSlots(after.EdictSlotsUsed, after.EdictSlotLimit);
+            Render(after.Edicts);
         }
 
         private void ShowResult(GodCommandResult result)

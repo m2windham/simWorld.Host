@@ -374,6 +374,75 @@ namespace SimWorldHost.Tests
             Assert.IsFalse(shell.Menu.gameObject.activeSelf);
         }
 
+        // ---- the god-view seam's fields, printed as given ----
+
+        [Test]
+        public void WithNoWorldThereIsNoStockPanelAndTheEdictSlotsAreStillShown()
+        {
+            UiShell shell = NewShell();
+            shell.Bind(null, null);
+            shell.Refresh();
+
+            GodViewSnapshot snapshot = GodViewSnapshot.Capture();
+            Assert.AreEqual(0, snapshot.Settlements.Count, "Precondition: no world in EditMode.");
+            Assert.IsFalse(shell.Stock.gameObject.activeSelf, "No settlement, so no stock: nothing rather than an empty box.");
+            Assert.IsEmpty(shell.Stock.ShownLines);
+            Assert.AreEqual($"Edicts {snapshot.EdictSlotsUsed}/{snapshot.EdictSlotLimit}", shell.Edicts.ShownTitle);
+        }
+
+        /// <summary>
+        /// A real game, because the fields are empty without one: the bar shows the focused settlement's
+        /// own means and the date with its hour, the stock panel prints the seam's lines in the seam's
+        /// order with the nutrition figure, and nothing is added up or re-ranked on the way.
+        /// </summary>
+        [Test]
+        public void ASettlementsMeansDateAndStockAreShownAsTheSeamGivesThem()
+        {
+            Assert.IsNull(Find.CurrentGame, "Precondition: no world in EditMode.");
+            try
+            {
+                var harnessGo = new GameObject("SeamFieldsTest.Harness");
+                _created.Add(harnessGo);
+                SimHarness harness = harnessGo.AddComponent<SimHarness>();
+                harness.StartGame();
+                Assert.IsTrue(harness.Running, harness.Status);
+
+                UiShell shell = NewShell();
+                shell.Bind(null, null);
+                shell.Refresh();
+
+                GodViewSnapshot snapshot = GodViewSnapshot.Capture();
+                SettlementSummary town = SettlementStatusBar.FindFocused(snapshot);
+                Assert.IsNotNull(town, "Precondition: the harness opened a settlement.");
+                Assert.Greater(town.TotalPopulation, 0);
+
+                var culture = System.Globalization.CultureInfo.InvariantCulture;
+                string Percent(float f) => Mathf.RoundToInt(Mathf.Clamp01(f) * 100f).ToString(culture) + "%";
+                Assert.AreEqual(
+                    $"Food {Percent(town.MeanFoodNeed)}   Mood {Percent(town.MeanMood)}   Health {Percent(town.MeanHealth)}",
+                    shell.StatusBar.ShownNeeds, "The focused settlement's own means.");
+                Assert.AreEqual(snapshot.DateTimeLabel, shell.StatusBar.ShownDate);
+                StringAssert.EndsWith("h", shell.StatusBar.ShownDate, "The hour is on the date.");
+
+                Assert.Greater(town.Stock.Count, 0, "The founders brought nothing, so this test proved nothing about stock.");
+                Assert.IsTrue(shell.Stock.gameObject.activeSelf);
+
+                var expected = new List<string> { "Nutrition " + town.StoredNutrition.ToString("0.#", culture) };
+                int listed = Mathf.Min(StockReadout.MaxLines, town.Stock.Count);
+                for (int i = 0; i < listed; i++) expected.Add(town.Stock[i].Label + " " + town.Stock[i].Count.ToString(culture));
+                CollectionAssert.AreEqual(expected, shell.Stock.ShownLines, "The seam's lines, in the seam's order.");
+
+                if (town.Stock.Count > listed)
+                    StringAssert.Contains(town.StoredUnits.ToString(culture) + " units in all", shell.Stock.ShownRest);
+                else
+                    Assert.IsNull(shell.Stock.ShownRest);
+            }
+            finally
+            {
+                Find.Reset();
+            }
+        }
+
         // ---- New game puts the camera back on the settlers ----
 
         /// <summary>

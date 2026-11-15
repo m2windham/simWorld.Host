@@ -17,18 +17,20 @@ namespace SimWorldHost.UI
     /// <item><b>Place and population</b>: which settlement the god is attending (the read-back of focus,
     /// <see cref="GodViewSnapshot.FocusedSettlementTile"/>, never a host-side memory of it) and how many
     /// people the next decision affects.</item>
-    /// <item><b>Food, mood, health</b>: the civilization's population-weighted means. These are what an edict
-    /// is chosen to move, so they sit beside the edict panel's options. They are civilization-wide: the
-    /// snapshot carries no per-settlement means, and labelling them as the settlement's would be a lie
-    /// at the first second settlement.</item>
+    /// <item><b>Food, mood, health</b>: the focused settlement's own means
+    /// (<see cref="SettlementSummary.MeanFoodNeed"/> and its neighbours), the same place the name and the
+    /// population beside them describe. These are what an edict is chosen to move, so they sit beside the
+    /// edict panel's options. With no settlement in focus the bar names the civilization and shows its
+    /// means instead.</item>
     /// <item><b>Era</b>: what gates half the edicts. A player reading "Needs the Agrarian era." needs to
     /// know which era they are in.</item>
-    /// <item><b>Date</b>: <see cref="GodViewSnapshot.DateLabel"/> verbatim; it already names the quadrum, so
-    /// the season comes with it.</item>
+    /// <item><b>Date</b>: <see cref="GodViewSnapshot.DateTimeLabel"/> verbatim; it names the quadrum, so
+    /// the season comes with it, and the hour, so the clock is seen to move within a day.</item>
     /// <item><b>Conditions</b>: a heat wave or cold snap in force, in the refusal colour, because it is the
-    /// one thing on the bar that can demand a response now.</item>
+    /// one thing on the bar that can demand a response now, each with how long it has left
+    /// (<see cref="ConditionLine.TimeLeftLabel"/>, the core's own words).</item>
     /// </list>
-    /// No resource counts: the god view seam carries none (see the lane-6 report's request list).
+    /// Resource counts are <see cref="StockReadout"/>'s, not the bar's.
     ///
     /// <para/>Driven by <see cref="UiShell"/>, which captures one snapshot per refresh and hands it to
     /// <see cref="Render"/>. The bar never captures on its own, so two panels never show two different ticks.
@@ -48,6 +50,7 @@ namespace SimWorldHost.UI
 
         // Read-back of what is drawn, for a test assembly that does not reference UnityEngine.UI.
         public string ShownPlace => _place != null ? _place.text : null;
+        public string ShownNeeds => _needs != null ? _needs.text : null;
         public string ShownDate => _date != null ? _date.text : null;
         public string ShownConditions => _conditions != null ? _conditions.text : null;
         public string ShownTime => _time != null ? _time.text : null;
@@ -103,9 +106,9 @@ namespace SimWorldHost.UI
 
             _place.color = UiStyle.Ink;
             _place.text = FormatPlace(snapshot);
-            _needs.text = FormatNeeds(snapshot.Civilization);
+            _needs.text = FormatNeeds(snapshot);
             _era.text = snapshot.Civilization.EraLabel ?? "No era reached";
-            _date.text = snapshot.DateLabel;
+            _date.text = snapshot.DateTimeLabel;
             _conditions.text = FormatConditions(snapshot.Conditions);
         }
 
@@ -131,16 +134,26 @@ namespace SimWorldHost.UI
             return _builder.ToString();
         }
 
-        private string FormatNeeds(CivilizationSummary civ)
+        private string FormatNeeds(GodViewSnapshot s)
         {
-            // A mean over nobody is not zero, it is nothing. Printing "Food 0%" for an empty civilization
+            // The same place FormatPlace names: the focused settlement, or the civilization with none.
+            SettlementSummary focused = FindFocused(s);
+            return focused != null
+                ? FormatNeeds(focused.TotalPopulation, focused.MeanFoodNeed, focused.MeanMood, focused.MeanHealth)
+                : FormatNeeds(s.Civilization.TotalPopulation, s.Civilization.MeanFoodNeed, s.Civilization.MeanMood,
+                    s.Civilization.MeanHealth);
+        }
+
+        private string FormatNeeds(int population, float food, float mood, float health)
+        {
+            // A mean over nobody is not zero, it is nothing. Printing "Food 0%" for an empty place
             // would read as a famine.
-            if (civ.TotalPopulation == 0) return "Food —   Mood —   Health —";
+            if (population == 0) return "Food —   Mood —   Health —";
 
             _builder.Clear();
-            _builder.Append("Food ").Append(Percent(civ.MeanFoodNeed))
-                .Append("   Mood ").Append(Percent(civ.MeanMood))
-                .Append("   Health ").Append(Percent(civ.MeanHealth));
+            _builder.Append("Food ").Append(Percent(food))
+                .Append("   Mood ").Append(Percent(mood))
+                .Append("   Health ").Append(Percent(health));
             return _builder.ToString();
         }
 
@@ -152,12 +165,13 @@ namespace SimWorldHost.UI
             for (int i = 0; i < conditions.Count; i++)
             {
                 if (i > 0) _builder.Append(", ");
-                _builder.Append(conditions[i].Label);
+                _builder.Append(conditions[i].Label).Append(" (").Append(conditions[i].TimeLeftLabel).Append(')');
             }
             return _builder.ToString();
         }
 
-        private static SettlementSummary FindFocused(GodViewSnapshot s)
+        /// <summary>The settlement the god is attending, by the snapshot's own focus, or null with none.</summary>
+        public static SettlementSummary FindFocused(GodViewSnapshot s)
         {
             if (!s.FocusedSettlementTile.HasValue) return null;
 
