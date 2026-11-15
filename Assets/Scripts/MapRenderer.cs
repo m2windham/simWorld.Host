@@ -93,6 +93,18 @@ namespace SimWorldHost
         /// <summary>Filth lies this far above the ground: clear of the terrain, under the selection tile.</summary>
         private const float FilthHeight = 0.02f;
 
+        /// <summary>The water glint lies this far above the ground: over the terrain, under filth and roofs.</summary>
+        private const float WaterGlintHeight = 0.01f;
+
+        /// <summary>Every water terrain's defName starts with this (WaterShallow, WaterMovingChestDeep, ...).</summary>
+        private const string WaterTerrainPrefix = "Water";
+
+        /// <summary>The palette material's plant variant: M_Palette's lit surface, bent by the wind.</summary>
+        public const string SwayShaderName = "SimWorld/PaletteSway";
+
+        /// <summary>The light that moves on open water, drawn over the terrain's water cells.</summary>
+        public const string WaterGlintShaderName = "SimWorld/WaterGlint";
+
         /// <summary>How far across, in cells, an item with no art draws: an object on the floor, not a building.</summary>
         public const float ItemFallbackSize = 0.34f;
 
@@ -131,6 +143,13 @@ namespace SimWorldHost
         private Material _roofMat;
         private int _sizeX;
         private int _sizeZ;
+
+        // ---- motion (AGENTS.md section 3): plants sway in their own material, water glints in one overlay ----
+        private readonly HashSet<string> _plantKeys = new HashSet<string>();
+        private Material _swayMat;
+        private Texture2D _waterTex;
+        private Material _waterMat;
+        private bool _hasWater;
 
         // ---- things: chunk is the batch boundary, which is why they are chunked at all ----
         private readonly Dictionary<int, Dictionary<string, List<Matrix4x4>>> _chunkBatches =
@@ -304,6 +323,8 @@ namespace SimWorldHost
             _lastTicksGame = int.MinValue;
             if (_terrainTex != null) { Destroy(_terrainTex); _terrainTex = null; }
             if (_roofTex != null) { Destroy(_roofTex); _roofTex = null; }
+            if (_waterTex != null) { Destroy(_waterTex); _waterTex = null; }
+            _hasWater = false;
         }
 
         /// <summary>
@@ -394,7 +415,45 @@ namespace SimWorldHost
                 _terrainMat.SetFloat("_Smoothness", 0f);
             }
             _terrainMat.mainTexture = _terrainTex;
+
+            RebuildWater(layer);
         }
+
+        /// <summary>
+        /// The water glint's mask: one texel per cell, opaque where the terrain is water. Built with the
+        /// terrain and only then, so the glint costs nothing per frame but its one draw.
+        /// </summary>
+        private void RebuildWater(ViewTerrainLayer layer)
+        {
+            var isWater = new bool[layer.Palette.Count];
+            for (int i = 0; i < isWater.Length; i++) isWater[i] = IsWaterTerrain(layer.Palette[i]);
+
+            EnsureTexture(ref _waterTex, "SimWorld/WaterMask", layer.SizeX, layer.SizeZ);
+            var water = new Color32(255, 255, 255, 255);
+            var dry = new Color32(0, 0, 0, 0);
+            var pixels = new Color32[layer.Cells.Count];
+            _hasWater = false;
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                bool wet = isWater[layer.Cells[i]];
+                pixels[i] = wet ? water : dry;
+                _hasWater |= wet;
+            }
+            _waterTex.SetPixels32(pixels);
+            _waterTex.Apply(false);
+
+            if (_waterMat == null)
+            {
+                // Found by name like StylizedLit: a missing shader costs the glint, never the map.
+                Shader shader = Shader.Find(WaterGlintShaderName);
+                if (shader != null) _waterMat = new Material(shader) { name = "SimWorld/WaterGlintMat" };
+            }
+            if (_waterMat != null) _waterMat.SetTexture("_MaskTex", _waterTex);
+        }
+
+        /// <summary>Whether a terrain defName is open water, which glints. Marsh and ice are not.</summary>
+        public static bool IsWaterTerrain(string terrainDefName) =>
+            terrainDefName != null && terrainDefName.StartsWith(WaterTerrainPrefix, System.StringComparison.Ordinal);
 
         private void RebuildRoofs(RoofLayer layer)
         {
@@ -683,6 +742,7 @@ namespace SimWorldHost
                 string family = sx > 1f || sz > 1f ? t.DefName : FamilyFor(t.DefName, t.Position.x, t.Position.z, out isMass);
                 int quarterTurns = isMass ? t.Rotation.AsInt + MassTurn(t.ThingId) : t.Rotation.AsInt;
                 string key = BatchKeyFor(family, t.ThingId);
+                if (t.Category == ThingCategory.Plant) _plantKeys.Add(key);
                 List<Matrix4x4> list;
                 if (!batches.TryGetValue(key, out list))
                 {
@@ -991,6 +1051,14 @@ namespace SimWorldHost
                     Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(_sizeX, 1f, _sizeZ)));
             }
 
+            if (_drawTerrain && _hasWater && _waterMat != null)
+            {
+                Graphics.RenderMesh(
+                    new RenderParams(_waterMat) { worldBounds = bounds, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false },
+                    _groundQuad, 0,
+                    Matrix4x4.TRS(new Vector3(0f, WaterGlintHeight, 0f), Quaternion.identity, new Vector3(_sizeX, 1f, _sizeZ)));
+            }
+
             if (_drawRoofs && _roofMat != null)
             {
                 Graphics.RenderMesh(
@@ -1294,6 +1362,8 @@ namespace SimWorldHost
             if (renderer != null) mat = renderer.sharedMaterial;
             if (mat != null)
             {
+                // A plant bends in the wind; nothing built does, so plants alone take the sway variant.
+                if (_plantKeys.Contains(batchKey)) mat = SwayMaterialFor(mat);
                 _matByBatchKey[batchKey] = mat;
                 return mat;
             }
@@ -1308,6 +1378,31 @@ namespace SimWorldHost
             if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.05f);
             if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", 0.05f);
             _matByBatchKey[batchKey] = mat;
+            return mat;
+        }
+
+        /// <summary>
+        /// The one material every plant model draws with: built once from the first plant's own material,
+        /// so it keeps M_Palette's atlas and surface. Without the sway shader the plant keeps its material
+        /// and stands still.
+        /// </summary>
+        private Material SwayMaterialFor(Material still)
+        {
+            if (_swayMat == null) _swayMat = BuildSwayMaterial(still);
+            return _swayMat != null ? _swayMat : still;
+        }
+
+        /// <summary>
+        /// <paramref name="still"/>'s properties and keywords on <see cref="SwayShaderName"/>, instanced; null
+        /// when that shader is not in the build. Public and static so a test can check it keeps the atlas.
+        /// </summary>
+        public static Material BuildSwayMaterial(Material still)
+        {
+            Shader shader = Shader.Find(SwayShaderName);
+            if (shader == null) return null;
+            var mat = new Material(shader) { name = "SimWorld/PaletteSway", enableInstancing = true };
+            mat.CopyPropertiesFromMaterial(still);
+            mat.shaderKeywords = still.shaderKeywords;
             return mat;
         }
 

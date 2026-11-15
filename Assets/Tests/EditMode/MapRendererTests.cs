@@ -716,6 +716,58 @@ namespace SimWorldHost.Tests
             Assert.AreEqual(MapRenderer.StableColor("NoArtForThisBuilding"), MapRenderer.FallbackColor("NoArtForThisBuilding"), "Anything else keeps the hash.");
         }
 
+        // ---------------------------------------------------------------- motion: sway and water
+
+        /// <summary>Open water glints; marsh, ice and dry ground do not.</summary>
+        [TestCase("WaterShallow", true)]
+        [TestCase("WaterDeep", true)]
+        [TestCase("WaterMovingShallow", true)]
+        [TestCase("WaterMovingChestDeep", true)]
+        [TestCase("Marsh", false)]
+        [TestCase("Ice", false)]
+        [TestCase("Soil", false)]
+        [TestCase(null, false)]
+        public void OnlyOpenWaterGlints(string terrainDefName, bool glints)
+        {
+            Assert.AreEqual(glints, MapRenderer.IsWaterTerrain(terrainDefName));
+        }
+
+        /// <summary>Both motion shaders exist under the names the renderer finds them by, and compile.</summary>
+        [TestCase(MapRenderer.SwayShaderName)]
+        [TestCase(MapRenderer.WaterGlintShaderName)]
+        public void MotionShaderCompiles(string shaderName)
+        {
+            Shader shader = Shader.Find(shaderName);
+            Assert.IsNotNull(shader, $"'{shaderName}' was not found.");
+            Assert.IsFalse(UnityEditor.ShaderUtil.ShaderHasError(shader), $"'{shaderName}' has compile errors.");
+        }
+
+        /// <summary>
+        /// A plant's sway material is still the palette: the same atlas and keywords, instanced, so a swaying
+        /// poplar draws the same colours in the same one call per batch as a still one.
+        /// </summary>
+        [Test]
+        public void SwayMaterialKeepsThePaletteAtlas()
+        {
+            var still = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Palette/M_Palette.mat");
+            Assert.IsNotNull(still, "Precondition: M_Palette exists.");
+
+            Material sway = MapRenderer.BuildSwayMaterial(still);
+            try
+            {
+                Assert.IsNotNull(sway);
+                Assert.AreEqual(MapRenderer.SwayShaderName, sway.shader.name);
+                Assert.AreSame(still.mainTexture, sway.mainTexture);
+                Assert.IsNotNull(sway.mainTexture, "The atlas came across.");
+                Assert.IsTrue(sway.enableInstancing);
+                CollectionAssert.AreEquivalent(still.shaderKeywords, sway.shaderKeywords);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(sway);
+            }
+        }
+
         /// <summary>
         /// Blood is filth that means something else: someone bled here. It draws in its own batch and its
         /// own red, the same smudge on the same matrix; dirt and filth with no colour of its own stay dark earth.
