@@ -1,5 +1,9 @@
+using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 
+using SimWorld.Defs;
 using SimWorld.God.View;
 using SimWorld.Scenario;
 using SimWorld.Sim;
@@ -11,6 +15,17 @@ using Debug = UnityEngine.Debug;
 
 namespace SimWorldHost
 {
+    /// <summary>
+    /// The host's tick pacing, and nothing else: whether the host is asking for ticks and how many per real
+    /// second. Neither is simulation state. The time controls hold only this, so they cannot reach the
+    /// simulation by construction.
+    /// </summary>
+    public interface ITickPacer
+    {
+        bool Paused { get; set; }
+        float TicksPerSecond { get; set; }
+    }
+
     /// <summary>
     /// Gives the renderer something to render. <see cref="GodViewBootstrap"/> deliberately never starts a
     /// game — it reads the "nothing founded yet" state honestly rather than faking a save — which is right
@@ -28,7 +43,7 @@ namespace SimWorldHost
     /// category as <see cref="CoreContentBootstrap"/>, and it is confined to this file.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class SimHarness : MonoBehaviour
+    public sealed class SimHarness : MonoBehaviour, ITickPacer
     {
         [Header("New game")]
         [SerializeField] private string _seed = "simworld-host";
@@ -66,6 +81,95 @@ namespace SimWorldHost
         {
             get { return _paused; }
             set { _paused = value; }
+        }
+
+        /// <summary>
+        /// How many ticks the host asks for per real second. This is the host's pacing, not simulation
+        /// state: a tick is the same tick at any rate, so changing it is how fast the player watches, never
+        /// what happens. Still capped per frame by <c>_maxTicksPerFrame</c>.
+        /// </summary>
+        public float TicksPerSecond
+        {
+            get { return _ticksPerSecond; }
+            set { _ticksPerSecond = Mathf.Max(0f, value); }
+        }
+
+        /// <summary>
+        /// Writes the running game to <paramref name="path"/> through the core's own persistence,
+        /// <see cref="Scribe.SaveToFile{T}"/> with the root label <c>"game"</c>, which is the path
+        /// <see cref="Game.AutosaveDue"/>'s doc tells a host to take ("writing files is the host's business,
+        /// not the core's"). Bootstrap, like <see cref="StartGame"/>: there is no View seam for it.
+        /// Called between ticks (UI input runs in <c>Update</c> on the same thread), never inside one.
+        /// The outcome is left in <see cref="Status"/>.
+        /// </summary>
+        public bool SaveGame(string path)
+        {
+            Game game = Find.CurrentGame;
+            if (game == null)
+            {
+                Status = "No game is running, so there is nothing to save.";
+                return false;
+            }
+
+            try
+            {
+                Scribe.SaveToFile(game, "game", path);
+            }
+            catch (Exception e) when (e is ScribeException || e is IOException || e is UnauthorizedAccessException)
+            {
+                Status = "Save failed: " + e.Message;
+                Debug.LogWarning("[SimHarness] " + Status);
+                return false;
+            }
+
+            Status = "Saved to " + path + ".";
+            Debug.Log("[SimHarness] " + Status);
+            return true;
+        }
+
+        /// <summary>
+        /// Replaces the running game with the one saved at <paramref name="path"/>, through
+        /// <see cref="Scribe.Load{T}(string,string,out IReadOnlyList{string},DefDatabase)"/>, which makes the
+        /// loaded game current itself (<see cref="Game.ExposeData"/>). The god's focus is part of the save,
+        /// so the map view follows the loaded focus with no host-side memory of it. Non-fatal problems the
+        /// loader collected are reported in <see cref="Status"/> as the loader wrote them.
+        ///
+        /// <para/><b>A failed load puts the previous game back.</b> <c>Game.ExposeData</c> makes the
+        /// half-loaded game current before anything inside it can fail, so a bad file would otherwise leave
+        /// the host ticking a broken world. The file is untrusted input, hence the broad catch.
+        /// </summary>
+        public bool LoadGame(string path)
+        {
+            if (!File.Exists(path))
+            {
+                Status = "No save at " + path + ".";
+                return false;
+            }
+
+            Game previous = Find.CurrentGame;
+            IReadOnlyList<string> errors;
+            try
+            {
+                Scribe.Load<Game>(File.ReadAllText(path), "game", out errors, DefDatabase.Global);
+            }
+            catch (Exception e)
+            {
+                Find.CurrentGame = previous;
+                Status = "Load failed: " + e.Message;
+                Debug.LogWarning("[SimHarness] " + Status);
+                return false;
+            }
+
+            int? focus = GodViewSnapshot.Capture().FocusedSettlementTile;
+            OpenTile = focus ?? -1;
+            Running = true;
+            _tickCredit = 0f;
+
+            Status = errors.Count == 0
+                ? "Loaded " + path + "."
+                : "Loaded " + path + " with " + errors.Count + " problem(s); first: " + errors[0];
+            Debug.Log("[SimHarness] " + Status);
+            return true;
         }
 
         private void Awake()

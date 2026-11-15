@@ -1,0 +1,432 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using System.Runtime.Serialization;
+using NUnit.Framework;
+using SimWorld.God.View;
+using SimWorld.Map.View;
+using SimWorld.Sim;
+using SimWorldHost.UI;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace SimWorldHost.Tests
+{
+    /// <summary>
+    /// The playable layer's promises: the inspector shows only what the map views carry, the time controls
+    /// touch nothing but the pacer, and every button in the shell names a real seam call (§9's lever test).
+    /// The inspector is on screen only while a cell is selected and is re-read every two seconds, and the
+    /// right column stacks Edicts over Build without either covering the other.
+    /// EditMode has no world, so <see cref="MapViewSnapshot.Capture()"/> is absent here; the field check
+    /// runs on blank views instead. This assembly does not reference UnityEngine.UI, so buttons are found
+    /// and clicked by reflection.
+    /// </summary>
+    public sealed class UiPlayableTests
+    {
+        private const string ButtonTypeName = "UnityEngine.UI.Button";
+
+        private readonly List<GameObject> _created = new List<GameObject>();
+
+        [SetUp]
+        public void SetUp()
+        {
+            CoreContentBootstrap.EnsureLoaded();
+            UiSelection.SelectedCell = null;
+            UiSelection.Pending = null;
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            UiSelection.SelectedCell = null;
+            UiSelection.Pending = null;
+            foreach (GameObject go in _created) Object.DestroyImmediate(go);
+            _created.Clear();
+        }
+
+        // ---- cell picking ----
+
+        [TestCase(3.5f, 7.2f, 3, 7)]
+        [TestCase(0.01f, 0.99f, 0, 0)]
+        [TestCase(199.9f, 0.5f, 199, 0)]
+        [TestCase(-0.5f, 4f, -1, 4)]
+        public void AStraightDownRayPicksTheCellItLandsIn(float x, float z, int cellX, int cellZ)
+        {
+            var ray = new Ray(new Vector3(x, 50f, z), Vector3.down);
+            Assert.IsTrue(CellInspector.TryCellAt(ray, out Vector2Int cell));
+            Assert.AreEqual(new Vector2Int(cellX, cellZ), cell);
+        }
+
+        [Test]
+        public void TheIsoCameraRayThroughAGroundPointPicksThatPointsCell()
+        {
+            // The camera's own framing (IsoCamera.Apply): rotation fixed, position back along the view axis.
+            Quaternion rotation = Quaternion.Euler(IsoCamera.Pitch, IsoCamera.Yaw, 0f);
+            var ground = new Vector3(12.3f, 0f, 40.9f);
+            Vector3 forward = rotation * Vector3.forward;
+            var ray = new Ray(ground - forward * IsoCamera.CameraDistance, forward);
+
+            Assert.IsTrue(CellInspector.TryCellAt(ray, out Vector2Int cell));
+            Assert.AreEqual(new Vector2Int(12, 40), cell);
+        }
+
+        [Test]
+        public void ARayThatNeverReachesTheGroundPicksNothing()
+        {
+            Assert.IsFalse(CellInspector.TryCellAt(new Ray(new Vector3(5f, 10f, 5f), Vector3.up), out _));
+            Assert.IsFalse(CellInspector.TryCellAt(new Ray(new Vector3(5f, 10f, 5f), Vector3.right), out _));
+        }
+
+        // ---- the inspector shows only what the snapshot carries ----
+
+        [Test]
+        public void WithNoMapTheInspectorShowsTheAbsenceReasonVerbatimAndNothingElse()
+        {
+            MapViewSnapshot snapshot = MapViewSnapshot.Capture();
+            Assert.IsFalse(snapshot.HasMap, "Precondition: no world in EditMode.");
+
+            CellInspector inspector = NewComponent<CellInspector>();
+            inspector.Render(snapshot, 4, 5);
+
+            Assert.AreEqual(1, inspector.ShownLines.Count);
+            Assert.AreEqual(snapshot.AbsenceReason, inspector.ShownLines[0].Text,
+                "The core's sentence, character for character.");
+        }
+
+        [Test]
+        public void EveryThingLineIsReadFromAThingViewProperty()
+        {
+            var lines = new List<InspectorLine>();
+            CellInspector.DescribeThing(default(ThingView), lines);
+
+            Assert.IsNotEmpty(lines);
+            AssertSourcedFrom(typeof(ThingView), lines);
+        }
+
+        [Test]
+        public void EveryPawnLineIsReadFromAPawnViewProperty()
+        {
+            // PawnView's constructor is internal; a blank instance is enough to walk the formatting.
+            var blank = (PawnView)FormatterServices.GetUninitializedObject(typeof(PawnView));
+            var lines = new List<InspectorLine>();
+            CellInspector.DescribePawn(blank, lines);
+
+            Assert.IsNotEmpty(lines);
+            AssertSourcedFrom(typeof(PawnView), lines);
+        }
+
+        private static void AssertSourcedFrom(Type view, List<InspectorLine> lines)
+        {
+            foreach (InspectorLine line in lines)
+            {
+                Assert.IsNotEmpty(line.Source, $"'{line.Text}' names no source.");
+                Assert.IsNotNull(view.GetProperty(line.Source, BindingFlags.Public | BindingFlags.Instance),
+                    $"'{line.Text}' claims {view.Name}.{line.Source}, which the seam does not carry.");
+            }
+        }
+
+        // ---- the inspector follows the selection ----
+
+        [Test]
+        public void WithNothingSelectedTheInspectorIsNotOnScreen()
+        {
+            UiShell shell = NewShell();
+            shell.Bind(null, null);
+            shell.Refresh();
+            Assert.IsFalse(shell.Inspector.gameObject.activeSelf, "Nothing is selected at the start: no empty box.");
+
+            UiSelection.SelectedCell = new Vector3Int(4, 0, 5);
+            shell.RefreshInspector();
+            Assert.IsTrue(shell.Inspector.gameObject.activeSelf, "A selected cell is shown.");
+
+            // Cleared behind the shell's back, as another lane could: the next refresh takes the box away.
+            UiSelection.SelectedCell = null;
+            shell.Refresh();
+            Assert.IsFalse(shell.Inspector.gameObject.activeSelf, "A null selection must leave no box on screen.");
+
+            UiSelection.SelectedCell = new Vector3Int(4, 0, 5);
+            shell.RefreshInspector();
+            shell.ClearSelection();
+            Assert.IsFalse(shell.Inspector.gameObject.activeSelf, "Escape or a click off the map hides it at once.");
+        }
+
+        [Test]
+        public void ASelectedCellIsReReadEveryTwoSeconds()
+        {
+            UiShell shell = NewShell();
+            shell.Bind(null, null);
+            Assert.AreEqual(2f, shell.InspectorRefreshSeconds);
+
+            UiSelection.SelectedCell = new Vector3Int(4, 0, 5);
+            float read = Time.unscaledTime;
+            shell.RefreshInspector();
+            StringAssert.StartsWith("Cell 4, 5", shell.Inspector.ShownTitle);
+
+            // EditMode has no world to move on, so the selection moves instead, without a render: the panel
+            // is now stale, and must stay so until the interval is up and not a moment longer.
+            UiSelection.SelectedCell = new Vector3Int(6, 0, 7);
+            shell.Tick(read + shell.InspectorRefreshSeconds - 0.1f);
+            StringAssert.StartsWith("Cell 4, 5", shell.Inspector.ShownTitle, "Re-read before it was due.");
+
+            shell.Tick(read + shell.InspectorRefreshSeconds);
+            StringAssert.StartsWith("Cell 6, 7", shell.Inspector.ShownTitle, "Not re-read when it was due.");
+        }
+
+        [Test]
+        public void AChangeOfMapClearsTheSelectionAndAnyPlacement()
+        {
+            UiShell shell = NewShell();
+            shell.Bind(null, null);
+
+            // EditMode has no world, so the session under the shell starts as 0, "no map".
+            UiSelection.SelectedCell = new Vector3Int(4, 0, 5);
+            shell.RefreshInspector();
+            shell.BuildPanel.BeginPlacement("Bed");
+            Assert.IsTrue(shell.Inspector.gameObject.activeSelf && UiSelection.Pending.HasValue,
+                "Precondition: a cell is inspected and a placement is under way.");
+
+            shell.FollowMap(0L);
+            Assert.IsTrue(UiSelection.SelectedCell.HasValue && UiSelection.Pending.HasValue,
+                "The same map again: nothing is disturbed.");
+
+            // New game, Load or another settlement opened: the seam reports a session the shell has not seen.
+            shell.FollowMap(7L);
+            Assert.IsFalse(UiSelection.SelectedCell.HasValue, "A cell picked on the old map is not a selection on the new one.");
+            Assert.IsFalse(shell.Inspector.gameObject.activeSelf, "And its inspector goes with it.");
+            Assert.IsFalse(UiSelection.Pending.HasValue, "Nor is a placement begun on the old map.");
+            Assert.IsFalse(shell.BuildPanel.Active);
+
+            // Refresh is what asks the seam. Here it answers "no map" (0), which is not session 7 either.
+            UiSelection.SelectedCell = new Vector3Int(1, 0, 1);
+            shell.Inspector.gameObject.SetActive(true);
+            shell.Refresh();
+            Assert.IsFalse(UiSelection.SelectedCell.HasValue, "Refresh did not follow the map the seam reports.");
+            Assert.IsFalse(shell.Inspector.gameObject.activeSelf);
+        }
+
+        // ---- the right column: Edicts above, Build below, never one over the other ----
+
+        [TestCase(1280f, 720f)]
+        [TestCase(1176f, 591f)]
+        public void EdictsSitAboveBuildWithoutOverlapAndTheRowsScroll(float screenWidth, float screenHeight)
+        {
+            UiShell shell = NewShell();
+            RectTransform canvas = CanvasFor(shell, screenWidth, screenHeight);
+
+            // As in play with a settlement open: both panels shown, the edicts the content's own list.
+            shell.Edicts.Render(GodViewSnapshot.Capture().Edicts);
+            Assert.IsTrue(shell.Edicts.gameObject.activeInHierarchy && shell.BuildPanel.gameObject.activeInHierarchy,
+                "Precondition: both panels are on screen.");
+            AssertRightColumn(shell, canvas);
+
+            // Build at its tallest: a placement under way and a refusal on screen. Edicts gives way.
+            shell.BuildPanel.BeginPlacement("WallSandstone");
+            shell.BuildPanel.ClickCell(new Vector3Int(1, 0, 1));
+            Assert.IsNotEmpty(shell.BuildPanel.ShownFeedback, "Precondition: with no map the core refuses, in words.");
+            AssertRightColumn(shell, canvas);
+        }
+
+        private static void AssertRightColumn(UiShell shell, RectTransform canvas)
+        {
+            Canvas.ForceUpdateCanvases();
+
+            Rect edicts = RectIn(canvas, shell.Edicts.transform);
+            Rect build = RectIn(canvas, shell.BuildPanel.transform);
+            Rect statusBar = RectIn(canvas, shell.StatusBar.transform);
+
+            Assert.Greater(build.height, 0f, "Build has no height: the layout did not run.");
+            Assert.IsFalse(edicts.Overlaps(build), $"Edicts {edicts} and Build {build} overlap.");
+            Assert.GreaterOrEqual(edicts.yMin, build.yMax, "Edicts is above Build.");
+            Assert.LessOrEqual(edicts.yMax, statusBar.yMin, "Edicts starts under the status bar.");
+            Assert.GreaterOrEqual(build.yMin, canvas.rect.yMin, "Build ends on the screen.");
+            Assert.AreEqual(edicts.xMax, build.xMax, 0.01f, "One column: both against the same right edge.");
+
+            // The rows do not fit what Build leaves, so they scroll inside the panel instead of growing it.
+            var view = (RectTransform)shell.Edicts.transform.Find("Fill/RowsView");
+            var rows = (RectTransform)view.Find("Rows");
+            Rect viewRect = RectIn(canvas, view);
+            Assert.Greater(viewRect.height, 0f, "No room left for a single row.");
+            Assert.GreaterOrEqual(viewRect.yMin, edicts.yMin, "The rows' view stays inside the panel.");
+            Assert.Greater(rows.rect.height, viewRect.height, "Precondition: the content's edicts do not all fit.");
+
+            Component scroll = view.GetComponent("ScrollRect");
+            Assert.IsTrue(scroll != null, "Rows that do not fit must scroll.");
+            scroll.GetType().GetProperty("verticalNormalizedPosition").SetValue(scroll, 0f);
+            Assert.AreEqual(viewRect.yMin, RectIn(canvas, rows).yMin, 0.5f, "Scrolled to the end, the last row is in view.");
+            scroll.GetType().GetProperty("verticalNormalizedPosition").SetValue(scroll, 1f);
+            Assert.AreEqual(viewRect.yMax, RectIn(canvas, rows).yMax, 0.5f, "Scrolled back, the first row is in view.");
+        }
+
+        /// <summary>The shell's canvas, sized as its scaler sizes it on a screen of that many pixels. EditMode
+        /// cannot resize the Game view, so the canvas is taken off the screen and given the size directly:
+        /// the scaler matches width and height at 0.5, the geometric mean of the two ratios.</summary>
+        private static RectTransform CanvasFor(UiShell shell, float screenWidth, float screenHeight)
+        {
+            Canvas canvas = shell.GetComponentInChildren<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+
+            Vector2 reference = UiStyle.ReferenceResolution;
+            float scale = Mathf.Sqrt(screenWidth / reference.x * (screenHeight / reference.y));
+            var rect = (RectTransform)canvas.transform;
+            rect.sizeDelta = new Vector2(screenWidth, screenHeight) / scale;
+            return rect;
+        }
+
+        /// <summary><paramref name="panel"/>'s rect in <paramref name="space"/>'s own coordinates.</summary>
+        private static Rect RectIn(RectTransform space, Transform panel)
+        {
+            var corners = new Vector3[4];
+            ((RectTransform)panel).GetWorldCorners(corners);
+            Vector3 min = space.InverseTransformPoint(corners[0]);
+            Vector3 max = space.InverseTransformPoint(corners[2]);
+            return Rect.MinMaxRect(min.x, min.y, max.x, max.y);
+        }
+
+        // ---- time controls touch only the pacer ----
+
+        [Test]
+        public void TimeControlsChangeOnlyThePacer()
+        {
+            var pacer = new FakePacer { TicksPerSecond = 30f };
+            TimeControls time = NewComponent<TimeControls>();
+            time.Bind(pacer);
+
+            int ticksBefore = GodViewSnapshot.Capture().TicksGame;
+            TimeSpeed speedBefore = Find.TickManager.CurTimeSpeed;
+
+            Click(time.gameObject, Lever.TickRate, index: 2);
+            Assert.AreEqual(180f, pacer.TicksPerSecond, 1e-4f, "Speed 3 is six times the base rate.");
+            Assert.IsFalse(pacer.Paused);
+            Assert.AreEqual("Speed 3", time.ShownState);
+
+            Click(time.gameObject, Lever.Pause, index: 0);
+            Assert.IsTrue(pacer.Paused);
+            Assert.AreEqual("Paused", time.ShownState);
+
+            Click(time.gameObject, Lever.TickRate, index: 0);
+            Assert.AreEqual(30f, pacer.TicksPerSecond, 1e-4f);
+            Assert.IsFalse(pacer.Paused, "Choosing a speed resumes.");
+            Assert.AreEqual("Speed 1", time.StateLabel);
+
+            Assert.AreEqual(ticksBefore, GodViewSnapshot.Capture().TicksGame, "No tick may run from the UI.");
+            Assert.AreEqual(speedBefore, Find.TickManager.CurTimeSpeed, "The core's own clock speed is not touched.");
+            Assert.Greater(pacer.Writes, 0);
+        }
+
+        [Test]
+        public void TimeControlsHoldNothingButThePacerAndUi()
+        {
+            // Structural: a field of any simulation type would be a second route into the core.
+            foreach (FieldInfo field in typeof(TimeControls).GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public))
+            {
+                Type type = field.FieldType.IsArray ? field.FieldType.GetElementType() : field.FieldType;
+                bool allowed = type == typeof(ITickPacer)
+                    || type.IsPrimitive
+                    || (type.Namespace != null && type.Namespace.StartsWith("UnityEngine", StringComparison.Ordinal));
+                Assert.IsTrue(allowed, $"TimeControls.{field.Name} is a {type.FullName}; only the pacer and UI may be held.");
+            }
+        }
+
+        [Test]
+        public void WithNoHarnessTheHarnessControlsAreNotOffered()
+        {
+            UiShell shell = NewShell();
+            shell.Bind(null, null);
+            Assert.IsFalse(shell.TimeControls.gameObject.activeSelf);
+            Assert.IsFalse(shell.Menu.gameObject.activeSelf);
+        }
+
+        // ---- the lever test ----
+
+        [Test]
+        public void EveryLeverNamesAPublicMemberOfTheSeam()
+        {
+            foreach (Lever lever in (Lever[])Enum.GetValues(typeof(Lever)))
+            {
+                (Type type, string member) = UiLever.Target(lever);
+                MemberInfo[] found = type.GetMember(member, BindingFlags.Public | BindingFlags.Static | BindingFlags.Instance);
+                Assert.IsNotEmpty(found, $"{lever} -> {type.Name}.{member} does not exist.");
+            }
+        }
+
+        [Test]
+        public void EveryButtonInTheShellPassesTheLeverTest()
+        {
+            UiShell shell = NewShell();
+            shell.Bind(new FakePacer { TicksPerSecond = 30f }, null);
+            shell.Refresh();
+
+            var seen = new HashSet<Lever>();
+            int buttons = 0;
+            foreach (Component c in shell.GetComponentsInChildren<Component>(true))
+            {
+                if (c == null || c.GetType().FullName != ButtonTypeName) continue;
+                buttons++;
+
+                UiLever tag = c.GetComponent<UiLever>();
+                Assert.IsTrue(tag != null, $"Button '{c.name}' carries no lever: it would be a control with no named path.");
+                Assert.DoesNotThrow(() => UiLever.Target(tag.Lever));
+                seen.Add(tag.Lever);
+            }
+
+            Assert.Greater(buttons, 0, "The shell built no buttons, so this test proved nothing.");
+            foreach (Lever expected in new[] { Lever.Pause, Lever.TickRate, Lever.NewGame, Lever.SaveGame, Lever.LoadGame })
+            {
+                Assert.IsTrue(seen.Contains(expected), $"No button for {expected}.");
+            }
+        }
+
+        // ---- helpers ----
+
+        private T NewComponent<T>() where T : Component
+        {
+            var go = new GameObject(typeof(T).Name + "Test", typeof(RectTransform));
+            _created.Add(go);
+            return go.AddComponent<T>();
+        }
+
+        private UiShell NewShell()
+        {
+            UiShell shell = NewComponent<UiShell>();
+            shell.Build();
+            return shell;
+        }
+
+        /// <summary>Clicks the <paramref name="index"/>th button tagged <paramref name="lever"/> under
+        /// <paramref name="root"/>, through <c>Button.onClick.Invoke()</c> exactly as the EventSystem would.</summary>
+        private static void Click(GameObject root, Lever lever, int index)
+        {
+            int n = 0;
+            foreach (UiLever tag in root.GetComponentsInChildren<UiLever>(true))
+            {
+                if (tag.Lever != lever || n++ != index) continue;
+
+                Component button = Array.Find(tag.GetComponents<Component>(), c => c.GetType().FullName == ButtonTypeName);
+                object onClick = button.GetType().GetProperty("onClick").GetValue(button);
+                onClick.GetType().GetMethod("Invoke", Type.EmptyTypes).Invoke(onClick, null);
+                return;
+            }
+            Assert.Fail($"No button #{index} for {lever}.");
+        }
+
+        private sealed class FakePacer : ITickPacer
+        {
+            private bool _paused;
+            private float _rate;
+
+            public int Writes { get; private set; }
+
+            public bool Paused
+            {
+                get => _paused;
+                set { _paused = value; Writes++; }
+            }
+
+            public float TicksPerSecond
+            {
+                get => _rate;
+                set { _rate = value; Writes++; }
+            }
+        }
+    }
+}

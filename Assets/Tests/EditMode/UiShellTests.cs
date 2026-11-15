@@ -1,0 +1,181 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+using SimWorld.God.View;
+using SimWorldHost.UI;
+using UnityEngine;
+
+namespace SimWorldHost.Tests
+{
+    /// <summary>
+    /// The UI shell's two promises, checked against a real snapshot rather than a fake: the core's
+    /// <see cref="EdictOption"/> has an internal constructor, so the only honest source of options is
+    /// <see cref="GodViewSnapshot.Capture()"/> — the same source <see cref="GodViewSeamTests"/> uses. With no
+    /// world, no era has been reached, so every era-gated edict in content comes back refused with its
+    /// reason, which is exactly the case under test.
+    ///
+    /// <para/>The panels are built on bare GameObjects in EditMode. <c>Awake</c> does not run there for a
+    /// plain <c>AddComponent</c>, which is why the panels take their data through <c>Render</c> rather than
+    /// capturing on their own. Assertions go through the panels' <c>Shown*</c> read-back, which reads the
+    /// drawn <c>Text</c> and <c>Button</c> components; this assembly does not reference UnityEngine.UI.
+    /// </summary>
+    public sealed class UiShellTests
+    {
+        private readonly List<GameObject> _created = new List<GameObject>();
+        private readonly List<string> _issued = new List<string>();
+
+        [SetUp]
+        public void SetUp() => CoreContentBootstrap.EnsureLoaded();
+
+        [TearDown]
+        public void TearDown()
+        {
+            // Leave the god's edicts as this test found them, for whichever test runs next.
+            foreach (string defName in _issued) GodCommands.RescindEdict(defName);
+            _issued.Clear();
+
+            foreach (GameObject go in _created) Object.DestroyImmediate(go);
+            _created.Clear();
+        }
+
+        [TestCase(EdictAvailability.Available, EdictControl.Issue)]
+        [TestCase(EdictAvailability.Active, EdictControl.Rescind)]
+        [TestCase(EdictAvailability.RequiresLaterEra, EdictControl.None)]
+        [TestCase(EdictAvailability.Obsolete, EdictControl.None)]
+        [TestCase(EdictAvailability.NoSlotFree, EdictControl.None)]
+        public void OnlyAcceptableOptionsGetAControl(EdictAvailability availability, EdictControl expected)
+        {
+            Assert.AreEqual(expected, StyledEdictPanel.ControlFor(availability));
+        }
+
+        [Test]
+        public void EveryAvailabilityHasADecidedControl()
+        {
+            // A new EdictAvailability added in the core must land in one of the cases above on purpose.
+            // This fails if the enum grows, so the mapping is reviewed rather than defaulted.
+            Assert.AreEqual(5, System.Enum.GetValues(typeof(EdictAvailability)).Length,
+                "EdictAvailability changed in the core: review StyledEdictPanel.ControlFor and the cases above.");
+        }
+
+        [Test]
+        public void RefusedOptionsShowTheReasonVerbatimAndOfferNoControl()
+        {
+            IReadOnlyList<EdictOption> edicts = GodViewSnapshot.Capture().Edicts;
+            StyledEdictPanel panel = NewEdictPanel();
+            panel.Render(edicts);
+
+            int refused = 0;
+            foreach (EdictOption option in edicts)
+            {
+                Assert.AreEqual(option.Reason, panel.ShownReason(option.DefName),
+                    $"'{option.DefName}': the reason must be the core's sentence, character for character.");
+
+                string control = panel.ShownControl(option.DefName);
+                switch (option.Availability)
+                {
+                    case EdictAvailability.Available:
+                        Assert.AreEqual("Issue", control, $"'{option.DefName}' is Available.");
+                        break;
+                    case EdictAvailability.Active:
+                        Assert.AreEqual("Rescind", control, $"'{option.DefName}' is in force.");
+                        break;
+                    default:
+                        refused++;
+                        Assert.IsNull(control,
+                            $"'{option.DefName}' is {option.Availability}; the simulation would refuse it, so no control may be offered.");
+                        Assert.IsFalse(panel.Click(option.DefName), "A refused row must have nothing to click.");
+                        break;
+                }
+            }
+
+            Assert.Greater(refused, 0,
+                "No refused edict in the snapshot, so this test proved nothing. With no world no era is reached; "
+                + "content should hold era-gated edicts.");
+        }
+
+        [Test]
+        public void IssuingFromTheRowGoesThroughTheSeamAndShowsTheResult()
+        {
+            StyledEdictPanel panel = NewEdictPanel();
+            panel.Render(GodViewSnapshot.Capture().Edicts);
+
+            EdictOption option = FindAvailable(GodViewSnapshot.Capture());
+            Assert.IsNull(panel.ShownFeedback, "Nothing has been issued yet, so no result should be shown.");
+
+            _issued.Add(option.DefName);
+            Assert.IsTrue(panel.Click(option.DefName));
+
+            EdictOption after = Find(GodViewSnapshot.Capture(), option.DefName);
+            Assert.AreEqual(EdictAvailability.Active, after.Availability, "The click should have issued the edict.");
+            Assert.IsNotEmpty(panel.ShownFeedback, "The command's result should be on screen.");
+
+            // The row re-read the snapshot at once: it now offers Rescind and carries the core's new reason.
+            Assert.AreEqual(after.Reason, panel.ShownReason(option.DefName));
+            Assert.AreEqual("Rescind", panel.ShownControl(option.DefName));
+        }
+
+        [Test]
+        public void StatusBarShowsTheDateAsTheCoreWroteIt()
+        {
+            GodViewSnapshot snapshot = GodViewSnapshot.Capture();
+
+            var go = new GameObject("StatusBarTest", typeof(RectTransform));
+            _created.Add(go);
+            SettlementStatusBar bar = go.AddComponent<SettlementStatusBar>();
+            bar.Render(snapshot);
+
+            Assert.AreEqual(snapshot.DateLabel, bar.ShownDate);
+            Assert.AreEqual(0, snapshot.Civilization.SettlementCount, "Precondition: no world in EditMode.");
+            Assert.AreEqual("No settlement founded", bar.ShownPlace);
+        }
+
+        [Test]
+        public void StatusBarFillStretchesAcrossTheWholeBar()
+        {
+            var go = new GameObject("StatusBarTest", typeof(RectTransform));
+            _created.Add(go);
+            go.AddComponent<SettlementStatusBar>().Build();
+
+            // The cream fill must span the bar inside its trim, at any width. A size fitter on the fill, or
+            // on the bar, would size it to its text run instead and leave the right of the bar bare trim.
+            var fill = (RectTransform)go.transform.Find("Fill");
+            Assert.IsNotNull(fill, "The bar should build its inner 'Fill' rect.");
+            Assert.AreEqual(Vector2.zero, fill.anchorMin);
+            Assert.AreEqual(Vector2.one, fill.anchorMax);
+            Assert.AreEqual(new Vector2(UiStyle.TrimWidth, UiStyle.TrimWidth), fill.offsetMin);
+            Assert.AreEqual(new Vector2(-UiStyle.TrimWidth, -UiStyle.TrimWidth), fill.offsetMax);
+            // Unity's == rather than Assert.IsNull: in the Editor a missing component can come back as a
+            // fake-null object that only Unity's operator treats as null.
+            Assert.IsTrue(go.GetComponent("ContentSizeFitter") == null, "Nothing may resize the bar to its content.");
+            Assert.IsTrue(fill.GetComponent("ContentSizeFitter") == null, "Nothing may resize the fill to its content.");
+        }
+
+        private StyledEdictPanel NewEdictPanel()
+        {
+            var go = new GameObject("EdictPanelTest", typeof(RectTransform));
+            _created.Add(go);
+            return go.AddComponent<StyledEdictPanel>();
+        }
+
+        private static EdictOption FindAvailable(GodViewSnapshot snapshot)
+        {
+            foreach (EdictOption option in snapshot.Edicts)
+            {
+                if (option.Availability == EdictAvailability.Available) return option;
+            }
+
+            Assert.Fail("No edict is Available right now — nothing to issue in this test.");
+            return null;
+        }
+
+        private static EdictOption Find(GodViewSnapshot snapshot, string defName)
+        {
+            foreach (EdictOption option in snapshot.Edicts)
+            {
+                if (option.DefName == defName) return option;
+            }
+
+            Assert.Fail($"'{defName}' is not in the snapshot's edict list.");
+            return null;
+        }
+    }
+}

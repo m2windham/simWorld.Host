@@ -1,0 +1,265 @@
+using System.Collections.Generic;
+using System.Globalization;
+using SimWorld.Defs;
+using SimWorld.Map;
+using SimWorld.Map.View;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace SimWorldHost.UI
+{
+    /// <summary>One line of the inspector: a label, the value as drawn, and the view property it came from.</summary>
+    public readonly struct InspectorLine
+    {
+        public InspectorLine(string label, string value, string source, bool heading = false)
+        {
+            Label = label;
+            Value = value;
+            Source = source;
+            Heading = heading;
+        }
+
+        public string Label { get; }
+        public string Value { get; }
+
+        /// <summary>The public property of <see cref="MapViewSnapshot"/>, <see cref="ThingView"/> or
+        /// <see cref="PawnView"/> this line reads. <c>UiShellTests</c> checks every line has one, so the panel
+        /// cannot show a number the seam does not carry.</summary>
+        public string Source { get; }
+
+        public bool Heading { get; }
+
+        public string Text => string.IsNullOrEmpty(Label) ? Value : Label + ": " + Value;
+    }
+
+    /// <summary>
+    /// What stands on one cell, read-only, from a fresh <see cref="MapViewSnapshot"/>. It answers the
+    /// player's "what is that, and is it all right?" before they decide what to do about it.
+    ///
+    /// <para/><b>Only what the views carry.</b> Every line names its source property. There are no needs,
+    /// mood, skills or names for things here, because <see cref="PawnView"/> and <see cref="ThingView"/> do
+    /// not carry them (<see cref="PawnView"/>'s own doc: "what is missing is the point"); asking for a
+    /// named citizen's inner life is a request to the core, not a field to make up here. Things are shown
+    /// by defName because the view carries no label.
+    ///
+    /// <para/>A cell maps to the world as the renderer draws it: cell (x, z) spans world x..x+1, z..z+1 at
+    /// y = 0. <see cref="TryCellAt"/> intersects a ray with that plane.
+    ///
+    /// <para/><b>One lever: Cancel.</b> When a Blueprint covers the cell the panel offers
+    /// <see cref="MapCommands.CancelDesignation"/> and shows its reason verbatim. Only for a Blueprint: the
+    /// core leaves a Frame alone on purpose (materials are committed; its own doc says cancelling a
+    /// designation is not abandoning work), so on a Frame there is no path and nothing is offered.
+    /// </summary>
+    public sealed class CellInspector : MonoBehaviour
+    {
+        public const float Width = 300f;
+
+        private readonly List<InspectorLine> _lines = new List<InspectorLine>();
+        private readonly List<Text> _texts = new List<Text>();
+
+        private Text _title;
+        private RectTransform _body;
+        private GameObject _cancel;
+        private Text _feedback;
+        private int _x = int.MinValue;
+        private int _z = int.MinValue;
+
+        /// <summary>The lines last drawn, for tests.</summary>
+        public IReadOnlyList<InspectorLine> ShownLines => _lines;
+
+        public string ShownTitle => _title != null ? _title.text : null;
+
+        /// <summary>True when the Cancel control is on screen.</summary>
+        public bool OffersCancel => _cancel != null && _cancel.activeSelf;
+
+        /// <summary>The last Cancel's reason as shown, or null when none is.</summary>
+        public string ShownFeedback => _feedback != null && _feedback.gameObject.activeSelf ? _feedback.text : null;
+
+        /// <summary>The cell a ray meets on the ground plane, floor of x and z. False when the ray never
+        /// reaches it (parallel, or pointing away). Bounds are the caller's to check.</summary>
+        public static bool TryCellAt(Ray ray, out Vector2Int cell)
+        {
+            var ground = new Plane(Vector3.up, Vector3.zero);
+            if (!ground.Raycast(ray, out float distance))
+            {
+                cell = default;
+                return false;
+            }
+
+            Vector3 hit = ray.GetPoint(distance);
+            cell = new Vector2Int(Mathf.FloorToInt(hit.x), Mathf.FloorToInt(hit.z));
+            return true;
+        }
+
+        /// <summary>Builds the panel inside this GameObject's rect. Idempotent.</summary>
+        public void Build()
+        {
+            if (_body != null) return;
+
+            RectTransform inner = UiStyle.DecoratePanel(gameObject, UiStyle.PanelFill, fitContent: true);
+            UiStyle.AddVerticalStack(inner.gameObject, 0f, 0f);
+
+            RectTransform header = UiStyle.CreateRect("Header", inner);
+            UiStyle.AddFill(header.gameObject, UiStyle.Trim);
+            UiStyle.AddHorizontalRun(header.gameObject, UiStyle.Padding, 0f);
+            UiStyle.Size(header.gameObject, -1f, 30f);
+            _title = UiStyle.CreateText("Title", header, UiStyle.TitleSize, UiStyle.HeaderInk, FontStyle.Bold);
+
+            _body = UiStyle.CreateRect("Lines", inner);
+            UiStyle.AddVerticalStack(_body.gameObject, UiStyle.Padding, 2f);
+
+            RectTransform actions = UiStyle.CreateRect("Actions", inner);
+            UiStyle.AddVerticalStack(actions.gameObject, UiStyle.Padding, 2f);
+            Button cancel = UiStyle.CreateButton("Cancel", actions, UiStyle.Plank, UiStyle.Plaster, out Text label);
+            label.text = "Cancel designation";
+            UiStyle.Size(cancel.gameObject, -1f, 28f);
+            UiLever.Tag(cancel, Lever.CancelDesignation);
+            cancel.onClick.AddListener(() => CancelHere());
+            _cancel = cancel.gameObject;
+            _cancel.SetActive(false);
+            _feedback = UiStyle.CreateText("Feedback", actions, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Italic);
+            _feedback.gameObject.SetActive(false);
+        }
+
+        /// <summary><see cref="MapCommands.CancelDesignation"/> on the cell shown, its reason verbatim, then a
+        /// fresh read so the cancelled plan leaves the panel at once.</summary>
+        public MapCommandResult CancelHere()
+        {
+            MapCommandResult result = MapCommands.CancelDesignation(new IntVec3(_x, 0, _z));
+            _feedback.gameObject.SetActive(true);
+            _feedback.text = result.Reason;
+            _feedback.color = result.Changed ? UiStyle.Ink : UiStyle.RefusalInk;
+            Render(MapViewSnapshot.Capture(), _x, _z);
+            return result;
+        }
+
+        /// <summary>True when a Blueprint's footprint covers (<paramref name="x"/>, <paramref name="z"/>).</summary>
+        public static bool BlueprintAt(MapViewSnapshot s, int x, int z)
+        {
+            if (!s.HasMap) return false;
+            foreach (ThingView t in s.AllThings())
+            {
+                if (t.Category == ThingCategory.Blueprint
+                    && x >= t.OccupiedMin.x && x < t.OccupiedMin.x + t.OccupiedSize.x
+                    && z >= t.OccupiedMin.z && z < t.OccupiedMin.z + t.OccupiedSize.z)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>Draws what <paramref name="snapshot"/> says stands on (<paramref name="x"/>,
+        /// <paramref name="z"/>).</summary>
+        public void Render(MapViewSnapshot snapshot, int x, int z)
+        {
+            Build();
+            if (x != _x || z != _z) _feedback.gameObject.SetActive(false); // a reason belongs to its cell
+            _x = x;
+            _z = z;
+            _cancel.SetActive(BlueprintAt(snapshot, x, z));
+            _title.text = "Cell " + x.ToString(CultureInfo.InvariantCulture) + ", " + z.ToString(CultureInfo.InvariantCulture)
+                + "  ·  tick " + snapshot.TicksGame.ToString(CultureInfo.InvariantCulture);
+
+            _lines.Clear();
+            Describe(snapshot, x, z, _lines);
+
+            while (_texts.Count < _lines.Count)
+            {
+                _texts.Add(UiStyle.CreateText("Line", _body, UiStyle.SmallSize, UiStyle.Ink));
+            }
+            for (int i = 0; i < _texts.Count; i++)
+            {
+                Text text = _texts[i];
+                bool used = i < _lines.Count;
+                text.gameObject.SetActive(used);
+                if (!used) continue;
+
+                InspectorLine line = _lines[i];
+                text.text = line.Text;
+                text.fontStyle = line.Heading ? FontStyle.Bold : FontStyle.Normal;
+                text.fontSize = line.Heading ? UiStyle.BodySize : UiStyle.SmallSize;
+                text.color = line.Heading ? UiStyle.Ink : UiStyle.MutedInk;
+            }
+        }
+
+        /// <summary>Every line for one cell: the absence reason verbatim when there is no map; otherwise the
+        /// ground, the roof, each pawn on the cell, then each Thing whose footprint covers it.</summary>
+        public static void Describe(MapViewSnapshot s, int x, int z, List<InspectorLine> into)
+        {
+            if (!s.HasMap)
+            {
+                into.Add(new InspectorLine(null, s.AbsenceReason, nameof(MapViewSnapshot.AbsenceReason)));
+                return;
+            }
+            if (x < 0 || z < 0 || x >= s.SizeX || z >= s.SizeZ) return;
+
+            into.Add(new InspectorLine("Ground", s.Terrain.TerrainAt(x, z), nameof(MapViewSnapshot.Terrain)));
+            string roof = s.Roofs.RoofAt(x, z);
+            if (roof != null) into.Add(new InspectorLine("Roof", roof, nameof(MapViewSnapshot.Roofs)));
+
+            IReadOnlyList<PawnView> pawns = s.Pawns;
+            for (int i = 0; i < pawns.Count; i++)
+            {
+                if (pawns[i].Position.x == x && pawns[i].Position.z == z) DescribePawn(pawns[i], into);
+            }
+
+            foreach (ThingView t in s.AllThings())
+            {
+                if (x >= t.OccupiedMin.x && x < t.OccupiedMin.x + t.OccupiedSize.x
+                    && z >= t.OccupiedMin.z && z < t.OccupiedMin.z + t.OccupiedSize.z)
+                {
+                    DescribeThing(t, into);
+                }
+            }
+        }
+
+        public static void DescribePawn(PawnView p, List<InspectorLine> into)
+        {
+            into.Add(new InspectorLine(null, p.Label, nameof(PawnView.Label), heading: true));
+            into.Add(new InspectorLine("Race", p.DefName, nameof(PawnView.DefName)));
+            AddIfAny(into, "Kind", p.KindDefName, nameof(PawnView.KindDefName));
+            into.Add(new InspectorLine("Gender", p.Gender.ToString(), nameof(PawnView.Gender)));
+            AddIfAny(into, "Life stage", p.LifeStageDefName, nameof(PawnView.LifeStageDefName));
+            AddIfAny(into, "Faction", p.FactionDefName, nameof(PawnView.FactionDefName));
+            into.Add(new InspectorLine("Health", Percent(p.HealthFraction), nameof(PawnView.HealthFraction)));
+            if (p.Dead) into.Add(new InspectorLine(null, "Dead", nameof(PawnView.Dead)));
+            if (p.Downed) into.Add(new InspectorLine(null, "Downed", nameof(PawnView.Downed)));
+            if (p.Asleep) into.Add(new InspectorLine(null, "Asleep", nameof(PawnView.Asleep)));
+            if (p.Moving)
+            {
+                into.Add(new InspectorLine("Walking to",
+                    p.Destination.x.ToString(CultureInfo.InvariantCulture) + ", " + p.Destination.z.ToString(CultureInfo.InvariantCulture),
+                    nameof(PawnView.Destination)));
+            }
+            AddIfAny(into, "Mental state", p.MentalStateDefName, nameof(PawnView.MentalStateDefName));
+            AddIfAny(into, "Holding", p.PrimaryEquipmentDefName, nameof(PawnView.PrimaryEquipmentDefName));
+            if (p.ApparelDefNames != null && p.ApparelDefNames.Count > 0)
+            {
+                into.Add(new InspectorLine("Wearing", string.Join(", ", p.ApparelDefNames), nameof(PawnView.ApparelDefNames)));
+            }
+        }
+
+        public static void DescribeThing(in ThingView t, List<InspectorLine> into)
+        {
+            into.Add(new InspectorLine(null, t.DefName, nameof(ThingView.DefName), heading: true));
+            AddIfAny(into, "Made of", t.StuffDefName, nameof(ThingView.StuffDefName));
+            into.Add(new InspectorLine("Category", t.Category.ToString(), nameof(ThingView.Category)));
+            if (t.StackCount > 1)
+            {
+                into.Add(new InspectorLine("Stack", t.StackCount.ToString(CultureInfo.InvariantCulture), nameof(ThingView.StackCount)));
+            }
+            if (t.HealthFraction < 1f) into.Add(new InspectorLine("Condition", Percent(t.HealthFraction), nameof(ThingView.HealthFraction)));
+            if (t.IsPlant) into.Add(new InspectorLine("Growth", Percent(t.PlantGrowth), nameof(ThingView.PlantGrowth)));
+            if (t.BuildProgress < 1f) into.Add(new InspectorLine("Built", Percent(t.BuildProgress), nameof(ThingView.BuildProgress)));
+        }
+
+        private static void AddIfAny(List<InspectorLine> into, string label, string value, string source)
+        {
+            if (!string.IsNullOrEmpty(value)) into.Add(new InspectorLine(label, value, source));
+        }
+
+        private static string Percent(float fraction) =>
+            Mathf.RoundToInt(Mathf.Clamp01(fraction) * 100f).ToString(CultureInfo.InvariantCulture) + "%";
+    }
+}

@@ -946,6 +946,7 @@ MonoBehaviour:
   _maxViewSize: 260
   _panCellsPerSecond: 40
   _zoomStep: 0.12
+  _zoomEaseRate: 12
   _dragToPan: 1
   _renderer: {fileID: 2053018100}
 --- !u!114 &1800015707
@@ -1169,6 +1170,7 @@ MonoBehaviour:
   _drawRoofs: 1
   _drawThings: 1
   _drawPawns: 1
+  _repullSeconds: 2
   _status: {fileID: 0}
 --- !u!114 &2053018101
 MonoBehaviour:
@@ -1216,6 +1218,7 @@ GameObject:
   - component: {fileID: 2065431268}
   - component: {fileID: 2065431267}
   - component: {fileID: 2065431269}
+  - component: {fileID: 2065431270}
   m_Layer: 0
   m_Name: GodView
   m_TagString: Untagged
@@ -1267,6 +1270,19 @@ MonoBehaviour:
   _content: {fileID: 566261071}
   _rowTemplate: {fileID: 1871698518}
   _refreshSeconds: 1
+--- !u!114 &2065431270
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2065431266}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 975ea9aee0c2db74a8ea52f14ca23fd0, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: SimWorld.Host.Runtime::SimWorldHost.UI.UiShell
+  _refreshSeconds: 0.5
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

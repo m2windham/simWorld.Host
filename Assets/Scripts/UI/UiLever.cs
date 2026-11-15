@@ -1,0 +1,105 @@
+using System;
+using SimWorld.God.View;
+using SimWorld.Map.View;
+using UnityEngine;
+using UnityEngine.EventSystems;
+
+namespace SimWorldHost.UI
+{
+    /// <summary>Every kind of thing a button in the shell may do. A button with no entry here has no path.</summary>
+    public enum Lever
+    {
+        /// <summary><see cref="GodCommands.IssueEdict"/>.</summary>
+        IssueEdict,
+
+        /// <summary><see cref="GodCommands.RescindEdict"/>.</summary>
+        RescindEdict,
+
+        /// <summary><see cref="GodCommands.OpenSettlement"/>.</summary>
+        OpenSettlement,
+
+        /// <summary><see cref="ITickPacer.Paused"/>: host pacing, not simulation state.</summary>
+        Pause,
+
+        /// <summary><see cref="ITickPacer.TicksPerSecond"/>: host pacing, not simulation state.</summary>
+        TickRate,
+
+        /// <summary><see cref="SimHarness.SaveGame"/>, the core's own Scribe persistence.</summary>
+        SaveGame,
+
+        /// <summary><see cref="SimHarness.LoadGame"/>, the core's own Scribe persistence.</summary>
+        LoadGame,
+
+        /// <summary><see cref="SimHarness.StartGame"/>, the core's own <c>Game.NewGame</c>.</summary>
+        NewGame,
+
+        /// <summary><see cref="MapCommands.PlaceBlueprint"/>.</summary>
+        PlaceBlueprint,
+
+        /// <summary><see cref="MapCommands.CancelDesignation"/>.</summary>
+        CancelDesignation,
+
+        /// <summary><see cref="MapCommands.MarkStockpile"/>.</summary>
+        MarkStockpile,
+
+        /// <summary><see cref="MapCommands.MarkGrowingZone"/>.</summary>
+        MarkGrowingZone,
+    }
+
+    /// <summary>
+    /// Sits beside every <c>Button</c> the shell builds and names the one seam call that button makes.
+    /// §9's lever test made checkable: <c>UiShellTests</c> walks every button under the shell and fails on
+    /// one without a tag, or with a tag whose <see cref="Target"/> is not a public member of the type named.
+    ///
+    /// <para/>It also clears the EventSystem selection after each click. The legacy Input Manager's Submit
+    /// axis includes Space, so a button left selected after a click would fire again when the player
+    /// presses Space to pause: a second Issue, a second Load.
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class UiLever : MonoBehaviour
+    {
+        [SerializeField] private Lever _lever;
+
+        public Lever Lever => _lever;
+
+        /// <summary>Tags <paramref name="button"/> with the call it makes. Idempotent: a row whose button
+        /// changes meaning (Issue to Rescind) re-tags it on each render.</summary>
+        public static UiLever Tag(UnityEngine.UI.Button button, Lever lever)
+        {
+            UiLever tag = button.gameObject.GetComponent<UiLever>();
+            if (tag == null)
+            {
+                tag = button.gameObject.AddComponent<UiLever>();
+                button.onClick.AddListener(Deselect);
+            }
+            tag._lever = lever;
+            return tag;
+        }
+
+        /// <summary>The type and public member a lever reaches. The only place that mapping is written.</summary>
+        public static (Type type, string member) Target(Lever lever)
+        {
+            switch (lever)
+            {
+                case Lever.IssueEdict: return (typeof(GodCommands), nameof(GodCommands.IssueEdict));
+                case Lever.RescindEdict: return (typeof(GodCommands), nameof(GodCommands.RescindEdict));
+                case Lever.OpenSettlement: return (typeof(GodCommands), nameof(GodCommands.OpenSettlement));
+                case Lever.Pause: return (typeof(ITickPacer), nameof(ITickPacer.Paused));
+                case Lever.TickRate: return (typeof(ITickPacer), nameof(ITickPacer.TicksPerSecond));
+                case Lever.SaveGame: return (typeof(SimHarness), nameof(SimHarness.SaveGame));
+                case Lever.LoadGame: return (typeof(SimHarness), nameof(SimHarness.LoadGame));
+                case Lever.NewGame: return (typeof(SimHarness), nameof(SimHarness.StartGame));
+                case Lever.PlaceBlueprint: return (typeof(MapCommands), nameof(MapCommands.PlaceBlueprint));
+                case Lever.CancelDesignation: return (typeof(MapCommands), nameof(MapCommands.CancelDesignation));
+                case Lever.MarkStockpile: return (typeof(MapCommands), nameof(MapCommands.MarkStockpile));
+                case Lever.MarkGrowingZone: return (typeof(MapCommands), nameof(MapCommands.MarkGrowingZone));
+                default: throw new ArgumentOutOfRangeException(nameof(lever), lever, "No seam call for this lever.");
+            }
+        }
+
+        private static void Deselect()
+        {
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+        }
+    }
+}

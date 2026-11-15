@@ -1,0 +1,409 @@
+using SimWorld.God.View;
+using SimWorld.Map.View;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+namespace SimWorldHost.UI
+{
+    /// <summary>
+    /// Builds the settlement-register UI in code, at runtime, so it needs no scene edit: one overlay canvas,
+    /// the <see cref="SettlementStatusBar"/> across the top and the <see cref="StyledEdictPanel"/> down the
+    /// right, above <see cref="BuildPanel"/> in one column. Belongs on the scene's <c>GodView</c> GameObject,
+    /// beside <see cref="GodViewBootstrap"/> and <see cref="EdictPanel"/>, whose job it takes over.
+    ///
+    /// <para/><b>One capture per refresh, handed to both panels.</b> Each legacy component captured its own
+    /// snapshot on its own timer, so the label and the edict list could show two different ticks. Here the
+    /// shell captures once and both panels draw that one value.
+    ///
+    /// <para/><b>It retires the scene-authored UI it replaces.</b> The scene's <c>Canvas</c> holds the
+    /// legacy label and edict rows, driven by <see cref="GodViewBootstrap"/> and <see cref="EdictPanel"/>;
+    /// left running they would draw a second, unstyled edict list under this one and keep capturing
+    /// snapshots nobody reads. So on <c>Awake</c> the shell disables those two components and deactivates
+    /// every other screen-space root canvas. Removing them from the scene is the proper fix and needs the
+    /// Editor; until then this keeps the screen honest without touching the scene file.
+    ///
+    /// <para/><b>The playable layer.</b> Down the left: <see cref="TimeControls"/> (Space, 1, 2, 3),
+    /// <see cref="GameMenu"/> (F5 save, F9 load) and, when there is a choice, <see cref="SettlementPicker"/>.
+    /// Bottom left: <see cref="CellInspector"/> for the cell last clicked, which is published in
+    /// <see cref="UiSelection.SelectedCell"/>; a click off the map or Escape clears it. With nothing selected
+    /// the inspector is not on screen at all; with a cell selected it is re-read on its own, slower timer,
+    /// because that read is a whole-map capture. When the map under the UI becomes another one (New game,
+    /// Load, another settlement opened, a focus the simulation moved) the selection and any placement in
+    /// progress are dropped: see <see cref="FollowMap"/>. Every button carries
+    /// a <see cref="UiLever"/> naming the one seam call it makes. The shell owns all keyboard and map-click
+    /// input so no two components disagree about a key.
+    ///
+    /// <para/><b>Build mode.</b> Bottom right: <see cref="BuildPanel"/>. While it has a mode on, map clicks
+    /// are its (left places or marks a corner, right leaves), R turns the placement, Escape leaves build
+    /// mode before it clears the selection, and the cell under the mouse is handed to it every frame for
+    /// <see cref="UiSelection.Pending"/>.
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class UiShell : MonoBehaviour
+    {
+        [SerializeField] private float _refreshSeconds = 0.5f;
+        [SerializeField] private float _inspectorRefreshSeconds = 2f;
+
+        private const float Margin = 8f;
+
+        private const float LeftColumnWidth = 300f;
+
+        private Canvas _canvas;
+        private SettlementStatusBar _statusBar;
+        private StyledEdictPanel _edicts;
+        private TimeControls _time;
+        private GameMenu _menu;
+        private SettlementPicker _picker;
+        private CellInspector _inspector;
+        private BuildPanel _build;
+        private Camera _camera;
+        private float _nextRefresh;
+        private float _nextInspectorRefresh;
+        private MapViewVersions _mapVersions;
+        private long _mapSession;
+
+        public SettlementStatusBar StatusBar => _statusBar;
+        public StyledEdictPanel Edicts => _edicts;
+        public TimeControls TimeControls => _time;
+        public GameMenu Menu => _menu;
+        public SettlementPicker Picker => _picker;
+        public CellInspector Inspector => _inspector;
+        public BuildPanel BuildPanel => _build;
+
+        /// <summary>How old the inspector's values may get while a cell stays selected.</summary>
+        public float InspectorRefreshSeconds => _inspectorRefreshSeconds;
+
+        private void Awake()
+        {
+            CoreContentBootstrap.EnsureLoaded();
+            RetireSceneUi();
+            Build();
+            Bind(FindAnyObjectByType<SimHarness>());
+
+            IsoCamera iso = FindAnyObjectByType<IsoCamera>();
+            _camera = iso != null ? iso.GetComponent<Camera>() : null;
+
+            EnsureEventSystem();
+            Refresh();
+        }
+
+        private void Update()
+        {
+            HandleKeys();
+            TrackHover();
+            HandleMapClick();
+            Tick(Time.unscaledTime);
+        }
+
+        /// <summary>Runs whichever refreshes are due at <paramref name="now"/> (unscaled seconds). Public so
+        /// an EditMode test, where <c>Update</c> does not run, can step the shell past its timers.</summary>
+        public void Tick(float now)
+        {
+            if (now >= _nextInspectorRefresh) RefreshInspector();
+            if (now >= _nextRefresh) Refresh();
+        }
+
+        private void OnDestroy()
+        {
+            UiSelection.SelectedCell = null;
+            UiSelection.Pending = null;
+            if (_canvas != null) Destroy(_canvas.gameObject);
+        }
+
+        /// <summary>Builds the canvas and every panel. Idempotent; public so an EditMode test, where
+        /// <c>Awake</c> does not run, can build the same shell.</summary>
+        public void Build()
+        {
+            if (_canvas == null) BuildCanvas();
+        }
+
+        /// <summary>Hands the pacer and the harness to the controls that need them. Null hides those controls:
+        /// no harness, no path. The two are separate so a test can hand the time controls a fake pacer.</summary>
+        public void Bind(ITickPacer pacer, SimHarness harness)
+        {
+            Build();
+            _time.Bind(pacer);
+            _menu.Bind(harness);
+        }
+
+        public void Bind(SimHarness harness) => Bind(harness, harness);
+
+        /// <summary>Captures once and draws every god-view panel from that one value.</summary>
+        public void Refresh()
+        {
+            _nextRefresh = Time.unscaledTime + _refreshSeconds;
+
+            GodViewSnapshot snapshot = GodViewSnapshot.Capture();
+            _statusBar.Render(snapshot);
+
+            // With no content there are no edicts to explain; the status bar already says why.
+            _edicts.gameObject.SetActive(snapshot.ContentLoaded);
+            if (snapshot.ContentLoaded) _edicts.Render(snapshot.Edicts);
+
+            bool choice = snapshot.ContentLoaded && SettlementPicker.HasChoice(snapshot);
+            _picker.gameObject.SetActive(choice);
+            if (choice) _picker.Render(snapshot);
+
+            // Every map command acts on the open settlement; with none open there is no path, so the panel is
+            // not offered. A settlement open but with no interior yet is left to the core's own NoMap reason.
+            bool settlementOpen = snapshot.FocusedSettlementTile.HasValue;
+            if (!settlementOpen && _build.Active) _build.EndMode();
+            _build.gameObject.SetActive(settlementOpen);
+
+            _time.Render();
+            _statusBar.ShowTime(_time.StateLabel);
+
+            // Which map is under the UI, by the seam's own account. Asked as changes since the last
+            // refresh, so it costs what changed rather than the whole map.
+            MapViewDelta map = MapViewSnapshot.CaptureChanges(_mapVersions);
+            _mapVersions = map.Versions;
+            FollowMap(map.SessionId);
+
+            // Nothing selected, nothing to inspect: the panel is hidden rather than left as an empty box.
+            if (!UiSelection.SelectedCell.HasValue) _inspector.gameObject.SetActive(false);
+        }
+
+        /// <summary>Re-reads the selected cell so what the inspector shows does not go stale. A fresh map
+        /// capture only while something is selected, and on its own timer: it is a whole-map read.</summary>
+        public void RefreshInspector()
+        {
+            _nextInspectorRefresh = Time.unscaledTime + _inspectorRefreshSeconds;
+            if (UiSelection.SelectedCell.HasValue) RenderInspector(MapViewSnapshot.Capture());
+        }
+
+        /// <summary>
+        /// Tells the shell which map-view session is under the UI: <see cref="MapViewSnapshot.SessionId"/>,
+        /// 0 for no map. A cell or a placement picked on one map means nothing on another, so when the
+        /// session is not the one they were picked on, the selection is cleared and build mode is left.
+        ///
+        /// <para/>This is the one place New game, Load and a settlement switch meet, along with a focus the
+        /// simulation moves on its own (the open town destroyed): each gives the host a map with a session id
+        /// it has not seen, which is the seam's own signal to drop what was cached for the old one. Public so
+        /// an EditMode test, which has no world, can change the map under the shell.
+        /// </summary>
+        public void FollowMap(long session)
+        {
+            if (session == _mapSession) return;
+            _mapSession = session;
+
+            ClearSelection();
+            if (_build.Active) _build.EndMode();
+        }
+
+        /// <summary>Selects the cell <paramref name="ray"/> meets on the focused map, or clears the selection
+        /// when it meets none (off the map, or no map open).</summary>
+        public void SelectAt(Ray ray)
+        {
+            MapViewSnapshot map = MapViewSnapshot.Capture();
+
+            // Before the cell is taken, so a click made just after the map changed is not then cleared as
+            // if it had been made on the old one.
+            FollowMap(map.SessionId);
+            if (map.HasMap && CellInspector.TryCellAt(ray, out Vector2Int cell)
+                && cell.x >= 0 && cell.y >= 0 && cell.x < map.SizeX && cell.y < map.SizeZ)
+            {
+                UiSelection.SelectedCell = new Vector3Int(cell.x, 0, cell.y);
+                RenderInspector(map);
+                return;
+            }
+
+            ClearSelection();
+        }
+
+        /// <summary>A left click on the map along <paramref name="ray"/>: the build panel's while it has a
+        /// mode on, the inspector's otherwise. In build mode the cell is not bounds-checked here; off the map
+        /// is the core's refusal to make, in its own words.</summary>
+        public void ClickMap(Ray ray)
+        {
+            if (!_build.Active)
+            {
+                SelectAt(ray);
+                return;
+            }
+            if (CellInspector.TryCellAt(ray, out Vector2Int cell)) _build.ClickCell(new Vector3Int(cell.x, 0, cell.y));
+        }
+
+        /// <summary>Escape: leaves build mode if it is on, otherwise clears the selection.</summary>
+        public void Escape()
+        {
+            if (_build.Active) _build.EndMode();
+            else ClearSelection();
+        }
+
+        public void ClearSelection()
+        {
+            UiSelection.SelectedCell = null;
+            _inspector.gameObject.SetActive(false);
+        }
+
+        private void RenderInspector(MapViewSnapshot map)
+        {
+            Vector3Int cell = UiSelection.SelectedCell.Value;
+            _inspector.gameObject.SetActive(true);
+            _inspector.Render(map, cell.x, cell.z);
+        }
+
+        private void HandleKeys()
+        {
+            if (!Input.anyKeyDown) return;
+
+            if (Input.GetKeyDown(KeyCode.Space)) _time.TogglePause();
+            if (Input.GetKeyDown(KeyCode.Alpha1) || Input.GetKeyDown(KeyCode.Keypad1)) _time.SetSpeed(0);
+            if (Input.GetKeyDown(KeyCode.Alpha2) || Input.GetKeyDown(KeyCode.Keypad2)) _time.SetSpeed(1);
+            if (Input.GetKeyDown(KeyCode.Alpha3) || Input.GetKeyDown(KeyCode.Keypad3)) _time.SetSpeed(2);
+            if (Input.GetKeyDown(KeyCode.F5)) _menu.Save();
+            if (Input.GetKeyDown(KeyCode.F9)) _menu.Load();
+            if (Input.GetKeyDown(KeyCode.Escape)) Escape();
+            if (Input.GetKeyDown(KeyCode.R)) _build.Rotate();
+
+            // Show a key's effect now rather than at the next refresh.
+            _statusBar.ShowTime(_time.StateLabel);
+        }
+
+        private void TrackHover()
+        {
+            if (_camera == null || !_build.Active) return;
+            if (CellInspector.TryCellAt(_camera.ScreenPointToRay(Input.mousePosition), out Vector2Int cell))
+            {
+                _build.Hover(new Vector3Int(cell.x, 0, cell.y));
+            }
+        }
+
+        private void HandleMapClick()
+        {
+            if (_camera == null) return;
+            bool left = Input.GetMouseButtonDown(0);
+            bool right = Input.GetMouseButtonDown(1);
+            if (!left && !right) return;
+
+            // A click on a panel is the panel's, not the map's.
+            EventSystem events = EventSystem.current;
+            if (events != null && events.IsPointerOverGameObject()) return;
+
+            if (right)
+            {
+                if (_build.Active) _build.EndMode();
+                return;
+            }
+            ClickMap(_camera.ScreenPointToRay(Input.mousePosition));
+        }
+
+        private void RetireSceneUi()
+        {
+            foreach (GodViewBootstrap legacy in FindObjectsByType<GodViewBootstrap>())
+            {
+                legacy.enabled = false;
+            }
+            foreach (EdictPanel legacy in FindObjectsByType<EdictPanel>())
+            {
+                legacy.enabled = false;
+            }
+
+            // Before this shell's own canvas exists, so it cannot retire itself. World-space canvases
+            // (nameplates, markers) are another lane's and are left alone.
+            foreach (Canvas canvas in FindObjectsByType<Canvas>())
+            {
+                if (canvas.isRootCanvas && canvas.renderMode != RenderMode.WorldSpace)
+                {
+                    canvas.gameObject.SetActive(false);
+                }
+            }
+        }
+
+        private void BuildCanvas()
+        {
+            var canvasGo = new GameObject("UiShellCanvas", typeof(RectTransform));
+            canvasGo.transform.SetParent(transform, false);
+
+            _canvas = canvasGo.AddComponent<Canvas>();
+            _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            _canvas.sortingOrder = 10;
+
+            var scaler = canvasGo.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = UiStyle.ReferenceResolution;
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+            scaler.matchWidthOrHeight = 0.5f;
+
+            canvasGo.AddComponent<GraphicRaycaster>();
+
+            RectTransform bar = UiStyle.CreateRect("StatusBar", canvasGo.transform);
+            bar.anchorMin = new Vector2(0f, 1f);
+            bar.anchorMax = new Vector2(1f, 1f);
+            bar.pivot = new Vector2(0.5f, 1f);
+            bar.offsetMin = new Vector2(Margin, -Margin - SettlementStatusBar.Height);
+            bar.offsetMax = new Vector2(-Margin, -Margin);
+            _statusBar = bar.gameObject.AddComponent<SettlementStatusBar>();
+            _statusBar.Build();
+
+            // Right column, from under the status bar to the bottom margin: Edicts above, Build below. Build
+            // takes its own height and Edicts takes what is left, scrolling its rows inside it, so neither
+            // is ever drawn over the other. Each keeps its own width against the right edge, and Build
+            // stays at the bottom when Edicts is hidden.
+            RectTransform right = UiStyle.CreateRect("RightColumn", canvasGo.transform);
+            right.anchorMin = new Vector2(1f, 0f);
+            right.anchorMax = new Vector2(1f, 1f);
+            right.pivot = new Vector2(1f, 1f);
+            right.offsetMin = new Vector2(-Margin - StyledEdictPanel.Width, Margin);
+            right.offsetMax = new Vector2(-Margin, -2f * Margin - SettlementStatusBar.Height);
+            VerticalLayoutGroup stack = UiStyle.AddVerticalStack(right.gameObject, 0f, Margin);
+            stack.childAlignment = TextAnchor.LowerRight;
+            stack.childControlWidth = false;
+            stack.childForceExpandWidth = false;
+
+            RectTransform panel = UiStyle.CreateRect("EdictPanel", right);
+            panel.sizeDelta = new Vector2(StyledEdictPanel.Width, 0f);
+            UiStyle.Size(panel.gameObject, -1f, -1f).flexibleHeight = 1f;
+            _edicts = panel.gameObject.AddComponent<StyledEdictPanel>();
+            _edicts.Build();
+
+            RectTransform build = UiStyle.CreateRect("BuildPanel", right);
+            build.sizeDelta = new Vector2(BuildPanel.Width, 0f);
+            _build = build.gameObject.AddComponent<BuildPanel>();
+            _build.Build();
+
+            // Left column: each panel takes its own height, the column stacks them.
+            RectTransform column = UiStyle.CreateRect("LeftColumn", canvasGo.transform);
+            column.anchorMin = new Vector2(0f, 1f);
+            column.anchorMax = new Vector2(0f, 1f);
+            column.pivot = new Vector2(0f, 1f);
+            column.anchoredPosition = new Vector2(Margin, -2f * Margin - SettlementStatusBar.Height);
+            column.sizeDelta = new Vector2(LeftColumnWidth, 0f);
+            UiStyle.AddVerticalStack(column.gameObject, 0f, Margin);
+            column.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            _time = UiStyle.CreateRect("TimeControls", column).gameObject.AddComponent<TimeControls>();
+            _time.Build();
+            _menu = UiStyle.CreateRect("GameMenu", column).gameObject.AddComponent<GameMenu>();
+            _menu.Build();
+            _picker = UiStyle.CreateRect("SettlementPicker", column).gameObject.AddComponent<SettlementPicker>();
+            _picker.Build();
+            _picker.gameObject.SetActive(false);
+
+            RectTransform inspector = UiStyle.CreateRect("CellInspector", canvasGo.transform);
+            inspector.anchorMin = Vector2.zero;
+            inspector.anchorMax = Vector2.zero;
+            inspector.pivot = Vector2.zero;
+            inspector.anchoredPosition = new Vector2(Margin, Margin);
+            inspector.sizeDelta = new Vector2(CellInspector.Width, 0f);
+            _inspector = inspector.gameObject.AddComponent<CellInspector>();
+            _inspector.Build();
+            _inspector.gameObject.SetActive(false);
+        }
+
+        /// <summary>
+        /// The scene carries an EventSystem, so this normally finds it. If it ever does not, buttons silently
+        /// stop clicking, so make one. <c>StandaloneInputModule</c> because the project's active input
+        /// handling is the legacy Input Manager (<c>activeInputHandler: 0</c>).
+        /// </summary>
+        private static void EnsureEventSystem()
+        {
+            if (FindAnyObjectByType<EventSystem>() != null) return;
+
+            var go = new GameObject("EventSystem");
+            go.AddComponent<EventSystem>();
+            go.AddComponent<StandaloneInputModule>();
+        }
+    }
+}

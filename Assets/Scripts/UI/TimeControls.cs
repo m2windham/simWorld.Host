@@ -1,0 +1,141 @@
+using System.Globalization;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace SimWorldHost.UI
+{
+    /// <summary>
+    /// Pause and three speeds. The whole of what this touches is one <see cref="ITickPacer"/>, which
+    /// <see cref="SimHarness"/> implements: whether the host asks for ticks, and how many per second.
+    /// Neither is simulation state, so the lever test is passed by construction. The core's own
+    /// <c>TickManager.CurTimeSpeed</c> is deliberately not used: the harness drives
+    /// <c>DoSingleTick</c> itself and never reads it, so setting it would change nothing the player sees.
+    ///
+    /// <para/>Speeds are multiples of the harness's own rate at bind time, in the core's own ratio
+    /// (<c>TickManager.TickRateMultiplier</c>: 1, 3, 6). Choosing a speed while paused resumes, as
+    /// RimWorld does. Keys: Space, 1, 2, 3 (handled by <see cref="UiShell"/>).
+    /// </summary>
+    public sealed class TimeControls : MonoBehaviour
+    {
+        public static readonly float[] SpeedMultipliers = { 1f, 3f, 6f };
+
+        private const float ButtonHeight = 28f;
+
+        private ITickPacer _pacer;
+        private float _baseRate;
+
+        private Text _pauseLabel;
+        private Image[] _speedFills;
+        private Text[] _speedLabels;
+        private Text _state;
+
+        /// <summary>The state as the status bar shows it.</summary>
+        public string StateLabel
+        {
+            get
+            {
+                if (_pacer == null) return string.Empty;
+                if (_pacer.Paused) return "Paused";
+                int speed = CurrentSpeed;
+                return speed >= 0
+                    ? "Speed " + (speed + 1).ToString(CultureInfo.InvariantCulture)
+                    : _pacer.TicksPerSecond.ToString("0", CultureInfo.InvariantCulture) + " ticks/s";
+            }
+        }
+
+        /// <summary>The index into <see cref="SpeedMultipliers"/> the pacer is running at, or -1 for a rate
+        /// set elsewhere (the inspector).</summary>
+        public int CurrentSpeed
+        {
+            get
+            {
+                if (_pacer == null) return -1;
+                for (int i = 0; i < SpeedMultipliers.Length; i++)
+                {
+                    if (Mathf.Approximately(_pacer.TicksPerSecond, _baseRate * SpeedMultipliers[i])) return i;
+                }
+                return -1;
+            }
+        }
+
+        /// <summary>Read-back of the drawn state label, for tests.</summary>
+        public string ShownState => _state != null ? _state.text : null;
+
+        /// <summary>Builds the row inside this GameObject's rect. Idempotent.</summary>
+        public void Build()
+        {
+            if (_state != null) return;
+
+            RectTransform inner = UiStyle.DecoratePanel(gameObject, UiStyle.PanelFill, fitContent: true);
+            HorizontalLayoutGroup run = UiStyle.AddHorizontalRun(inner.gameObject, UiStyle.Padding, UiStyle.Spacing);
+            int pad = Mathf.RoundToInt(UiStyle.Padding * 0.5f);
+            run.padding = new RectOffset(Mathf.RoundToInt(UiStyle.Padding), Mathf.RoundToInt(UiStyle.Padding), pad, pad);
+
+            Button pause = UiStyle.CreateButton("Pause", inner, UiStyle.Plank, UiStyle.Plaster, out _pauseLabel);
+            UiStyle.Size(pause.gameObject, 72f, ButtonHeight);
+            UiLever.Tag(pause, Lever.Pause);
+            pause.onClick.AddListener(TogglePause);
+
+            _speedFills = new Image[SpeedMultipliers.Length];
+            _speedLabels = new Text[SpeedMultipliers.Length];
+            for (int i = 0; i < SpeedMultipliers.Length; i++)
+            {
+                int speed = i; // captured per button
+                Button button = UiStyle.CreateButton("Speed" + (i + 1), inner, UiStyle.Thatch, UiStyle.TimberDark, out Text label);
+                label.text = (i + 1).ToString(CultureInfo.InvariantCulture);
+                UiStyle.Size(button.gameObject, 32f, ButtonHeight);
+                UiLever.Tag(button, Lever.TickRate);
+                button.onClick.AddListener(() => SetSpeed(speed));
+                _speedFills[i] = (Image)button.targetGraphic;
+                _speedLabels[i] = label;
+            }
+
+            _state = UiStyle.CreateText("State", inner, UiStyle.BodySize, UiStyle.Ink, FontStyle.Bold);
+            _state.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UiStyle.Size(_state.gameObject, 96f, ButtonHeight);
+        }
+
+        /// <summary>Attaches the pacer. Its current rate becomes speed 1.</summary>
+        public void Bind(ITickPacer pacer)
+        {
+            Build();
+            _pacer = pacer;
+            _baseRate = pacer != null ? pacer.TicksPerSecond : 0f;
+            gameObject.SetActive(pacer != null); // no pacer, no path: offer nothing
+            Render();
+        }
+
+        public void TogglePause()
+        {
+            if (_pacer == null) return;
+            _pacer.Paused = !_pacer.Paused;
+            Render();
+        }
+
+        /// <summary>Runs at <see cref="SpeedMultipliers"/>[<paramref name="speed"/>], resuming if paused.</summary>
+        public void SetSpeed(int speed)
+        {
+            if (_pacer == null || speed < 0 || speed >= SpeedMultipliers.Length) return;
+            _pacer.TicksPerSecond = _baseRate * SpeedMultipliers[speed];
+            _pacer.Paused = false;
+            Render();
+        }
+
+        /// <summary>Re-reads the pacer. Cheap; the shell calls it on each refresh in case the inspector
+        /// changed the harness.</summary>
+        public void Render()
+        {
+            if (_pacer == null) return;
+            _pauseLabel.text = _pacer.Paused ? "Play" : "Pause";
+            int current = _pacer.Paused ? -1 : CurrentSpeed;
+            for (int i = 0; i < _speedFills.Length; i++)
+            {
+                // The running speed is the dark button: plaster on plank is 5.02:1, where timber on copper
+                // would be 3.57:1, under AA at this size.
+                _speedFills[i].color = i == current ? UiStyle.Plank : UiStyle.Thatch;
+                _speedLabels[i].color = i == current ? UiStyle.Plaster : UiStyle.TimberDark;
+            }
+            _state.text = StateLabel;
+        }
+    }
+}
