@@ -32,6 +32,7 @@ import re
 import sys
 
 VARIANT_SUFFIX = re.compile(r"_[a-z]$")
+MASS_SUFFIX = "Mass"
 
 
 def find_core(explicit: "str | None") -> str:
@@ -69,17 +70,31 @@ def core_thing_defnames(core: str) -> "set[str]":
     names = set()
     for path in files:
         with open(path, encoding="utf-8") as f:
-            names.update(m.group(1).strip() for m in re.finditer(r"<defName>([^<]+)</defName>", f.read()))
+            names.update(
+                m.group(1).strip() for m in re.finditer(r"<defName>([^<]+)</defName>", f.read())
+            )
     return names
 
 
 def model_families() -> "dict[str, list[str]]":
     """Model files grouped by the defName they will be asked for, stripping the _a.._d variant suffix."""
-    families: "dict[str, list[str]]" = {}
+    families: dict[str, list[str]] = {}
     for path in sorted(glob.glob(os.path.join("Assets", "Resources", "Models", "*.fbx"))):
         stem = os.path.basename(path)[: -len(".fbx")]
         families.setdefault(VARIANT_SUFFIX.sub("", stem), []).append(os.path.basename(path))
     return families
+
+
+def is_drawn(family: str, defnames: "set[str]") -> bool:
+    """Whether the renderer will ever ask for this family.
+
+    Either a ThingDef carries the name, or the family is `<X>Mass` and `X` is a ThingDef: MapRenderer
+    draws `XMass` in place of `X` on a cell whose four orthogonal neighbours are also `X`
+    (MapRenderer.MassSuffix), so that family is reached through `X` although no def is named for it.
+    """
+    if family in defnames:
+        return True
+    return family.endswith(MASS_SUFFIX) and family[: -len(MASS_SUFFIX)] in defnames
 
 
 def main(argv: "list[str]") -> int:
@@ -92,10 +107,12 @@ def main(argv: "list[str]") -> int:
     defnames = core_thing_defnames(core)
     families = model_families()
     if not families:
-        raise SystemExit("No models found under Assets/Resources/Models/. Run from the repository root.")
+        raise SystemExit(
+            "No models found under Assets/Resources/Models/. Run from the repository root."
+        )
 
-    resolved = {k: v for k, v in families.items() if k in defnames}
-    orphaned = {k: v for k, v in families.items() if k not in defnames}
+    resolved = {k: v for k, v in families.items() if is_drawn(k, defnames)}
+    orphaned = {k: v for k, v in families.items() if not is_drawn(k, defnames)}
 
     print(f"Core:   {core}  ({len(defnames)} ThingDefs)")
     print(f"Models: {len(families)} families, {sum(len(v) for v in families.values())} files")
@@ -103,7 +120,9 @@ def main(argv: "list[str]") -> int:
 
     if orphaned:
         print("MODELS THAT RESOLVE TO NOTHING")
-        print("These load, pass a registry test, and are never drawn: no ThingDef carries the name.")
+        print(
+            "These load, pass a registry test, and are never drawn: no ThingDef carries the name."
+        )
         print()
         for family, files in sorted(orphaned.items()):
             print(f"  {family:20s}  {len(files)} file(s): {', '.join(files)}")
