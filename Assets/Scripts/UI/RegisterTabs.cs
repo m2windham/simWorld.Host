@@ -38,15 +38,22 @@ namespace SimWorldHost.UI
             UiStyle.Size(header.gameObject, -1f, 26f);
             UiStyle.CreateText("Title", header, UiStyle.TitleSize, UiStyle.HeaderInk, FontStyle.Bold).text = "Register";
 
-            RectTransform run = UiStyle.CreateRect("Tabs", inner);
-            HorizontalLayoutGroup layout = UiStyle.AddHorizontalRun(run.gameObject, UiStyle.Padding, UiStyle.Spacing);
-            layout.padding.top = layout.padding.bottom = Mathf.RoundToInt(UiStyle.Padding);
-            layout.childForceExpandWidth = true;
+            // Two rows of two: four labels at the smallest shipped size do not fit one row of the column.
+            RectTransform rows = UiStyle.CreateRect("Tabs", inner);
+            UiStyle.AddVerticalStack(rows.gameObject, UiStyle.Padding, UiStyle.Spacing);
+            Transform first = Run(rows);
+            Add(first, RegisterTab.Citizens, Lever.ViewRoster);
+            Add(first, RegisterTab.Work, Lever.ViewWorkPriorities);
+            Transform second = Run(rows);
+            Add(second, RegisterTab.Letters, Lever.ViewLetters);
+            Add(second, RegisterTab.Chronicle, Lever.ViewChronicle);
+        }
 
-            Add(run, RegisterTab.Citizens, Lever.ViewRoster);
-            Add(run, RegisterTab.Work, Lever.ViewWorkPriorities);
-            Add(run, RegisterTab.Letters, Lever.ViewLetters);
-            Add(run, RegisterTab.Chronicle, Lever.ViewChronicle);
+        private static Transform Run(Transform parent)
+        {
+            RectTransform run = UiStyle.CreateRect("Row", parent);
+            UiStyle.AddHorizontalRun(run.gameObject, 0f, UiStyle.Spacing).childForceExpandWidth = true;
+            return run;
         }
 
         private void Add(Transform run, RegisterTab tab, Lever lever)
