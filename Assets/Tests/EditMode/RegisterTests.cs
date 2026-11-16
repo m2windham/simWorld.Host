@@ -188,9 +188,36 @@ namespace SimWorldHost.Tests
         [TestCase(0, "Day 1, 0h")]
         [TestCase(2499, "Day 1, 0h")]
         [TestCase(60000 + 14 * 2500, "Day 2, 14h")]
-        public void ALettersDayIsCountedFromTheStart(int tick, string expected)
+        public void WithNoGameADayIsCountedFromTheStart(int tick, string expected)
         {
+            Assert.IsNull(Find.CurrentGame, "Precondition: no world in EditMode.");
             Assert.AreEqual(expected, LettersPanel.WhenText(tick));
+        }
+
+        [Test]
+        public void InAGameADateIsTheStatusBarsCalendar()
+        {
+            Assert.IsNull(Find.CurrentGame, "Precondition: no world in EditMode.");
+            try
+            {
+                UiShell shell = StartedShell(out int _);
+                GodViewSnapshot snapshot = GodViewSnapshot.Capture();
+                Assert.AreEqual(snapshot.DateTimeLabel, LettersPanel.WhenText(snapshot.TicksGame), "Now, dated both ways, reads the same.");
+                Assert.AreEqual(shell.StatusBar.ShownDate, LettersPanel.WhenText(snapshot.TicksGame));
+            }
+            finally
+            {
+                Find.Reset();
+            }
+        }
+
+        [Test]
+        public void TheWorkGridSaysWhatOnOffMeans()
+        {
+            UiShell shell = NewShell();
+            shell.RegisterTabs.Click(RegisterTab.Work);
+            Assert.AreEqual(WorkPrioritiesPanel.Legend, shell.Register.Work.ShownLegend);
+            StringAssert.Contains("(on/off): this citizen's work is only switched on and off, not ranked 1-4", WorkPrioritiesPanel.Legend);
         }
 
         [Test]

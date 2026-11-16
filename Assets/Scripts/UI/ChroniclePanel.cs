@@ -71,7 +71,7 @@ namespace SimWorldHost.UI
     [DisallowMultipleComponent]
     public sealed class ChroniclePanel : MonoBehaviour
     {
-        private const float WhenWidth = 110f;
+        private const float WhenWidth = 210f; // "Day 15 of Septober, 5500, 23h" on one line
 
         private readonly ChronicleFeed _feed = new ChronicleFeed();
         private readonly List<Row> _rows = new List<Row>();

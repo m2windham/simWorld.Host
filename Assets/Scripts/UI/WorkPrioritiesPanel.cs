@@ -42,6 +42,7 @@ namespace SimWorldHost.UI
         private RectTransform _grid;
         private RectTransform _headerRow;
         private Text _orders;
+        private Text _legend;
         private Text _barred;
         private GameObject _feedbackRow;
         private Text _feedback;
@@ -59,6 +60,12 @@ namespace SimWorldHost.UI
         public IReadOnlyList<string> ShownBarred => _shownBarred;
 
         public IReadOnlyList<string> ShownOrders => _shownOrders;
+
+        public string ShownLegend => _legend != null ? _legend.text : null;
+
+        /// <summary>The grid's key, in the core's words for <see cref="WorkPriorityRow.ManualPriorities"/>.</summary>
+        public const string Legend =
+            "1 is done first, blank is never. (on/off): this citizen's work is only switched on and off, not ranked 1-4; setting a number ranks it.";
 
         public string ShownFeedback => _feedbackRow != null && _feedbackRow.activeSelf ? _feedback.text : null;
 
@@ -124,6 +131,8 @@ namespace SimWorldHost.UI
             RectTransform top = UiStyle.CreateRect("Notes", transform);
             UiStyle.AddVerticalStack(top.gameObject, UiStyle.Padding, 2f);
             _orders = UiStyle.CreateText("StandingOrders", top, UiStyle.SmallSize, UiStyle.Ink);
+            _legend = UiStyle.CreateText("Legend", top, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Italic);
+            _legend.text = Legend;
             _feedbackRow = UiStyle.CreateText("Feedback", top, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Italic).gameObject;
             _feedback = _feedbackRow.GetComponent<Text>();
             _feedbackRow.SetActive(false);
@@ -131,7 +140,7 @@ namespace SimWorldHost.UI
             _grid = UiScroll.Create(transform, horizontal: true, padding: UiStyle.Padding, spacing: 1f);
             _headerRow = Row("Columns", _grid);
             Text corner = UiStyle.CreateText("Corner", _headerRow, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Bold);
-            corner.text = "1 first, blank never";
+            corner.text = "Citizen";
             corner.alignment = TextAnchor.LowerLeft;
             UiStyle.Size(corner.gameObject, NameWidth, HeaderHeight);
             UiStyle.Size(_headerRow.gameObject, -1f, HeaderHeight);

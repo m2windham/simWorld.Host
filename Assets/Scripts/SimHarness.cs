@@ -254,5 +254,18 @@ namespace SimWorldHost
             if (tm == null) return;
             for (int i = 0; i < ticks; i++) tm.DoSingleTick();
         }
+
+        /// <summary>
+        /// The calendar date and hour of a past game tick (a letter's arrival, a chronicle entry), in the form
+        /// <see cref="GodViewSnapshot.DateTimeLabel"/> gives for now: the core's own
+        /// <see cref="GenDate.DateFullStringAt"/> on the absolute tick, at longitude 0, as the snapshot does.
+        /// The seam hands out game ticks but not the game's start on the calendar, so the harness, the one
+        /// host class that holds the tick manager, adds it. Null with no game running.
+        /// </summary>
+        public static string DateTimeLabelAt(int ticksGame)
+        {
+            TickManager tm = Find.CurrentGame != null ? Find.TickManager : null;
+            return tm == null ? null : GenDate.DateFullStringAt(tm.GameStartAbsTick + (long)ticksGame, 0f);
+        }
     }
 }
