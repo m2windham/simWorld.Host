@@ -47,6 +47,12 @@ namespace SimWorldHost.UI
 
         /// <summary><see cref="GodViewSnapshot.CitizensOf"/>: the Citizens tab of the register reads the roster.</summary>
         ViewRoster,
+
+        /// <summary><see cref="GodViewSnapshot.WorkPrioritiesOf"/>: the Work tab reads the work table.</summary>
+        ViewWorkPriorities,
+
+        /// <summary><see cref="GodCommands.SetWorkPriority"/>.</summary>
+        SetWorkPriority,
     }
 
     /// <summary>
@@ -97,6 +103,8 @@ namespace SimWorldHost.UI
                 case Lever.MarkStockpile: return (typeof(MapCommands), nameof(MapCommands.MarkStockpile));
                 case Lever.MarkGrowingZone: return (typeof(MapCommands), nameof(MapCommands.MarkGrowingZone));
                 case Lever.ViewRoster: return (typeof(GodViewSnapshot), nameof(GodViewSnapshot.CitizensOf));
+                case Lever.ViewWorkPriorities: return (typeof(GodViewSnapshot), nameof(GodViewSnapshot.WorkPrioritiesOf));
+                case Lever.SetWorkPriority: return (typeof(GodCommands), nameof(GodCommands.SetWorkPriority));
                 default: throw new ArgumentOutOfRangeException(nameof(lever), lever, "No seam call for this lever.");
             }
         }

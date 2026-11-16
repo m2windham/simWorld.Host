@@ -1,0 +1,305 @@
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+using SimWorld.God.View;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace SimWorldHost.UI
+{
+    /// <summary>
+    /// The Work screen of the <see cref="RegisterWindow"/> (RimWorld's work tab): every work type a column,
+    /// every citizen a row (<see cref="GodViewSnapshot.WorkPrioritiesOf"/>), and in each cell the priority the
+    /// AI scans by. Clicking a cell asks <see cref="GodCommands.SetWorkPriority"/> for the next number,
+    /// 1 to 4 then never, and shows the core's answer verbatim.
+    ///
+    /// <para/><b>What outranks the grid is shown above it.</b> An edict in force asks for its work ahead of
+    /// every priority here (see <see cref="WorkPriorityTable"/>), so each one is listed with the core's own
+    /// reason. That reason is where the core says "nobody is allowed to do" an edict's work, so the player
+    /// sees the stall beside the grid that can lift it.
+    ///
+    /// <para/><b>Work a citizen cannot do has no control.</b> Its cell is a dash, and the lines under the grid
+    /// give the core's reason, verbatim, grouped by citizen and reason. A citizen whose work is only switched
+    /// on and off (<see cref="WorkPriorityRow.ManualPriorities"/> off) has their numbers drawn muted: the core
+    /// reads every enabled cell as 3 until a number is set.
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class WorkPrioritiesPanel : MonoBehaviour
+    {
+        private const float NameWidth = 140f;
+        private const float CellWidth = 42f;
+        private const float CellHeight = 24f;
+        private const float HeaderHeight = 40f;
+        private const string Dash = "—";
+
+        private readonly List<Line> _lines = new List<Line>();
+        private readonly List<Text> _headers = new List<Text>();
+        private readonly List<string> _shownRows = new List<string>();
+        private readonly List<string> _shownBarred = new List<string>();
+        private readonly List<string> _shownOrders = new List<string>();
+        private readonly StringBuilder _text = new StringBuilder(256);
+
+        private RectTransform _grid;
+        private RectTransform _headerRow;
+        private Text _orders;
+        private Text _barred;
+        private GameObject _feedbackRow;
+        private Text _feedback;
+        private int? _tile;
+
+        /// <summary>Rows as drawn: the name, then each cell's text, "|"-separated.</summary>
+        public IReadOnlyList<string> ShownRows => _shownRows;
+
+        /// <summary>The column headers as drawn.</summary>
+        public IEnumerable<string> ShownColumns
+        {
+            get { foreach (Text t in _headers) if (t.gameObject.activeSelf) yield return t.text; }
+        }
+
+        public IReadOnlyList<string> ShownBarred => _shownBarred;
+
+        public IReadOnlyList<string> ShownOrders => _shownOrders;
+
+        public string ShownFeedback => _feedbackRow != null && _feedbackRow.activeSelf ? _feedback.text : null;
+
+        // ---- the view model ----
+
+        /// <summary>What a click asks for next: 1, 2, 3, 4, then 0 (never), then 1 again.</summary>
+        public static int NextPriority(int priority) => priority >= WorkPriorityTable.LowestPriority ? 0 : priority + 1;
+
+        public static string CellText(WorkPriorityCell cell)
+        {
+            if (cell.Disabled) return Dash;
+            return cell.Priority == 0 ? "" : cell.Priority.ToString(CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>"Name cannot do A, B: reason" — one line per citizen and reason, in column order.</summary>
+        public static List<string> BarredLines(WorkPriorityTable table)
+        {
+            var lines = new List<string>();
+            var byReason = new List<(string reason, List<string> labels)>();
+            foreach (WorkPriorityRow row in table.Rows)
+            {
+                byReason.Clear();
+                for (int i = 0; i < row.Cells.Count; i++)
+                {
+                    WorkPriorityCell cell = row.Cells[i];
+                    if (!cell.Disabled) continue;
+                    string reason = cell.DisabledReason ?? "";
+                    int at = byReason.FindIndex(x => x.reason == reason);
+                    if (at < 0) { byReason.Add((reason, new List<string>())); at = byReason.Count - 1; }
+                    byReason[at].labels.Add(table.WorkTypes[i].Label);
+                }
+                foreach ((string reason, List<string> labels) in byReason) lines.Add(BarredLine(row.Name, labels, reason));
+            }
+            return lines;
+        }
+
+        public static string BarredLine(string name, IReadOnlyList<string> workLabels, string reason)
+        {
+            string line = name + " cannot do " + string.Join(", ", workLabels);
+            return string.IsNullOrEmpty(reason) ? line + "." : line + ": " + reason;
+        }
+
+        /// <summary>The edicts that stand above the grid: every one in force or suspended, with the core's reason.</summary>
+        public static List<string> StandingOrders(IReadOnlyList<EdictOption> edicts)
+        {
+            var lines = new List<string>();
+            foreach (EdictOption e in edicts)
+            {
+                if (e.Availability == EdictAvailability.Active || e.Availability == EdictAvailability.Suspended)
+                    lines.Add(e.Label + ": " + e.Reason);
+            }
+            return lines;
+        }
+
+        // ---- the screen ----
+
+        public void Build()
+        {
+            if (_grid != null) return;
+
+            UiStyle.AddVerticalStack(gameObject, 0f, 0f);
+
+            RectTransform top = UiStyle.CreateRect("Notes", transform);
+            UiStyle.AddVerticalStack(top.gameObject, UiStyle.Padding, 2f);
+            _orders = UiStyle.CreateText("StandingOrders", top, UiStyle.SmallSize, UiStyle.Ink);
+            _feedbackRow = UiStyle.CreateText("Feedback", top, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Italic).gameObject;
+            _feedback = _feedbackRow.GetComponent<Text>();
+            _feedbackRow.SetActive(false);
+
+            _grid = UiScroll.Create(transform, horizontal: true, padding: UiStyle.Padding, spacing: 1f);
+            _headerRow = Row("Columns", _grid);
+            Text corner = UiStyle.CreateText("Corner", _headerRow, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Bold);
+            corner.text = "1 first, blank never";
+            corner.alignment = TextAnchor.LowerLeft;
+            UiStyle.Size(corner.gameObject, NameWidth, HeaderHeight);
+            UiStyle.Size(_headerRow.gameObject, -1f, HeaderHeight);
+
+            RectTransform bottom = UiStyle.CreateRect("Barred", transform);
+            UiStyle.AddVerticalStack(bottom.gameObject, UiStyle.Padding, 0f);
+            _barred = UiStyle.CreateText("Lines", bottom, UiStyle.SmallSize, UiStyle.RefusalInk);
+        }
+
+        private static RectTransform Row(string name, Transform parent)
+        {
+            RectTransform row = UiStyle.CreateRect(name, parent);
+            HorizontalLayoutGroup run = UiStyle.AddHorizontalRun(row.gameObject, 0f, 2f);
+            run.childAlignment = TextAnchor.MiddleLeft;
+            return row;
+        }
+
+        /// <summary>Draws <paramref name="table"/> (null: no settlement open) and the edicts that outrank it.</summary>
+        public void Render(int? tile, WorkPriorityTable table, IReadOnlyList<EdictOption> edicts)
+        {
+            Build();
+            _tile = tile;
+            _shownRows.Clear();
+            _shownBarred.Clear();
+            _shownOrders.Clear();
+
+            _shownOrders.AddRange(StandingOrders(edicts));
+            _orders.text = _shownOrders.Count == 0
+                ? "No edict is in force; these priorities decide routine work."
+                : "Edicts in force come before these priorities:\n" + string.Join("\n", _shownOrders);
+
+            int columns = table != null ? table.WorkTypes.Count : 0;
+            while (_headers.Count < columns)
+            {
+                Text header = UiStyle.CreateText("Column", _headerRow, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Bold);
+                header.horizontalOverflow = HorizontalWrapMode.Overflow;
+                UiStyle.Size(header.gameObject, CellWidth, HeaderHeight);
+                _headers.Add(header);
+            }
+            for (int c = 0; c < _headers.Count; c++)
+            {
+                bool on = c < columns;
+                _headers[c].gameObject.SetActive(on);
+                if (!on) continue;
+                _headers[c].text = table.WorkTypes[c].LabelShort;
+                // Staggered, as RimWorld's work tab does, so short columns can carry longer names.
+                _headers[c].alignment = c % 2 == 0 ? TextAnchor.UpperCenter : TextAnchor.LowerCenter;
+            }
+
+            int rows = table != null ? table.Rows.Count : 0;
+            while (_lines.Count < rows) _lines.Add(CreateLine());
+            for (int r = 0; r < _lines.Count; r++)
+            {
+                Line line = _lines[r];
+                line.Root.SetActive(r < rows);
+                if (r < rows) Apply(line, table.Rows[r], table, columns);
+            }
+
+            _shownBarred.AddRange(table != null ? BarredLines(table) : new List<string>());
+            _barred.text = table == null ? "No settlement is open." : string.Join("\n", _shownBarred);
+            _barred.gameObject.SetActive(table == null || _shownBarred.Count > 0);
+        }
+
+        private void Apply(Line line, WorkPriorityRow row, WorkPriorityTable table, int columns)
+        {
+            line.ThingId = row.ThingId;
+            line.Name.text = row.ManualPriorities ? row.Name : row.Name + " (on/off)";
+            while (line.Cells.Count < columns) line.Cells.Add(CreateCell(line));
+
+            _text.Clear();
+            _text.Append(row.Name);
+            for (int c = 0; c < line.Cells.Count; c++)
+            {
+                Cell cell = line.Cells[c];
+                bool on = c < columns;
+                cell.Root.SetActive(on);
+                if (!on) continue;
+
+                WorkPriorityCell value = row.Cells[c];
+                cell.WorkType = table.WorkTypes[c].DefName;
+                cell.Priority = value.Priority;
+                cell.Label.text = CellText(value);
+                cell.Button.gameObject.SetActive(!value.Disabled);
+                cell.Dash.gameObject.SetActive(value.Disabled);
+                cell.Label.color = row.ManualPriorities ? UiStyle.TimberDark : UiStyle.MutedInk;
+                cell.Fill.color = value.Priority == 0 ? UiStyle.Plaster : UiStyle.Thatch;
+                _text.Append('|').Append(CellText(value));
+            }
+            _shownRows.Add(_text.ToString());
+        }
+
+        private Line CreateLine()
+        {
+            var line = new Line { Root = Row("Citizen", _grid).gameObject };
+            UiStyle.Size(line.Root, -1f, CellHeight);
+            line.Name = UiStyle.CreateText("Name", line.Root.transform, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Bold);
+            line.Name.verticalOverflow = VerticalWrapMode.Truncate;
+            UiStyle.Size(line.Name.gameObject, NameWidth, CellHeight);
+            return line;
+        }
+
+        private Cell CreateCell(Line line)
+        {
+            var cell = new Cell();
+            RectTransform root = UiStyle.CreateRect("Cell", line.Root.transform);
+            UiStyle.Size(root.gameObject, CellWidth, CellHeight);
+            cell.Root = root.gameObject;
+
+            cell.Button = UiStyle.CreateButton("Set", root, UiStyle.Thatch, UiStyle.TimberDark, out cell.Label);
+            UiStyle.Stretch((RectTransform)cell.Button.transform, 0f);
+            cell.Label.fontSize = UiStyle.SmallSize;
+            cell.Fill = (Image)cell.Button.targetGraphic;
+            UiLever.Tag(cell.Button, Lever.SetWorkPriority);
+            // One listener for the cell's lifetime; it reads whatever citizen and work the cell holds now.
+            cell.Button.onClick.AddListener(() => OnClicked(line, cell));
+
+            cell.Dash = UiStyle.CreateText("Barred", root, UiStyle.SmallSize, UiStyle.MutedInk);
+            cell.Dash.text = Dash;
+            cell.Dash.alignment = TextAnchor.MiddleCenter;
+            UiStyle.Stretch((RectTransform)cell.Dash.transform, 0f);
+            return cell;
+        }
+
+        private void OnClicked(Line line, Cell cell)
+        {
+            GodCommandResult result = GodCommands.SetWorkPriority(line.ThingId, cell.WorkType, NextPriority(cell.Priority));
+            _feedbackRow.SetActive(true);
+            _feedback.text = result.Reason;
+            _feedback.color = result.Outcome == GodCommandOutcome.Done ? UiStyle.Ink : UiStyle.RefusalInk;
+            if (_tile.HasValue) Render(_tile, GodViewSnapshot.WorkPrioritiesOf(_tile.Value), GodViewSnapshot.Capture().Edicts);
+        }
+
+        /// <summary>Clicks the cell for <paramref name="workTypeDefName"/> in the row of
+        /// <paramref name="citizenThingId"/>, as a player would. False when there is no such control.</summary>
+        public bool Click(int citizenThingId, string workTypeDefName)
+        {
+            foreach (Line line in _lines)
+            {
+                if (!line.Root.activeSelf || line.ThingId != citizenThingId) continue;
+                foreach (Cell cell in line.Cells)
+                {
+                    if (cell.Root.activeSelf && cell.WorkType == workTypeDefName && cell.Button.gameObject.activeSelf)
+                    {
+                        cell.Button.onClick.Invoke();
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private sealed class Line
+        {
+            public GameObject Root;
+            public Text Name;
+            public int ThingId;
+            public readonly List<Cell> Cells = new List<Cell>();
+        }
+
+        private sealed class Cell
+        {
+            public GameObject Root;
+            public Button Button;
+            public Image Fill;
+            public Text Label;
+            public Text Dash;
+            public string WorkType;
+            public int Priority;
+        }
+    }
+}

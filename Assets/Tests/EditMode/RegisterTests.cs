@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using SimWorld.God.View;
 using SimWorld.MindState;
@@ -79,6 +80,32 @@ namespace SimWorldHost.Tests
             Assert.AreEqual("and 7 more nobody is tracking individually", RosterPanel.FooterText(7));
         }
 
+        // ---- work grid view model ----
+
+        [TestCase(0, 1)]
+        [TestCase(1, 2)]
+        [TestCase(3, 4)]
+        [TestCase(4, 0)]
+        public void AClickAsksForTheNextPriorityThenNever(int now, int next)
+        {
+            Assert.AreEqual(WorkPriorityTable.LowestPriority, 4, "Precondition: the core ranks 1-4.");
+            Assert.AreEqual(next, WorkPrioritiesPanel.NextPriority(now));
+        }
+
+        [Test]
+        public void BarredWorkIsNamedWithTheCoresReasonVerbatim()
+        {
+            Assert.AreEqual("Ada cannot do Doctor, Art: Incapable of caring (trait).",
+                WorkPrioritiesPanel.BarredLine("Ada", new[] { "Doctor", "Art" }, "Incapable of caring (trait)."));
+            Assert.AreEqual("Ada cannot do Doctor.", WorkPrioritiesPanel.BarredLine("Ada", new[] { "Doctor" }, null));
+        }
+
+        [Test]
+        public void WithNoEdictInForceNothingStandsAboveTheGrid()
+        {
+            CollectionAssert.IsEmpty(WorkPrioritiesPanel.StandingOrders(GodViewSnapshot.Capture().Edicts));
+        }
+
         // ---- tabs ----
 
         [Test]
@@ -121,6 +148,44 @@ namespace SimWorldHost.Tests
                 CollectionAssert.AreEqual(expected, shell.Register.Roster.ShownRows);
                 StringAssert.StartsWith(roster.Citizens[0].Name + " | ", shell.Register.Roster.ShownRows[0], "Names verbatim.");
                 Assert.AreEqual(RosterPanel.FooterText(roster.UnlistedCohortPopulation), shell.Register.Roster.ShownFooter);
+            }
+            finally
+            {
+                Find.Reset();
+            }
+        }
+
+        [Test]
+        public void TheWorkGridIsTheSeamsTableAndAClickGoesThroughSetWorkPriority()
+        {
+            Assert.IsNull(Find.CurrentGame, "Precondition: no world in EditMode.");
+            try
+            {
+                UiShell shell = StartedShell(out int tile);
+                shell.RegisterTabs.Click(RegisterTab.Work);
+                WorkPrioritiesPanel work = shell.Register.Work;
+
+                WorkPriorityTable table = GodViewSnapshot.WorkPrioritiesOf(tile);
+                Assert.IsNotNull(table);
+                Assert.Greater(table.Rows.Count, 0);
+                var columns = new List<string>();
+                foreach (WorkTypeColumn c in table.WorkTypes) columns.Add(c.LabelShort);
+                CollectionAssert.AreEqual(columns, work.ShownColumns, "The seam's columns, in the seam's order.");
+                CollectionAssert.AreEqual(WorkPrioritiesPanel.BarredLines(table), work.ShownBarred);
+                Assert.AreEqual(table.Rows.Count, work.ShownRows.Count);
+
+                // The first cell the first citizen can do: one click asks the core for the next number.
+                WorkPriorityRow row = table.Rows[0];
+                int at = row.Cells.ToList().FindIndex(c => !c.Disabled);
+                Assert.GreaterOrEqual(at, 0, "Precondition: the first citizen can do some work.");
+                string workType = table.WorkTypes[at].DefName;
+                int asked = WorkPrioritiesPanel.NextPriority(row.Cells[at].Priority);
+
+                Assert.IsTrue(work.Click(row.ThingId, workType));
+                Assert.IsNotEmpty(work.ShownFeedback, "The core's answer is shown.");
+                WorkPriorityTable after = GodViewSnapshot.WorkPrioritiesOf(tile);
+                Assert.AreEqual(asked, after.Rows[0].Cells[at].Priority, "The click went through the core.");
+                StringAssert.Contains("|" + WorkPrioritiesPanel.CellText(after.Rows[0].Cells[at]), work.ShownRows[0]);
             }
             finally
             {

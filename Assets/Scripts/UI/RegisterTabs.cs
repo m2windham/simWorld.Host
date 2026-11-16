@@ -44,6 +44,7 @@ namespace SimWorldHost.UI
             layout.childForceExpandWidth = true;
 
             Add(run, RegisterTab.Citizens, Lever.ViewRoster);
+            Add(run, RegisterTab.Work, Lever.ViewWorkPriorities);
         }
 
         private void Add(Transform run, RegisterTab tab, Lever lever)

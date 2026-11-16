@@ -9,6 +9,7 @@ namespace SimWorldHost.UI
     {
         None,
         Citizens,
+        Work,
     }
 
     /// <summary>
@@ -25,10 +26,12 @@ namespace SimWorldHost.UI
     {
         private Text _title;
         private RosterPanel _roster;
+        private WorkPrioritiesPanel _work;
 
         public RegisterTab Open { get; private set; }
 
         public RosterPanel Roster => _roster;
+        public WorkPrioritiesPanel Work => _work;
 
         public string ShownTitle => _title != null && gameObject.activeSelf ? _title.text : null;
 
@@ -51,6 +54,8 @@ namespace SimWorldHost.UI
 
             _roster = Screen<RosterPanel>("Roster", body);
             _roster.Build();
+            _work = Screen<WorkPrioritiesPanel>("Work", body);
+            _work.Build();
 
             Show(RegisterTab.None);
         }
@@ -68,6 +73,7 @@ namespace SimWorldHost.UI
             Open = tab;
             gameObject.SetActive(tab != RegisterTab.None);
             _roster.gameObject.SetActive(tab == RegisterTab.Citizens);
+            _work.gameObject.SetActive(tab == RegisterTab.Work);
             _title.text = TitleFor(tab);
         }
 
@@ -79,6 +85,7 @@ namespace SimWorldHost.UI
             switch (tab)
             {
                 case RegisterTab.Citizens: return "Citizens";
+                case RegisterTab.Work: return "Work";
                 default: return "";
             }
         }
@@ -94,6 +101,9 @@ namespace SimWorldHost.UI
             {
                 case RegisterTab.Citizens:
                     _roster.Render(tile.HasValue ? GodViewSnapshot.CitizensOf(tile.Value) : null);
+                    break;
+                case RegisterTab.Work:
+                    _work.Render(tile, tile.HasValue ? GodViewSnapshot.WorkPrioritiesOf(tile.Value) : null, snapshot.Edicts);
                     break;
             }
         }
