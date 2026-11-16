@@ -42,6 +42,8 @@ namespace SimWorldHost.Tests
         [TestCase(EdictAvailability.RequiresLaterEra, EdictControl.None)]
         [TestCase(EdictAvailability.Obsolete, EdictControl.None)]
         [TestCase(EdictAvailability.NoSlotFree, EdictControl.None)]
+        [TestCase(EdictAvailability.NeedsSeatedOffice, EdictControl.None)]
+        [TestCase(EdictAvailability.Suspended, EdictControl.Rescind)]
         public void OnlyAcceptableOptionsGetAControl(EdictAvailability availability, EdictControl expected)
         {
             Assert.AreEqual(expected, StyledEdictPanel.ControlFor(availability));
@@ -52,7 +54,7 @@ namespace SimWorldHost.Tests
         {
             // A new EdictAvailability added in the core must land in one of the cases above on purpose.
             // This fails if the enum grows, so the mapping is reviewed rather than defaulted.
-            Assert.AreEqual(5, System.Enum.GetValues(typeof(EdictAvailability)).Length,
+            Assert.AreEqual(7, System.Enum.GetValues(typeof(EdictAvailability)).Length,
                 "EdictAvailability changed in the core: review StyledEdictPanel.ControlFor and the cases above.");
         }
 
@@ -77,6 +79,9 @@ namespace SimWorldHost.Tests
                         break;
                     case EdictAvailability.Active:
                         Assert.AreEqual("Rescind", control, $"'{option.DefName}' is in force.");
+                        break;
+                    case EdictAvailability.Suspended:
+                        Assert.AreEqual("Rescind", control, $"'{option.DefName}' is issued but suspended.");
                         break;
                     default:
                         refused++;

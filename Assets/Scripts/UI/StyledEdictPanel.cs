@@ -120,6 +120,8 @@ namespace SimWorldHost.UI
             {
                 case EdictAvailability.Available: return EdictControl.Issue;
                 case EdictAvailability.Active: return EdictControl.Rescind;
+                // Issued and holding its slot though out of force; rescinding frees the slot.
+                case EdictAvailability.Suspended: return EdictControl.Rescind;
                 default: return EdictControl.None;
             }
         }
