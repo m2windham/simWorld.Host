@@ -16,7 +16,8 @@ namespace SimWorldHost
     /// <see cref="WarmTick"/>, pauses it, and for ViewSize 6, 12, 30 and 60 on the pivot (100,0,100) settles
     /// 60 frames, samples 200 (render counters; wall-clock frame time; main-thread work timed in the player
     /// loop; FrameTimingManager render thread and GPU time; vsync off), writes one capture per ViewSize and a markdown table, then
-    /// quits. Built as a Release player (tools/unity/BuildPlayer.cs), which opens no player connection: the
+    /// quits. At ViewSize 6 and 12 it also writes <see cref="BurstCaptures"/> more captures, <see cref="BurstGap"/>
+    /// frames apart, after the timed frames, so swaying trees and their shadows can be compared frame to frame. Built as a Release player (tools/unity/BuildPlayer.cs), which opens no player connection: the
     /// timing comes from FrameTimingManager (needs PlayerSettings.enableFrameTimingStats), and a render
     /// counter that is not recorded in this build reads NaN rather than 0.
     /// </summary>
@@ -26,6 +27,9 @@ namespace SimWorldHost
         private const int SettleFrames = 60;
         private const int SampleFrames = 200;
         private const int WarmTick = 600;
+        private const float BurstMaxViewSize = 12f;
+        private const int BurstCaptures = 4;
+        private const int BurstGap = 3;
 
         private string _outDir;
         private string _label = "player";
@@ -36,6 +40,11 @@ namespace SimWorldHost
         private int _pausedAtTick;
         private int _step;
         private int _frame;
+        private int _burst;      // captures taken in the current burst; 0 when none is running
+        private int _burstFrame;
+        // ScreenCapture.CaptureScreenshot renders at the end of the frame it is called in, so the camera may only
+        // move to the next ViewSize on a later frame; moving it in the same frame captured the next zoom.
+        private bool _captured;
         private ProfilerRecorder _setPass, _tris;
         // Unity 6.5 has no single draw-call total: standard, instanced and SRP Batcher draws are separate counters.
         private readonly ProfilerRecorder[] _draws = new ProfilerRecorder[3];
@@ -132,6 +141,24 @@ namespace SimWorldHost
             }
             if (_frame <= SettleFrames) return;
 
+            if (_captured)
+            {
+                _captured = false;
+                NextStep();
+                return;
+            }
+
+            if (_burst > 0)
+            {
+                if (_frame - _burstFrame < BurstGap) return;
+                _burstFrame = _frame;
+                ScreenCapture.CaptureScreenshot(Path.Combine(_outDir, $"{_label}_vs{(int)ViewSizes[_step]}_b{_burst}.png"));
+                if (++_burst <= BurstCaptures) return;
+                _burst = 0;
+                _captured = true;
+                return;
+            }
+
             uint n = FrameTimingManager.GetLatestTimings(1, _timing);
             long draws = 0;
             foreach (ProfilerRecorder r in _draws) draws += r.LastValue;
@@ -148,7 +175,17 @@ namespace SimWorldHost
             _report.AppendLine($"| {vs} | {Pct(0, 0.5):0} | {Pct(1, 0.5):0} | {Pct(2, 0.5) / 1e6:0.00}M | {Pct(3, 0.5):0.00} ({Pct(3, 0.9):0.00}) | " +
                                $"{Pct(4, 0.5):0.00} ({Pct(4, 0.9):0.00}) | {Pct(6, 0.5):0.00} ({Pct(6, 0.9):0.00}) | {Pct(5, 0.5):0.00} ({Pct(5, 0.9):0.00}) |");
             ScreenCapture.CaptureScreenshot(Path.Combine(_outDir, $"{_label}_vs{vs}.png"));
+            if (ViewSizes[_step] <= BurstMaxViewSize)
+            {
+                _burst = 1;
+                _burstFrame = _frame;
+                return;
+            }
+            _captured = true;
+        }
 
+        private void NextStep()
+        {
             _step++;
             if (_step < ViewSizes.Length) { Begin(); return; }
 

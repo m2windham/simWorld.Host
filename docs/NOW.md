@@ -152,6 +152,35 @@ Rock masses are cells wide, so they keep visible shadows at any of these. Levers
 `shadowDistance` that ends just past the ground (about 560-600 instead of 700), a smaller
 `CameraDistance` so the distance can shrink with it, or a 4096 map.
 
+**Shadow map 4096 (step 7, 2026-11-16).** Three ways to keep tree shadows were measured against the
+current setting (one cascade, `shadowDistance` 700, 2048), each in its own headless-built Release player
+with the SDF poplars from the method spike standing in for the approved SDF trees (soft round crowns).
+GPU ms, median; same pivot and frames as above, one or two testhost processes, no Editor open:
+
+| Variant | VS6 | VS12 | VS30 | VS60 | Poplar shadows at VS6/12 | VS60 far edge |
+| :--- | -: | -: | -: | -: | :--- | :--- |
+| Current: 700, 2048 | 2.76 | 3.20 | 4.44 | 5.45 | faint blurred blobs | ok |
+| (a) `shadowDistance` 600, 2048 | 2.76 | 3.22 | 4.49 | 5.46 | as faint as current | shadows fade out over the top third of the frame |
+| (b) 700, **4096** | 2.79 | 3.27 | 4.58 | 5.63 | crisp crown shadows | ok |
+| (c) 700, 2 cascades split 0.8 | 3.03 | 3.62 | 5.13 | 6.28 | still blurred | ok; 30% more draw calls |
+
+(a) fails: at pitch 30 the ground at the top of a ViewSize 60 frame is about 600 units from the camera,
+inside the last fifth of the distance where URP fades shadows out. (c) cannot help much: with the
+camera 500 units off the ground both cascades enclose most of the empty depth in front of it, and the
+second cascade draws every caster again. (b) is the cheapest that passes, so the URP asset now uses
+4096. Shimmer: four captures 3 frames apart at ViewSize 6 and 12 under sway (`FrameCostProbe` burst)
+change by 0.07-0.45 mean grey per frame at every setting, 4096 included; the crisper shadows move with
+the crowns and do not flicker. With the shipped poplars (fixed probe, below) 4096 costs +0.02, +0.07,
++0.14, +0.22 ms at ViewSize 6, 12, 30, 60 (2048: 2.71, 3.01, 3.99, 4.70; 4096: 2.73, 3.08, 4.13, 4.92).
+Captures: `docs/baseline/fidelity/2026-11-16_shadow{2048,4096}_sdf_vs{6,12,60}.png`.
+
+**Player captures before 2026-11-16 are labelled one zoom low.** `FrameCostProbe` moved the camera to
+the next ViewSize in the frame it took the capture in, and a capture renders at the end of its frame,
+so `*_player_vs6.png` shows ViewSize 12, `_vs12` shows 30 and `_vs30` shows 60 (`_vs60` is right).
+That covers `2026-11-15_{baseline,terrain}_player_vs*.png` and `2026-11-15_merged_player_vs12.png`
+(which shows ViewSize 30). The timings were never affected: sampling ends before the capture. Fixed:
+the camera now moves one frame later.
+
 **Far LOD by zoom (step 5).** A model may ship a cheaper mesh in `Resources/ModelsFar/` under its own
 name; above ViewSize 20 `MapRenderer` draws that instead (convention in CLAUDE.md §0). Measured with the
 4,096-triangle headroom poplars as the model and the 1,024-triangle ones as its far LOD (Release player,
