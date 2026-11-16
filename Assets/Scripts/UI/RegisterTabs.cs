@@ -45,6 +45,7 @@ namespace SimWorldHost.UI
 
             Add(run, RegisterTab.Citizens, Lever.ViewRoster);
             Add(run, RegisterTab.Work, Lever.ViewWorkPriorities);
+            Add(run, RegisterTab.Letters, Lever.ViewLetters);
         }
 
         private void Add(Transform run, RegisterTab tab, Lever lever)
@@ -77,6 +78,20 @@ namespace SimWorldHost.UI
             return true;
         }
 
+        /// <summary>Puts the number of letters on the stack on the Letters tab, so news is seen with the
+        /// window closed: "Letters 3", or just "Letters" with none.</summary>
+        public void ShowLetterCount(int count)
+        {
+            foreach (Tab tab in _tabs)
+            {
+                if (tab.Which != RegisterTab.Letters || tab.Count == count) continue;
+                tab.Count = count;
+                tab.Label.text = count > 0
+                    ? RegisterWindow.TitleFor(RegisterTab.Letters) + " " + count.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    : RegisterWindow.TitleFor(RegisterTab.Letters);
+            }
+        }
+
         /// <summary>Recolours the row for the window's open tab.</summary>
         public void ShowOpen()
         {
@@ -95,6 +110,7 @@ namespace SimWorldHost.UI
             public Image Fill;
             public Text Label;
             public Button Button;
+            public int Count;
         }
     }
 }

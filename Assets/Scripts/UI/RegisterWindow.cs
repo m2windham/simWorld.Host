@@ -10,6 +10,7 @@ namespace SimWorldHost.UI
         None,
         Citizens,
         Work,
+        Letters,
     }
 
     /// <summary>
@@ -27,11 +28,13 @@ namespace SimWorldHost.UI
         private Text _title;
         private RosterPanel _roster;
         private WorkPrioritiesPanel _work;
+        private LettersPanel _letters;
 
         public RegisterTab Open { get; private set; }
 
         public RosterPanel Roster => _roster;
         public WorkPrioritiesPanel Work => _work;
+        public LettersPanel Letters => _letters;
 
         public string ShownTitle => _title != null && gameObject.activeSelf ? _title.text : null;
 
@@ -56,6 +59,8 @@ namespace SimWorldHost.UI
             _roster.Build();
             _work = Screen<WorkPrioritiesPanel>("Work", body);
             _work.Build();
+            _letters = Screen<LettersPanel>("Letters", body);
+            _letters.Build();
 
             Show(RegisterTab.None);
         }
@@ -74,6 +79,7 @@ namespace SimWorldHost.UI
             gameObject.SetActive(tab != RegisterTab.None);
             _roster.gameObject.SetActive(tab == RegisterTab.Citizens);
             _work.gameObject.SetActive(tab == RegisterTab.Work);
+            _letters.gameObject.SetActive(tab == RegisterTab.Letters);
             _title.text = TitleFor(tab);
         }
 
@@ -86,6 +92,7 @@ namespace SimWorldHost.UI
             {
                 case RegisterTab.Citizens: return "Citizens";
                 case RegisterTab.Work: return "Work";
+                case RegisterTab.Letters: return "Letters";
                 default: return "";
             }
         }
@@ -104,6 +111,9 @@ namespace SimWorldHost.UI
                     break;
                 case RegisterTab.Work:
                     _work.Render(tile, tile.HasValue ? GodViewSnapshot.WorkPrioritiesOf(tile.Value) : null, snapshot.Edicts);
+                    break;
+                case RegisterTab.Letters:
+                    _letters.Render(snapshot.Letters, snapshot.PendingLetters);
                     break;
             }
         }

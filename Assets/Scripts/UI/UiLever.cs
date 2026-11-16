@@ -56,6 +56,15 @@ namespace SimWorldHost.UI
 
         /// <summary><see cref="GodViewSnapshot.Alerts"/>: an alert chip opens the core's explanation.</summary>
         ViewAlerts,
+
+        /// <summary><see cref="GodViewSnapshot.Letters"/>: the Letters tab reads the letter feed.</summary>
+        ViewLetters,
+
+        /// <summary><see cref="GodCommands.DismissLetter"/>.</summary>
+        DismissLetter,
+
+        /// <summary><see cref="GodCommands.ResolveLetterChoice"/>.</summary>
+        ResolveLetterChoice,
     }
 
     /// <summary>
@@ -109,6 +118,9 @@ namespace SimWorldHost.UI
                 case Lever.ViewWorkPriorities: return (typeof(GodViewSnapshot), nameof(GodViewSnapshot.WorkPrioritiesOf));
                 case Lever.SetWorkPriority: return (typeof(GodCommands), nameof(GodCommands.SetWorkPriority));
                 case Lever.ViewAlerts: return (typeof(GodViewSnapshot), nameof(GodViewSnapshot.Alerts));
+                case Lever.ViewLetters: return (typeof(GodViewSnapshot), nameof(GodViewSnapshot.Letters));
+                case Lever.DismissLetter: return (typeof(GodCommands), nameof(GodCommands.DismissLetter));
+                case Lever.ResolveLetterChoice: return (typeof(GodCommands), nameof(GodCommands.ResolveLetterChoice));
                 default: throw new ArgumentOutOfRangeException(nameof(lever), lever, "No seam call for this lever.");
             }
         }

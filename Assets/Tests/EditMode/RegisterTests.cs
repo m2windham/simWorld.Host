@@ -183,6 +183,26 @@ namespace SimWorldHost.Tests
             Assert.GreaterOrEqual(window.yMin, canvas.rect.yMin, "The window ends on the screen.");
         }
 
+        // ---- letters ----
+
+        [TestCase(0, "Day 1, 0h")]
+        [TestCase(2499, "Day 1, 0h")]
+        [TestCase(60000 + 14 * 2500, "Day 2, 14h")]
+        public void ALettersDayIsCountedFromTheStart(int tick, string expected)
+        {
+            Assert.AreEqual(expected, LettersPanel.WhenText(tick));
+        }
+
+        [Test]
+        public void TheLettersTabCarriesTheCount()
+        {
+            UiShell shell = NewShell();
+            shell.RegisterTabs.ShowLetterCount(3);
+            CollectionAssert.Contains(shell.RegisterTabs.ShownTabs, "Letters 3");
+            shell.RegisterTabs.ShowLetterCount(0);
+            CollectionAssert.Contains(shell.RegisterTabs.ShownTabs, "Letters");
+        }
+
         // ---- tabs ----
 
         [Test]
@@ -263,6 +283,38 @@ namespace SimWorldHost.Tests
                 WorkPriorityTable after = GodViewSnapshot.WorkPrioritiesOf(tile);
                 Assert.AreEqual(asked, after.Rows[0].Cells[at].Priority, "The click went through the core.");
                 StringAssert.Contains("|" + WorkPrioritiesPanel.CellText(after.Rows[0].Cells[at]), work.ShownRows[0]);
+            }
+            finally
+            {
+                Find.Reset();
+            }
+        }
+
+        [Test]
+        public void LettersAreTheSeamsFeedNewestFirstAndDismissGoesThroughTheCore()
+        {
+            Assert.IsNull(Find.CurrentGame, "Precondition: no world in EditMode.");
+            try
+            {
+                UiShell shell = StartedShell(out int _);
+                shell.RegisterTabs.Click(RegisterTab.Letters);
+                LettersPanel panel = shell.Register.Letters;
+
+                GodViewSnapshot snapshot = GodViewSnapshot.Capture();
+                List<LetterView> ordered = LettersPanel.NewestFirst(snapshot.Letters);
+                Assert.AreEqual(ordered.Count, panel.ShownRows.Count);
+                for (int i = 0; i < ordered.Count; i++)
+                {
+                    StringAssert.StartsWith(ordered[i].Label + " | " + LettersPanel.WhenText(ordered[i].ArrivalTick) + " | ", panel.ShownRows[i]);
+                    if (ordered[i].IsChoice) Assert.IsFalse(panel.ClickDismiss(ordered[i].LetterID), "A question has no Dismiss.");
+                }
+
+                LetterView news = ordered.Find(l => !l.IsChoice);
+                if (news == null) Assert.Inconclusive("The new game had no plain letter; Dismiss was not exercised.");
+                Assert.IsTrue(panel.ClickDismiss(news.LetterID));
+                Assert.IsNotEmpty(panel.ShownFeedback, "The core's answer is shown.");
+                Assert.IsFalse(GodViewSnapshot.Capture().Letters.Any(l => l.LetterID == news.LetterID), "The core took it off the stack.");
+                Assert.AreEqual(ordered.Count - 1, panel.ShownRows.Count, "And the screen no longer shows it.");
             }
             finally
             {

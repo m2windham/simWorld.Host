@@ -184,6 +184,7 @@ namespace SimWorldHost.UI
 
             _alerts.Render(snapshot.ContentLoaded ? snapshot.Alerts : System.Array.Empty<AlertView>(),
                 snapshot.ContentLoaded ? snapshot.FocusedSettlementTile : null);
+            _tabs.ShowLetterCount(snapshot.ContentLoaded ? snapshot.Letters.Count : 0);
             _register.Render(snapshot);
         }
 
