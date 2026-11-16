@@ -24,6 +24,11 @@ namespace SimWorldHost
     /// frames apart, after the timed frames, so swaying trees and their shadows can be compared frame to frame. Built as a Release player (tools/unity/BuildPlayer.cs), which opens no player connection: the
     /// timing comes from FrameTimingManager (needs PlayerSettings.enableFrameTimingStats), and a render
     /// counter that is not recorded in this build reads NaN rather than 0.
+    /// Launched with <c>-batchmode</c> (never <c>-nographics</c>, which drops the GPU device) the player opens no
+    /// window at all: the probe then renders the camera into a <see cref="BatchWidth"/> x <see cref="BatchHeight"/>
+    /// RenderTexture, renders it itself every frame (batchmode renders no camera on its own) and reads captures
+    /// back from it (ScreenCapture needs a window), so batchmode captures
+    /// show the world without the screen-space UI.
     /// </summary>
     public sealed class FrameCostProbe : MonoBehaviour
     {
@@ -33,6 +38,8 @@ namespace SimWorldHost
         private const int WarmTick = 600;
         private const float BurstMaxViewSize = 12f;
         private const int BurstCaptures = 4;
+        private const int BatchWidth = 1176;
+        private const int BatchHeight = 591;
         private int _burstGap = 3;
 
         private string _outDir;
@@ -52,6 +59,9 @@ namespace SimWorldHost
         // ScreenCapture.CaptureScreenshot renders at the end of the frame it is called in, so the camera may only
         // move to the next ViewSize on a later frame; moving it in the same frame captured the next zoom.
         private bool _captured;
+        private RenderTexture _target;   // batchmode only: the camera's render target, read back for captures
+        private Texture2D _readback;
+        private Camera _view;
         private ProfilerRecorder _setPass, _tris;
         // Unity 6.5 has no single draw-call total: standard, instanced and SRP Batcher draws are separate counters.
         private readonly ProfilerRecorder[] _draws = new ProfilerRecorder[3];
@@ -131,9 +141,10 @@ namespace SimWorldHost
             _draws[2] = ProfilerRecorder.StartNew(ProfilerCategory.Render, "SRP Batcher Draw Calls Count");
             _setPass = ProfilerRecorder.StartNew(ProfilerCategory.Render, "SetPass Calls Count");
             _tris = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Triangles Count");
-            _report.AppendLine($"# Frame cost: {_label} (player, {Application.version}, {SystemInfo.graphicsDeviceName})");
+            string kind = Application.isBatchMode ? "batchmode player" : "player";
+            _report.AppendLine($"# Frame cost: {_label} ({kind}, {Application.version}, {SystemInfo.graphicsDeviceName})");
             _report.AppendLine();
-            _report.AppendLine($"Pivot ({_pivot.x},0,{_pivot.z}), sim paused at tick ~{_warmTick}, {Screen.width}x{Screen.height}, {SettleFrames} settle + {SampleFrames} sampled frames per ViewSize. Medians (p90).");
+            _report.AppendLine($"Pivot ({_pivot.x},0,{_pivot.z}), sim paused at tick ~{_warmTick}, {(Application.isBatchMode ? $"{BatchWidth}x{BatchHeight} RenderTexture, no UI" : $"{Screen.width}x{Screen.height}")}, {SettleFrames} settle + {SampleFrames} sampled frames per ViewSize. Medians (p90).");
             _report.AppendLine();
             _report.AppendLine("| ViewSize | Draw calls | SetPass | Triangles | Frame ms | CPU main work ms | CPU render ms | GPU ms |");
             _report.AppendLine("| -: | -: | -: | -: | -: | -: | -: | -: |");
@@ -145,6 +156,15 @@ namespace SimWorldHost
             if (_cam == null) _cam = FindAnyObjectByType<IsoCamera>();
             if (_harness == null) _harness = FindAnyObjectByType<SimHarness>();
             if (_renderer == null || _cam == null || _harness == null || !_renderer.HasScene) return;
+            if (Application.isBatchMode && _target == null)
+            {
+                _target = new RenderTexture(BatchWidth, BatchHeight, 24);
+                _readback = new Texture2D(BatchWidth, BatchHeight, TextureFormat.RGB24, false);
+                _view = _cam.GetComponent<Camera>();
+                _view.targetTexture = _target;
+            }
+            // A batchmode player renders no camera by itself; render this one here, inside the timed main-thread work.
+            if (_view != null) _view.Render();
 
             FrameTimingManager.CaptureFrameTimings();
             _frame++;
@@ -178,7 +198,7 @@ namespace SimWorldHost
             {
                 if (_frame - _burstFrame < _burstGap) return;
                 _burstFrame = _frame;
-                ScreenCapture.CaptureScreenshot(Path.Combine(_outDir, $"{_label}_vs{(int)_viewSizes[_step]}_b{_burst}.png"));
+                Capture(Path.Combine(_outDir, $"{_label}_vs{(int)_viewSizes[_step]}_b{_burst}.png"));
                 if (++_burst <= BurstCaptures) return;
                 _burst = 0;
                 _captured = true;
@@ -193,14 +213,16 @@ namespace SimWorldHost
             _series[2].Add(_tris.Valid ? _tris.LastValue : double.NaN);
             _series[3].Add(Time.unscaledDeltaTime * 1000.0);
             _series[4].Add(_lastWorkMs);  // the previous frame's, complete; this one's is still running
-            _series[6].Add(n > 0 ? _timing[0].cpuRenderThreadFrameTime : double.NaN);
-            _series[5].Add(n > 0 ? _timing[0].gpuFrameTime : double.NaN);
+            // A batchmode player presents nothing and FrameTimingManager reports 0 for both; NaN keeps that out of the table.
+            bool timed = n > 0 && _target == null;
+            _series[6].Add(timed ? _timing[0].cpuRenderThreadFrameTime : double.NaN);
+            _series[5].Add(timed ? _timing[0].gpuFrameTime : double.NaN);
             if (_series[0].Count < SampleFrames) return;
 
             int vs = (int)_viewSizes[_step];
             _report.AppendLine($"| {vs} | {Pct(0, 0.5):0} | {Pct(1, 0.5):0} | {Pct(2, 0.5) / 1e6:0.00}M | {Pct(3, 0.5):0.00} ({Pct(3, 0.9):0.00}) | " +
                                $"{Pct(4, 0.5):0.00} ({Pct(4, 0.9):0.00}) | {Pct(6, 0.5):0.00} ({Pct(6, 0.9):0.00}) | {Pct(5, 0.5):0.00} ({Pct(5, 0.9):0.00}) |");
-            ScreenCapture.CaptureScreenshot(Path.Combine(_outDir, $"{_label}_vs{vs}.png"));
+            Capture(Path.Combine(_outDir, $"{_label}_vs{vs}.png"));
             if (_viewSizes[_step] <= BurstMaxViewSize)
             {
                 _burst = 1;
@@ -208,6 +230,16 @@ namespace SimWorldHost
                 return;
             }
             _captured = true;
+        }
+
+        // In batchmode the target holds this frame's render, made above in LateUpdate.
+        private void Capture(string path)
+        {
+            if (_target == null) { ScreenCapture.CaptureScreenshot(path); return; }
+            RenderTexture.active = _target;
+            _readback.ReadPixels(new Rect(0, 0, BatchWidth, BatchHeight), 0, 0);
+            RenderTexture.active = null;
+            File.WriteAllBytes(path, _readback.EncodeToPNG());
         }
 
         private void NextStep()
@@ -243,6 +275,7 @@ namespace SimWorldHost
             foreach (ProfilerRecorder r in _draws) r.Dispose();
             _setPass.Dispose();
             _tris.Dispose();
+            if (_target != null) _target.Release();
         }
     }
 }
