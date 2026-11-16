@@ -65,6 +65,7 @@ namespace SimWorldHost.UI
         private BuildPanel _build;
         private RegisterTabs _tabs;
         private RegisterWindow _register;
+        private AlertsStrip _alerts;
         private GameObject _rightColumn;
         private Camera _camera;
         private float _nextRefresh;
@@ -82,6 +83,7 @@ namespace SimWorldHost.UI
         public BuildPanel BuildPanel => _build;
         public RegisterTabs RegisterTabs => _tabs;
         public RegisterWindow Register => _register;
+        public AlertsStrip Alerts => _alerts;
 
         /// <summary>How old the inspector's values may get while a cell stays selected.</summary>
         public float InspectorRefreshSeconds => _inspectorRefreshSeconds;
@@ -180,6 +182,8 @@ namespace SimWorldHost.UI
             // Nothing selected, nothing to inspect: the panel is hidden rather than left as an empty box.
             if (!UiSelection.SelectedCell.HasValue) _inspector.gameObject.SetActive(false);
 
+            _alerts.Render(snapshot.ContentLoaded ? snapshot.Alerts : System.Array.Empty<AlertView>(),
+                snapshot.ContentLoaded ? snapshot.FocusedSettlementTile : null);
             _register.Render(snapshot);
         }
 
@@ -433,10 +437,22 @@ namespace SimWorldHost.UI
             register.anchorMin = Vector2.zero;
             register.anchorMax = Vector2.one;
             register.offsetMin = new Vector2(2f * Margin + LeftColumnWidth, Margin);
-            register.offsetMax = new Vector2(-Margin, -2f * Margin - SettlementStatusBar.Height);
+            register.offsetMax = new Vector2(-Margin, -3f * Margin - SettlementStatusBar.Height - AlertsStrip.Height);
             _register = register.gameObject.AddComponent<RegisterWindow>();
             _register.Build();
             _tabs.Bind(_register, RegisterChanged);
+
+            // The alerts strip: under the status bar, between the two columns. Built after the window so an
+            // opened explanation hangs over it.
+            RectTransform alerts = UiStyle.CreateRect("AlertsStrip", canvasGo.transform);
+            alerts.anchorMin = new Vector2(0f, 1f);
+            alerts.anchorMax = new Vector2(1f, 1f);
+            alerts.pivot = new Vector2(0.5f, 1f);
+            alerts.offsetMin = new Vector2(2f * Margin + LeftColumnWidth, -2f * Margin - SettlementStatusBar.Height - AlertsStrip.Height);
+            alerts.offsetMax = new Vector2(-2f * Margin - StyledEdictPanel.Width, -2f * Margin - SettlementStatusBar.Height);
+            _alerts = alerts.gameObject.AddComponent<AlertsStrip>();
+            _alerts.Build();
+            _alerts.gameObject.SetActive(false);
         }
 
         /// <summary>

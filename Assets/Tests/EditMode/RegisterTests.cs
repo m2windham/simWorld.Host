@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using SimWorld.Alerts;
 using SimWorld.God.View;
 using SimWorld.MindState;
 using SimWorld.Sim;
@@ -106,6 +107,82 @@ namespace SimWorldHost.Tests
             CollectionAssert.IsEmpty(WorkPrioritiesPanel.StandingOrders(GodViewSnapshot.Capture().Edicts));
         }
 
+        // ---- alerts ----
+
+        [TestCase(1000f, 3, 3)]
+        [TestCase(530f, 3, 3)]
+        [TestCase(530f, 4, 2)]
+        [TestCase(100f, 2, 0)]
+        public void ChipsThatDoNotFitAreCountedInAMoreChip(float width, int count, int shown)
+        {
+            Assert.AreEqual(shown, AlertsStrip.Fitting(width, count));
+        }
+
+        [Test]
+        public void CriticalAlertsAreRedHighOnesCopperTheRestThatch()
+        {
+            Assert.AreEqual(UiStyle.RoofTile, AlertsStrip.Colours(AlertPriority.Critical).fill);
+            Assert.AreEqual(UiStyle.Copper, AlertsStrip.Colours(AlertPriority.High).fill);
+            Assert.AreEqual(UiStyle.Thatch, AlertsStrip.Colours(AlertPriority.Medium).fill);
+        }
+
+        [Test]
+        public void TheStripShowsTheFocusedSettlementsAlertsAsTheSeamGivesThem()
+        {
+            Assert.IsNull(Find.CurrentGame, "Precondition: no world in EditMode.");
+            try
+            {
+                UiShell shell = StartedShell(out int tile);
+                List<AlertView> mine = AlertsStrip.ForSettlement(GodViewSnapshot.Capture().Alerts, tile);
+                foreach (AlertView a in mine) Assert.AreEqual(tile, a.SettlementTile);
+
+                var labels = new List<string>();
+                foreach (AlertView a in mine) labels.Add(a.Label);
+                Assert.AreEqual(mine.Count > 0, shell.Alerts.gameObject.activeSelf, "On screen exactly when an alert is up.");
+                if (mine.Count == 0)
+                {
+                    Assert.Inconclusive("No alert was up on the new settlement; the chip path was not exercised.");
+                }
+                CollectionAssert.IsSubsetOf(shell.Alerts.ShownChips, labels);
+                Assert.AreEqual(labels.GetRange(0, shell.Alerts.ShownChips.Count), shell.Alerts.ShownChips, "The core's labels, in the core's order.");
+
+                Assert.IsTrue(shell.Alerts.Toggle(mine[0].DefName));
+                Assert.AreEqual(mine[0].Explanation, shell.Alerts.ShownExplanation, "The explanation, verbatim.");
+                shell.Alerts.Toggle(mine[0].DefName);
+                Assert.IsNull(shell.Alerts.ShownExplanation);
+            }
+            finally
+            {
+                Find.Reset();
+            }
+        }
+
+        [TestCase(1280f, 720f)]
+        [TestCase(1176f, 591f)]
+        public void TheStripAndTheWindowSitBetweenTheColumnsUnderTheStatusBar(float screenWidth, float screenHeight)
+        {
+            UiShell shell = NewShell();
+            RectTransform canvas = CanvasFor(shell, screenWidth, screenHeight);
+            shell.Alerts.gameObject.SetActive(true);
+            Canvas.ForceUpdateCanvases();
+
+            Rect strip = RectIn(canvas, shell.Alerts.transform);
+            Rect bar = RectIn(canvas, shell.StatusBar.transform);
+            Rect left = RectIn(canvas, shell.transform.Find("UiShellCanvas/LeftColumn"));
+            Rect edicts = RectIn(canvas, shell.Edicts.transform);
+            Assert.LessOrEqual(strip.yMax, bar.yMin, "The strip is under the status bar.");
+            Assert.GreaterOrEqual(strip.xMin, left.xMax, "The strip is right of the left column.");
+            Assert.LessOrEqual(strip.xMax, edicts.xMin, "The strip is left of the edicts.");
+            Assert.Greater(strip.width, 0f);
+
+            shell.RegisterTabs.Click(RegisterTab.Citizens);
+            Canvas.ForceUpdateCanvases();
+            Rect window = RectIn(canvas, shell.Register.transform);
+            Assert.LessOrEqual(window.yMax, strip.yMin, "The window starts under the strip.");
+            Assert.GreaterOrEqual(window.xMin, left.xMax, "The window is right of the left column.");
+            Assert.GreaterOrEqual(window.yMin, canvas.rect.yMin, "The window ends on the screen.");
+        }
+
         // ---- tabs ----
 
         [Test]
@@ -194,6 +271,27 @@ namespace SimWorldHost.Tests
         }
 
         // ---- helpers ----
+
+        /// <summary>As UiPlayableTests: the shell's canvas laid out for a screen of the given size.</summary>
+        private static RectTransform CanvasFor(UiShell shell, float screenWidth, float screenHeight)
+        {
+            Canvas canvas = shell.GetComponentInChildren<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+            Vector2 reference = UiStyle.ReferenceResolution;
+            float scale = Mathf.Sqrt(screenWidth / reference.x * (screenHeight / reference.y));
+            var rect = (RectTransform)canvas.transform;
+            rect.sizeDelta = new Vector2(screenWidth, screenHeight) / scale;
+            return rect;
+        }
+
+        private static Rect RectIn(RectTransform space, Transform panel)
+        {
+            var corners = new Vector3[4];
+            ((RectTransform)panel).GetWorldCorners(corners);
+            Vector3 min = space.InverseTransformPoint(corners[0]);
+            Vector3 max = space.InverseTransformPoint(corners[2]);
+            return Rect.MinMaxRect(min.x, min.y, max.x, max.y);
+        }
 
         private UiShell NewShell()
         {

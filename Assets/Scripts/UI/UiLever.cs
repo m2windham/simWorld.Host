@@ -53,6 +53,9 @@ namespace SimWorldHost.UI
 
         /// <summary><see cref="GodCommands.SetWorkPriority"/>.</summary>
         SetWorkPriority,
+
+        /// <summary><see cref="GodViewSnapshot.Alerts"/>: an alert chip opens the core's explanation.</summary>
+        ViewAlerts,
     }
 
     /// <summary>
@@ -105,6 +108,7 @@ namespace SimWorldHost.UI
                 case Lever.ViewRoster: return (typeof(GodViewSnapshot), nameof(GodViewSnapshot.CitizensOf));
                 case Lever.ViewWorkPriorities: return (typeof(GodViewSnapshot), nameof(GodViewSnapshot.WorkPrioritiesOf));
                 case Lever.SetWorkPriority: return (typeof(GodCommands), nameof(GodCommands.SetWorkPriority));
+                case Lever.ViewAlerts: return (typeof(GodViewSnapshot), nameof(GodViewSnapshot.Alerts));
                 default: throw new ArgumentOutOfRangeException(nameof(lever), lever, "No seam call for this lever.");
             }
         }
