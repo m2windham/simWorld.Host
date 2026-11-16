@@ -28,7 +28,10 @@ namespace SimWorldHost
     /// window at all: the probe then renders the camera into a <see cref="BatchWidth"/> x <see cref="BatchHeight"/>
     /// RenderTexture, renders it itself every frame (batchmode renders no camera on its own) and reads captures
     /// back from it (ScreenCapture needs a window), so batchmode captures
-    /// show the world without the screen-space UI.
+    /// show the world without the screen-space UI, unless <c>-framecost-ui</c> asks for it: then a UI-only
+    /// camera draws the shell's canvas into the same target for each capture (never on a timed frame), and
+    /// <c>-framecost-tabs citizens,work,...</c> also opens each register tab in turn, after the ViewSizes,
+    /// for one capture each at the first ViewSize.
     /// </summary>
     public sealed class FrameCostProbe : MonoBehaviour
     {
@@ -63,6 +66,15 @@ namespace SimWorldHost
         private RenderTexture _target;   // batchmode only: the camera's render target, read back for captures
         private Texture2D _readback;
         private Camera _view;
+        private bool _withUi;
+        private Camera _uiCam;
+        private Canvas _uiCanvas;
+        private RenderTexture _uiTarget;
+        private Texture2D _uiReadback;
+        private UI.RegisterTab[] _tabs = System.Array.Empty<UI.RegisterTab>();
+        private int _tabStep = -1;
+        private bool _tabClicked;
+        private const int TabFrames = 10;
         private ProfilerRecorder _setPass, _tris;
         // Unity 6.5 has no single draw-call total: standard, instanced and SRP Batcher draws are separate counters.
         private readonly ProfilerRecorder[] _draws = new ProfilerRecorder[3];
@@ -115,6 +127,13 @@ namespace SimWorldHost
                 probe._viewSizes = System.Array.ConvertAll(args[v + 1].Split(','), x => float.Parse(x, CultureInfo.InvariantCulture));
             int g = System.Array.IndexOf(args, "-framecost-burstgap");
             if (g >= 0 && g + 1 < args.Length) probe._burstGap = int.Parse(args[g + 1], CultureInfo.InvariantCulture);
+            probe._withUi = System.Array.IndexOf(args, "-framecost-ui") >= 0;
+            int tb = System.Array.IndexOf(args, "-framecost-tabs");
+            if (tb >= 0 && tb + 1 < args.Length)
+            {
+                probe._tabs = System.Array.ConvertAll(args[tb + 1].Split(','), x => (UI.RegisterTab)System.Enum.Parse(typeof(UI.RegisterTab), x, true));
+                probe._withUi = true;
+            }
             int p = System.Array.IndexOf(args, "-framecost-pivot");
             if (p >= 0 && p + 1 < args.Length)
             {
@@ -163,12 +182,18 @@ namespace SimWorldHost
                 _readback = new Texture2D(BatchWidth, BatchHeight, TextureFormat.RGB24, false);
                 _view = _cam.GetComponent<Camera>();
                 _view.targetTexture = _target;
+                if (_withUi) AttachUi();
             }
             // A batchmode player renders no camera by itself; render this one here, inside the timed main-thread work.
             if (_view != null) _view.Render();
 
             FrameTimingManager.CaptureFrameTimings();
             _frame++;
+            if (_tabStep >= 0)
+            {
+                TabStep();
+                return;
+            }
             if (!_warm)
             {
                 // Only a raised tick changes the speed, so the default run stays exactly as it was measured.
@@ -242,6 +267,7 @@ namespace SimWorldHost
             RenderTexture.active = _target;
             _readback.ReadPixels(new Rect(0, 0, BatchWidth, BatchHeight), 0, 0);
             RenderTexture.active = null;
+            if (_uiCam != null) DrawUiOver();
             File.WriteAllBytes(path, _readback.EncodeToPNG());
         }
 
@@ -255,11 +281,84 @@ namespace SimWorldHost
             return sb.Length > 0 ? sb.ToString() : "none";
         }
 
+        // The UI drawn into its own transparent target and laid over the world capture here, on the CPU: a second
+        // URP camera into the world's target clears it whatever its clear flags say. UI blending onto transparent
+        // black leaves colour premultiplied by alpha and alpha squared, so the world shows through by 1 - sqrt(a).
+        private void DrawUiOver()
+        {
+            // Rows the shell made since the last capture start on the default layer; the UI camera sees one.
+            foreach (Transform t in _uiCanvas.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = _uiCam.gameObject.layer;
+            _uiCam.Render();
+            RenderTexture.active = _uiTarget;
+            _uiReadback.ReadPixels(new Rect(0, 0, BatchWidth, BatchHeight), 0, 0);
+            RenderTexture.active = null;
+
+            Color32[] world = _readback.GetPixels32();
+            Color32[] ui = _uiReadback.GetPixels32();
+            for (int i = 0; i < world.Length; i++)
+            {
+                float keep = 1f - Mathf.Sqrt(ui[i].a / 255f);
+                world[i].r = (byte)Mathf.Min(255f, ui[i].r + world[i].r * keep);
+                world[i].g = (byte)Mathf.Min(255f, ui[i].g + world[i].g * keep);
+                world[i].b = (byte)Mathf.Min(255f, ui[i].b + world[i].b * keep);
+            }
+            _readback.SetPixels32(world);
+        }
+
+        // The shell's overlay canvas is never drawn in batchmode; it gets a camera of its own, with no
+        // post-processing (the tilt-shift would blur the panels), drawn only when a capture is taken.
+        private void AttachUi()
+        {
+            UI.UiShell shell = FindAnyObjectByType<UI.UiShell>();
+            if (shell == null) return;
+            _uiCanvas = shell.GetComponentInChildren<Canvas>();
+            int layer = LayerMask.NameToLayer("UI");
+            var go = new GameObject("FrameCostUiCamera") { layer = layer };
+            _uiCam = go.AddComponent<Camera>();
+            _uiCam.enabled = false;
+            _uiCam.clearFlags = CameraClearFlags.SolidColor;
+            _uiCam.backgroundColor = new Color(0f, 0f, 0f, 0f);
+            _uiCam.cullingMask = 1 << layer;
+            _uiTarget = new RenderTexture(BatchWidth, BatchHeight, 24, RenderTextureFormat.ARGB32);
+            _uiReadback = new Texture2D(BatchWidth, BatchHeight, TextureFormat.RGBA32, false);
+            _uiCam.targetTexture = _uiTarget;
+            _uiCanvas.renderMode = RenderMode.ScreenSpaceCamera;
+            _uiCanvas.worldCamera = _uiCam;
+            _uiCanvas.planeDistance = 1f;
+        }
+
+        // After the ViewSizes: each requested register tab, opened as a click would, captured TabFrames later.
+        private void TabStep()
+        {
+            if (_frame % TabFrames != 0) return;
+            UI.UiShell shell = FindAnyObjectByType<UI.UiShell>();
+            if (_tabClicked)
+            {
+                Capture(Path.Combine(_outDir, $"{_label}_tab_{_tabs[_tabStep].ToString().ToLowerInvariant()}.png"));
+                _tabClicked = false;
+                if (++_tabStep >= _tabs.Length) Finish();
+                return;
+            }
+            shell.RegisterTabs.Click(_tabs[_tabStep]);
+            _tabClicked = true;
+        }
+
         private void NextStep()
         {
             _step++;
             if (_step < _viewSizes.Length) { Begin(); return; }
+            if (_tabs.Length > 0 && _tabStep < 0)
+            {
+                _cam.ViewSize = _viewSizes[0];
+                _tabStep = 0;
+                _frame = 0;
+                return;
+            }
+            Finish();
+        }
 
+        private void Finish()
+        {
             _report.AppendLine();
             _report.AppendLine($"Paused at tick {_pausedAtTick}.");
             _report.AppendLine();
@@ -291,6 +390,7 @@ namespace SimWorldHost
             _setPass.Dispose();
             _tris.Dispose();
             if (_target != null) _target.Release();
+            if (_uiTarget != null) _uiTarget.Release();
         }
     }
 }
