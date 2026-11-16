@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using SimWorld.Map.View;
@@ -12,8 +13,10 @@ namespace SimWorldHost
     /// <summary>
     /// The frame-cost measurement of docs/NOW.md ("Fidelity lane") for a standalone player, where the
     /// Editor-side <c>tools/unity/FrameCost.cs</c> cannot run. Inert unless the player is launched with
-    /// <c>-framecost &lt;outDir&gt; [-framecost-label &lt;label&gt;]</c>; then it runs the sim to tick
-    /// <see cref="WarmTick"/>, pauses it, and for ViewSize 6, 12, 30 and 60 on the pivot (100,0,100) settles
+    /// <c>-framecost &lt;outDir&gt; [-framecost-label &lt;label&gt;] [-framecost-tick &lt;tick&gt;] [-framecost-pivot &lt;x,z&gt;]</c>;
+    /// then it runs the sim to tick <see cref="WarmTick"/> (or the given tick, at the fastest speed so a built
+    /// compound is minutes away, not an hour), pauses it, and for ViewSize 6, 12, 30 and 60 on the pivot
+    /// (100,0,100, or the given cell) settles
     /// 60 frames, samples 200 (render counters; wall-clock frame time; main-thread work timed in the player
     /// loop; FrameTimingManager render thread and GPU time; vsync off), writes one capture per ViewSize and a markdown table, then
     /// quits. At ViewSize 6 and 12 it also writes <see cref="BurstCaptures"/> more captures, <see cref="BurstGap"/>
@@ -33,6 +36,9 @@ namespace SimWorldHost
 
         private string _outDir;
         private string _label = "player";
+        private int _warmTick = WarmTick;
+        private Vector3 _pivot = new Vector3(100f, 0f, 100f);
+        private bool _sped;
         private IsoCamera _cam;
         private MapRenderer _renderer;
         private SimHarness _harness;
@@ -90,6 +96,14 @@ namespace SimWorldHost
             probe._outDir = args[i + 1];
             int l = System.Array.IndexOf(args, "-framecost-label");
             if (l >= 0 && l + 1 < args.Length) probe._label = args[l + 1];
+            int t = System.Array.IndexOf(args, "-framecost-tick");
+            if (t >= 0 && t + 1 < args.Length) probe._warmTick = int.Parse(args[t + 1], CultureInfo.InvariantCulture);
+            int p = System.Array.IndexOf(args, "-framecost-pivot");
+            if (p >= 0 && p + 1 < args.Length)
+            {
+                string[] xz = args[p + 1].Split(',');
+                probe._pivot = new Vector3(float.Parse(xz[0], CultureInfo.InvariantCulture), 0f, float.Parse(xz[1], CultureInfo.InvariantCulture));
+            }
         }
 
         private static PlayerLoopSystem[] Splice(PlayerLoopSystem[] systems, int at, PlayerLoopSystem added)
@@ -113,7 +127,7 @@ namespace SimWorldHost
             _tris = ProfilerRecorder.StartNew(ProfilerCategory.Render, "Triangles Count");
             _report.AppendLine($"# Frame cost: {_label} (player, {Application.version}, {SystemInfo.graphicsDeviceName})");
             _report.AppendLine();
-            _report.AppendLine($"Pivot (100,0,100), sim paused at tick ~{WarmTick}, {Screen.width}x{Screen.height}, {SettleFrames} settle + {SampleFrames} sampled frames per ViewSize. Medians (p90).");
+            _report.AppendLine($"Pivot ({_pivot.x},0,{_pivot.z}), sim paused at tick ~{_warmTick}, {Screen.width}x{Screen.height}, {SettleFrames} settle + {SampleFrames} sampled frames per ViewSize. Medians (p90).");
             _report.AppendLine();
             _report.AppendLine("| ViewSize | Draw calls | SetPass | Triangles | Frame ms | CPU main work ms | CPU render ms | GPU ms |");
             _report.AppendLine("| -: | -: | -: | -: | -: | -: | -: | -: |");
@@ -130,9 +144,15 @@ namespace SimWorldHost
             _frame++;
             if (!_warm)
             {
+                // Only a raised tick changes the speed, so the default run stays exactly as it was measured.
+                if (!_sped && _warmTick > WarmTick)
+                {
+                    UI.UiShell shell = FindAnyObjectByType<UI.UiShell>();
+                    if (shell != null) { shell.TimeControls.SetSpeed(2); _sped = true; }
+                }
                 if (_frame % 15 != 0) return;
                 int tick = MapViewSnapshot.Capture().TicksGame;
-                if (tick < WarmTick) return;
+                if (tick < _warmTick) return;
                 _harness.Paused = true;
                 _pausedAtTick = tick;
                 _warm = true;
@@ -197,7 +217,7 @@ namespace SimWorldHost
 
         private void Begin()
         {
-            _cam.Pivot = new Vector3(100f, 0f, 100f);
+            _cam.Pivot = _pivot;
             _cam.ViewSize = ViewSizes[_step];
             _frame = 0;
             foreach (List<double> s in _series) s.Clear();
