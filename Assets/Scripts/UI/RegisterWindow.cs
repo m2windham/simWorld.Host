@@ -11,6 +11,7 @@ namespace SimWorldHost.UI
         Citizens,
         Work,
         Letters,
+        Chronicle,
     }
 
     /// <summary>
@@ -29,12 +30,14 @@ namespace SimWorldHost.UI
         private RosterPanel _roster;
         private WorkPrioritiesPanel _work;
         private LettersPanel _letters;
+        private ChroniclePanel _chronicle;
 
         public RegisterTab Open { get; private set; }
 
         public RosterPanel Roster => _roster;
         public WorkPrioritiesPanel Work => _work;
         public LettersPanel Letters => _letters;
+        public ChroniclePanel Chronicle => _chronicle;
 
         public string ShownTitle => _title != null && gameObject.activeSelf ? _title.text : null;
 
@@ -61,6 +64,8 @@ namespace SimWorldHost.UI
             _work.Build();
             _letters = Screen<LettersPanel>("Letters", body);
             _letters.Build();
+            _chronicle = Screen<ChroniclePanel>("Chronicle", body);
+            _chronicle.Build();
 
             Show(RegisterTab.None);
         }
@@ -80,6 +85,7 @@ namespace SimWorldHost.UI
             _roster.gameObject.SetActive(tab == RegisterTab.Citizens);
             _work.gameObject.SetActive(tab == RegisterTab.Work);
             _letters.gameObject.SetActive(tab == RegisterTab.Letters);
+            _chronicle.gameObject.SetActive(tab == RegisterTab.Chronicle);
             _title.text = TitleFor(tab);
         }
 
@@ -93,6 +99,7 @@ namespace SimWorldHost.UI
                 case RegisterTab.Citizens: return "Citizens";
                 case RegisterTab.Work: return "Work";
                 case RegisterTab.Letters: return "Letters";
+                case RegisterTab.Chronicle: return "Chronicle";
                 default: return "";
             }
         }
@@ -114,6 +121,9 @@ namespace SimWorldHost.UI
                     break;
                 case RegisterTab.Letters:
                     _letters.Render(snapshot.Letters, snapshot.PendingLetters);
+                    break;
+                case RegisterTab.Chronicle:
+                    _chronicle.Render(snapshot.TicksGame);
                     break;
             }
         }

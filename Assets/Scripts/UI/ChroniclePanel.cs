@@ -1,0 +1,158 @@
+using System.Collections.Generic;
+using SimWorld.God.View;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace SimWorldHost.UI
+{
+    /// <summary>One chronicle entry as the screen keeps it: the tick, the core's words, and whether the core
+    /// thought it worth remembering (<see cref="ChronicleLine.IsMoment"/>).</summary>
+    public readonly struct ChronicleEntryText
+    {
+        public ChronicleEntryText(int tick, string text, bool isMoment)
+        {
+            Tick = tick;
+            Text = text;
+            IsMoment = isMoment;
+        }
+
+        public int Tick { get; }
+        public string Text { get; }
+        public bool IsMoment { get; }
+    }
+
+    /// <summary>
+    /// The chronicle as a feed (<see cref="GodViewSnapshot.ChronicleSince"/>): it remembers the last tick it
+    /// took and asks only for what came after, keeping the newest <see cref="Capacity"/> entries. A clock that
+    /// runs backwards (a new game, a load) starts the feed over, as does <see cref="Reset"/>.
+    /// </summary>
+    public sealed class ChronicleFeed
+    {
+        public const int Capacity = 100;
+
+        private readonly List<ChronicleEntryText> _entries = new List<ChronicleEntryText>(Capacity);
+
+        /// <summary>The tick of the newest entry taken, -1 for none: what <see cref="GodViewSnapshot.ChronicleSince"/> is asked with.</summary>
+        public int LastTick { get; private set; } = -1;
+
+        /// <summary>Oldest first.</summary>
+        public IReadOnlyList<ChronicleEntryText> Entries => _entries;
+
+        public void Reset()
+        {
+            _entries.Clear();
+            LastTick = -1;
+        }
+
+        /// <summary>Starts over if the game's clock (<paramref name="ticksGame"/>) is behind the feed.</summary>
+        public void Follow(int ticksGame)
+        {
+            if (ticksGame < LastTick) Reset();
+        }
+
+        public void Append(int tick, string text, bool isMoment)
+        {
+            _entries.Add(new ChronicleEntryText(tick, text, isMoment));
+            if (tick > LastTick) LastTick = tick;
+            if (_entries.Count > Capacity) _entries.RemoveRange(0, _entries.Count - Capacity);
+        }
+
+        public void Append(IReadOnlyList<ChronicleLine> lines)
+        {
+            foreach (ChronicleLine line in lines) Append(line.Tick, line.Text, line.IsMoment);
+        }
+    }
+
+    /// <summary>
+    /// The Chronicle screen of the <see cref="RegisterWindow"/>: the civilization's history as the core wrote
+    /// it, newest first, each line with its day. Moments, the entries the core judged worth remembering, are
+    /// in bold. Read only while the screen is open, from where it left off (<see cref="ChronicleFeed"/>).
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class ChroniclePanel : MonoBehaviour
+    {
+        private const float WhenWidth = 110f;
+
+        private readonly ChronicleFeed _feed = new ChronicleFeed();
+        private readonly List<Row> _rows = new List<Row>();
+        private readonly List<string> _shown = new List<string>();
+        private RectTransform _list;
+        private Text _empty;
+
+        public ChronicleFeed Feed => _feed;
+
+        /// <summary>Rows as drawn, newest first: "when | text".</summary>
+        public IReadOnlyList<string> ShownRows => _shown;
+
+        public void Build()
+        {
+            if (_list != null) return;
+            UiStyle.AddVerticalStack(gameObject, 0f, 0f);
+            _list = UiScroll.Create(transform, horizontal: false, padding: UiStyle.Padding, spacing: UiStyle.Spacing);
+            _empty = UiStyle.CreateText("Empty", _list, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Italic);
+            _empty.text = "Nothing has been recorded yet.";
+        }
+
+        /// <summary>Takes what is new since the feed's last tick and draws the feed.</summary>
+        public void Render(int ticksGame)
+        {
+            Build();
+            _feed.Follow(ticksGame);
+            _feed.Append(GodViewSnapshot.ChronicleSince(_feed.LastTick));
+            Draw();
+        }
+
+        public void Reset() => _feed.Reset();
+
+        private void Draw()
+        {
+            _shown.Clear();
+            IReadOnlyList<ChronicleEntryText> entries = _feed.Entries;
+            _empty.gameObject.SetActive(entries.Count == 0);
+            while (_rows.Count < entries.Count) _rows.Add(CreateRow());
+
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                Row row = _rows[i];
+                row.Root.SetActive(i < entries.Count);
+                if (i >= entries.Count) continue;
+
+                ChronicleEntryText entry = entries[entries.Count - 1 - i];
+                if (row.Tick != entry.Tick || !ReferenceEquals(row.Source, entry.Text))
+                {
+                    row.Tick = entry.Tick;
+                    row.Source = entry.Text;
+                    row.When.text = LettersPanel.WhenText(entry.Tick);
+                    row.Text.text = entry.Text;
+                }
+                row.Text.fontStyle = entry.IsMoment ? FontStyle.Bold : FontStyle.Normal;
+                _shown.Add(row.When.text + " | " + entry.Text);
+            }
+        }
+
+        private Row CreateRow()
+        {
+            var row = new Row { Tick = int.MinValue };
+            RectTransform root = UiStyle.CreateRect("Entry", _list);
+            HorizontalLayoutGroup run = UiStyle.AddHorizontalRun(root.gameObject, 0f, UiStyle.Padding);
+            run.childAlignment = TextAnchor.UpperLeft;
+            row.Root = root.gameObject;
+            row.When = UiStyle.CreateText("When", root, UiStyle.SmallSize, UiStyle.MutedInk);
+            row.When.alignment = TextAnchor.UpperLeft;
+            UiStyle.Size(row.When.gameObject, WhenWidth, -1f);
+            row.Text = UiStyle.CreateText("Text", root, UiStyle.SmallSize, UiStyle.Ink);
+            row.Text.alignment = TextAnchor.UpperLeft;
+            UiStyle.Size(row.Text.gameObject, -1f, -1f).flexibleWidth = 1f;
+            return row;
+        }
+
+        private sealed class Row
+        {
+            public GameObject Root;
+            public Text When;
+            public Text Text;
+            public int Tick;
+            public string Source;
+        }
+    }
+}

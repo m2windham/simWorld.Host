@@ -224,6 +224,8 @@ namespace SimWorldHost.UI
 
             ClearSelection();
             if (_build.Active) _build.EndMode();
+            // Another game's history: the feed starts over from it.
+            _register.Chronicle.Reset();
         }
 
         /// <summary>Selects the cell <paramref name="ray"/> meets on the focused map, or clears the selection

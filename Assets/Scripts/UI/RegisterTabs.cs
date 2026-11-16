@@ -46,6 +46,7 @@ namespace SimWorldHost.UI
             Add(run, RegisterTab.Citizens, Lever.ViewRoster);
             Add(run, RegisterTab.Work, Lever.ViewWorkPriorities);
             Add(run, RegisterTab.Letters, Lever.ViewLetters);
+            Add(run, RegisterTab.Chronicle, Lever.ViewChronicle);
         }
 
         private void Add(Transform run, RegisterTab tab, Lever lever)

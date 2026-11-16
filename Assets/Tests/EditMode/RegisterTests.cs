@@ -203,6 +203,31 @@ namespace SimWorldHost.Tests
             CollectionAssert.Contains(shell.RegisterTabs.ShownTabs, "Letters");
         }
 
+        // ---- chronicle feed ----
+
+        [Test]
+        public void TheFeedAsksFromItsLastTickAndKeepsTheNewest()
+        {
+            var feed = new ChronicleFeed();
+            Assert.AreEqual(-1, feed.LastTick, "A new feed asks for everything still held.");
+            for (int i = 0; i < ChronicleFeed.Capacity + 5; i++) feed.Append(i * 10, "entry " + i, i % 7 == 0);
+            Assert.AreEqual(ChronicleFeed.Capacity, feed.Entries.Count);
+            Assert.AreEqual("entry 5", feed.Entries[0].Text, "The oldest fall off first.");
+            Assert.AreEqual((ChronicleFeed.Capacity + 4) * 10, feed.LastTick);
+        }
+
+        [Test]
+        public void AClockThatRunsBackwardsStartsTheFeedOver()
+        {
+            var feed = new ChronicleFeed();
+            feed.Append(500, "a", false);
+            feed.Follow(600);
+            Assert.AreEqual(1, feed.Entries.Count, "Time moving on keeps the feed.");
+            feed.Follow(100);
+            Assert.AreEqual(0, feed.Entries.Count, "A new game or a load: another history.");
+            Assert.AreEqual(-1, feed.LastTick);
+        }
+
         // ---- tabs ----
 
         [Test]
@@ -315,6 +340,33 @@ namespace SimWorldHost.Tests
                 Assert.IsNotEmpty(panel.ShownFeedback, "The core's answer is shown.");
                 Assert.IsFalse(GodViewSnapshot.Capture().Letters.Any(l => l.LetterID == news.LetterID), "The core took it off the stack.");
                 Assert.AreEqual(ordered.Count - 1, panel.ShownRows.Count, "And the screen no longer shows it.");
+            }
+            finally
+            {
+                Find.Reset();
+            }
+        }
+
+        [Test]
+        public void TheChronicleIsTheSeamsHistoryNewestFirst()
+        {
+            Assert.IsNull(Find.CurrentGame, "Precondition: no world in EditMode.");
+            try
+            {
+                UiShell shell = StartedShell(out int _);
+                shell.RegisterTabs.Click(RegisterTab.Chronicle);
+                ChroniclePanel panel = shell.Register.Chronicle;
+
+                IReadOnlyList<ChronicleLine> all = GodViewSnapshot.ChronicleSince(-1);
+                if (all.Count == 0) Assert.Inconclusive("The new game had recorded nothing; the feed was not exercised.");
+                int listed = System.Math.Min(all.Count, ChronicleFeed.Capacity);
+                Assert.AreEqual(listed, panel.ShownRows.Count);
+                ChronicleLine newest = all[all.Count - 1];
+                Assert.AreEqual(LettersPanel.WhenText(newest.Tick) + " | " + newest.Text, panel.ShownRows[0], "Newest first, the core's words.");
+                Assert.AreEqual(newest.Tick, panel.Feed.LastTick);
+
+                shell.Register.Render(GodViewSnapshot.Capture());
+                Assert.AreEqual(listed, panel.ShownRows.Count, "A second read with nothing new adds nothing.");
             }
             finally
             {
