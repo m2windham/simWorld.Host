@@ -13,26 +13,27 @@ namespace SimWorldHost
     /// <summary>
     /// The frame-cost measurement of docs/NOW.md ("Fidelity lane") for a standalone player, where the
     /// Editor-side <c>tools/unity/FrameCost.cs</c> cannot run. Inert unless the player is launched with
-    /// <c>-framecost &lt;outDir&gt; [-framecost-label &lt;label&gt;] [-framecost-tick &lt;tick&gt;] [-framecost-pivot &lt;x,z&gt;]</c>;
+    /// <c>-framecost &lt;outDir&gt; [-framecost-label &lt;label&gt;] [-framecost-tick &lt;tick&gt;] [-framecost-pivot &lt;x,z&gt;]
+    /// [-framecost-views &lt;vs,vs,...&gt;] [-framecost-burstgap &lt;frames&gt;]</c>;
     /// then it runs the sim to tick <see cref="WarmTick"/> (or the given tick, at the fastest speed so a built
-    /// compound is minutes away, not an hour), pauses it, and for ViewSize 6, 12, 30 and 60 on the pivot
+    /// compound is minutes away, not an hour), pauses it, and for ViewSize 6, 12, 30 and 60 (or the given list) on the pivot
     /// (100,0,100, or the given cell) settles
     /// 60 frames, samples 200 (render counters; wall-clock frame time; main-thread work timed in the player
     /// loop; FrameTimingManager render thread and GPU time; vsync off), writes one capture per ViewSize and a markdown table, then
-    /// quits. At ViewSize 6 and 12 it also writes <see cref="BurstCaptures"/> more captures, <see cref="BurstGap"/>
+    /// quits. At ViewSize 6 and 12 it also writes <see cref="BurstCaptures"/> more captures, <c>-framecost-burstgap</c> (default 3)
     /// frames apart, after the timed frames, so swaying trees and their shadows can be compared frame to frame. Built as a Release player (tools/unity/BuildPlayer.cs), which opens no player connection: the
     /// timing comes from FrameTimingManager (needs PlayerSettings.enableFrameTimingStats), and a render
     /// counter that is not recorded in this build reads NaN rather than 0.
     /// </summary>
     public sealed class FrameCostProbe : MonoBehaviour
     {
-        private static readonly float[] ViewSizes = { 6f, 12f, 30f, 60f };
+        private float[] _viewSizes = { 6f, 12f, 30f, 60f };
         private const int SettleFrames = 60;
         private const int SampleFrames = 200;
         private const int WarmTick = 600;
         private const float BurstMaxViewSize = 12f;
         private const int BurstCaptures = 4;
-        private const int BurstGap = 3;
+        private int _burstGap = 3;
 
         private string _outDir;
         private string _label = "player";
@@ -98,6 +99,11 @@ namespace SimWorldHost
             if (l >= 0 && l + 1 < args.Length) probe._label = args[l + 1];
             int t = System.Array.IndexOf(args, "-framecost-tick");
             if (t >= 0 && t + 1 < args.Length) probe._warmTick = int.Parse(args[t + 1], CultureInfo.InvariantCulture);
+            int v = System.Array.IndexOf(args, "-framecost-views");
+            if (v >= 0 && v + 1 < args.Length)
+                probe._viewSizes = System.Array.ConvertAll(args[v + 1].Split(','), x => float.Parse(x, CultureInfo.InvariantCulture));
+            int g = System.Array.IndexOf(args, "-framecost-burstgap");
+            if (g >= 0 && g + 1 < args.Length) probe._burstGap = int.Parse(args[g + 1], CultureInfo.InvariantCulture);
             int p = System.Array.IndexOf(args, "-framecost-pivot");
             if (p >= 0 && p + 1 < args.Length)
             {
@@ -170,9 +176,9 @@ namespace SimWorldHost
 
             if (_burst > 0)
             {
-                if (_frame - _burstFrame < BurstGap) return;
+                if (_frame - _burstFrame < _burstGap) return;
                 _burstFrame = _frame;
-                ScreenCapture.CaptureScreenshot(Path.Combine(_outDir, $"{_label}_vs{(int)ViewSizes[_step]}_b{_burst}.png"));
+                ScreenCapture.CaptureScreenshot(Path.Combine(_outDir, $"{_label}_vs{(int)_viewSizes[_step]}_b{_burst}.png"));
                 if (++_burst <= BurstCaptures) return;
                 _burst = 0;
                 _captured = true;
@@ -191,11 +197,11 @@ namespace SimWorldHost
             _series[5].Add(n > 0 ? _timing[0].gpuFrameTime : double.NaN);
             if (_series[0].Count < SampleFrames) return;
 
-            int vs = (int)ViewSizes[_step];
+            int vs = (int)_viewSizes[_step];
             _report.AppendLine($"| {vs} | {Pct(0, 0.5):0} | {Pct(1, 0.5):0} | {Pct(2, 0.5) / 1e6:0.00}M | {Pct(3, 0.5):0.00} ({Pct(3, 0.9):0.00}) | " +
                                $"{Pct(4, 0.5):0.00} ({Pct(4, 0.9):0.00}) | {Pct(6, 0.5):0.00} ({Pct(6, 0.9):0.00}) | {Pct(5, 0.5):0.00} ({Pct(5, 0.9):0.00}) |");
             ScreenCapture.CaptureScreenshot(Path.Combine(_outDir, $"{_label}_vs{vs}.png"));
-            if (ViewSizes[_step] <= BurstMaxViewSize)
+            if (_viewSizes[_step] <= BurstMaxViewSize)
             {
                 _burst = 1;
                 _burstFrame = _frame;
@@ -207,7 +213,7 @@ namespace SimWorldHost
         private void NextStep()
         {
             _step++;
-            if (_step < ViewSizes.Length) { Begin(); return; }
+            if (_step < _viewSizes.Length) { Begin(); return; }
 
             _report.AppendLine();
             _report.AppendLine($"Paused at tick {_pausedAtTick}.");
@@ -218,7 +224,7 @@ namespace SimWorldHost
         private void Begin()
         {
             _cam.Pivot = _pivot;
-            _cam.ViewSize = ViewSizes[_step];
+            _cam.ViewSize = _viewSizes[_step];
             _frame = 0;
             foreach (List<double> s in _series) s.Clear();
         }
