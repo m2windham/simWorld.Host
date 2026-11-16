@@ -47,6 +47,7 @@ namespace SimWorldHost
         private int _warmTick = WarmTick;
         private Vector3 _pivot = new Vector3(100f, 0f, 100f);
         private bool _sped;
+        private string _placed = "";
         private IsoCamera _cam;
         private MapRenderer _renderer;
         private SimHarness _harness;
@@ -177,8 +178,10 @@ namespace SimWorldHost
                     if (shell != null) { shell.TimeControls.SetSpeed(2); _sped = true; }
                 }
                 if (_frame % 15 != 0) return;
-                int tick = MapViewSnapshot.Capture().TicksGame;
+                MapViewSnapshot snapshot = MapViewSnapshot.Capture();
+                int tick = snapshot.TicksGame;
                 if (tick < _warmTick) return;
+                _placed = Placed(snapshot);
                 _harness.Paused = true;
                 _pausedAtTick = tick;
                 _warm = true;
@@ -242,6 +245,16 @@ namespace SimWorldHost
             File.WriteAllBytes(path, _readback.EncodeToPNG());
         }
 
+        // Each dwelling and door on the map, any stage, as defName (x,z) rotation; once, so not per frame.
+        private static string Placed(MapViewSnapshot snapshot)
+        {
+            var sb = new StringBuilder();
+            foreach (ThingView t in snapshot.AllThings())
+                if (t.DefName.Contains("House_") || t.DefName.EndsWith("Door"))
+                    sb.Append($"{t.DefName} ({t.Position.x},{t.Position.z}) {t.Rotation}; ");
+            return sb.Length > 0 ? sb.ToString() : "none";
+        }
+
         private void NextStep()
         {
             _step++;
@@ -249,6 +262,8 @@ namespace SimWorldHost
 
             _report.AppendLine();
             _report.AppendLine($"Paused at tick {_pausedAtTick}.");
+            _report.AppendLine();
+            _report.AppendLine("Dwellings and doors (any stage), to choose a pivot: " + _placed);
             File.WriteAllText(Path.Combine(_outDir, $"{_label}_frame_cost.md"), _report.ToString());
             Application.Quit();
         }
