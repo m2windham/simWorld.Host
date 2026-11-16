@@ -1,0 +1,214 @@
+using System.Collections.Generic;
+using System.Globalization;
+using SimWorld.God.View;
+using SimWorld.MindState;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace SimWorldHost.UI
+{
+    /// <summary>One citizen as the roster prints them: the four columns, already in words.</summary>
+    public readonly struct RosterRow
+    {
+        public RosterRow(string name, string job, string mood, string health, bool alarm)
+        {
+            Name = name;
+            Job = job;
+            Mood = mood;
+            Health = health;
+            Alarm = alarm;
+        }
+
+        public string Name { get; }
+        public string Job { get; }
+        public string Mood { get; }
+        public string Health { get; }
+
+        /// <summary>Someone the player should look at now: down, dead, in a mental state, or at major break risk.</summary>
+        public bool Alarm { get; }
+
+        public override string ToString() => Name + " | " + Job + " | " + Mood + " | " + Health;
+    }
+
+    /// <summary>
+    /// The Citizens screen of the <see cref="RegisterWindow"/>: one row per citizen of the focused settlement
+    /// (<see cref="GodViewSnapshot.CitizensOf"/>), with what they are doing, their mood and their health, in
+    /// the seam's order. The question it answers is "who needs me?": a row for someone down, dead, in a
+    /// mental state or at major break risk is drawn in the refusal colour.
+    ///
+    /// <para/><b>Only what the seam measured.</b> A value the core did not track at this citizen's tier
+    /// (<see cref="CitizenFidelity.NotTracked"/>) prints as a dash, and a coarse or sampled one carries a
+    /// tilde, so an estimate is never shown as a reading. Citizens folded into a cohort are not listed one by
+    /// one; the footer says how many there are.
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class RosterPanel : MonoBehaviour
+    {
+        private const float NameWidth = 190f;
+        private const float MoodWidth = 220f;
+        private const float HealthWidth = 150f;
+        private const float RowHeight = 22f;
+        private const string Dash = "—";
+
+        private readonly List<Line> _lines = new List<Line>();
+        private readonly List<string> _shown = new List<string>();
+        private RectTransform _list;
+        private Text _footer;
+
+        /// <summary>Rows as drawn, "name | job | mood | health".</summary>
+        public IReadOnlyList<string> ShownRows => _shown;
+
+        public string ShownFooter => _footer != null && _footer.gameObject.activeSelf ? _footer.text : null;
+
+        // ---- the view model: core values to words, nothing re-ranked or added up ----
+
+        public static RosterRow Describe(CitizenLine c)
+        {
+            bool alarm = c.Dead || c.Downed || c.MentalStateDefName != null
+                         || (c.MoodBand.HasValue && c.MoodBand.Value >= MentalBreakIntensity.Major);
+            return new RosterRow(
+                c.Name,
+                JobText(c.ActivityLabel, c.CurrentJobDefName),
+                MoodText(c.MoodLevel, c.MoodBand, c.MoodFidelity),
+                HealthText(c.HealthFraction, c.HealthFidelity, c.Downed, c.Dead, c.Sick),
+                alarm);
+        }
+
+        /// <summary>The core's own words for the activity; its job's defName when it wrote none; a dash for neither.</summary>
+        public static string JobText(string activityLabel, string currentJobDefName)
+        {
+            if (!string.IsNullOrEmpty(activityLabel)) return activityLabel;
+            if (!string.IsNullOrEmpty(currentJobDefName)) return currentJobDefName;
+            return Dash;
+        }
+
+        public static string MoodText(float? level, MentalBreakIntensity? band, CitizenFidelity fidelity)
+        {
+            if (!level.HasValue || fidelity == CitizenFidelity.NotTracked) return Dash;
+            string text = Measured(level.Value, fidelity);
+            if (band.HasValue && band.Value != MentalBreakIntensity.None)
+            {
+                text += ", " + band.Value.ToString().ToLowerInvariant() + " break risk";
+            }
+            return text;
+        }
+
+        public static string HealthText(float fraction, CitizenFidelity fidelity, bool downed, bool dead, bool sick)
+        {
+            if (dead) return "dead";
+            string text = fidelity == CitizenFidelity.NotTracked ? Dash : Measured(fraction, fidelity);
+            if (downed) text += ", down";
+            if (sick) text += ", sick";
+            return text;
+        }
+
+        /// <summary>A 0-1 value as a whole percentage, with a tilde when it is not a live reading.</summary>
+        public static string Measured(float fraction, CitizenFidelity fidelity)
+        {
+            string percent = Mathf.RoundToInt(Mathf.Clamp01(fraction) * 100f).ToString(CultureInfo.InvariantCulture) + "%";
+            return fidelity == CitizenFidelity.Tracked ? percent : "~" + percent;
+        }
+
+        public static string FooterText(int unlisted)
+        {
+            if (unlisted <= 0) return null;
+            return "and " + unlisted.ToString(CultureInfo.InvariantCulture) + " more nobody is tracking individually";
+        }
+
+        // ---- the screen ----
+
+        public void Build()
+        {
+            if (_list != null) return;
+
+            UiStyle.AddVerticalStack(gameObject, 0f, 0f);
+
+            RectTransform head = UiStyle.CreateRect("Columns", transform);
+            UiStyle.AddFill(head.gameObject, UiStyle.Daub);
+            Columns(head, UiStyle.MutedInk, FontStyle.Bold, out Text n, out Text j, out Text m, out Text h);
+            n.text = "Name";
+            j.text = "Doing";
+            m.text = "Mood";
+            h.text = "Health";
+            n.color = j.color = m.color = h.color = UiStyle.TimberDark;
+
+            _list = UiScroll.Create(transform, horizontal: false, padding: 0f, spacing: 0f);
+
+            _footer = UiStyle.CreateText("Footer", transform, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Italic);
+            UiStyle.Size(_footer.gameObject, -1f, RowHeight + UiStyle.Padding);
+            _footer.alignment = TextAnchor.MiddleCenter;
+            _footer.gameObject.SetActive(false);
+        }
+
+        private static void Columns(Transform row, Color ink, FontStyle style, out Text name, out Text job, out Text mood, out Text health)
+        {
+            UiStyle.AddHorizontalRun(row.gameObject, UiStyle.Padding, UiStyle.Padding);
+            UiStyle.Size(row.gameObject, -1f, RowHeight);
+            name = Cell(row, "Name", NameWidth, ink, FontStyle.Bold);
+            job = Cell(row, "Job", -1f, ink, style);
+            mood = Cell(row, "Mood", MoodWidth, ink, style);
+            health = Cell(row, "Health", HealthWidth, ink, style);
+        }
+
+        private static Text Cell(Transform row, string name, float width, Color ink, FontStyle style)
+        {
+            Text text = UiStyle.CreateText(name, row, UiStyle.SmallSize, ink, style);
+            text.horizontalOverflow = HorizontalWrapMode.Wrap;
+            text.verticalOverflow = VerticalWrapMode.Truncate;
+            LayoutElement size = UiStyle.Size(text.gameObject, width, RowHeight);
+            if (width < 0f) size.flexibleWidth = 1f;
+            return text;
+        }
+
+        public void Render(SettlementRoster roster)
+        {
+            Build();
+            _shown.Clear();
+
+            int count = roster != null ? roster.Citizens.Count : 0;
+            while (_lines.Count < count) _lines.Add(CreateLine(_lines.Count));
+
+            for (int i = 0; i < _lines.Count; i++)
+            {
+                Line line = _lines[i];
+                if (i >= count)
+                {
+                    line.Root.SetActive(false);
+                    continue;
+                }
+                line.Root.SetActive(true);
+                RosterRow row = Describe(roster.Citizens[i]);
+                line.Name.text = row.Name;
+                line.Job.text = row.Job;
+                line.Mood.text = row.Mood;
+                line.Health.text = row.Health;
+                Color ink = row.Alarm ? UiStyle.RefusalInk : UiStyle.Ink;
+                line.Name.color = line.Job.color = line.Mood.color = line.Health.color = ink;
+                _shown.Add(row.ToString());
+            }
+
+            string footer = roster == null ? "No settlement is open." : FooterText(roster.UnlistedCohortPopulation);
+            _footer.gameObject.SetActive(footer != null);
+            if (footer != null) _footer.text = footer;
+        }
+
+        private Line CreateLine(int index)
+        {
+            RectTransform root = UiStyle.CreateRect("Citizen", _list);
+            // Alternate rows on a faint band so a wide row is easy to follow across.
+            if (index % 2 == 1) UiStyle.AddFill(root.gameObject, new Color(UiStyle.Daub.r, UiStyle.Daub.g, UiStyle.Daub.b, 0.35f)).raycastTarget = false;
+            var line = new Line { Root = root.gameObject };
+            Columns(root, UiStyle.Ink, FontStyle.Normal, out line.Name, out line.Job, out line.Mood, out line.Health);
+            return line;
+        }
+
+        private sealed class Line
+        {
+            public GameObject Root;
+            public Text Name;
+            public Text Job;
+            public Text Mood;
+            public Text Health;
+        }
+    }
+}

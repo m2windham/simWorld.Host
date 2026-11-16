@@ -44,6 +44,9 @@ namespace SimWorldHost.UI
 
         /// <summary><see cref="MapCommands.MarkGrowingZone"/>.</summary>
         MarkGrowingZone,
+
+        /// <summary><see cref="GodViewSnapshot.CitizensOf"/>: the Citizens tab of the register reads the roster.</summary>
+        ViewRoster,
     }
 
     /// <summary>
@@ -93,6 +96,7 @@ namespace SimWorldHost.UI
                 case Lever.CancelDesignation: return (typeof(MapCommands), nameof(MapCommands.CancelDesignation));
                 case Lever.MarkStockpile: return (typeof(MapCommands), nameof(MapCommands.MarkStockpile));
                 case Lever.MarkGrowingZone: return (typeof(MapCommands), nameof(MapCommands.MarkGrowingZone));
+                case Lever.ViewRoster: return (typeof(GodViewSnapshot), nameof(GodViewSnapshot.CitizensOf));
                 default: throw new ArgumentOutOfRangeException(nameof(lever), lever, "No seam call for this lever.");
             }
         }

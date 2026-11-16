@@ -39,6 +39,10 @@ namespace SimWorldHost.UI
     /// are its (left places or marks a corner, right leaves), R turns the placement, Escape leaves build
     /// mode before it clears the selection, and the cell under the mouse is handed to it every frame for
     /// <see cref="UiSelection.Pending"/>.
+    ///
+    /// <para/><b>The register.</b> <see cref="RegisterTabs"/> in the left column opens one screen at a time
+    /// in <see cref="RegisterWindow"/>, which takes the right column's room while it is open. Only the open
+    /// screen is read, on the same refresh as everything else.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class UiShell : MonoBehaviour
@@ -59,6 +63,9 @@ namespace SimWorldHost.UI
         private SettlementPicker _picker;
         private CellInspector _inspector;
         private BuildPanel _build;
+        private RegisterTabs _tabs;
+        private RegisterWindow _register;
+        private GameObject _rightColumn;
         private Camera _camera;
         private float _nextRefresh;
         private float _nextInspectorRefresh;
@@ -73,6 +80,8 @@ namespace SimWorldHost.UI
         public SettlementPicker Picker => _picker;
         public CellInspector Inspector => _inspector;
         public BuildPanel BuildPanel => _build;
+        public RegisterTabs RegisterTabs => _tabs;
+        public RegisterWindow Register => _register;
 
         /// <summary>How old the inspector's values may get while a cell stays selected.</summary>
         public float InspectorRefreshSeconds => _inspectorRefreshSeconds;
@@ -170,6 +179,19 @@ namespace SimWorldHost.UI
 
             // Nothing selected, nothing to inspect: the panel is hidden rather than left as an empty box.
             if (!UiSelection.SelectedCell.HasValue) _inspector.gameObject.SetActive(false);
+
+            _register.Render(snapshot);
+        }
+
+        /// <summary>A register tab changed the window: it takes the right column's room while open (build mode
+        /// is left, as its panel goes with that column), and its screen is drawn now rather than at the next
+        /// refresh.</summary>
+        private void RegisterChanged()
+        {
+            bool open = _register.Open != RegisterTab.None;
+            if (open && _build.Active) _build.EndMode();
+            _rightColumn.SetActive(!open);
+            _register.Render(GodViewSnapshot.Capture());
         }
 
         /// <summary>Re-reads the selected cell so what the inspector shows does not go stale. A fresh map
@@ -350,6 +372,7 @@ namespace SimWorldHost.UI
             // is ever drawn over the other. Each keeps its own width against the right edge, and Build
             // stays at the bottom when Edicts is hidden.
             RectTransform right = UiStyle.CreateRect("RightColumn", canvasGo.transform);
+            _rightColumn = right.gameObject;
             right.anchorMin = new Vector2(1f, 0f);
             right.anchorMax = new Vector2(1f, 1f);
             right.pivot = new Vector2(1f, 1f);
@@ -385,6 +408,8 @@ namespace SimWorldHost.UI
             _time.Build();
             _menu = UiStyle.CreateRect("GameMenu", column).gameObject.AddComponent<GameMenu>();
             _menu.Build();
+            _tabs = UiStyle.CreateRect("RegisterTabs", column).gameObject.AddComponent<RegisterTabs>();
+            _tabs.Build();
             _stock = UiStyle.CreateRect("StockReadout", column).gameObject.AddComponent<StockReadout>();
             _stock.Build();
             _stock.gameObject.SetActive(false);
@@ -401,6 +426,17 @@ namespace SimWorldHost.UI
             _inspector = inspector.gameObject.AddComponent<CellInspector>();
             _inspector.Build();
             _inspector.gameObject.SetActive(false);
+
+            // The register window: right of the left column to the right edge, under the status bar. Built
+            // last so it draws over the right column; the shell hides that column while it is open anyway.
+            RectTransform register = UiStyle.CreateRect("RegisterWindow", canvasGo.transform);
+            register.anchorMin = Vector2.zero;
+            register.anchorMax = Vector2.one;
+            register.offsetMin = new Vector2(2f * Margin + LeftColumnWidth, Margin);
+            register.offsetMax = new Vector2(-Margin, -2f * Margin - SettlementStatusBar.Height);
+            _register = register.gameObject.AddComponent<RegisterWindow>();
+            _register.Build();
+            _tabs.Bind(_register, RegisterChanged);
         }
 
         /// <summary>

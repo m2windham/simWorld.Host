@@ -1,0 +1,101 @@
+using SimWorld.God.View;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace SimWorldHost.UI
+{
+    /// <summary>Which register screen is open. <see cref="None"/>: the window is off screen.</summary>
+    public enum RegisterTab
+    {
+        None,
+        Citizens,
+    }
+
+    /// <summary>
+    /// The settlement register: one window in the middle of the screen that shows whichever screen its tab
+    /// row (<see cref="RegisterTabs"/>) has open, the people of the focused settlement first. One screen at a
+    /// time, and only the open one is read: each is a fresh read of the seam on the shell's refresh, so a
+    /// closed screen costs nothing.
+    ///
+    /// <para/>It is drawn over the right column while open (<see cref="UiShell"/> hides that column), as a
+    /// wide table needs the room and a register is something the player opens, reads and closes.
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class RegisterWindow : MonoBehaviour
+    {
+        private Text _title;
+        private RosterPanel _roster;
+
+        public RegisterTab Open { get; private set; }
+
+        public RosterPanel Roster => _roster;
+
+        public string ShownTitle => _title != null && gameObject.activeSelf ? _title.text : null;
+
+        /// <summary>Builds the frame and every screen, all hidden. Idempotent.</summary>
+        public void Build()
+        {
+            if (_title != null) return;
+
+            RectTransform inner = UiStyle.DecoratePanel(gameObject, UiStyle.PanelFill, fitContent: false);
+            UiStyle.AddVerticalStack(inner.gameObject, 0f, 0f);
+
+            RectTransform header = UiStyle.CreateRect("Header", inner);
+            UiStyle.AddFill(header.gameObject, UiStyle.Trim);
+            UiStyle.AddHorizontalRun(header.gameObject, UiStyle.Padding, 0f);
+            UiStyle.Size(header.gameObject, -1f, 30f);
+            _title = UiStyle.CreateText("Title", header, UiStyle.TitleSize, UiStyle.HeaderInk, FontStyle.Bold);
+
+            RectTransform body = UiStyle.CreateRect("Body", inner);
+            UiStyle.Size(body.gameObject, -1f, -1f).flexibleHeight = 1f;
+
+            _roster = Screen<RosterPanel>("Roster", body);
+            _roster.Build();
+
+            Show(RegisterTab.None);
+        }
+
+        private static T Screen<T>(string name, Transform body) where T : Component
+        {
+            RectTransform rect = UiStyle.CreateRect(name, body);
+            UiStyle.Stretch(rect, 0f);
+            return rect.gameObject.AddComponent<T>();
+        }
+
+        /// <summary>Opens <paramref name="tab"/>, or closes the window for <see cref="RegisterTab.None"/>.</summary>
+        public void Show(RegisterTab tab)
+        {
+            Open = tab;
+            gameObject.SetActive(tab != RegisterTab.None);
+            _roster.gameObject.SetActive(tab == RegisterTab.Citizens);
+            _title.text = TitleFor(tab);
+        }
+
+        /// <summary>A tab clicked again closes the window; another tab switches to it.</summary>
+        public void Toggle(RegisterTab tab) => Show(Open == tab ? RegisterTab.None : tab);
+
+        public static string TitleFor(RegisterTab tab)
+        {
+            switch (tab)
+            {
+                case RegisterTab.Citizens: return "Citizens";
+                default: return "";
+            }
+        }
+
+        /// <summary>Draws the open screen from the seam. Nothing is read for a closed window.</summary>
+        public void Render(GodViewSnapshot snapshot)
+        {
+            Build();
+            if (Open == RegisterTab.None) return;
+
+            int? tile = snapshot.ContentLoaded ? snapshot.FocusedSettlementTile : null;
+            switch (Open)
+            {
+                case RegisterTab.Citizens:
+                    _roster.Render(tile.HasValue ? GodViewSnapshot.CitizensOf(tile.Value) : null);
+                    break;
+            }
+        }
+    }
+}
