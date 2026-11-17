@@ -443,6 +443,54 @@ namespace SimWorldHost.Tests
             }
         }
 
+        // ---- New game is the same game every time ----
+
+        /// <summary>
+        /// Two new games in one process are one game: the same map id (it seeds the wild spawners) and the
+        /// same <see cref="SimDigest.Line"/> after the same ticks. Map ids are process-wide and nothing in the
+        /// core rewinds them between games, so the harness must.
+        /// </summary>
+        [Test]
+        public void TwoNewGamesInOneProcessAreTheSameGame()
+        {
+            Assert.IsNull(Find.CurrentGame, "Precondition: no world in EditMode.");
+            const int Ticks = 2000;
+            try
+            {
+                var harnessGo = new GameObject("SameGameTest.Harness");
+                _created.Add(harnessGo);
+                SimHarness harness = harnessGo.AddComponent<SimHarness>();
+
+                var ids = new int[2];
+                var digests = new string[2];
+                for (int run = 0; run < 2; run++)
+                {
+                    harness.StartGame();
+                    Assert.IsTrue(harness.Running, harness.Status);
+                    SimWorld.Map.Map map = OpenMap(harness.OpenTile);
+                    for (int i = 0; i < Ticks; i++) Find.TickManager.DoSingleTick();
+                    ids[run] = map.uniqueID;
+                    digests[run] = SimDigest.Line(map);
+                }
+
+                Assert.AreEqual(0, ids[0], "A new game's map is the first map.");
+                Assert.AreEqual(ids[0], ids[1], "The second new game's map id.");
+                Assert.AreEqual(digests[0], digests[1], "The second new game's digest after " + Ticks + " ticks.");
+            }
+            finally
+            {
+                Find.Reset();
+            }
+        }
+
+        private static SimWorld.Map.Map OpenMap(int tile)
+        {
+            foreach (SimWorld.World.WorldObject o in Find.World.worldObjects)
+                if (o is SimWorld.World.Settlement s && s.tile == tile) return s.InteriorMap;
+            Assert.Fail("No settlement on tile " + tile + ".");
+            return null;
+        }
+
         // ---- New game puts the camera back on the settlers ----
 
         /// <summary>

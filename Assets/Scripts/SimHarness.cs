@@ -200,6 +200,11 @@ namespace SimWorldHost
             // an evening chasing.
             Debug.Log("[SimHarness] Generating world and founding a settlement — this blocks for a few seconds.");
 
+            // Map ids come from a process-wide counter that neither Game.NewGame nor Find.Reset rewinds, and a
+            // map's id seeds its wild plant and animal spawners. Without this a second new game in one process
+            // (the menu's New game, or a test after another) grew a different settlement from the same seed.
+            // A loaded game is unaffected: its maps take their ids from the save.
+            SimWorld.Map.Map.ResetMapIdCounter();
             Game.NewGame(
                 ScenarioDefOf.TribalStart.scenario,
                 _seed,
