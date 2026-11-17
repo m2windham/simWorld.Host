@@ -271,12 +271,12 @@ namespace SimWorldHost
             File.WriteAllBytes(path, _readback.EncodeToPNG());
         }
 
-        // Each dwelling and door on the map, any stage, as defName (x,z) rotation; once, so not per frame.
+        // Each dwelling, door and bed on the map, any stage, as defName (x,z) rotation; once, so not per frame.
         private static string Placed(MapViewSnapshot snapshot)
         {
             var sb = new StringBuilder();
             foreach (ThingView t in snapshot.AllThings())
-                if (t.DefName.Contains("House_") || t.DefName.EndsWith("Door"))
+                if (t.DefName.Contains("House_") || t.DefName.EndsWith("Door") || t.DefName.EndsWith("Bed"))
                     sb.Append($"{t.DefName} ({t.Position.x},{t.Position.z}) {t.Rotation}; ");
             return sb.Length > 0 ? sb.ToString() : "none";
         }
@@ -362,7 +362,7 @@ namespace SimWorldHost
             _report.AppendLine();
             _report.AppendLine($"Paused at tick {_pausedAtTick}.");
             _report.AppendLine();
-            _report.AppendLine("Dwellings and doors (any stage), to choose a pivot: " + _placed);
+            _report.AppendLine("Dwellings, doors and beds (any stage), to choose a pivot: " + _placed);
             File.WriteAllText(Path.Combine(_outDir, $"{_label}_frame_cost.md"), _report.ToString());
             Application.Quit();
         }
