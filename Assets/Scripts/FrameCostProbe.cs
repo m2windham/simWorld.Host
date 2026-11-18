@@ -33,10 +33,14 @@ namespace SimWorldHost
     /// <c>-framecost-tabs citizens,work,...</c> also opens each register tab in turn, after the ViewSizes,
     /// for one capture each at the first ViewSize. <c>-framecost-yaw</c> (batchmode only) orbits the camera about the
     /// pivot to that yaw before each render, so the far side of a building can be seen: 225 looks from the north-east.
-    /// <c>-framecost-snow</c> lays a fixed snow field over the map through <see cref="MapRenderer.SetSnowDepths"/> (the
-    /// map seam carries no snow yet): depth rising west to east across the pivot from bare to 1, wavering along z, so
-    /// every snow category is in frame. It is handed over again every frame at the same version, which must not
-    /// re-upload; the report records how many uploads there were.
+    /// <c>-framecost-snow</c> lays a synthetic snow field through <see cref="MapRenderer.SetSnowDepths"/>, only while the
+    /// seam's real snow is bare (real snow arriving later replaces it): depth rising west to east across the pivot from
+    /// bare to 1, wavering along z, so every snow category is in frame. While it is shown it is handed over again every
+    /// frame at the same version, which must not re-upload; the report records how many uploads there were.
+    /// <c>-framecost-blizzard</c> makes the sim snow for real while it warms up: the open map's climate is made
+    /// <see cref="BlizzardMeanTemperature"/> on average and its weather held at <c>SnowHard</c>, so the snow the
+    /// capture shows is the core's own, through the seam. Pair it with a raised <c>-framecost-tick</c>; snow builds over
+    /// tens of thousands of ticks. The report records what the seam's snow layer held when the sim paused.
     /// </summary>
     public sealed class FrameCostProbe : MonoBehaviour
     {
@@ -75,6 +79,11 @@ namespace SimWorldHost
         private bool _withUi;
         private bool _snow;
         private float[] _snowDepths;
+        private bool _snowLaid;
+        private bool _blizzard;
+        private const int SyntheticSnowVersion = int.MinValue;   // never a version the core hands out
+        private const float BlizzardMeanTemperature = -30f;
+        private string _snowAtPause = "";
         private Camera _uiCam;
         private Canvas _uiCanvas;
         private RenderTexture _uiTarget;
@@ -139,6 +148,7 @@ namespace SimWorldHost
             if (y >= 0 && y + 1 < args.Length) probe._yaw = float.Parse(args[y + 1], CultureInfo.InvariantCulture);
             probe._withUi = System.Array.IndexOf(args, "-framecost-ui") >= 0;
             probe._snow = System.Array.IndexOf(args, "-framecost-snow") >= 0;
+            probe._blizzard = System.Array.IndexOf(args, "-framecost-blizzard") >= 0;
             int tb = System.Array.IndexOf(args, "-framecost-tabs");
             if (tb >= 0 && tb + 1 < args.Length)
             {
@@ -189,9 +199,22 @@ namespace SimWorldHost
             if (_renderer == null || _cam == null || _harness == null || !_renderer.HasScene) return;
             if (_snow)
             {
-                if (_snowDepths == null) _snowDepths = SnowField(MapViewSnapshot.Capture().Terrain, _pivot);
-                _renderer.SetSnowDepths(1, _snowDepths);
+                // Laid once, and only on bare ground; then re-handed while it is still what the overlay shows.
+                if (!_snowLaid)
+                {
+                    _snowLaid = true;
+                    if (!_renderer.Snow.HasSnow)
+                    {
+                        _snowDepths = SnowField(MapViewSnapshot.Capture().Terrain, _pivot);
+                        _renderer.SetSnowDepths(SyntheticSnowVersion, _snowDepths);
+                    }
+                }
+                else if (_snowDepths != null && _renderer.Snow.Version == SyntheticSnowVersion)
+                {
+                    _renderer.SetSnowDepths(SyntheticSnowVersion, _snowDepths);
+                }
             }
+            if (_blizzard && !_warm && _frame % 15 == 0) HoldBlizzard();
             if (Application.isBatchMode && _target == null)
             {
                 _target = new RenderTexture(BatchWidth, BatchHeight, 24);
@@ -233,6 +256,7 @@ namespace SimWorldHost
                 int tick = snapshot.TicksGame;
                 if (tick < _warmTick) return;
                 _placed = Placed(snapshot);
+                _snowAtPause = SnowSummary(snapshot.Snow);
                 _harness.Paused = true;
                 _pausedAtTick = tick;
                 _warm = true;
@@ -416,15 +440,52 @@ namespace SimWorldHost
             _report.AppendLine();
             _report.AppendLine($"Paused at tick {_pausedAtTick}.");
             _report.AppendLine();
-            if (_snow)
-            {
-                _report.AppendLine();
-                _report.AppendLine($"Snow (-framecost-snow): {_renderer.Snow.UploadCount} texture upload(s) for the whole run, the same version handed over every frame.");
-            }
+            _report.AppendLine();
+            _report.AppendLine($"Snow from the seam at pause: {_snowAtPause}. Overlay: {_renderer.Snow.UploadCount} texture upload(s) for the whole run, " +
+                               $"{(_renderer.Snow.Version == SyntheticSnowVersion ? "showing the synthetic field (-framecost-snow), re-handed every frame" : "showing the seam's snow")}" +
+                               $"{(_blizzard ? "; -framecost-blizzard held SnowHard and a cold climate while warming" : "")}.");
             _report.AppendLine();
             _report.AppendLine("Dwellings, doors and beds (any stage), to choose a pivot: " + _placed);
             File.WriteAllText(Path.Combine(_outDir, $"{_label}_frame_cost.md"), _report.ToString());
             Application.Quit();
+        }
+
+        private static string SnowSummary(SnowLayer snow)
+        {
+            int dusted = 0, deep = 0;
+            float max = 0f;
+            for (int i = 0; i < snow.Depths.Count; i++)
+            {
+                float d = snow.Depths[i];
+                if (d >= SnowOverlay.VisibleFromDepth) dusted++;
+                if (d >= 0.5f) deep++;
+                if (d > max) max = d;
+            }
+            return $"version {snow.Version}, {dusted} of {snow.Depths.Count} cells at depth >= {SnowOverlay.VisibleFromDepth}, {deep} at >= 0.5, max {max:0.00}";
+        }
+
+        // A test bench, not a lever: the seam has no weather command, so this reaches the open map the way
+        // SimHarness bootstraps a game. A climate is settable by design ("so a host or a test can hand a map a
+        // climate"); the weather is forced through the same TransitionTo the core's decider uses, again whenever the
+        // decider moves on.
+        private static void HoldBlizzard()
+        {
+            SimWorld.Map.Map map = SimWorld.Sim.Find.God.Attention.FocusedSettlement?.InteriorMap;
+            if (map == null) return;
+            SimWorld.Weather.WeatherManager weather = map.weatherManager;
+            SimWorld.Weather.MapClimate climate = weather.Climate;
+            if (climate == null) map.outdoorTemperature = BlizzardMeanTemperature;
+            else if (climate.averageTemperature > BlizzardMeanTemperature)
+                weather.Climate = new SimWorld.Weather.MapClimate
+                {
+                    biome = climate.biome,
+                    averageTemperature = BlizzardMeanTemperature,
+                    rainfall = climate.rainfall,
+                    latitude = climate.latitude,
+                    longitude = climate.longitude,
+                };
+            if (weather.CurWeather?.defName != "SnowHard")
+                weather.TransitionTo(SimWorld.Defs.DefDatabase.Global.GetNamed<SimWorld.Weather.WeatherDef>("SnowHard"));
         }
 
         // Bare 30 cells west of the pivot, depth 1 by 30 cells east, the edge wavering a few cells along z. None on
