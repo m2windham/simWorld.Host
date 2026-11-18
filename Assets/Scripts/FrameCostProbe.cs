@@ -14,7 +14,7 @@ namespace SimWorldHost
     /// The frame-cost measurement of docs/NOW.md ("Fidelity lane") for a standalone player, where the
     /// Editor-side <c>tools/unity/FrameCost.cs</c> cannot run. Inert unless the player is launched with
     /// <c>-framecost &lt;outDir&gt; [-framecost-label &lt;label&gt;] [-framecost-tick &lt;tick&gt;] [-framecost-pivot &lt;x,z&gt;]
-    /// [-framecost-views &lt;vs,vs,...&gt;] [-framecost-burstgap &lt;frames&gt;]</c>;
+    /// [-framecost-views &lt;vs,vs,...&gt;] [-framecost-burstgap &lt;frames&gt;] [-framecost-yaw &lt;degrees&gt;]</c>;
     /// then it runs the sim to tick <see cref="WarmTick"/> (or the given tick, at the fastest speed so a built
     /// compound is minutes away, not an hour), pauses it, and for ViewSize 6, 12, 30 and 60 (or the given list) on the pivot
     /// (100,0,100, or the given cell) settles
@@ -31,7 +31,8 @@ namespace SimWorldHost
     /// show the world without the screen-space UI, unless <c>-framecost-ui</c> asks for it: then a UI-only
     /// camera draws the shell's canvas into the same target for each capture (never on a timed frame), and
     /// <c>-framecost-tabs citizens,work,...</c> also opens each register tab in turn, after the ViewSizes,
-    /// for one capture each at the first ViewSize.
+    /// for one capture each at the first ViewSize. <c>-framecost-yaw</c> (batchmode only) orbits the camera about the
+    /// pivot to that yaw before each render, so the far side of a building can be seen: 225 looks from the north-east.
     /// </summary>
     public sealed class FrameCostProbe : MonoBehaviour
     {
@@ -44,6 +45,7 @@ namespace SimWorldHost
         private const int BatchWidth = 1176;
         private const int BatchHeight = 591;
         private int _burstGap = 3;
+        private float? _yaw;
 
         private string _outDir;
         private string _label = "player";
@@ -127,6 +129,8 @@ namespace SimWorldHost
                 probe._viewSizes = System.Array.ConvertAll(args[v + 1].Split(','), x => float.Parse(x, CultureInfo.InvariantCulture));
             int g = System.Array.IndexOf(args, "-framecost-burstgap");
             if (g >= 0 && g + 1 < args.Length) probe._burstGap = int.Parse(args[g + 1], CultureInfo.InvariantCulture);
+            int y = System.Array.IndexOf(args, "-framecost-yaw");
+            if (y >= 0 && y + 1 < args.Length) probe._yaw = float.Parse(args[y + 1], CultureInfo.InvariantCulture);
             probe._withUi = System.Array.IndexOf(args, "-framecost-ui") >= 0;
             int tb = System.Array.IndexOf(args, "-framecost-tabs");
             if (tb >= 0 && tb + 1 < args.Length)
@@ -185,7 +189,17 @@ namespace SimWorldHost
                 if (_withUi) AttachUi();
             }
             // A batchmode player renders no camera by itself; render this one here, inside the timed main-thread work.
-            if (_view != null) _view.Render();
+            if (_view != null)
+            {
+                // IsoCamera writes its own yaw every frame; turned here, right before the render, so the render sees it.
+                if (_yaw.HasValue)
+                {
+                    float distance = Vector3.Distance(_view.transform.position, _cam.Pivot);
+                    _view.transform.rotation = Quaternion.Euler(IsoCamera.Pitch, _yaw.Value, 0f);
+                    _view.transform.position = _cam.Pivot - _view.transform.forward * distance;
+                }
+                _view.Render();
+            }
 
             FrameTimingManager.CaptureFrameTimings();
             _frame++;
@@ -272,14 +286,42 @@ namespace SimWorldHost
         }
 
         // Each dwelling, door and bed on the map, any stage, as defName (x,z) rotation; once, so not per frame.
+        // Then one row per dwelling: which side of the street it stands on and which way its front faces. The street
+        // runs along the compound door's row (the core's SettlementCompound.StreetZ, which the seam does not carry, so
+        // it is read off the door turned East). A dwelling model's front is authored toward -Z (DwellingFacingTests
+        // pins the models and the renderer's turn); turned by its Rot4 as MapRenderer turns it, it must face the street.
         private static string Placed(MapViewSnapshot snapshot)
         {
             var sb = new StringBuilder();
+            int? streetZ = null;
             foreach (ThingView t in snapshot.AllThings())
+            {
                 if (t.DefName.Contains("House_") || t.DefName.EndsWith("Door") || t.DefName.EndsWith("Bed"))
                     sb.Append($"{t.DefName} ({t.Position.x},{t.Position.z}) {t.Rotation}; ");
-            return sb.Length > 0 ? sb.ToString() : "none";
+                if (t.DefName == "Door" && t.Rotation.AsInt == 1) streetZ = t.Position.z;
+            }
+            if (sb.Length == 0) return "none";
+            if (streetZ == null) return sb.Append("\n\nNo compound door turned East, so no street row to check dwellings against.").ToString();
+
+            sb.Append($"\n\nStreet row z={streetZ}. Dwelling facing (front = model -Z turned by the thing's Rot4):\n\n");
+            sb.Append("| Dwelling | Rot | Cells x | Cells z | Street is | Front faces | Faces street |\n| :- | :- | :- | :- | :- | :- | :- |\n");
+            int ok = 0, bad = 0;
+            foreach (ThingView t in snapshot.AllThings())
+            {
+                if (!t.DefName.Contains("House_")) continue;
+                int minZ = t.OccupiedMin.z, maxZ = minZ + t.OccupiedSize.z - 1;
+                Vector3 street = minZ > streetZ ? Vector3.back : maxZ < streetZ ? Vector3.forward : Vector3.zero;
+                Vector3 front = Quaternion.Euler(0f, 90f * t.Rotation.AsInt, 0f) * Vector3.back;
+                bool faces = street != Vector3.zero && Vector3.Dot(front, street) > 0.9f;
+                if (faces) ok++; else bad++;
+                sb.Append($"| {t.DefName} | {t.Rotation} | {t.OccupiedMin.x}..{t.OccupiedMin.x + t.OccupiedSize.x - 1} | {minZ}..{maxZ} | " +
+                          $"{Compass(street)} | {Compass(front)} | {(faces ? "yes" : "**NO**")} |\n");
+            }
+            return sb.Append($"\n{ok} dwellings face the street, {bad} do not.").ToString();
         }
+
+        private static string Compass(Vector3 d) =>
+            d == Vector3.zero ? "on it" : d.z > 0.5f ? "north" : d.z < -0.5f ? "south" : d.x > 0.5f ? "east" : "west";
 
         // The UI drawn into its own transparent target and laid over the world capture here, on the CPU: a second
         // URP camera into the world's target clears it whatever its clear flags say. UI blending onto transparent
