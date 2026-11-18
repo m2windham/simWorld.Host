@@ -18,10 +18,9 @@ namespace SimWorldHost
     /// than one 255th costs a compare and no upload. Per frame the overlay costs one draw, or nothing while
     /// no cell holds snow. Nothing here allocates after the first <see cref="Apply"/> on a map of a given size.
     ///
-    /// <para/><b>Where the depths come from.</b> The map seam (<c>SimWorld.Map.View</c>) carries no snow layer
-    /// yet: the core's <c>SnowGrid</c> says so itself ("no host-facing snow version exists yet"). Until it
-    /// does, <see cref="MapRenderer.SetSnowDepths"/> is the only way in, used by the probe and the tests;
-    /// when the seam gains a snow layer, the renderer's pump hands its version and depths to the same call.
+    /// <para/><b>Where the depths come from.</b> The map seam's <c>SnowLayer</c>: <c>MapViewSnapshot.Snow</c> on
+    /// first open and <c>MapViewDelta.Snow</c> whenever <c>MapViewTracker.SnowVersion</c> moved (a cell crossed
+    /// one of the core's fixed depth steps or a snow category), handed in by <see cref="MapRenderer.SetSnowDepths"/>.
     /// </summary>
     public sealed class SnowOverlay
     {
@@ -59,6 +58,9 @@ namespace SimWorldHost
 
         /// <summary>Whether any cell holds visible snow; while false the overlay is not drawn at all.</summary>
         public bool HasSnow { get; private set; }
+
+        /// <summary>The version last applied; meaningless while nothing has been.</summary>
+        public int Version => _version;
 
         /// <summary>Times the texture has been uploaded. Public so a test can see a redraw happen or not.</summary>
         public int UploadCount { get; private set; }

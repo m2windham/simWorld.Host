@@ -1,4 +1,9 @@
+using System.Reflection;
+
 using NUnit.Framework;
+
+using SimWorld.Map;
+using SimWorld.Map.View;
 
 using UnityEngine;
 
@@ -112,6 +117,71 @@ namespace SimWorldHost.Tests
             Assert.AreEqual(0, _snow.AlphaAt(0, 0));
             // The same version after a clear is a new map, so it is taken again.
             Assert.IsTrue(_snow.Apply(1, 2, 2, new[] { 1f, 1f, 1f, 1f }));
+        }
+
+        // ---------------------------------------------------------------- from the core, through the seam
+
+        /// <summary>
+        /// End to end on a real game: snow laid on the core's own <c>SnowGrid</c> moves the seam's snow version,
+        /// the renderer's pump picks the delta up, and the overlay draws that cell at that depth's opacity. A
+        /// second pump with nothing new uploads nothing. The test reaches into the core only to make it snow,
+        /// which the seam (rightly) offers no command for.
+        /// </summary>
+        [Test]
+        public void SnowInACoreDeltaReachesTheOverlay()
+        {
+            Assert.IsNull(SimWorld.Sim.Find.CurrentGame, "Precondition: no game in EditMode.");
+            var go = new GameObject("SnowOverlayTests.Map");
+            try
+            {
+                go.AddComponent<SimHarness>().StartGame();
+                MapRenderer renderer = go.AddComponent<MapRenderer>();
+                MethodInfo pump = typeof(MapRenderer).GetMethod("Pump", BindingFlags.Instance | BindingFlags.NonPublic);
+
+                pump.Invoke(renderer, null);   // first open: the full snapshot, bare ground
+                Assert.IsTrue(renderer.HasScene);
+                Assert.IsFalse(renderer.Snow.HasSnow, "A fresh settlement should start without snow.");
+                int bareVersion = renderer.Snow.Version;
+
+                SimWorld.Map.Map map = SimWorld.Sim.Find.God.Attention.FocusedSettlement.InteriorMap;
+                IntVec3 cell = FirstCellThatHoldsSnow(map, 0.8f);
+
+                pump.Invoke(renderer, null);
+                Assert.AreNotEqual(bareVersion, renderer.Snow.Version, "The delta carried no new snow version.");
+                Assert.AreEqual(map.mapView.SnowVersion, renderer.Snow.Version);
+                Assert.IsTrue(renderer.Snow.HasSnow);
+                Assert.AreEqual(SnowOverlay.AlphaByteFor(0.8f), renderer.Snow.AlphaAt(cell.x, cell.z));
+
+                int uploads = renderer.Snow.UploadCount;
+                pump.Invoke(renderer, null);
+                Assert.AreEqual(uploads, renderer.Snow.UploadCount, "An unchanged snow version re-uploaded.");
+
+                // A second change straight after is held, not re-mapped in the same half second.
+                int applied = renderer.Snow.Version;
+                map.snowGrid.SetDepth(cell, 0.2f);
+                pump.Invoke(renderer, null);
+                Assert.AreEqual(applied, renderer.Snow.Version, "Snow was re-mapped again within the throttle interval.");
+                Assert.AreEqual(uploads, renderer.Snow.UploadCount);
+            }
+            finally
+            {
+                SimWorld.Sim.Find.Reset();
+                Object.DestroyImmediate(go);
+            }
+        }
+
+        // Water and walls refuse snow (SnowGrid.CanHaveSnow), so walk until a cell keeps it.
+        private static IntVec3 FirstCellThatHoldsSnow(SimWorld.Map.Map map, float depth)
+        {
+            for (int z = 0; z < map.Size.z; z++)
+                for (int x = 0; x < map.Size.x; x++)
+                {
+                    var c = new IntVec3(x, 0, z);
+                    map.snowGrid.SetDepth(c, depth);
+                    if (map.snowGrid.GetDepth(c) == depth) return c;
+                }
+            Assert.Fail("No cell on the map holds snow.");
+            return default;
         }
 
         [Test]

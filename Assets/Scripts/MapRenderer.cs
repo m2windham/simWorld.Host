@@ -180,6 +180,15 @@ namespace SimWorldHost
 
         // ---- snow: one overlay, re-uploaded only when its version moves and a cell's opacity changes ----
         private readonly SnowOverlay _snow = new SnowOverlay();
+        private SnowLayer _pendingSnow;   // the newest layer a delta carried, not yet applied
+        private float _nextSnowTime;
+
+        /// <summary>
+        /// Seconds between snow re-maps while it keeps changing. During a snowstorm the seam's snow version moves
+        /// almost every tick (a blizzard run to tick 40,000 re-uploaded 24,562 times unthrottled), and the eye
+        /// cannot see snow deepen frame by frame; the newest layer is held and applied at most this often.
+        /// </summary>
+        private const float SnowRebuildSeconds = 0.5f;
 
         // ---- things: chunk is the batch boundary, which is why they are chunked at all ----
         private readonly Dictionary<int, Dictionary<string, List<Matrix4x4>>> _chunkBatches =
@@ -277,8 +286,8 @@ namespace SimWorldHost
 
         /// <summary>
         /// Snow depth per cell (0..1, the core's cell index order) at <paramref name="version"/>; see
-        /// <see cref="SnowOverlay.Apply"/>. The map seam carries no snow layer yet, so today only the probe
-        /// (<c>-framecost-snow</c>) and tests call this; once <c>MapViewDelta</c> carries one, the pump does.
+        /// <see cref="SnowOverlay.Apply"/>. The pump calls it with the seam's <c>SnowLayer</c> on first open and
+        /// whenever a delta carries one; the probe's synthetic field (<c>-framecost-snow</c>) comes in here too.
         /// Ignored while no map is built, since the overlay is sized to the map.
         /// </summary>
         public bool SetSnowDepths(int version, IReadOnlyList<float> depths)
@@ -321,8 +330,9 @@ namespace SimWorldHost
                 if (!snapshot.HasMap) { Status = snapshot.AbsenceReason; return; }
 
                 BuildScene(snapshot);
-                _held = snapshot.Versions;
+                _held = snapshot.Versions;   // carries the snow version back, as it does terrain's and roofs'
                 _hasScene = true;
+                SetSnowDepths(snapshot.Snow.Version, snapshot.Snow.Depths);
                 return;
             }
 
@@ -335,6 +345,13 @@ namespace SimWorldHost
 
             if (delta.Terrain != null) RebuildTerrain(delta.Terrain);
             if (delta.Roofs != null) RebuildRoofs(delta.Roofs);
+            if (delta.Snow != null) _pendingSnow = delta.Snow;
+            if (_pendingSnow != null && Time.unscaledTime >= _nextSnowTime)
+            {
+                _nextSnowTime = Time.unscaledTime + SnowRebuildSeconds;
+                SetSnowDepths(_pendingSnow.Version, _pendingSnow.Depths);
+                _pendingSnow = null;
+            }
             for (int i = 0; i < delta.ChangedChunks.Count; i++) RebuildChunk(delta.ChangedChunks[i]);
             SetPawns(delta.Pawns, delta.TicksGame);
 
@@ -386,6 +403,8 @@ namespace SimWorldHost
             if (_waterTex != null) { Destroy(_waterTex); _waterTex = null; }
             _hasWater = false;
             _snow.Clear();
+            _pendingSnow = null;
+            _nextSnowTime = 0f;
         }
 
         /// <summary>
