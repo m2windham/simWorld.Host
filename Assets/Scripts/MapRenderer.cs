@@ -178,6 +178,9 @@ namespace SimWorldHost
         private Material _waterMat;
         private bool _hasWater;
 
+        // ---- snow: one overlay, re-uploaded only when its version moves and a cell's opacity changes ----
+        private readonly SnowOverlay _snow = new SnowOverlay();
+
         // ---- things: chunk is the batch boundary, which is why they are chunked at all ----
         private readonly Dictionary<int, Dictionary<string, List<Matrix4x4>>> _chunkBatches =
             new Dictionary<int, Dictionary<string, List<Matrix4x4>>>();
@@ -268,6 +271,21 @@ namespace SimWorldHost
 
         /// <summary>Pawns currently drawn. A pawn that left the map or died is retired, not stale.</summary>
         public int PawnCount => _pawns.Count;
+
+        /// <summary>The snow overlay, for tests and probes that ask whether it redrew.</summary>
+        public SnowOverlay Snow => _snow;
+
+        /// <summary>
+        /// Snow depth per cell (0..1, the core's cell index order) at <paramref name="version"/>; see
+        /// <see cref="SnowOverlay.Apply"/>. The map seam carries no snow layer yet, so today only the probe
+        /// (<c>-framecost-snow</c>) and tests call this; once <c>MapViewDelta</c> carries one, the pump does.
+        /// Ignored while no map is built, since the overlay is sized to the map.
+        /// </summary>
+        public bool SetSnowDepths(int version, IReadOnlyList<float> depths)
+        {
+            if (!_hasScene || depths == null || depths.Count != _sizeX * _sizeZ) return false;
+            return _snow.Apply(version, _sizeX, _sizeZ, depths);
+        }
 
         /// <summary>Chunks the last scheduled re-pull rebuilt because a plant changed growth stage or a stack
         /// changed count. Zero when nothing grew; public so the Editor can verify the schedule runs.</summary>
@@ -367,6 +385,7 @@ namespace SimWorldHost
             if (_roofTex != null) { Destroy(_roofTex); _roofTex = null; }
             if (_waterTex != null) { Destroy(_waterTex); _waterTex = null; }
             _hasWater = false;
+            _snow.Clear();
         }
 
         /// <summary>
@@ -469,6 +488,7 @@ namespace SimWorldHost
                 _terrainMat.SetTexture(CellTexId, _terrainTex);
                 if (_noiseTex == null) _noiseTex = BuildNoiseTexture();
                 _terrainMat.SetTexture(NoiseTexId, _noiseTex);
+                _snow.SetNoise(_noiseTex);
                 _terrainMat.SetVector(MapSizeId, new Vector4(layer.SizeX, layer.SizeZ, 0f, 0f));
                 EnsureOcclusion(layer.SizeX, layer.SizeZ);
             }
@@ -1305,6 +1325,8 @@ namespace SimWorldHost
                     _groundQuad, 0,
                     Matrix4x4.TRS(new Vector3(0f, WaterGlintHeight, 0f), Quaternion.identity, new Vector3(_sizeX, 1f, _sizeZ)));
             }
+
+            if (_drawTerrain) _snow.Draw(_groundQuad, bounds);
 
             if (_drawRoofs && _roofMat != null)
             {
