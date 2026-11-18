@@ -33,6 +33,10 @@ namespace SimWorldHost
     /// <c>-framecost-tabs citizens,work,...</c> also opens each register tab in turn, after the ViewSizes,
     /// for one capture each at the first ViewSize. <c>-framecost-yaw</c> (batchmode only) orbits the camera about the
     /// pivot to that yaw before each render, so the far side of a building can be seen: 225 looks from the north-east.
+    /// <c>-framecost-snow</c> lays a fixed snow field over the map through <see cref="MapRenderer.SetSnowDepths"/> (the
+    /// map seam carries no snow yet): depth rising west to east across the pivot from bare to 1, wavering along z, so
+    /// every snow category is in frame. It is handed over again every frame at the same version, which must not
+    /// re-upload; the report records how many uploads there were.
     /// </summary>
     public sealed class FrameCostProbe : MonoBehaviour
     {
@@ -69,6 +73,8 @@ namespace SimWorldHost
         private Texture2D _readback;
         private Camera _view;
         private bool _withUi;
+        private bool _snow;
+        private float[] _snowDepths;
         private Camera _uiCam;
         private Canvas _uiCanvas;
         private RenderTexture _uiTarget;
@@ -132,6 +138,7 @@ namespace SimWorldHost
             int y = System.Array.IndexOf(args, "-framecost-yaw");
             if (y >= 0 && y + 1 < args.Length) probe._yaw = float.Parse(args[y + 1], CultureInfo.InvariantCulture);
             probe._withUi = System.Array.IndexOf(args, "-framecost-ui") >= 0;
+            probe._snow = System.Array.IndexOf(args, "-framecost-snow") >= 0;
             int tb = System.Array.IndexOf(args, "-framecost-tabs");
             if (tb >= 0 && tb + 1 < args.Length)
             {
@@ -180,6 +187,11 @@ namespace SimWorldHost
             if (_cam == null) _cam = FindAnyObjectByType<IsoCamera>();
             if (_harness == null) _harness = FindAnyObjectByType<SimHarness>();
             if (_renderer == null || _cam == null || _harness == null || !_renderer.HasScene) return;
+            if (_snow)
+            {
+                if (_snowDepths == null) _snowDepths = SnowField(MapViewSnapshot.Capture().Terrain, _pivot);
+                _renderer.SetSnowDepths(1, _snowDepths);
+            }
             if (Application.isBatchMode && _target == null)
             {
                 _target = new RenderTexture(BatchWidth, BatchHeight, 24);
@@ -404,9 +416,27 @@ namespace SimWorldHost
             _report.AppendLine();
             _report.AppendLine($"Paused at tick {_pausedAtTick}.");
             _report.AppendLine();
+            if (_snow)
+            {
+                _report.AppendLine();
+                _report.AppendLine($"Snow (-framecost-snow): {_renderer.Snow.UploadCount} texture upload(s) for the whole run, the same version handed over every frame.");
+            }
+            _report.AppendLine();
             _report.AppendLine("Dwellings, doors and beds (any stage), to choose a pivot: " + _placed);
             File.WriteAllText(Path.Combine(_outDir, $"{_label}_frame_cost.md"), _report.ToString());
             Application.Quit();
+        }
+
+        // Bare 30 cells west of the pivot, depth 1 by 30 cells east, the edge wavering a few cells along z. None on
+        // water, as the core's SnowGrid keeps it off terrain that does not hold snow.
+        private static float[] SnowField(SimWorld.Map.View.TerrainLayer terrain, Vector3 pivot)
+        {
+            int sizeX = terrain.SizeX, sizeZ = terrain.SizeZ;
+            var depths = new float[sizeX * sizeZ];
+            for (int z = 0; z < sizeZ; z++)
+                for (int x = 0; x < sizeX; x++)
+                    depths[z * sizeX + x] = MapRenderer.IsWaterTerrain(terrain.Palette[terrain.Cells[z * sizeX + x]]) ? 0f : Mathf.Clamp01((x - pivot.x + 30f) / 60f + 0.08f * Mathf.Sin(z * 0.21f) + 0.05f * Mathf.Sin((x + z) * 0.13f));
+            return depths;
         }
 
         private void Begin()
