@@ -81,6 +81,11 @@ scenarios (solo 851 s, populated 744 s, 61 days each). The log is 15 KB with no 
 - Populated also had no quest letter and no birth in the window (22 deaths). Those groups are judged on solo,
   so this is information only.
 
+**Gate green** (build `rc6`, host `c01ce86`, core `b49674a` with the save/load fix): **all 25 groups pass, exit
+0**, 1,501 s wall (solo 813 s, populated 688 s). Both scenarios' save, load, save round trips are now
+byte-identical (6,698,753 and 7,040,469 bytes). Every other counter matches the `rc5` run.
+`H:\dev\_builds\verify\out_full5\verify_report.json` has the full verdict.
+
 ## Fidelity lane (branch `fidelity/main`, worktree `H:\dev\simWorld.Host.Fidelity`)
 
 Doug, 2026-11-15: the October fidelity rules (flat palette colour per face, no texture detail, the
