@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -223,7 +224,7 @@ namespace SimWorldHost.Verify
     /// The verify scenarios and which tracker groups each one can judge. <c>solo</c> is the shipped start: the
     /// player alone, rivals emerging over decades (simworld-spec §5b.4), so no faction exists that could send a
     /// trader and economy cannot apply. <c>populated</c> is the same seed with rival civilizations generated at
-    /// time zero, as the core bench's <c>--solo false</c>; every group applies there.
+    /// time zero, as the core bench's <c>--solo false</c>; it judges the groups only rivals can reach.
     /// </summary>
     public static class VerifyScenarios
     {
@@ -231,7 +232,12 @@ namespace SimWorldHost.Verify
         public const string Populated = "populated";
         public static readonly string[] All = { Solo, Populated };
 
-        public static bool AppliesIn(string groupId, string scenario) => !(scenario == Solo && groupId == "economy");
+        /// <summary>The groups populated judges: what only rival factions can reach. Its other counters are reported
+        /// as information; those groups are judged on the shipped solo start.</summary>
+        public static readonly string[] PopulatedGroups = { "worldgen", "combat", "economy" };
+
+        public static bool AppliesIn(string groupId, string scenario) =>
+            scenario == Populated ? Array.IndexOf(PopulatedGroups, groupId) >= 0 : groupId != "economy";
     }
 
     /// <summary>

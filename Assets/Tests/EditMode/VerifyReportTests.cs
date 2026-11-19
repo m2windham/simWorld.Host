@@ -211,6 +211,26 @@ namespace SimWorldHost.Tests
         }
 
         [Test]
+        public void Populated_Judges_Only_The_Groups_Rivals_Reach()
+        {
+            CollectionAssert.AreEquivalent(
+                new[] { "worldgen", "combat", "economy" },
+                VerifyReport.ExpectedGroups.Where(id => VerifyScenarios.AppliesIn(id, VerifyScenarios.Populated)));
+        }
+
+        [Test]
+        public void Verdict_Ignores_A_Populated_Failure_In_A_Group_Judged_On_Solo()
+        {
+            VerifyReport populated = AllPassing();
+            populated.Find("quests").Gate("questLettersOffered", 1);
+            var v = new VerifyVerdict();
+            v.Add(VerifyScenarios.Solo, AllPassing());
+            v.Add(VerifyScenarios.Populated, populated);
+            Assert.IsNull(v.ResultIn("quests", VerifyScenarios.Populated));
+            Assert.IsTrue(v.AllPassed);
+        }
+
+        [Test]
         public void Verdict_Passes_A_Group_Failed_Only_Where_It_Does_Not_Apply()
         {
             VerifyReport solo = AllPassing();
@@ -229,14 +249,14 @@ namespace SimWorldHost.Tests
         public void Verdict_Fails_A_Group_That_Fails_In_Any_Scenario_It_Applies_To()
         {
             VerifyReport populated = AllPassing();
-            populated.Find("demography").Gate("births", 1);
+            populated.Find("combat").Gate("raids", 1);
             var v = new VerifyVerdict();
             v.Add(VerifyScenarios.Solo, AllPassing());
             v.Add(VerifyScenarios.Populated, populated);
 
-            Assert.AreEqual(true, v.ResultIn("demography", VerifyScenarios.Solo));
-            Assert.AreEqual(false, v.ResultIn("demography", VerifyScenarios.Populated));
-            Assert.IsFalse(v.GroupPassed("demography"));
+            Assert.AreEqual(true, v.ResultIn("combat", VerifyScenarios.Solo));
+            Assert.AreEqual(false, v.ResultIn("combat", VerifyScenarios.Populated));
+            Assert.IsFalse(v.GroupPassed("combat"));
             Assert.AreNotEqual(0, v.ExitCode);
         }
 
