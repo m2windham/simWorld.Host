@@ -94,6 +94,20 @@ namespace SimWorldHost
             set { _ticksPerSecond = Mathf.Max(0f, value); }
         }
 
+        /// <summary>The per-frame tick cap (host pacing, like <see cref="TicksPerSecond"/>). The verify mode
+        /// (<see cref="Verify.VerifyRunner"/>) raises it so a run of days finishes in minutes.</summary>
+        public int MaxTicksPerFrame
+        {
+            get { return _maxTicksPerFrame; }
+            set { _maxTicksPerFrame = Mathf.Max(1, value); }
+        }
+
+        /// <summary>The new-game seed string this harness starts from.</summary>
+        public string Seed => _seed;
+
+        /// <summary>The founding band size this harness starts with.</summary>
+        public int BandSize => _bandSize;
+
         /// <summary>
         /// Writes the running game to <paramref name="path"/> through the core's own persistence,
         /// <see cref="Scribe.SaveToFile{T}"/> with the root label <c>"game"</c>, which is the path
