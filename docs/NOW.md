@@ -9,15 +9,30 @@ _Updated 2026-10-07._
 ## Verify mode: the release-candidate gate (2026-11-19)
 
 The RC gate wants every system group in the core's `docs/status.json` exercised by an automated check in a
-Release player. `Assets/Scripts/Verify/VerifyRunner.cs` is that check. It is inert unless the player is launched
-with `-verify <outDir> [-verify-days N] [-verify-timeout-min M]` (default 61 days, which spans the yearly
-demography tick). The scene's own `SimHarness` starts the game from its fixed seed (`simworld-host`, band 20,
-solo start, Cassandra Classic, Medium). Verify raises only host pacing (ticks/s and `MaxTicksPerFrame` 60), and
-the real loop runs, renderer and UI shell included. Player levers go through the UI's commands: a research
-project, an edict issued then rescinded, quests accepted, one trade per caravan, a Wall blueprint and a potato
-field. At the end it saves, loads, saves again through the harness and ticks the loaded game for an hour. It
-writes `verify_report.json` with one entry per group: `exercised`, `source` (seam / command / core-read),
-gates (counter, value, min) and counters. The exit code is 0 only when all 25 groups pass.
+Release player. `Assets/Scripts/Verify/` is that check (`VerifySession` installs it, `VerifyRunner` runs one
+scenario, `VerifyReport` holds the gates and the verdict). It is inert unless the player is launched with
+`-verify <outDir> [-verify-scenario solo|populated|both] [-verify-days N] [-verify-timeout-min M]`. The defaults
+are both scenarios and 61 days each, which spans the yearly demography tick.
+
+- **solo** is the shipped start: the scene's own `SimHarness` game, seed `simworld-host`, band 20, Cassandra
+  Classic, Medium.
+- **populated** is the same seed with `SimHarness.SoloStart` false, so rival civilizations exist at time zero, as
+  the core bench's `--solo false` does. It starts through the harness's New game path. The harness now opens the
+  focused (founding) settlement rather than `Settlements[0]`, which in a populated world is a rival's.
+
+The solo start's idle trade is deliberate (simworld-spec §5b.4). So populated judges only what rivals reach:
+economy, worldgen (2+ factions) and combat (raids counted when one fires). Solo judges the other 24, which leaves
+economy out. A group passes when it passes in every scenario that judges it. Populated still reports every
+counter, but only as information.
+
+Verify raises only host pacing (ticks/s and `MaxTicksPerFrame` 60), and the real loop runs with the UI shell.
+Player levers go through the UI's commands: a research project, an edict issued then rescinded, quests
+accepted, one trade per caravan, a Wall blueprint and a potato field. At the end of each scenario it saves,
+loads, saves again through the harness and ticks the loaded game for an hour.
+
+It writes `verify_report_<scenario>.json`, one entry per group with `exercised`, `source` (seam / command /
+core-read), gates (counter, value, min) and counters. It also writes `verify_report.json`, the per-group verdict
+across scenarios with both reports embedded. The exit code is 0 only when all 25 groups pass.
 
 Reads that the seam does not carry are core-read, read-only, and marked as such in the report: world tiles and
 factions, weather, two stats per citizen, and opinions. Each is a seam gap a REQ could close.
@@ -28,9 +43,11 @@ factions, weather, two stats per citizen, and opinions. Each is a seam gap a REQ
   `run_script`. Afterwards `git checkout` the five settings files the build rewrites.
 - Run: `simWorld.exe -batchmode -nographics -logFile <outDir>\player.log -verify <outDir>`, with
   `SIMWORLD_DATA=H:\dev\simWorld\src\SimWorld.Core\Data`. Under `-nographics` the process has no window
-  (MainWindowHandle stays 0) and never takes the foreground. `MapRenderer` throws `Instancing is not supported`
-  from `RenderMeshInstanced` every frame because there is no graphics device, so the log grows to about 45 MB.
-  The simulation, which ticks in `SimHarness`, is unaffected.
+  (MainWindowHandle stays 0) and never takes the foreground. With no graphics device, `MapRenderer`'s
+  `RenderMeshInstanced` throws `Instancing is not supported` every frame, which made a 45 MB log. So when
+  `SystemInfo.graphicsDeviceType` is `Null`, `VerifySession` disables the renderer and the runner consumes
+  `MapViewSnapshot.CaptureChanges` each frame itself, as `MapRenderer.Pump` does. The mapcore gate
+  `deltaChangedChunks` counts that consumption. `MapRenderer.cs` is untouched.
 
 **First result** (build `rc3` at `8c91356`, core `08e6270`): 61 days, 3,660,000 ticks in 973 s wall (about
 3,760 ticks/s), exit 2, **23 of 25 groups pass**. Two runs from the same seed gave identical counters.
@@ -51,6 +68,18 @@ not harness gaps:
   and a caravan needs a non-hostile faction with trader kinds. Raids are absent for the same reason, so
   `director.raids`, `worldgen.factions` and `economy.traders` cannot be reached from the shipped start until a
   rival emerges (MTB 60 years). Combat was exercised by manhunter packs.
+
+**Two-scenario result** (build `rc5` at `b7e10cd`): **24 of 25 groups pass**, exit 2, 1,595 s wall for both
+scenarios (solo 851 s, populated 744 s, 61 days each). The log is 15 KB with no exceptions.
+`H:\dev\_builds\verify\out_full4\verify_report.json` has the verdict and both reports.
+
+- Solo counters match the first result.
+- Populated generated 15 factions (14 rival civilizations, 38 settlements). Over the run, at most 11 rivals
+  were non-hostile and at most 3 hostile at once. Two `TraderCaravanArrival` caravans came and both took a
+  trade, so economy passes. Three `RaidEnemy` raids fired (19 injury deaths).
+- simcore still fails, in both scenarios, on the round trip. A core lane is fixing it.
+- Populated also had no quest letter and no birth in the window (22 deaths). Those groups are judged on solo,
+  so this is information only.
 
 ## Fidelity lane (branch `fidelity/main`, worktree `H:\dev\simWorld.Host.Fidelity`)
 
