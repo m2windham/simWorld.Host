@@ -176,6 +176,117 @@ namespace SimWorldHost.Tests
             Assert.AreEqual(expected, VerifyReport.Quote(input));
         }
 
+        [Serializable]
+        private class ScenarioResultDto
+        {
+            public string scenario;
+            public string result;
+        }
+
+        [Serializable]
+        private class VerdictGroupDto
+        {
+            public string id;
+            public bool passed;
+            public List<string> appliesIn;
+            public List<ScenarioResultDto> results;
+        }
+
+        [Serializable]
+        private class VerdictDto
+        {
+            public bool passed;
+            public int exitCode;
+            public List<string> scenarios;
+            public List<VerdictGroupDto> groups;
+            public List<ReportDto> reports;
+        }
+
+        [Test]
+        public void Economy_Applies_Only_In_The_Populated_Scenario()
+        {
+            Assert.IsFalse(VerifyScenarios.AppliesIn("economy", VerifyScenarios.Solo));
+            Assert.IsTrue(VerifyScenarios.AppliesIn("economy", VerifyScenarios.Populated));
+            Assert.IsTrue(VerifyReport.ExpectedGroups.Where(id => id != "economy").All(id => VerifyScenarios.AppliesIn(id, VerifyScenarios.Solo)));
+        }
+
+        [Test]
+        public void Verdict_Passes_A_Group_Failed_Only_Where_It_Does_Not_Apply()
+        {
+            VerifyReport solo = AllPassing();
+            solo.Find("economy").Gate("tradesDone", 1);   // fails in solo, where economy is not judged
+            var v = new VerifyVerdict();
+            v.Add(VerifyScenarios.Solo, solo);
+            v.Add(VerifyScenarios.Populated, AllPassing());
+
+            Assert.IsNull(v.ResultIn("economy", VerifyScenarios.Solo));
+            Assert.IsTrue(v.GroupPassed("economy"));
+            Assert.IsTrue(v.AllPassed);
+            Assert.AreEqual(0, v.ExitCode);
+        }
+
+        [Test]
+        public void Verdict_Fails_A_Group_That_Fails_In_Any_Scenario_It_Applies_To()
+        {
+            VerifyReport populated = AllPassing();
+            populated.Find("demography").Gate("births", 1);
+            var v = new VerifyVerdict();
+            v.Add(VerifyScenarios.Solo, AllPassing());
+            v.Add(VerifyScenarios.Populated, populated);
+
+            Assert.AreEqual(true, v.ResultIn("demography", VerifyScenarios.Solo));
+            Assert.AreEqual(false, v.ResultIn("demography", VerifyScenarios.Populated));
+            Assert.IsFalse(v.GroupPassed("demography"));
+            Assert.AreNotEqual(0, v.ExitCode);
+        }
+
+        [Test]
+        public void Verdict_Of_Solo_Alone_Fails_Because_Economy_Was_Never_Judged()
+        {
+            var v = new VerifyVerdict();
+            v.Add(VerifyScenarios.Solo, AllPassing());
+            Assert.IsFalse(v.GroupPassed("economy"));
+            Assert.IsFalse(v.AllPassed);
+        }
+
+        [Test]
+        public void Verdict_Fails_A_Scenario_That_Errored()
+        {
+            VerifyReport populated = AllPassing();
+            populated.Error = "Timed out";
+            var v = new VerifyVerdict();
+            v.Add(VerifyScenarios.Solo, AllPassing());
+            v.Add(VerifyScenarios.Populated, populated);
+            Assert.IsFalse(v.AllPassed);
+        }
+
+        [Test]
+        public void Empty_Verdict_Fails()
+        {
+            Assert.IsFalse(new VerifyVerdict().AllPassed);
+        }
+
+        [Test]
+        public void Verdict_Json_Parses_With_Per_Scenario_Results_And_Embedded_Reports()
+        {
+            var v = new VerifyVerdict();
+            v.Add(VerifyScenarios.Solo, AllPassing());
+            v.Add(VerifyScenarios.Populated, AllPassing());
+
+            VerdictDto dto = JsonUtility.FromJson<VerdictDto>(v.ToJson());
+
+            Assert.IsTrue(dto.passed);
+            Assert.AreEqual(0, dto.exitCode);
+            CollectionAssert.AreEqual(new[] { "solo", "populated" }, dto.scenarios);
+            Assert.AreEqual(25, dto.groups.Count);
+            VerdictGroupDto economy = dto.groups.Single(g => g.id == "economy");
+            CollectionAssert.AreEqual(new[] { "populated" }, economy.appliesIn);
+            Assert.AreEqual("n/a", economy.results.Single(r => r.scenario == "solo").result);
+            Assert.AreEqual("pass", economy.results.Single(r => r.scenario == "populated").result);
+            Assert.AreEqual(2, dto.reports.Count);
+            Assert.AreEqual(25, dto.reports[1].groups.Count);
+        }
+
         [Test]
         public void SaveDiff_Names_Changed_And_Lost_Elements_And_Ignores_Equal_Lines()
         {

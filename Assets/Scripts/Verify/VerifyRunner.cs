@@ -21,16 +21,16 @@ using Debug = UnityEngine.Debug;
 namespace SimWorldHost.Verify
 {
     /// <summary>
-    /// The release-candidate verify mode. Inert unless the player is launched with
-    /// <c>-verify &lt;outDir&gt; [-verify-days &lt;n&gt;] [-verify-timeout-min &lt;m&gt;]</c>. Then it lets the scene's
-    /// own <see cref="SimHarness"/> start the game from its fixed seed, as the shipped player does, raises only the
-    /// host pacing (<see cref="ITickPacer.TicksPerSecond"/> and <see cref="SimHarness.MaxTicksPerFrame"/>, never
+    /// One scenario of the verify mode (<see cref="VerifySession"/> installs it and runs the scenarios in turn).
+    /// The solo scenario uses the game the scene's own <see cref="SimHarness"/> started from its fixed seed, as the
+    /// shipped player does; any other scenario, or any scenario after the first, starts a new game through the
+    /// harness (the New game path) with <see cref="SimHarness.SoloStart"/> set for it. It raises only the host
+    /// pacing (<see cref="ITickPacer.TicksPerSecond"/> and <see cref="SimHarness.MaxTicksPerFrame"/>, never
     /// simulation state), and lets the real loop (<c>SimHarness.Update</c>, one <c>DoSingleTick</c> at a time, the
-    /// renderer and the UI shell all running) carry the world for <c>n</c> in-game days with nothing ablated. It
-    /// watches through the seam, drives what needs a player through the same commands the UI uses
-    /// (<see cref="GodCommands"/>, <see cref="MapCommands"/>), saves and reloads through the harness, and writes
-    /// <c>verify_report.json</c> with one entry per tracker system group. The player quits with
-    /// <see cref="VerifyReport.ExitCode"/>: 0 only when every group met its gates.
+    /// UI shell running) carry the world for <c>n</c> in-game days with nothing ablated. It watches through the
+    /// seam, consuming the map's deltas each frame as the renderer does, drives what needs a player through the
+    /// same commands the UI uses (<see cref="GodCommands"/>, <see cref="MapCommands"/>), saves and reloads through
+    /// the harness, and writes <c>verify_report_&lt;scenario&gt;.json</c> with one entry per tracker system group.
     ///
     /// <para/><b>Reads.</b> Almost all evidence comes through <c>God/View</c> and <c>Map/View</c>. What the seam
     /// does not carry is read directly from core state, read-only: the world's tile and faction counts (once, in
@@ -44,7 +44,6 @@ namespace SimWorldHost.Verify
     public sealed class VerifyRunner : MonoBehaviour
     {
         private const int TicksPerHour = GenDate.TicksPerDay / 24;
-        private const int DefaultDays = 61;
         private const int TicksPerFrame = 60;
 
         private static readonly string[] WorkJobs =
@@ -60,9 +59,14 @@ namespace SimWorldHost.Verify
         private enum Phase { Waiting, Running, RoundTrip, AfterLoad, Done }
 
         private string _outDir;
-        private int _days = DefaultDays;
-        private double _timeoutMinutes = 240;
+        private int _days;
+        private double _timeoutMinutes;
+        private string _scenario;
+        private bool _newGame;
+        private Action<VerifyRunner> _finished;
         private Phase _phase = Phase.Waiting;
+        private MapViewVersions _held;
+        private long _deltas, _deltaChunks, _deltaResyncs;
         private SimHarness _harness;
         private readonly Stopwatch _wall = new Stopwatch();
         private int _frames;
@@ -120,29 +124,37 @@ namespace SimWorldHost.Verify
         private long _edictsIssued, _edictsRescinded, _godDone, _godRefused, _blueprintsPlaced, _zonesMarked, _mapRefused;
         private long _roundTripEqual, _saveBytes, _ticksAfterLoad, _hourSamples, _worldTiles, _factions, _saveDiffLines;
         private string _saveDiff = "";
-        private long _threats;
+        private long _threats, _nonHostileMax, _hostileMax;
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void Install()
+        /// <summary>The scenario this run judges (<see cref="VerifyScenarios"/>).</summary>
+        public string Scenario => _scenario;
+
+        /// <summary>This scenario's report; complete once the finished callback has run.</summary>
+        public VerifyReport Report => _report;
+
+        /// <summary>Configures the run; <paramref name="newGame"/> forces a new game even for the solo scenario.</summary>
+        public void Configure(string scenario, string outDir, int days, double timeoutMinutes, bool newGame, Action<VerifyRunner> finished)
         {
-            string[] args = Environment.GetCommandLineArgs();
-            int i = Array.IndexOf(args, "-verify");
-            if (i < 0 || i + 1 >= args.Length) return;
-            var runner = new GameObject("VerifyRunner").AddComponent<VerifyRunner>();
-            runner._outDir = args[i + 1];
-            int d = Array.IndexOf(args, "-verify-days");
-            if (d >= 0 && d + 1 < args.Length) runner._days = int.Parse(args[d + 1], CultureInfo.InvariantCulture);
-            int t = Array.IndexOf(args, "-verify-timeout-min");
-            if (t >= 0 && t + 1 < args.Length) runner._timeoutMinutes = double.Parse(args[t + 1], CultureInfo.InvariantCulture);
+            _scenario = scenario;
+            _outDir = outDir;
+            _days = days;
+            _timeoutMinutes = timeoutMinutes;
+            _newGame = newGame;
+            _finished = finished;
         }
 
         private void Start()
         {
-            QualitySettings.vSyncCount = 0;
-            Application.targetFrameRate = -1;
-            Directory.CreateDirectory(_outDir);
             _wall.Start();
-            Debug.Log($"[Verify] Verify mode: {_days} in-game days, report to {_outDir}.");
+            _harness = FindAnyObjectByType<SimHarness>();
+            bool solo = _scenario == VerifyScenarios.Solo;
+            if (_harness != null && (_newGame || _harness.SoloStart != solo))
+            {
+                _harness.SoloStart = solo;
+                _harness.Paused = true;
+                _harness.StartGame();
+            }
+            Debug.Log($"[Verify] Scenario {_scenario}: {_days} in-game days, {(_newGame || !solo ? "new game" : "the scene's game")}.");
         }
 
         private void LateUpdate()
@@ -189,6 +201,7 @@ namespace SimWorldHost.Verify
                     int tick = Find.TickManager.TicksGame;
                     if (tick == _lastTick) return;
                     _lastTick = tick;
+                    PumpDeltas();
                     SampleJobs();
                     if (tick >= _nextHour)
                     {
@@ -277,6 +290,7 @@ namespace SimWorldHost.Verify
 
             _report.Run("seed", _harness.Seed);
             _report.Run("bandSize", _harness.BandSize.ToString(CultureInfo.InvariantCulture));
+            _report.Run("soloStart", _harness.SoloStart ? "true" : "false");
             _report.Run("days", _days.ToString(CultureInfo.InvariantCulture));
             _report.Run("startTick", _startTick.ToString(CultureInfo.InvariantCulture));
             _report.Run("tile", _tile.ToString(CultureInfo.InvariantCulture));
@@ -298,6 +312,31 @@ namespace SimWorldHost.Verify
         }
 
         // ---- every tick that ran ----
+
+        /// <summary>
+        /// The map read model as <c>MapRenderer.Pump</c> consumes it: a full capture once, then
+        /// <see cref="MapViewSnapshot.CaptureChanges"/> against the versions held, every frame. Done here because
+        /// with no graphics device the session disables the renderer, which cannot draw.
+        /// </summary>
+        private void PumpDeltas()
+        {
+            if (_held == null)
+            {
+                MapViewSnapshot full = MapViewSnapshot.Capture();
+                if (full.HasMap) _held = full.Versions;
+                return;
+            }
+            MapViewDelta delta = MapViewSnapshot.CaptureChanges(_held);
+            if (!delta.HasMap || delta.FullResync)
+            {
+                _deltaResyncs++;
+                _held = null;
+                return;
+            }
+            _deltas++;
+            _deltaChunks += delta.ChangedChunks.Count;
+            _held = delta.Versions;
+        }
 
         private void SampleJobs()
         {
@@ -486,6 +525,8 @@ namespace SimWorldHost.Verify
                 if (_storedUnits != int.MinValue && home.StoredUnits != _storedUnits) _storedUnitChanges++;
                 _storedUnits = home.StoredUnits;
             }
+            _nonHostileMax = Math.Max(_nonHostileMax, god.Civilizations.Count(c => !c.Defeated && c.Standing != DiplomaticStanding.Hostile));
+            _hostileMax = Math.Max(_hostileMax, god.Civilizations.Count(c => !c.Defeated && c.Standing == DiplomaticStanding.Hostile));
             foreach (FactionRelationView f in god.Civilizations)
             {
                 if (_goodwill.TryGetValue(f.CivilizationId, out int was) && was != f.Goodwill) _goodwillChanges++;
@@ -637,8 +678,8 @@ namespace SimWorldHost.Verify
 
         private void RoundTrip()
         {
-            string a = Path.Combine(_outDir, "verify_save_a.xml");
-            string b = Path.Combine(_outDir, "verify_save_b.xml");
+            string a = Path.Combine(_outDir, $"verify_save_{_scenario}_a.xml");
+            string b = Path.Combine(_outDir, $"verify_save_{_scenario}_b.xml");
             if (!_harness.SaveGame(a)) return;
             if (!_harness.LoadGame(a)) return;
             if (!_harness.SaveGame(b)) return;
@@ -663,12 +704,13 @@ namespace SimWorldHost.Verify
             _report.Run("endTick", ranTo.ToString(CultureInfo.InvariantCulture));
             _report.Run("wallSeconds", _wall.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture));
             _report.Run("frames", _frames.ToString(CultureInfo.InvariantCulture));
+            _report.Run("scenario", _scenario);
             Fill(_report, ranTo);
 
-            string json = _report.ToJson();
-            File.WriteAllText(Path.Combine(_outDir, "verify_report.json"), json);
-            Debug.Log("[Verify] Result, exit " + _report.ExitCode + ":\n" + _report.ToTable() + (_report.Error ?? ""));
-            Application.Quit(_report.ExitCode);
+            File.WriteAllText(Path.Combine(_outDir, $"verify_report_{_scenario}.json"), _report.ToJson());
+            Debug.Log($"[Verify] Scenario {_scenario} result:\n" + _report.ToTable() + (_report.Error ?? ""));
+            if (_harness != null) _harness.Paused = true;
+            _finished?.Invoke(this);
         }
 
         private void Fill(VerifyReport r, int ranTo)
@@ -680,18 +722,21 @@ namespace SimWorldHost.Verify
                 .Gate("defsLoaded", 100).Gate("mapDefNames", 10)
                 .Note = "Core content loaded into DefDatabase.Global by the host bootstrap; every map defName came from it.";
 
+            bool solo = _scenario == VerifyScenarios.Solo;
             r.Group("worldgen", "core-read").Set("worldTiles", _worldTiles).Set("factions", _factions)
                 .Set("rivalCivilizations", _civilizations).Set("settlementsAtStart", _settlementsAtStart)
-                .Gate("worldTiles", 1).Gate("factions", 1).Gate("settlementsAtStart", 1)
+                .Gate("worldTiles", 1).Gate("factions", solo ? 1 : 2).Gate("settlementsAtStart", 1)
                 .Note = "Tiles and factions read from Find.World and Find.FactionManager, read-only (not on the seam). "
-                    + "The shipped player starts solo, so worldgen makes only the player's faction: rival-faction generation "
-                    + "(worldgen.factions, worldgen.relations) is not exercised by this start.";
+                    + (solo
+                        ? "The solo start makes only the player's faction: rival-faction generation is judged in the populated scenario."
+                        : "Populated: rival civilizations generated at time zero (rivalCivilizations from the diplomacy view).");
 
             r.Group("mapgen", "seam").Set("terrainTypes", _terrainTypes).Set("thingsAtStart", _thingsAtStart).Set("plantsAtStart", _plantsAtStart)
                 .Gate("terrainTypes", 2).Gate("thingsAtStart", 100).Gate("plantsAtStart", 10);
 
             r.Group("mapcore", "seam").Set("thingsSpawned", _spawned).Set("thingsDespawned", _despawned).Set("chunkVersionBumps", _chunkBumps)
-                .Gate("thingsSpawned", 10).Gate("thingsDespawned", 10).Gate("chunkVersionBumps", 1);
+                .Set("deltasConsumed", _deltas).Set("deltaChangedChunks", _deltaChunks).Set("deltaResyncs", _deltaResyncs)
+                .Gate("thingsSpawned", 10).Gate("thingsDespawned", 10).Gate("chunkVersionBumps", 1).Gate("deltaChangedChunks", 1);
 
             r.Group("pawngen", "seam").Set("citizensAtStart", _citizensAtStart).Set("citizensFullyGenerated", _citizensFullyGenerated).Set("newPawnsOnMap", _newPawns)
                 .Gate("citizensFullyGenerated", 1).Gate("newPawnsOnMap", 1)
@@ -733,7 +778,12 @@ namespace SimWorldHost.Verify
                 .Note = "hostileIncidents = raids + manhunter packs from the chronicle. combatEvidence = attack jobs ended + injury hediffs "
                     + "added to citizens + deaths by injury. A raid needs a hostile faction, which a solo start does not have.";
 
-            if (_raids == 0) r.Find("director").Note = "No raid: the solo start has no faction to raid from, so director.raids is not exercised.";
+            if (_raids == 0)
+            {
+                r.Find("director").Note = solo
+                    ? "No raid: the solo start has no faction to raid from."
+                    : "No raid fired within the window.";
+            }
 
             r.Group("crafting", "seam").Set("craftJobsEnded", _jobs.EndedOf(CraftJobs)).Set("mealsAppeared", _mealsAppeared)
                 .Gate("craftJobsEnded", 1);
@@ -743,9 +793,13 @@ namespace SimWorldHost.Verify
                 .Gate("researchProgressSteps", 1);
 
             r.Group("economy", "seam+command").Set("traderVisits", _traderVisits.Count).Set("tradesDone", _trades).Set("goodwillChanges", _goodwillChanges)
+                .Set("traderIncidents", _incidents.Where(kv => kv.Key.IndexOf("Trader", StringComparison.OrdinalIgnoreCase) >= 0).Sum(kv => kv.Value))
+                .Set("nonHostileCivilizationsMax", _nonHostileMax).Set("hostileCivilizationsMax", _hostileMax)
                 .Gate("traderVisits", 1).Gate("tradesDone", 1)
-                .Note = "A caravan comes only from a non-hostile faction with trader kinds (IncidentWorker_TraderCaravanArrival); "
-                    + "the solo start has no faction but the player's (worldgen factions counter), so no trader can arrive until a rival emerges.";
+                .Note = solo
+                    ? "Not judged in solo (VerifyScenarios.AppliesIn): a caravan comes only from a non-hostile faction with trader kinds "
+                      + "(IncidentWorker_TraderCaravanArrival), and the solo start has none until a rival emerges (simworld-spec 5b.4)."
+                    : "Populated: one trade per caravan on our tile, sell one unit if the trader can pay, else buy the cheapest.";
 
             r.Group("building", "seam+command").Set("buildingsCompleted", _buildingsCompleted).Set("blueprintsSeen", _blueprintsSeen)
                 .Set("framesSeen", _framesSeen).Set("blueprintsPlacedByCommand", _blueprintsPlaced).Set("growingZonesByCommand", _zonesMarked)

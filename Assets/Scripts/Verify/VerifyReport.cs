@@ -220,6 +220,111 @@ namespace SimWorldHost.Verify
     }
 
     /// <summary>
+    /// The verify scenarios and which tracker groups each one can judge. <c>solo</c> is the shipped start: the
+    /// player alone, rivals emerging over decades (simworld-spec §5b.4), so no faction exists that could send a
+    /// trader and economy cannot apply. <c>populated</c> is the same seed with rival civilizations generated at
+    /// time zero, as the core bench's <c>--solo false</c>; every group applies there.
+    /// </summary>
+    public static class VerifyScenarios
+    {
+        public const string Solo = "solo";
+        public const string Populated = "populated";
+        public static readonly string[] All = { Solo, Populated };
+
+        public static bool AppliesIn(string groupId, string scenario) => !(scenario == Solo && groupId == "economy");
+    }
+
+    /// <summary>
+    /// The verdict across scenarios: a group passes when it was judged in at least one scenario it applies to and
+    /// was exercised in every such scenario that ran without a run error. The exit code is 0 only when all 25 pass.
+    /// </summary>
+    public sealed class VerifyVerdict
+    {
+        private readonly List<KeyValuePair<string, VerifyReport>> _runs = new List<KeyValuePair<string, VerifyReport>>();
+
+        public void Add(string scenario, VerifyReport report) => _runs.Add(new KeyValuePair<string, VerifyReport>(scenario, report));
+
+        public IEnumerable<string> Scenarios => _runs.Select(r => r.Key);
+
+        /// <summary>True, false, or null when the group does not apply in that scenario or the scenario did not run.</summary>
+        public bool? ResultIn(string groupId, string scenario)
+        {
+            if (!VerifyScenarios.AppliesIn(groupId, scenario)) return null;
+            foreach (KeyValuePair<string, VerifyReport> run in _runs)
+            {
+                if (run.Key != scenario) continue;
+                VerifyGroup g = run.Value.Find(groupId);
+                return string.IsNullOrEmpty(run.Value.Error) && g != null && g.Exercised;
+            }
+            return null;
+        }
+
+        public bool GroupPassed(string groupId)
+        {
+            bool? any = null;
+            foreach (KeyValuePair<string, VerifyReport> run in _runs)
+            {
+                bool? r = ResultIn(groupId, run.Key);
+                if (r == false) return false;
+                if (r == true) any = true;
+            }
+            return any == true;
+        }
+
+        public bool AllPassed => _runs.Count > 0 && VerifyReport.ExpectedGroups.All(GroupPassed);
+
+        public int ExitCode => AllPassed ? 0 : 2;
+
+        public string ToJson()
+        {
+            var sb = new StringBuilder();
+            sb.Append("{\n");
+            sb.Append("  \"passed\": ").Append(AllPassed ? "true" : "false").Append(",\n");
+            sb.Append("  \"exitCode\": ").Append(ExitCode.ToString(CultureInfo.InvariantCulture)).Append(",\n");
+            sb.Append("  \"scenarios\": [").Append(string.Join(", ", Scenarios.Select(VerifyReport.Quote))).Append("],\n");
+            sb.Append("  \"groups\": [");
+            bool first = true;
+            foreach (string id in VerifyReport.ExpectedGroups)
+            {
+                sb.Append(first ? "\n" : ",\n");
+                first = false;
+                sb.Append("    {\"id\": ").Append(VerifyReport.Quote(id))
+                  .Append(", \"passed\": ").Append(GroupPassed(id) ? "true" : "false")
+                  .Append(", \"appliesIn\": [").Append(string.Join(", ", VerifyScenarios.All.Where(s => VerifyScenarios.AppliesIn(id, s)).Select(VerifyReport.Quote))).Append(']')
+                  .Append(", \"results\": [")
+                  .Append(string.Join(", ", _runs.Select(run =>
+                  {
+                      bool? r = ResultIn(id, run.Key);
+                      return "{\"scenario\": " + VerifyReport.Quote(run.Key) + ", \"result\": " + VerifyReport.Quote(r == null ? "n/a" : r.Value ? "pass" : "fail") + "}";
+                  })))
+                  .Append("]}");
+            }
+            sb.Append("\n  ],\n");
+            sb.Append("  \"reports\": [");
+            sb.Append(string.Join(",", _runs.Select(run => "\n" + run.Value.ToJson().TrimEnd())));
+            sb.Append("\n  ]\n}\n");
+            return sb.ToString();
+        }
+
+        public string ToTable()
+        {
+            var sb = new StringBuilder();
+            sb.Append("group: verdict (").Append(string.Join(", ", Scenarios)).Append(")\n");
+            foreach (string id in VerifyReport.ExpectedGroups)
+            {
+                sb.Append(id).Append(": ").Append(GroupPassed(id) ? "PASS" : "FAIL").Append(" (")
+                  .Append(string.Join(", ", _runs.Select(run =>
+                  {
+                      bool? r = ResultIn(id, run.Key);
+                      return run.Key + " " + (r == null ? "n/a" : r.Value ? "pass" : "fail");
+                  })))
+                  .Append(")\n");
+            }
+            return sb.ToString();
+        }
+    }
+
+    /// <summary>
     /// Says where two saves of the same game differ, for the round-trip note: lines present in one file more
     /// often than in the other, named by their element (a list item by the element that holds it), with counts.
     /// Order-insensitive, so a moved line is not a difference; what it reports is lost, gained or changed values.

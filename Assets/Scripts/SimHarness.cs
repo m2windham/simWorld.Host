@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 
 using SimWorld.Defs;
 using SimWorld.God.View;
@@ -49,6 +50,10 @@ namespace SimWorldHost
         [SerializeField] private string _seed = "simworld-host";
         [SerializeField] private int _bandSize = 20;
         [SerializeField] private int _worldSubdivisions = 3;
+
+        /// <summary>The shipped game starts solo: the player alone, rivals emerging over decades (simworld-spec
+        /// §5b.4). False generates rival civilizations at time zero, as the core bench's <c>--solo false</c>.</summary>
+        [SerializeField] private bool _soloStart = true;
         [SerializeField] private bool _startOnAwake = true;
 
         [Header("Tick pacing")]
@@ -107,6 +112,14 @@ namespace SimWorldHost
 
         /// <summary>The founding band size this harness starts with.</summary>
         public int BandSize => _bandSize;
+
+        /// <summary>Whether the next <see cref="StartGame"/> starts solo (the shipped default) or in a world
+        /// already holding rival civilizations. Read only when a game starts.</summary>
+        public bool SoloStart
+        {
+            get { return _soloStart; }
+            set { _soloStart = value; }
+        }
 
         /// <summary>
         /// Writes the running game to <paramref name="path"/> through the core's own persistence,
@@ -223,7 +236,7 @@ namespace SimWorldHost
                 ScenarioDefOf.TribalStart.scenario,
                 _seed,
                 subdivisionOverride: _worldSubdivisions,
-                soloStart: true,
+                soloStart: _soloStart,
                 bandSize: _bandSize);
 
             long worldMs = watch.ElapsedMilliseconds;
@@ -237,7 +250,10 @@ namespace SimWorldHost
                 return;
             }
 
-            int tile = god.Settlements[0].Tile;
+            // The founding settlement is the one NewGame focuses. Not Settlements[0]: the list is every settlement
+            // in the world, and in a populated world generation places rivals before the player is founded.
+            int tile = god.FocusedSettlementTile ?? god.Settlements[0].Tile;
+            SettlementSummary home = god.Settlements.First(s => s.Tile == tile);
             GodCommandResult opened = GodCommands.OpenSettlement(tile);
             if (opened.Outcome != GodCommandOutcome.Done)
             {
@@ -250,7 +266,7 @@ namespace SimWorldHost
             OpenTile = tile;
             Running = true;
             _tickCredit = 0f;
-            Status = $"{god.Settlements[0].Name} open on tile {tile}.";
+            Status = $"{home.Name} open on tile {tile}.";
             Debug.Log($"[SimHarness] {Status} World {worldMs} ms, interior {watch.ElapsedMilliseconds - worldMs} ms.");
         }
 
