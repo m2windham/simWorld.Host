@@ -6,6 +6,52 @@ zero, so do not plan from it. Plan from this file.
 
 _Updated 2026-10-07._
 
+## Verify mode: the release-candidate gate (2026-11-19)
+
+The RC gate wants every system group in the core's `docs/status.json` exercised by an automated check in a
+Release player. `Assets/Scripts/Verify/VerifyRunner.cs` is that check. It is inert unless the player is launched
+with `-verify <outDir> [-verify-days N] [-verify-timeout-min M]` (default 61 days, which spans the yearly
+demography tick). The scene's own `SimHarness` starts the game from its fixed seed (`simworld-host`, band 20,
+solo start, Cassandra Classic, Medium). Verify raises only host pacing (ticks/s and `MaxTicksPerFrame` 60), and
+the real loop runs, renderer and UI shell included. Player levers go through the UI's commands: a research
+project, an edict issued then rescinded, quests accepted, one trade per caravan, a Wall blueprint and a potato
+field. At the end it saves, loads, saves again through the harness and ticks the loaded game for an hour. It
+writes `verify_report.json` with one entry per group: `exercised`, `source` (seam / command / core-read),
+gates (counter, value, min) and counters. The exit code is 0 only when all 25 groups pass.
+
+Reads that the seam does not carry are core-read, read-only, and marked as such in the report: world tiles and
+factions, weather, two stats per citizen, and opinions. Each is a seam gap a REQ could close.
+
+- Build: `Unity.exe -batchmode -nographics -quit -projectPath H:\dev\simWorld.Host -executeMethod
+  SimWorldHost.EditorTools.VerifyBuild.Run -verifyBuildOut H:/dev/_builds/verify/<name>`. This is the same build as
+  `tools/unity/BuildPlayer.cs` (Release, Mono, GodView), with an `-executeMethod` entry because batchmode has no
+  `run_script`. Afterwards `git checkout` the five settings files the build rewrites.
+- Run: `simWorld.exe -batchmode -nographics -logFile <outDir>\player.log -verify <outDir>`, with
+  `SIMWORLD_DATA=H:\dev\simWorld\src\SimWorld.Core\Data`. Under `-nographics` the process has no window
+  (MainWindowHandle stays 0) and never takes the foreground. `MapRenderer` throws `Instancing is not supported`
+  from `RenderMeshInstanced` every frame because there is no graphics device, so the log grows to about 45 MB.
+  The simulation, which ticks in `SimHarness`, is unaffected.
+
+**First result** (build `rc3` at `8c91356`, core `08e6270`): 61 days, 3,660,000 ticks in 973 s wall (about
+3,760 ticks/s), exit 2, **23 of 25 groups pass**. Two runs from the same seed gave identical counters.
+`H:\dev\_builds\verify\out_full2\verify_report.json` has the full set. The two failures are game problems,
+not harness gaps:
+
+- **simcore**: the save, load, save round trip is not byte-identical (284 lines differ). Five causes:
+  - `CompHasGatherableBodyResource` scribes the label `fullness`, and Muffalo carry two such comps (milk and
+    wool), so a load reads one value into both.
+  - `RoomTracker.ExposeTemperatures` keeps loaded seeds pending until rooms rebuild, so saving before a tick
+    drops room temperatures.
+  - `lifespanAdjustmentReasons` come back empty.
+  - Job and reservation targets on `RawBerries` come back null.
+  - Growing-zone `cellsX`/`cellsZ` differ.
+
+  These are core files, so the fix needs a core request.
+- **economy**: no caravan ever arrives. The shipped start is solo, which generates only the player's faction,
+  and a caravan needs a non-hostile faction with trader kinds. Raids are absent for the same reason, so
+  `director.raids`, `worldgen.factions` and `economy.traders` cannot be reached from the shipped start until a
+  rival emerges (MTB 60 years). Combat was exercised by manhunter packs.
+
 ## Fidelity lane (branch `fidelity/main`, worktree `H:\dev\simWorld.Host.Fidelity`)
 
 Doug, 2026-11-15: the October fidelity rules (flat palette colour per face, no texture detail, the
