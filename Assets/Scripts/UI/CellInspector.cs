@@ -52,6 +52,10 @@ namespace SimWorldHost.UI
     ///
     /// <para/><b>Bills.</b> When a built workbench covers the cell, <see cref="BenchBillsPanel"/> under the
     /// lines offers its bills (<see cref="MapCommands.QueueBill"/>, <see cref="MapCommands.SetBillSuspended"/>).
+    ///
+    /// <para/><b>Orders.</b> When a citizen of the open settlement stands on the cell, <see cref="OrdersPanel"/>
+    /// offers direct orders for them (<see cref="MapCommands.OrderJob(int, string, IntVec3)"/>,
+    /// <see cref="MapCommands.CancelOrder"/>).
     /// </summary>
     public sealed class CellInspector : MonoBehaviour
     {
@@ -65,6 +69,7 @@ namespace SimWorldHost.UI
         private GameObject _cancel;
         private Text _feedback;
         private BenchBillsPanel _bills;
+        private OrdersPanel _orders;
         private int _x = int.MinValue;
         private int _z = int.MinValue;
 
@@ -81,6 +86,9 @@ namespace SimWorldHost.UI
 
         /// <summary>The bills controls, on screen only while a built bench covers the cell.</summary>
         public BenchBillsPanel Bills => _bills;
+
+        /// <summary>The direct orders, on screen only while a citizen was picked on the cell.</summary>
+        public OrdersPanel Orders => _orders;
 
         /// <summary>The cell a ray meets on the ground plane, floor of x and z. False when the ray never
         /// reaches it (parallel, or pointing away). Bounds are the caller's to check.</summary>
@@ -130,6 +138,10 @@ namespace SimWorldHost.UI
             _bills = UiStyle.CreateRect("Bills", actions).gameObject.AddComponent<BenchBillsPanel>();
             _bills.Build();
             _bills.gameObject.SetActive(false);
+
+            _orders = UiStyle.CreateRect("Orders", actions).gameObject.AddComponent<OrdersPanel>();
+            _orders.Build();
+            _orders.gameObject.SetActive(false);
         }
 
         /// <summary><see cref="MapCommands.CancelDesignation"/> on the cell shown, its reason verbatim, then a
@@ -170,6 +182,7 @@ namespace SimWorldHost.UI
             _z = z;
             _cancel.SetActive(BlueprintAt(snapshot, x, z));
             _bills.Render(snapshot, x, z);
+            _orders.Render(snapshot, x, z);
             _title.text = "Cell " + x.ToString(CultureInfo.InvariantCulture) + ", " + z.ToString(CultureInfo.InvariantCulture)
                 + "  ·  tick " + snapshot.TicksGame.ToString(CultureInfo.InvariantCulture);
 

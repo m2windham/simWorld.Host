@@ -93,6 +93,12 @@ namespace SimWorldHost.UI
 
         /// <summary><see cref="MapCommands.SetMedicalCare"/>.</summary>
         SetMedicalCare,
+
+        /// <summary><see cref="MapCommands.OrderJob"/>.</summary>
+        OrderJob,
+
+        /// <summary><see cref="MapCommands.CancelOrder"/>.</summary>
+        CancelOrder,
     }
 
     /// <summary>
@@ -158,6 +164,8 @@ namespace SimWorldHost.UI
                 case Lever.SetHomeArea: return (typeof(MapCommands), nameof(MapCommands.SetHomeArea));
                 case Lever.SetSnowClearArea: return (typeof(MapCommands), nameof(MapCommands.SetSnowClearArea));
                 case Lever.SetMedicalCare: return (typeof(MapCommands), nameof(MapCommands.SetMedicalCare));
+                case Lever.OrderJob: return (typeof(MapCommands), nameof(MapCommands.OrderJob));
+                case Lever.CancelOrder: return (typeof(MapCommands), nameof(MapCommands.CancelOrder));
                 default: throw new ArgumentOutOfRangeException(nameof(lever), lever, "No seam call for this lever.");
             }
         }

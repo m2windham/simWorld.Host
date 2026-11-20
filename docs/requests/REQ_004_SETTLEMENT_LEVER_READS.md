@@ -43,11 +43,13 @@ Each is a read only. None needs a new mechanism.
 5. **Areas.** The home area and the snow-clear area as cell masks (a bit per cell, like the roof layer),
    so the player can see what they painted.
 6. **Medical care.** The open map's `medicalCare` value, so the setting shows which option is in force.
-7. **What a citizen is doing.** On `PawnView`: the current job's `defName`, whether it is `playerForced`,
-   and the count of queued directed orders. `CancelOrder` currently has no way to be offered only when
-   there is something to cancel.
-8. **Which jobs an order may name.** `OrderJob` takes any `JobDef` defName and the host has hand-picked a
-   few (`Goto`, `Mine`, `CutPlant`, `Hunt`, `TendPatient`, `HaulToCell`?) from content. A list of JobDefs
+7. **Whether a citizen is under orders.** `CitizenLine.ActivityLabel` and `CurrentJobDefName` already say
+   what they are doing, and the orders panel shows the first. Missing: whether the current job is
+   `playerForced`, and how many directed orders are queued. Without it "Cancel orders" is offered always
+   and answers "no orders to cancel" in the core's words when there are none.
+8. **Which jobs an order may name.** `OrderJob` takes any `JobDef` defName and the host has hand-picked six
+   whose drivers take one target A (`Goto` a cell; `Mine` a rock; `CutPlant`, `Harvest` a plant; `Hunt`,
+   `TendPatient` a pawn). A list of JobDefs
    meant to be ordered directly, with whether each takes a cell or a Thing, would replace that guess. The
    core's own doc on `MapCommands.Orders` already names the missing JobDef-to-WorkType link; this ask is
    the narrower, read-side half.
