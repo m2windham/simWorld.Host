@@ -10,7 +10,7 @@ using Object = UnityEngine.Object;
 namespace SimWorldHost.Tests
 {
     /// <summary>
-    /// The home-area and snow-clear tools under the build panel's Rules list: two corners paint or unpaint
+    /// The home-area and snow-clear tools under the build panel's Areas list: two corners paint or unpaint
     /// exactly that rectangle of the core's own area, and the player reads the core's words either way.
     /// </summary>
     public sealed class UiAreaToolsTests
@@ -35,12 +35,12 @@ namespace SimWorldHost.Tests
         }
 
         [Test]
-        public void AnAreaEntryOpensTheRulesListAndWithNoMapShowsTheCoresReason()
+        public void AnAreaEntryOpensTheAreasListAndWithNoMapShowsTheCoresReason()
         {
             BuildPanel panel = NewPanel();
 
             panel.BeginHomeArea(true);
-            Assert.AreEqual(BuildSection.Rules, panel.Section, "An area mode shows the list its entry is in.");
+            Assert.AreEqual(BuildSection.Areas, panel.Section, "An area mode shows the list its entry is in.");
             Assert.IsNull(panel.ClickCell(new Vector3Int(1, 0, 1)), "The first corner asks nothing of the core.");
             MapCommandResult home = panel.ClickCell(new Vector3Int(2, 0, 2));
             Assert.AreEqual(MapCommandOutcome.NoMap, home.Outcome);

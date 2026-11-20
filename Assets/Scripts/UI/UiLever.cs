@@ -90,6 +90,9 @@ namespace SimWorldHost.UI
 
         /// <summary><see cref="MapCommands.SetSnowClearArea"/>.</summary>
         SetSnowClearArea,
+
+        /// <summary><see cref="MapCommands.SetMedicalCare"/>.</summary>
+        SetMedicalCare,
     }
 
     /// <summary>
@@ -154,6 +157,7 @@ namespace SimWorldHost.UI
                 case Lever.ShowBuildSection: return (typeof(BuildPanel), nameof(BuildPanel.ShowSection));
                 case Lever.SetHomeArea: return (typeof(MapCommands), nameof(MapCommands.SetHomeArea));
                 case Lever.SetSnowClearArea: return (typeof(MapCommands), nameof(MapCommands.SetSnowClearArea));
+                case Lever.SetMedicalCare: return (typeof(MapCommands), nameof(MapCommands.SetMedicalCare));
                 default: throw new ArgumentOutOfRangeException(nameof(lever), lever, "No seam call for this lever.");
             }
         }

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using SimWorld.Health;
 using SimWorld.Map;
 using SimWorld.Map.View;
 using UnityEngine;
@@ -47,7 +48,10 @@ namespace SimWorldHost.UI
         Zones,
 
         /// <summary>Standing rules over ground: the home area and the snow-clear area.</summary>
-        Rules,
+        Areas,
+
+        /// <summary>The settlement's medical care.</summary>
+        Care,
     }
 
     /// <summary>
@@ -85,13 +89,19 @@ namespace SimWorldHost.UI
     /// seam shows neither where zones are nor what a stockpile keeps (REQ-004 asks for both), so the panel
     /// says so rather than guessing.
     ///
-    /// <para/><b>Areas.</b> Under Rules, "Home: add" and "Home: remove" paint the home area by two corners
+    /// <para/><b>Areas.</b> Under Areas, "Home: add" and "Home: remove" paint the home area by two corners
     /// (<see cref="MapCommands.SetHomeArea"/>): cleaning follows it, and once any cell is painted the
     /// settlement places what it builds for itself inside it and nowhere else. "Snow: clear" and "Snow: leave"
     /// paint the snow-clear area (<see cref="MapCommands.SetSnowClearArea"/>), which cleaners shovel. The core
     /// refuses neither for being unwise; the map does not show either area yet (REQ-004).
     ///
-    /// <para/><b>One list at a time.</b> Tabs along the top show Build, Zones or Rules, so the panel stays short and
+    /// <para/><b>Medical care.</b> Under Care, one button per <see cref="MedicalCareCategory"/>: how the
+    /// settlement tends its wounded from now on (<see cref="MapCommands.SetMedicalCare"/>, read by tending and
+    /// by the choice of medicine). The core keeps one setting for the whole settlement, not one per person.
+    /// The seam does not say which setting is in force (REQ-004), so no button is shown as on; the reason
+    /// line says what was set.
+    ///
+    /// <para/><b>One list at a time.</b> Tabs along the top show Build, Zones, Areas or Care, so the panel stays short and
     /// the edicts above it keep their room. Choosing a tab only changes what is drawn; it leaves any mode in
     /// progress unless that mode belongs to the other list.
     ///
@@ -146,6 +156,17 @@ namespace SimWorldHost.UI
         public const string AreaAdd = "add";
 
         public const string AreaRemove = "remove";
+
+        /// <summary>Every medical care setting, least care first, as the core orders them.</summary>
+        public static readonly MedicalCareCategory[] MedicalCareOptions =
+            (MedicalCareCategory[])System.Enum.GetValues(typeof(MedicalCareCategory));
+
+        /// <summary>The label for a setting: the core's name with spaces between its words.</summary>
+        public static string CareLabel(MedicalCareCategory category) =>
+            System.Text.RegularExpressions.Regex.Replace(category.ToString(), "(?<=[a-z])(?=[A-Z])", " ");
+
+        /// <summary><see cref="MapCommands.SetMedicalCare"/>, its reason verbatim. Leaves any mode as it was.</summary>
+        public MapCommandResult SetMedicalCare(MedicalCareCategory category) => Show(MapCommands.SetMedicalCare(category));
 
         /// <summary>The name of the entry that is every goods group together.</summary>
         public const string AllGoods = "All goods";
@@ -215,7 +236,8 @@ namespace SimWorldHost.UI
             UiStyle.Size(tabs.gameObject, -1f, 30f);
             RectTransform buildSection = AddSection(inner, BuildSection.Build, tabs, "Build");
             RectTransform zonesSection = AddSection(inner, BuildSection.Zones, tabs, "Zones");
-            RectTransform rulesSection = AddSection(inner, BuildSection.Rules, tabs, "Rules");
+            RectTransform areasSection = AddSection(inner, BuildSection.Areas, tabs, "Areas");
+            RectTransform careSection = AddSection(inner, BuildSection.Care, tabs, "Care");
 
             RectTransform list = UiStyle.CreateRect("Buildables", buildSection);
             AddTwoPerRow(list.gameObject);
@@ -248,8 +270,8 @@ namespace SimWorldHost.UI
             AddEntry(goods, AllGoods, BuildMode.StockpileGoods, AllGoods, Lever.SetStockpileFilter,
                 () => Toggle(BuildMode.StockpileGoods, AllGoods));
 
-            Header(rulesSection, "Areas");
-            RectTransform areas = UiStyle.CreateRect("Areas", rulesSection);
+            Header(areasSection, "Home and snow");
+            RectTransform areas = UiStyle.CreateRect("Areas", areasSection);
             AddTwoPerRow(areas.gameObject);
             AddEntry(areas, "Home: add", BuildMode.HomeArea, AreaAdd, Lever.SetHomeArea,
                 () => Toggle(BuildMode.HomeArea, AreaAdd));
@@ -259,6 +281,19 @@ namespace SimWorldHost.UI
                 () => Toggle(BuildMode.SnowClearArea, AreaAdd));
             AddEntry(areas, "Snow: leave", BuildMode.SnowClearArea, AreaRemove, Lever.SetSnowClearArea,
                 () => Toggle(BuildMode.SnowClearArea, AreaRemove));
+
+            Header(careSection, "Medical care");
+            RectTransform care = UiStyle.CreateRect("MedicalCare", careSection);
+            AddTwoPerRow(care.gameObject);
+            foreach (MedicalCareCategory category in MedicalCareOptions)
+            {
+                MedicalCareCategory captured = category;
+                Button button = UiStyle.CreateButton("Care " + category, care, UiStyle.Thatch, UiStyle.TimberDark, out Text label);
+                label.text = CareLabel(category);
+                label.fontSize = UiStyle.SmallSize;
+                UiLever.Tag(button, Lever.SetMedicalCare);
+                button.onClick.AddListener(() => SetMedicalCare(captured));
+            }
 
             RectTransform foot = UiStyle.CreateRect("Status", inner);
             UiStyle.AddVerticalStack(foot.gameObject, UiStyle.Padding, 2f);
@@ -288,7 +323,7 @@ namespace SimWorldHost.UI
                     return BuildSection.Zones;
                 case BuildMode.HomeArea:
                 case BuildMode.SnowClearArea:
-                    return BuildSection.Rules;
+                    return BuildSection.Areas;
                 default:
                     return BuildSection.Build;
             }

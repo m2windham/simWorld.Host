@@ -285,12 +285,19 @@ namespace SimWorldHost.Tests
             Assert.GreaterOrEqual(zonesView, MinimumEdictRowsHeight,
                 $"Edicts shows {zonesView} of rows beside the Zones list, {RectIn(canvas, shell.BuildPanel.transform).height} tall.");
 
-            shell.BuildPanel.ShowSection(BuildSection.Rules);
-            Canvas.ForceUpdateCanvases();
-            AssertTwoPerRow(canvas, shell.BuildPanel.transform.Find("Fill/RulesSection/Areas"), 4);
-            float rulesView = RectIn(canvas, view).height;
-            Assert.GreaterOrEqual(rulesView, MinimumEdictRowsHeight,
-                $"Edicts shows {rulesView} of rows beside the Rules list, {RectIn(canvas, shell.BuildPanel.transform).height} tall.");
+            foreach ((BuildSection section, string list, int count) in new[]
+            {
+                (BuildSection.Areas, "Fill/AreasSection/Areas", 4),
+                (BuildSection.Care, "Fill/CareSection/MedicalCare", BuildPanel.MedicalCareOptions.Length),
+            })
+            {
+                shell.BuildPanel.ShowSection(section);
+                Canvas.ForceUpdateCanvases();
+                AssertTwoPerRow(canvas, shell.BuildPanel.transform.Find(list), count);
+                float shown = RectIn(canvas, view).height;
+                Assert.GreaterOrEqual(shown, MinimumEdictRowsHeight,
+                    $"Edicts shows {shown} of rows beside the {section} list, {RectIn(canvas, shell.BuildPanel.transform).height} tall.");
+            }
             shell.BuildPanel.ShowSection(was);
         }
 

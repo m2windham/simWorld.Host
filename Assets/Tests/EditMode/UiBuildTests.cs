@@ -102,7 +102,7 @@ namespace SimWorldHost.Tests
                 Assert.AreEqual(typeof(MapCommands), type, $"Button '{c.name}' reaches {type.Name}, not MapCommands.");
                 Assert.IsNotEmpty(type.GetMember(member, BindingFlags.Public | BindingFlags.Static), $"MapCommands.{member} does not exist.");
             }
-            Assert.AreEqual(BuildPanel.Buildables.Length + 1 + BuildPanel.Crops.Length + 1 + BuildPanel.GoodsGroups.Length + 1 + 4, buttons);
+            Assert.AreEqual(BuildPanel.Buildables.Length + 1 + BuildPanel.Crops.Length + 1 + BuildPanel.GoodsGroups.Length + 1 + 4 + BuildPanel.MedicalCareOptions.Length, buttons);
             Assert.AreEqual(Enum.GetValues(typeof(BuildSection)).Length, tabs, "One tab per list.");
         }
 
