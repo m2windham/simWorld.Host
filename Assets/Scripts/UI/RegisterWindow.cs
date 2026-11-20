@@ -14,6 +14,7 @@ namespace SimWorldHost.UI
         Chronicle,
         Research,
         Trade,
+        Diplomacy,
     }
 
     /// <summary>
@@ -35,6 +36,7 @@ namespace SimWorldHost.UI
         private ChroniclePanel _chronicle;
         private ResearchPanel _research;
         private TradePanel _trade;
+        private DiplomacyPanel _diplomacy;
 
         public RegisterTab Open { get; private set; }
 
@@ -44,6 +46,7 @@ namespace SimWorldHost.UI
         public ChroniclePanel Chronicle => _chronicle;
         public ResearchPanel Research => _research;
         public TradePanel Trade => _trade;
+        public DiplomacyPanel Diplomacy => _diplomacy;
 
         public string ShownTitle => _title != null && gameObject.activeSelf ? _title.text : null;
 
@@ -76,6 +79,8 @@ namespace SimWorldHost.UI
             _research.Build();
             _trade = Screen<TradePanel>("Trade", body);
             _trade.Build();
+            _diplomacy = Screen<DiplomacyPanel>("Diplomacy", body);
+            _diplomacy.Build();
 
             Show(RegisterTab.None);
         }
@@ -98,6 +103,7 @@ namespace SimWorldHost.UI
             _chronicle.gameObject.SetActive(tab == RegisterTab.Chronicle);
             _research.gameObject.SetActive(tab == RegisterTab.Research);
             _trade.gameObject.SetActive(tab == RegisterTab.Trade);
+            _diplomacy.gameObject.SetActive(tab == RegisterTab.Diplomacy);
             _title.text = TitleFor(tab);
         }
 
@@ -114,6 +120,7 @@ namespace SimWorldHost.UI
                 case RegisterTab.Chronicle: return "Chronicle";
                 case RegisterTab.Research: return "Research";
                 case RegisterTab.Trade: return "Trade";
+                case RegisterTab.Diplomacy: return "Diplomacy";
                 default: return "";
             }
         }
@@ -144,6 +151,9 @@ namespace SimWorldHost.UI
                     break;
                 case RegisterTab.Trade:
                     _trade.Render(snapshot.VisitingTraders);
+                    break;
+                case RegisterTab.Diplomacy:
+                    _diplomacy.Render(snapshot.Civilizations, GodViewSnapshot.CurrentIdeology());
                     break;
             }
         }
