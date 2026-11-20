@@ -1,4 +1,4 @@
-# REQ 004: reads for the settlement-interior levers
+# REQ 005: reads for the settlement-interior levers
 
 **From:** host, lane `host-orders` (branch `host-orders`, cut from `6ac0bf1`)
 **To:** core (`SimWorld.Map.View`)
