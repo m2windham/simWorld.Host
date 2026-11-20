@@ -15,6 +15,7 @@ namespace SimWorldHost.UI
         Research,
         Trade,
         Diplomacy,
+        Story,
     }
 
     /// <summary>
@@ -37,6 +38,7 @@ namespace SimWorldHost.UI
         private ResearchPanel _research;
         private TradePanel _trade;
         private DiplomacyPanel _diplomacy;
+        private StorytellerPanel _story;
 
         public RegisterTab Open { get; private set; }
 
@@ -47,6 +49,7 @@ namespace SimWorldHost.UI
         public ResearchPanel Research => _research;
         public TradePanel Trade => _trade;
         public DiplomacyPanel Diplomacy => _diplomacy;
+        public StorytellerPanel Story => _story;
 
         public string ShownTitle => _title != null && gameObject.activeSelf ? _title.text : null;
 
@@ -81,6 +84,8 @@ namespace SimWorldHost.UI
             _trade.Build();
             _diplomacy = Screen<DiplomacyPanel>("Diplomacy", body);
             _diplomacy.Build();
+            _story = Screen<StorytellerPanel>("Story", body);
+            _story.Build();
 
             Show(RegisterTab.None);
         }
@@ -104,6 +109,7 @@ namespace SimWorldHost.UI
             _research.gameObject.SetActive(tab == RegisterTab.Research);
             _trade.gameObject.SetActive(tab == RegisterTab.Trade);
             _diplomacy.gameObject.SetActive(tab == RegisterTab.Diplomacy);
+            _story.gameObject.SetActive(tab == RegisterTab.Story);
             _title.text = TitleFor(tab);
         }
 
@@ -121,6 +127,7 @@ namespace SimWorldHost.UI
                 case RegisterTab.Research: return "Research";
                 case RegisterTab.Trade: return "Trade";
                 case RegisterTab.Diplomacy: return "Diplomacy";
+                case RegisterTab.Story: return "Story";
                 default: return "";
             }
         }
@@ -154,6 +161,9 @@ namespace SimWorldHost.UI
                     break;
                 case RegisterTab.Diplomacy:
                     _diplomacy.Render(snapshot.Civilizations, GodViewSnapshot.CurrentIdeology());
+                    break;
+                case RegisterTab.Story:
+                    _story.Render(snapshot.Storyteller);
                     break;
             }
         }

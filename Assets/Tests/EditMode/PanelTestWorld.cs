@@ -15,6 +15,9 @@ namespace SimWorldHost.Tests
     {
         private readonly List<GameObject> _created = new List<GameObject>();
 
+        /// <summary>The harness <see cref="StartedShell"/> started the game with.</summary>
+        public SimHarness Harness { get; private set; }
+
         public UiShell NewShell()
         {
             var go = new GameObject("PanelTest", typeof(RectTransform));
@@ -32,6 +35,7 @@ namespace SimWorldHost.Tests
             _created.Add(harnessGo);
             SimHarness harness = harnessGo.AddComponent<SimHarness>();
             harness.SoloStart = solo;
+            Harness = harness;
             harness.StartGame();
             Assert.IsTrue(harness.Running, harness.Status);
 

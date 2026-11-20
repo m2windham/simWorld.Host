@@ -1,4 +1,5 @@
 using System.IO;
+using SimWorld.God.View;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -15,6 +16,11 @@ namespace SimWorldHost.UI
     /// loader's own problem text and a Scribe exception's own message reach the player as written.
     /// Keys: F5 save, F9 load (handled by <see cref="UiShell"/>). New game has no key: it discards the
     /// running world, and a stray key press should not.
+    ///
+    /// <para/><b>New game keeps the story's teller.</b> The storyteller and difficulty chosen on the Story
+    /// screen (<see cref="StorytellerPanel"/>) are read before the old world goes and asked for again in the
+    /// new one, through <see cref="GodCommands.SetStoryteller"/> and <see cref="GodCommands.SetDifficulty"/>;
+    /// what the core answers is shown after the harness's own report.
     /// </summary>
     public sealed class GameMenu : MonoBehaviour
     {
@@ -69,9 +75,25 @@ namespace SimWorldHost.UI
         public void NewGame()
         {
             if (_harness == null) return;
+            StorytellerView chosen = GodViewSnapshot.Capture().Storyteller;
             _harness.StartGame();
-            if (_harness.Running) Reframe();
-            Show(_harness.Running);
+            if (!_harness.Running)
+            {
+                Show(false);
+                return;
+            }
+            Reframe();
+            Show(true);
+            if (chosen.Current != null) Keep(GodCommands.SetStoryteller(chosen.Current.DefName));
+            if (chosen.CurrentDifficulty != null) Keep(GodCommands.SetDifficulty(chosen.CurrentDifficulty.DefName));
+        }
+
+        /// <summary>Adds the core's answer to a carried-over choice to the feedback; "already" says nothing new.</summary>
+        private void Keep(GodCommandResult result)
+        {
+            if (result.Outcome == GodCommandOutcome.NoChange) return;
+            _feedback.text += " " + result.Reason;
+            if (result.Outcome != GodCommandOutcome.Done) _feedback.color = UiStyle.RefusalInk;
         }
 
         public void Save()

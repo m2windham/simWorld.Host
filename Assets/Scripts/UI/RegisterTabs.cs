@@ -38,7 +38,7 @@ namespace SimWorldHost.UI
             UiStyle.Size(header.gameObject, -1f, 26f);
             UiStyle.CreateText("Title", header, UiStyle.TitleSize, UiStyle.HeaderInk, FontStyle.Bold).text = "Register";
 
-            // Two rows of two: four labels at the smallest shipped size do not fit one row of the column.
+            // Rows of two: four labels at the smallest shipped size do not fit one row of the column.
             RectTransform rows = UiStyle.CreateRect("Tabs", inner);
             UiStyle.AddVerticalStack(rows.gameObject, UiStyle.Padding, UiStyle.Spacing);
             Transform first = Run(rows);
@@ -52,6 +52,7 @@ namespace SimWorldHost.UI
             Add(third, RegisterTab.Trade, Lever.ViewTrade);
             Transform fourth = Run(rows);
             Add(fourth, RegisterTab.Diplomacy, Lever.ViewDiplomacy);
+            Add(fourth, RegisterTab.Story, Lever.ViewStoryteller);
         }
 
         private static Transform Run(Transform parent)
