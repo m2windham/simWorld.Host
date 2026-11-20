@@ -49,6 +49,9 @@ namespace SimWorldHost.UI
     /// <see cref="MapCommands.CancelDesignation"/> and shows its reason verbatim. Only for a Blueprint: the
     /// core leaves a Frame alone on purpose (materials are committed; its own doc says cancelling a
     /// designation is not abandoning work), so on a Frame there is no path and nothing is offered.
+    ///
+    /// <para/><b>Bills.</b> When a built workbench covers the cell, <see cref="BenchBillsPanel"/> under the
+    /// lines offers its bills (<see cref="MapCommands.QueueBill"/>, <see cref="MapCommands.SetBillSuspended"/>).
     /// </summary>
     public sealed class CellInspector : MonoBehaviour
     {
@@ -61,6 +64,7 @@ namespace SimWorldHost.UI
         private RectTransform _body;
         private GameObject _cancel;
         private Text _feedback;
+        private BenchBillsPanel _bills;
         private int _x = int.MinValue;
         private int _z = int.MinValue;
 
@@ -74,6 +78,9 @@ namespace SimWorldHost.UI
 
         /// <summary>The last Cancel's reason as shown, or null when none is.</summary>
         public string ShownFeedback => _feedback != null && _feedback.gameObject.activeSelf ? _feedback.text : null;
+
+        /// <summary>The bills controls, on screen only while a built bench covers the cell.</summary>
+        public BenchBillsPanel Bills => _bills;
 
         /// <summary>The cell a ray meets on the ground plane, floor of x and z. False when the ray never
         /// reaches it (parallel, or pointing away). Bounds are the caller's to check.</summary>
@@ -119,6 +126,10 @@ namespace SimWorldHost.UI
             _cancel.SetActive(false);
             _feedback = UiStyle.CreateText("Feedback", actions, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Italic);
             _feedback.gameObject.SetActive(false);
+
+            _bills = UiStyle.CreateRect("Bills", actions).gameObject.AddComponent<BenchBillsPanel>();
+            _bills.Build();
+            _bills.gameObject.SetActive(false);
         }
 
         /// <summary><see cref="MapCommands.CancelDesignation"/> on the cell shown, its reason verbatim, then a
@@ -158,6 +169,7 @@ namespace SimWorldHost.UI
             _x = x;
             _z = z;
             _cancel.SetActive(BlueprintAt(snapshot, x, z));
+            _bills.Render(snapshot, x, z);
             _title.text = "Cell " + x.ToString(CultureInfo.InvariantCulture) + ", " + z.ToString(CultureInfo.InvariantCulture)
                 + "  ·  tick " + snapshot.TicksGame.ToString(CultureInfo.InvariantCulture);
 

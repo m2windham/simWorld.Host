@@ -68,6 +68,12 @@ namespace SimWorldHost.UI
 
         /// <summary><see cref="GodViewSnapshot.ChronicleSince"/>: the Chronicle tab reads the history feed.</summary>
         ViewChronicle,
+
+        /// <summary><see cref="MapCommands.QueueBill"/>.</summary>
+        QueueBill,
+
+        /// <summary><see cref="MapCommands.SetBillSuspended"/>.</summary>
+        SetBillSuspended,
     }
 
     /// <summary>
@@ -125,6 +131,8 @@ namespace SimWorldHost.UI
                 case Lever.DismissLetter: return (typeof(GodCommands), nameof(GodCommands.DismissLetter));
                 case Lever.ResolveLetterChoice: return (typeof(GodCommands), nameof(GodCommands.ResolveLetterChoice));
                 case Lever.ViewChronicle: return (typeof(GodViewSnapshot), nameof(GodViewSnapshot.ChronicleSince));
+                case Lever.QueueBill: return (typeof(MapCommands), nameof(MapCommands.QueueBill));
+                case Lever.SetBillSuspended: return (typeof(MapCommands), nameof(MapCommands.SetBillSuspended));
                 default: throw new ArgumentOutOfRangeException(nameof(lever), lever, "No seam call for this lever.");
             }
         }
