@@ -16,6 +16,7 @@ namespace SimWorldHost.UI
         Trade,
         Diplomacy,
         Story,
+        Roles,
     }
 
     /// <summary>
@@ -39,6 +40,7 @@ namespace SimWorldHost.UI
         private TradePanel _trade;
         private DiplomacyPanel _diplomacy;
         private StorytellerPanel _story;
+        private RolesPanel _roles;
 
         public RegisterTab Open { get; private set; }
 
@@ -50,6 +52,7 @@ namespace SimWorldHost.UI
         public TradePanel Trade => _trade;
         public DiplomacyPanel Diplomacy => _diplomacy;
         public StorytellerPanel Story => _story;
+        public RolesPanel Roles => _roles;
 
         public string ShownTitle => _title != null && gameObject.activeSelf ? _title.text : null;
 
@@ -86,6 +89,8 @@ namespace SimWorldHost.UI
             _diplomacy.Build();
             _story = Screen<StorytellerPanel>("Story", body);
             _story.Build();
+            _roles = Screen<RolesPanel>("Roles", body);
+            _roles.Build();
 
             Show(RegisterTab.None);
         }
@@ -110,6 +115,7 @@ namespace SimWorldHost.UI
             _trade.gameObject.SetActive(tab == RegisterTab.Trade);
             _diplomacy.gameObject.SetActive(tab == RegisterTab.Diplomacy);
             _story.gameObject.SetActive(tab == RegisterTab.Story);
+            _roles.gameObject.SetActive(tab == RegisterTab.Roles);
             _title.text = TitleFor(tab);
         }
 
@@ -128,6 +134,7 @@ namespace SimWorldHost.UI
                 case RegisterTab.Trade: return "Trade";
                 case RegisterTab.Diplomacy: return "Diplomacy";
                 case RegisterTab.Story: return "Story";
+                case RegisterTab.Roles: return "Roles";
                 default: return "";
             }
         }
@@ -164,6 +171,9 @@ namespace SimWorldHost.UI
                     break;
                 case RegisterTab.Story:
                     _story.Render(snapshot.Storyteller);
+                    break;
+                case RegisterTab.Roles:
+                    _roles.Render(tile, RoleCatalogue.Roles(), tile.HasValue ? GodViewSnapshot.CitizensOf(tile.Value) : null);
                     break;
             }
         }

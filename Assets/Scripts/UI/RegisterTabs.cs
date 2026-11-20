@@ -53,6 +53,8 @@ namespace SimWorldHost.UI
             Transform fourth = Run(rows);
             Add(fourth, RegisterTab.Diplomacy, Lever.ViewDiplomacy);
             Add(fourth, RegisterTab.Story, Lever.ViewStoryteller);
+            Transform fifth = Run(rows);
+            Add(fifth, RegisterTab.Roles, Lever.ViewRoles);
         }
 
         private static Transform Run(Transform parent)
