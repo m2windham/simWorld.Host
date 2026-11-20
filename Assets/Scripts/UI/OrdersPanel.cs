@@ -59,8 +59,8 @@ namespace SimWorldHost.UI
     /// and the citizen goes back to work. When the clicked cell has nothing of the kind an order needs, the
     /// panel names no target and asks for another click instead of sending a guess.
     ///
-    /// <para/><b>What they are doing</b> is the roster's own <see cref="CitizenLine.ActivityLabel"/>, so the
-    /// player sees an order taken. Whether a job is the player's order is not on the seam (REQ-004), so
+    /// <para/><b>What they are doing</b> is the roster's own <see cref="CitizenLine.ActivityLabel"/>, after their
+    /// name in the panel's title, so the player sees an order taken. Whether a job is the player's order is not on the seam (REQ-004), so
     /// "Cancel orders" is always offered and says "no orders to cancel" in the core's words when there are none.
     /// </summary>
     public sealed class OrdersPanel : MonoBehaviour
@@ -81,7 +81,7 @@ namespace SimWorldHost.UI
         private readonly List<(OrderKind kind, Image fill, Text label)> _buttons = new List<(OrderKind, Image, Text)>();
 
         private Text _title;
-        private Text _doing;
+        private string _doing;
         private Text _prompt;
         private Text _feedback;
         private int _subject = -1;
@@ -98,7 +98,8 @@ namespace SimWorldHost.UI
         /// <summary>The armed order, or null.</summary>
         public OrderKind? Armed => _armed.HasValue ? Kinds[_armed.Value] : (OrderKind?)null;
 
-        public string ShownDoing => _doing != null && _doing.gameObject.activeSelf ? _doing.text : null;
+        /// <summary>The roster's activity for the citizen, as shown after their name, or null.</summary>
+        public string ShownDoing => gameObject.activeSelf ? _doing : null;
 
         public string ShownPrompt => _prompt != null && _prompt.gameObject.activeSelf ? _prompt.text : null;
 
@@ -114,14 +115,13 @@ namespace SimWorldHost.UI
 
             UiStyle.AddVerticalStack(gameObject, 0f, 2f);
             _title = UiStyle.CreateText("Title", transform, UiStyle.BodySize, UiStyle.Ink, FontStyle.Bold);
-            _doing = UiStyle.CreateText("Doing", transform, UiStyle.SmallSize, UiStyle.MutedInk);
 
             RectTransform grid = UiStyle.CreateRect("Orders", transform);
             var layout = grid.gameObject.AddComponent<GridLayoutGroup>();
             layout.spacing = new Vector2(UiStyle.Spacing, UiStyle.Spacing);
-            layout.cellSize = new Vector2((CellInspector.Width - 2f * UiStyle.TrimWidth - 2f * UiStyle.Padding - UiStyle.Spacing) * 0.5f, ButtonHeight);
+            layout.cellSize = new Vector2((CellInspector.Width - 2f * UiStyle.TrimWidth - 2f * UiStyle.Padding - 2f * UiStyle.Spacing) / 3f, ButtonHeight);
             layout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-            layout.constraintCount = 2;
+            layout.constraintCount = 3;
             for (int i = 0; i < Kinds.Length; i++)
             {
                 int captured = i;
@@ -176,12 +176,11 @@ namespace SimWorldHost.UI
             }
             _subject = subject.ThingId;
             gameObject.SetActive(true);
-            _title.text = "Orders: " + subject.Label;
 
+            // One line for who and what they are doing, so the panel stays short under a long pawn description.
             CitizenLine line = FindLine(roster, _subject);
-            string activity = line != null ? line.ActivityLabel : null;
-            _doing.gameObject.SetActive(!string.IsNullOrEmpty(activity));
-            if (!string.IsNullOrEmpty(activity)) _doing.text = "Doing: " + activity;
+            _doing = line != null && !string.IsNullOrEmpty(line.ActivityLabel) ? line.ActivityLabel : null;
+            _title.text = _doing != null ? "Orders: " + subject.Label + ", " + _doing : "Orders: " + subject.Label;
             RenderButtons();
         }
 

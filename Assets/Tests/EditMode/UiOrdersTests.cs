@@ -119,6 +119,9 @@ namespace SimWorldHost.Tests
                 Assert.AreEqual("Goto", pawn.jobs.curJob.def.defName);
                 Assert.IsTrue(pawn.jobs.curJob.playerForced);
                 Assert.AreEqual(empty, pawn.jobs.curJob.GetTarget(TargetIndex.A).Cell);
+                shell.RefreshInspector();
+                Assert.AreEqual(citizen.ThingId, orders.Subject, "The citizen stays picked after walking off the cell.");
+                Assert.IsNotEmpty(orders.ShownDoing, "What they are doing, from the roster, is on screen.");
 
                 Click(orders, "CancelOrders");
                 Assert.AreEqual(MapCommandOutcome.Done, orders.LastResult.Outcome, orders.LastResult.Reason);

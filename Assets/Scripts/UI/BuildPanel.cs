@@ -509,7 +509,7 @@ namespace SimWorldHost.UI
                         : what + ": click one corner, then the opposite one. Right click or Esc stops.";
                     break;
                 default:
-                    _mode.text = "Choose something to build or a zone to mark. The map does not show zones yet.";
+                    _mode.text = IdleText(_section);
                     break;
             }
         }
@@ -520,6 +520,7 @@ namespace SimWorldHost.UI
             Button tab = UiStyle.CreateButton(title + "Tab", tabs, UiStyle.Thatch, UiStyle.TimberDark, out Text label);
             label.text = title;
             label.fontSize = UiStyle.BodySize;
+            UiStyle.Size(tab.gameObject, -1f, 24f).flexibleWidth = 1f;
             UiLever.Tag(tab, Lever.ShowBuildSection);
             tab.onClick.AddListener(() => ShowSection(section));
 
@@ -527,6 +528,19 @@ namespace SimWorldHost.UI
             UiStyle.AddVerticalStack(root.gameObject, 0f, 0f);
             _tabs.Add((section, root.gameObject, (Image)tab.targetGraphic, label));
             return root;
+        }
+
+        /// <summary>The status line with no mode on: what the list shown is for, and what the map cannot show
+        /// yet.</summary>
+        private static string IdleText(BuildSection section)
+        {
+            switch (section)
+            {
+                case BuildSection.Zones: return "Mark or unmark a zone, or set what a stockpile keeps. The map does not show zones yet.";
+                case BuildSection.Areas: return "Paint or unpaint an area by two corners. The map does not show areas yet.";
+                case BuildSection.Care: return "How the wounded are tended from now on. The setting in force is not shown yet.";
+                default: return "Choose something to build.";
+            }
         }
 
         /// <summary>What a two-corner mode is called in the status line.</summary>

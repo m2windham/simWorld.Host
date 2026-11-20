@@ -272,6 +272,15 @@ namespace SimWorldHost.Tests
 
             // Build is two to a row, in the order of its lists reading left to right, so Edicts has the room.
             AssertTwoPerRow(canvas, shell.BuildPanel.transform.Find("Fill/BuildSection/Buildables"), BuildPanel.Buildables.Length);
+            Transform tabs = shell.BuildPanel.transform.Find("Fill/Tabs");
+            Assert.AreEqual(Enum.GetValues(typeof(BuildSection)).Length, tabs.childCount);
+            for (int i = 0; i < tabs.childCount; i++)
+            {
+                Rect tab = RectIn(canvas, tabs.GetChild(i));
+                Assert.Greater(tab.height, 10f, $"Tab '{tabs.GetChild(i).name}' has no height, so it is not on screen.");
+                Assert.Greater(tab.width, 40f, $"Tab '{tabs.GetChild(i).name}' has no width.");
+                if (i > 0) Assert.GreaterOrEqual(tab.xMin, RectIn(canvas, tabs.GetChild(i - 1)).xMax, "Tabs sit side by side.");
+            }
             Assert.GreaterOrEqual(viewRect.height, MinimumEdictRowsHeight,
                 $"Edicts shows {viewRect.height} of rows beside a Build {build.height} tall.");
 
