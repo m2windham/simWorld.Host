@@ -6,6 +6,42 @@ zero, so do not plan from it. Plan from this file.
 
 _Updated 2026-10-07._
 
+## Civilization levers in the register (2026-11-20)
+
+Four new register tabs (left column, rows of two under Citizens/Work and Letters/Chronicle), each its own
+file under `Assets/Scripts/UI/`, each button tagged with a `UiLever` naming its seam call, every command
+answer shown verbatim:
+
+- **Research** (`ResearchPanel`): `GodViewSnapshot.Research`. The project being studied and its progress,
+  then the projects the core says can start now (Study, `GodCommands.SetResearchProject`), then locked ones
+  with the core's prerequisite labels and no control; finished projects as one counted line.
+- **Trade** (`TradePanel`): `GodViewSnapshot.VisitingTraders`. Per caravan: kind, faction, settlement, time
+  to departure, both purses, negotiator; per good: caravan count, our count, unit buy and sell prices, and
+  Buy 1/10 (while the caravan carries it) and Sell 1/10 (while we hold it) through `BuyFromTrader` /
+  `SellToTrader`. Whether a purse covers a deal is left to the core's refusal.
+- **Diplomacy** (`DiplomacyPanel`): `GodViewSnapshot.CurrentIdeology()` as a creed line (the first host
+  display of ideology), then `GodViewSnapshot.Civilizations` with kind, standing, goodwill, war flag and
+  treaties; one control per row, Declare war or Make peace by the seam's `AtWar`.
+- **Story** (`StorytellerPanel`): `GodViewSnapshot.Storyteller`. Every storyteller and difficulty in
+  `StorytellerCatalogue` order with the core's description; Choose (`SetStoryteller` / `SetDifficulty`)
+  changes the running game. `GameMenu`'s New game now reads both before the old world goes and asks for them
+  again in the new one, appending the core's answer to the harness report.
+
+Not built, filed as `docs/requests/REQ_004_TREATY_AND_ROLE_CATALOGUES.md`: Sign treaty (the seam lists only
+signed treaties, so there is no treaty defName to offer) and roles (`ApplyRoleToSettlement` /
+`ApplyRoleToCivilization` have no role catalogue or "role in force" read). `UiShell.cs` is unchanged; the
+tabs register in `RegisterWindow`/`RegisterTabs`. `FrameCostProbe` gained `-framecost-populated` (restart
+once with rivals at time zero) for captures.
+
+Verified: EditMode 357 run, 356 pass, the one failure the accepted `FidelityLit_compiles_and_carries_URP_Lits_passes`
+(22 new test cases in `ResearchPanelTests`, `TradePanelTests`, `DiplomacyPanelTests`, `StorytellerPanelTests`: each
+screen against the seam, a click through the command, and a stale row showing the core's own refusal). The
+trade tests land a caravan with the core's `TraderArrival.Land` as fixture. Captures from a batchmode Release
+player (`-framecost <dir> -framecost-views 60 -framecost-tabs research,trade,diplomacy,story`, plus
+`-framecost-populated` for diplomacy): `docs/baseline/2026-11-20_civic_{research,story,trade_empty,diplomacy_populated}.png`.
+**Not seen on screen:** the Trade table with a caravan present (no caravan exists at tick 600 in either start,
+and the player build must not land one); its layout is covered only by the EditMode tests.
+
 ## Verify mode: the release-candidate gate (2026-11-19)
 
 The RC gate wants every system group in the core's `docs/status.json` exercised by an automated check in a
