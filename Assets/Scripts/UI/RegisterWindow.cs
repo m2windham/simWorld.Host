@@ -13,6 +13,7 @@ namespace SimWorldHost.UI
         Letters,
         Chronicle,
         Research,
+        Trade,
     }
 
     /// <summary>
@@ -33,6 +34,7 @@ namespace SimWorldHost.UI
         private LettersPanel _letters;
         private ChroniclePanel _chronicle;
         private ResearchPanel _research;
+        private TradePanel _trade;
 
         public RegisterTab Open { get; private set; }
 
@@ -41,6 +43,7 @@ namespace SimWorldHost.UI
         public LettersPanel Letters => _letters;
         public ChroniclePanel Chronicle => _chronicle;
         public ResearchPanel Research => _research;
+        public TradePanel Trade => _trade;
 
         public string ShownTitle => _title != null && gameObject.activeSelf ? _title.text : null;
 
@@ -71,6 +74,8 @@ namespace SimWorldHost.UI
             _chronicle.Build();
             _research = Screen<ResearchPanel>("Research", body);
             _research.Build();
+            _trade = Screen<TradePanel>("Trade", body);
+            _trade.Build();
 
             Show(RegisterTab.None);
         }
@@ -92,6 +97,7 @@ namespace SimWorldHost.UI
             _letters.gameObject.SetActive(tab == RegisterTab.Letters);
             _chronicle.gameObject.SetActive(tab == RegisterTab.Chronicle);
             _research.gameObject.SetActive(tab == RegisterTab.Research);
+            _trade.gameObject.SetActive(tab == RegisterTab.Trade);
             _title.text = TitleFor(tab);
         }
 
@@ -107,6 +113,7 @@ namespace SimWorldHost.UI
                 case RegisterTab.Letters: return "Letters";
                 case RegisterTab.Chronicle: return "Chronicle";
                 case RegisterTab.Research: return "Research";
+                case RegisterTab.Trade: return "Trade";
                 default: return "";
             }
         }
@@ -134,6 +141,9 @@ namespace SimWorldHost.UI
                     break;
                 case RegisterTab.Research:
                     _research.Render(snapshot.Research);
+                    break;
+                case RegisterTab.Trade:
+                    _trade.Render(snapshot.VisitingTraders);
                     break;
             }
         }

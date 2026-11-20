@@ -49,6 +49,7 @@ namespace SimWorldHost.UI
             Add(second, RegisterTab.Chronicle, Lever.ViewChronicle);
             Transform third = Run(rows);
             Add(third, RegisterTab.Research, Lever.ViewResearch);
+            Add(third, RegisterTab.Trade, Lever.ViewTrade);
         }
 
         private static Transform Run(Transform parent)
