@@ -15,15 +15,17 @@ namespace SimWorldHost.UI
     /// Whether the move is allowed (a pact that forbids war, a permanent enemy) is the core's to say: its
     /// answer is shown verbatim.
     ///
-    /// <para/><b>No Sign treaty yet.</b> <see cref="GodCommands.SignTreaty"/> takes a treaty defName, and the
-    /// seam lists only treaties already signed, so the host has no honest list to offer. Asked for in
-    /// <c>docs/requests/REQ_004_TREATY_AND_ROLE_CATALOGUES.md</c>.
+    /// <para/><b>Sign treaty.</b> Under each civilization, one Sign button per treaty in
+    /// <see cref="TreatyCatalogue.Treaties"/> (<see cref="GodCommands.SignTreaty"/>) while the seam's
+    /// <see cref="FactionRelationView.CanSignTreaty"/> holds; otherwise its <see cref="FactionRelationView.TreatyReason"/>,
+    /// verbatim, in place of the buttons. The core's refusal is per civilization, not per treaty, so it is one line.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class DiplomacyPanel : MonoBehaviour
     {
         private const float ButtonHeight = 26f;
         private const float ButtonWidth = 120f;
+        private const float SignWidth = 200f;
         private const float StripeWidth = 4f;
 
         private readonly List<Row> _rows = new List<Row>();
@@ -33,8 +35,10 @@ namespace SimWorldHost.UI
         private GameObject _feedbackRow;
         private Text _feedback;
         private Text _empty;
+        private IReadOnlyList<TreatyOption> _treaties = System.Array.Empty<TreatyOption>();
 
-        /// <summary>Rows as drawn: "name | kind | standing | treaties | control".</summary>
+        /// <summary>Rows as drawn: "name | kind | standing | treaties | control | treaty controls", the last
+        /// "Sign A, Sign B" or the core's reason when no treaty can be signed.</summary>
         public IReadOnlyList<string> ShownRows => _shown;
 
         public string ShownIdeology => _ideology != null ? _ideology.text : null;
@@ -81,6 +85,17 @@ namespace SimWorldHost.UI
             return string.Join("; ", parts);
         }
 
+        public static string SignLabel(TreatyOption treaty) => "Sign " + treaty.Label;
+
+        /// <summary>What the treaty run offers: a Sign per treaty, or the core's reason when it would refuse.</summary>
+        public static string TreatyControlsText(FactionRelationView c, IReadOnlyList<TreatyOption> treaties)
+        {
+            if (!c.CanSignTreaty) return c.TreatyReason;
+            var labels = new List<string>(treaties.Count);
+            foreach (TreatyOption t in treaties) labels.Add(SignLabel(t));
+            return string.Join(", ", labels);
+        }
+
         /// <summary>The one move the seam's war flag leaves: peace while at war, war otherwise.</summary>
         public static string ControlFor(FactionRelationView c) => c.AtWar ? MakePeaceLabel : DeclareWarLabel;
 
@@ -104,9 +119,11 @@ namespace SimWorldHost.UI
             _empty.text = NoneKnown;
         }
 
-        public void Render(IReadOnlyList<FactionRelationView> civilizations, IdeologySummary ideology)
+        public void Render(IReadOnlyList<FactionRelationView> civilizations, IdeologySummary ideology,
+            IReadOnlyList<TreatyOption> treaties)
         {
             Build();
+            _treaties = treaties;
             _shown.Clear();
 
             _ideology.text = IdeologyText(ideology);
@@ -116,11 +133,11 @@ namespace SimWorldHost.UI
             {
                 Row row = _rows[i];
                 row.Root.SetActive(i < civilizations.Count);
-                if (i < civilizations.Count) Apply(row, civilizations[i]);
+                if (i < civilizations.Count) Apply(row, civilizations[i], treaties);
             }
         }
 
-        private void Apply(Row row, FactionRelationView c)
+        private void Apply(Row row, FactionRelationView c, IReadOnlyList<TreatyOption> treaties)
         {
             row.CivilizationId = c.CivilizationId;
             row.AtWar = c.AtWar;
@@ -137,7 +154,32 @@ namespace SimWorldHost.UI
             row.ActionLabel.color = c.AtWar ? UiStyle.TimberDark : UiStyle.Plaster;
             UiLever.Tag(row.Action, c.AtWar ? Lever.MakePeace : Lever.DeclareWar);
 
-            _shown.Add(c.Name + " | " + c.CivilizationLabel + " | " + row.Standing.text + " | " + row.Treaties.text + " | " + control);
+            int signs = c.CanSignTreaty ? treaties.Count : 0;
+            while (row.Signs.Count < signs) row.Signs.Add(CreateSign(row));
+            for (int t = 0; t < row.Signs.Count; t++)
+            {
+                Sign sign = row.Signs[t];
+                sign.Button.gameObject.SetActive(t < signs);
+                if (t >= signs) continue;
+                sign.TreatyDefName = treaties[t].DefName;
+                sign.Label.text = SignLabel(treaties[t]);
+            }
+            row.TreatyReason.gameObject.SetActive(!c.CanSignTreaty);
+            row.TreatyReason.text = c.CanSignTreaty ? "" : c.TreatyReason;
+
+            _shown.Add(c.Name + " | " + c.CivilizationLabel + " | " + row.Standing.text + " | " + row.Treaties.text + " | " + control
+                + " | " + TreatyControlsText(c, treaties));
+        }
+
+        private Sign CreateSign(Row row)
+        {
+            var sign = new Sign();
+            sign.Button = UiStyle.CreateButton("Sign", row.SignRun, UiStyle.Thatch, UiStyle.TimberDark, out sign.Label);
+            sign.Label.fontSize = UiStyle.SmallSize;
+            UiStyle.Size(sign.Button.gameObject, SignWidth, ButtonHeight);
+            UiLever.Tag(sign.Button, Lever.SignTreaty);
+            sign.Button.onClick.AddListener(() => Show(GodCommands.SignTreaty(row.CivilizationId, sign.TreatyDefName)));
+            return sign;
         }
 
         private Row CreateRow()
@@ -171,6 +213,12 @@ namespace SimWorldHost.UI
                 Show(row.AtWar ? GodCommands.MakePeace(row.CivilizationId) : GodCommands.DeclareWar(row.CivilizationId)));
 
             row.Treaties = UiStyle.CreateText("Treaties", root, UiStyle.SmallSize, UiStyle.MutedInk);
+
+            // The treaties on offer, or why none can be signed: a run of its own under the row.
+            RectTransform run = UiStyle.CreateRect("SignTreaty", root);
+            UiStyle.AddHorizontalRun(run.gameObject, 0f, UiStyle.Spacing);
+            row.SignRun = run;
+            row.TreatyReason = UiStyle.CreateText("TreatyReason", run, UiStyle.SmallSize, UiStyle.RefusalInk);
             return row;
         }
 
@@ -180,7 +228,7 @@ namespace SimWorldHost.UI
             _feedback.text = result.Reason;
             _feedback.color = result.Outcome == GodCommandOutcome.Done ? UiStyle.Ink : UiStyle.RefusalInk;
             GodViewSnapshot after = GodViewSnapshot.Capture();
-            Render(after.Civilizations, GodViewSnapshot.CurrentIdeology());
+            Render(after.Civilizations, GodViewSnapshot.CurrentIdeology(), _treaties);
         }
 
         /// <summary>Clicks the row's one control for <paramref name="civilizationId"/>, as a player would, and
@@ -197,6 +245,41 @@ namespace SimWorldHost.UI
             return null;
         }
 
+        /// <summary>Clicks the Sign for <paramref name="treatyDefName"/> on <paramref name="civilizationId"/>'s
+        /// row, as a player would. False when that button is not on screen.</summary>
+        public bool ClickSign(string civilizationId, string treatyDefName)
+        {
+            foreach (Row row in _rows)
+            {
+                if (!row.Root.activeSelf || row.CivilizationId != civilizationId) continue;
+                foreach (Sign sign in row.Signs)
+                {
+                    if (!sign.Button.gameObject.activeSelf || sign.TreatyDefName != treatyDefName) continue;
+                    sign.Button.onClick.Invoke();
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>The line under <paramref name="civilizationId"/>'s row when no treaty can be signed, else null.</summary>
+        public string ShownTreatyReason(string civilizationId)
+        {
+            foreach (Row row in _rows)
+            {
+                if (row.Root.activeSelf && row.CivilizationId == civilizationId)
+                    return row.TreatyReason.gameObject.activeSelf ? row.TreatyReason.text : null;
+            }
+            return null;
+        }
+
+        private sealed class Sign
+        {
+            public Button Button;
+            public Text Label;
+            public string TreatyDefName;
+        }
+
         private sealed class Row
         {
             public GameObject Root;
@@ -209,6 +292,9 @@ namespace SimWorldHost.UI
             public Text ActionLabel;
             public string CivilizationId;
             public bool AtWar;
+            public RectTransform SignRun;
+            public Text TreatyReason;
+            public readonly List<Sign> Signs = new List<Sign>();
         }
     }
 }

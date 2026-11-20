@@ -160,7 +160,7 @@ namespace SimWorldHost.UI
                     _trade.Render(snapshot.VisitingTraders);
                     break;
                 case RegisterTab.Diplomacy:
-                    _diplomacy.Render(snapshot.Civilizations, GodViewSnapshot.CurrentIdeology());
+                    _diplomacy.Render(snapshot.Civilizations, GodViewSnapshot.CurrentIdeology(), TreatyCatalogue.Treaties());
                     break;
                 case RegisterTab.Story:
                     _story.Render(snapshot.Storyteller);

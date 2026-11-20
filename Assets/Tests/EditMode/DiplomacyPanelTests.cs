@@ -51,17 +51,41 @@ namespace SimWorldHost.Tests
             DiplomacyPanel panel = shell.Register.Diplomacy;
 
             IReadOnlyList<FactionRelationView> civs = GodViewSnapshot.Capture().Civilizations;
+            IReadOnlyList<TreatyOption> treaties = TreatyCatalogue.Treaties();
             Assert.Greater(civs.Count, 0, "A populated start holds rivals, so this test proved nothing.");
+            Assert.Greater(treaties.Count, 0, "Content holds treaties, so the Sign side proved nothing.");
             Assert.IsNull(panel.ShownEmpty);
             Assert.AreEqual(civs.Count, panel.ShownRows.Count);
             for (int i = 0; i < civs.Count; i++)
             {
                 FactionRelationView c = civs[i];
+                string signs = c.CanSignTreaty ? string.Join(", ", treaties.Select(t => "Sign " + t.Label)) : c.TreatyReason;
                 Assert.AreEqual(
                     c.Name + " | " + c.CivilizationLabel + " | " + DiplomacyPanel.StandingText(c) + " | "
-                    + DiplomacyPanel.TreatiesText(c.Treaties) + " | " + (c.AtWar ? "Make peace" : "Declare war"),
+                    + DiplomacyPanel.TreatiesText(c.Treaties) + " | " + (c.AtWar ? "Make peace" : "Declare war") + " | " + signs,
                     panel.ShownRows[i], $"'{c.CivilizationId}' as the seam gave it.");
+                Assert.AreEqual(c.CanSignTreaty ? null : c.TreatyReason, panel.ShownTreatyReason(c.CivilizationId),
+                    "A civilization no treaty can be signed with shows the core's reason in place of the buttons.");
+                if (!c.CanSignTreaty) Assert.IsFalse(panel.ClickSign(c.CivilizationId, treaties[0].DefName));
             }
+        }
+
+        [Test]
+        public void SigningATreatyGoesThroughTheCoreAndTheRowShowsIt()
+        {
+            UiShell shell = _world.StartedShell(out int _, solo: false);
+            shell.RegisterTabs.Click(RegisterTab.Diplomacy);
+            DiplomacyPanel panel = shell.Register.Diplomacy;
+
+            FactionRelationView target = GodViewSnapshot.Capture().Civilizations.FirstOrDefault(c => c.CanSignTreaty && !c.Defeated);
+            Assert.IsNotNull(target, "Precondition: some rival will sign.");
+            TreatyOption treaty = TreatyCatalogue.Treaties()[0];
+
+            Assert.IsTrue(panel.ClickSign(target.CivilizationId, treaty.DefName));
+            Assert.AreEqual(treaty.Label + " signed with " + target.Name + ".", panel.ShownFeedback, "The core's sentence, verbatim.");
+            FactionRelationView after = GodViewSnapshot.Capture().Civilizations.First(c => c.CivilizationId == target.CivilizationId);
+            Assert.IsTrue(after.Treaties.Any(t => t.DefName == treaty.DefName), "The click went through the core.");
+            StringAssert.Contains(treaty.Label, panel.ShownRows.First(r => r.StartsWith(target.Name + " | ")), "The row re-read the seam.");
         }
 
         [Test]
@@ -78,7 +102,7 @@ namespace SimWorldHost.Tests
             FactionRelationView atWar = GodViewSnapshot.Capture().Civilizations.First(c => c.CivilizationId == target.CivilizationId);
             Assert.IsTrue(atWar.AtWar, "The click went through the core: " + panel.ShownFeedback);
             Assert.AreEqual("War declared on " + target.Name + ".", panel.ShownFeedback, "The core's sentence, verbatim.");
-            StringAssert.EndsWith(" | Make peace", panel.ShownRows.First(r => r.StartsWith(target.Name + " | ")), "The row re-read the seam.");
+            StringAssert.Contains(" | Make peace | ", panel.ShownRows.First(r => r.StartsWith(target.Name + " | ")), "The row re-read the seam.");
 
             Assert.AreEqual(DiplomacyPanel.MakePeaceLabel, panel.Click(target.CivilizationId));
             GodCommandResult again = GodCommands.MakePeace(target.CivilizationId);

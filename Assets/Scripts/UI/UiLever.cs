@@ -87,6 +87,18 @@ namespace SimWorldHost.UI
         /// <summary><see cref="GodCommands.SetDifficulty"/>.</summary>
         SetDifficulty,
 
+        /// <summary><see cref="GodCommands.SignTreaty"/>.</summary>
+        SignTreaty,
+
+        /// <summary><see cref="RoleCatalogue.Roles"/>: the Roles tab reads the role catalogue.</summary>
+        ViewRoles,
+
+        /// <summary><see cref="GodCommands.ApplyRoleToSettlement"/>.</summary>
+        ApplyRoleToSettlement,
+
+        /// <summary><see cref="GodCommands.ApplyRoleToCivilization"/>.</summary>
+        ApplyRoleToCivilization,
+
         /// <summary><see cref="GodViewSnapshot.Alerts"/>: an alert chip opens the core's explanation.</summary>
         ViewAlerts,
 
@@ -195,6 +207,10 @@ namespace SimWorldHost.UI
                 case Lever.ViewStoryteller: return (typeof(GodViewSnapshot), nameof(GodViewSnapshot.Storyteller));
                 case Lever.SetStoryteller: return (typeof(GodCommands), nameof(GodCommands.SetStoryteller));
                 case Lever.SetDifficulty: return (typeof(GodCommands), nameof(GodCommands.SetDifficulty));
+                case Lever.SignTreaty: return (typeof(GodCommands), nameof(GodCommands.SignTreaty));
+                case Lever.ViewRoles: return (typeof(RoleCatalogue), nameof(RoleCatalogue.Roles));
+                case Lever.ApplyRoleToSettlement: return (typeof(GodCommands), nameof(GodCommands.ApplyRoleToSettlement));
+                case Lever.ApplyRoleToCivilization: return (typeof(GodCommands), nameof(GodCommands.ApplyRoleToCivilization));
                 case Lever.ViewAlerts: return (typeof(GodViewSnapshot), nameof(GodViewSnapshot.Alerts));
                 case Lever.ViewLetters: return (typeof(GodViewSnapshot), nameof(GodViewSnapshot.Letters));
                 case Lever.DismissLetter: return (typeof(GodCommands), nameof(GodCommands.DismissLetter));
