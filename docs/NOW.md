@@ -27,11 +27,22 @@ answer shown verbatim:
   changes the running game. `GameMenu`'s New game now reads both before the old world goes and asks for them
   again in the new one, appending the core's answer to the harness report.
 
-Not built, filed as `docs/requests/REQ_004_TREATY_AND_ROLE_CATALOGUES.md`: Sign treaty (the seam lists only
-signed treaties, so there is no treaty defName to offer) and roles (`ApplyRoleToSettlement` /
-`ApplyRoleToCivilization` have no role catalogue or "role in force" read). `UiShell.cs` is unchanged; the
-tabs register in `RegisterWindow`/`RegisterTabs`. `FrameCostProbe` gained `-framecost-populated` (restart
-once with rivals at time zero) for captures.
+Sign treaty and roles first went to the core as `docs/requests/REQ_004_TREATY_AND_ROLE_CATALOGUES.md`; it
+landed at core `7e4d3dc` and both are now built:
+
+- **Diplomacy, Sign treaty**: under each civilization, one Sign button per treaty in `TreatyCatalogue.Treaties()`
+  (`GodCommands.SignTreaty`) while `FactionRelationView.CanSignTreaty` holds, otherwise its `TreatyReason`
+  verbatim in their place (the refusal is per civilization, so one line).
+- **Roles** (`RolesPanel`, a fifth tab row): `RoleCatalogue.Roles()` in the core's order (ordinary, then office
+  roles drawn in copper with the office named), each with its emphasised work, its description, and how many
+  of the open settlement's citizens hold it (`CitizenLine.RoleDefName`); Here (`ApplyRoleToSettlement` on the
+  open settlement, not offered with none open) and Everywhere (`ApplyRoleToCivilization`); a first No role row
+  clears with null. Above the list, each listed citizen's role.
+
+`UiShell.cs` is unchanged; the tabs register in `RegisterWindow`/`RegisterTabs`. `FrameCostProbe` gained
+`-framecost-populated` (restart once with rivals at time zero) for captures. Latest EditMode run after both:
+383 run, 382 pass, the one failure the accepted one. Captures: `docs/baseline/2026-11-20_civic_{diplomacy_treaties,roles}.png`
+(populated start; the roles capture shows nobody holding a role yet, before any click).
 
 Verified: EditMode 357 run, 356 pass, the one failure the accepted `FidelityLit_compiles_and_carries_URP_Lits_passes`
 (22 new test cases in `ResearchPanelTests`, `TradePanelTests`, `DiplomacyPanelTests`, `StorytellerPanelTests`: each

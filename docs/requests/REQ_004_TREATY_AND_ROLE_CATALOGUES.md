@@ -2,7 +2,7 @@
 
 **From:** host, civilization-levers lane (branch `host/2026-10-08-playable`)
 **To:** core
-**Status:** Open
+**Status:** Landed in core 7e4d3dc; host consumes it (Diplomacy Sign treaty, Roles tab)
 **Date:** 2026-11-20
 
 The host now has Research, Trade, Diplomacy and Story screens in the register. Two commands the core already
