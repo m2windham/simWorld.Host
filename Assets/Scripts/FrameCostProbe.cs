@@ -31,7 +31,8 @@ namespace SimWorldHost
     /// show the world without the screen-space UI, unless <c>-framecost-ui</c> asks for it: then a UI-only
     /// camera draws the shell's canvas into the same target for each capture (never on a timed frame), and
     /// <c>-framecost-tabs citizens,work,...</c> also opens each register tab in turn, after the ViewSizes,
-    /// for one capture each at the first ViewSize. <c>-framecost-yaw</c> (batchmode only) orbits the camera about the
+    /// for one capture each at the first ViewSize. <c>-framecost-populated</c> starts the game again with rival
+    /// civilizations at time zero (<see cref="SimHarness.SoloStart"/> false) before anything is measured. <c>-framecost-yaw</c> (batchmode only) orbits the camera about the
     /// pivot to that yaw before each render, so the far side of a building can be seen: 225 looks from the north-east.
     /// <c>-framecost-snow</c> lays a synthetic snow field through <see cref="MapRenderer.SetSnowDepths"/>, only while the
     /// seam's real snow is bare (real snow arriving later replaces it): depth rising west to east across the pivot from
@@ -81,6 +82,7 @@ namespace SimWorldHost
         private float[] _snowDepths;
         private bool _snowLaid;
         private bool _blizzard;
+        private bool _populated;   // -framecost-populated: restart once with rivals at time zero, as verify's populated scenario
         private const int SyntheticSnowVersion = int.MinValue;   // never a version the core hands out
         private const float BlizzardMeanTemperature = -30f;
         private string _snowAtPause = "";
@@ -149,6 +151,7 @@ namespace SimWorldHost
             probe._withUi = System.Array.IndexOf(args, "-framecost-ui") >= 0;
             probe._snow = System.Array.IndexOf(args, "-framecost-snow") >= 0;
             probe._blizzard = System.Array.IndexOf(args, "-framecost-blizzard") >= 0;
+            probe._populated = System.Array.IndexOf(args, "-framecost-populated") >= 0;
             int tb = System.Array.IndexOf(args, "-framecost-tabs");
             if (tb >= 0 && tb + 1 < args.Length)
             {
@@ -196,6 +199,12 @@ namespace SimWorldHost
             if (_renderer == null) _renderer = FindAnyObjectByType<MapRenderer>();
             if (_cam == null) _cam = FindAnyObjectByType<IsoCamera>();
             if (_harness == null) _harness = FindAnyObjectByType<SimHarness>();
+            if (_populated && _harness != null)
+            {
+                _populated = false;
+                _harness.SoloStart = false;
+                _harness.StartGame();
+            }
             if (_renderer == null || _cam == null || _harness == null || !_renderer.HasScene) return;
             if (_snow)
             {
