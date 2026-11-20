@@ -12,6 +12,7 @@ namespace SimWorldHost.UI
         Work,
         Letters,
         Chronicle,
+        Research,
     }
 
     /// <summary>
@@ -31,6 +32,7 @@ namespace SimWorldHost.UI
         private WorkPrioritiesPanel _work;
         private LettersPanel _letters;
         private ChroniclePanel _chronicle;
+        private ResearchPanel _research;
 
         public RegisterTab Open { get; private set; }
 
@@ -38,6 +40,7 @@ namespace SimWorldHost.UI
         public WorkPrioritiesPanel Work => _work;
         public LettersPanel Letters => _letters;
         public ChroniclePanel Chronicle => _chronicle;
+        public ResearchPanel Research => _research;
 
         public string ShownTitle => _title != null && gameObject.activeSelf ? _title.text : null;
 
@@ -66,6 +69,8 @@ namespace SimWorldHost.UI
             _letters.Build();
             _chronicle = Screen<ChroniclePanel>("Chronicle", body);
             _chronicle.Build();
+            _research = Screen<ResearchPanel>("Research", body);
+            _research.Build();
 
             Show(RegisterTab.None);
         }
@@ -86,6 +91,7 @@ namespace SimWorldHost.UI
             _work.gameObject.SetActive(tab == RegisterTab.Work);
             _letters.gameObject.SetActive(tab == RegisterTab.Letters);
             _chronicle.gameObject.SetActive(tab == RegisterTab.Chronicle);
+            _research.gameObject.SetActive(tab == RegisterTab.Research);
             _title.text = TitleFor(tab);
         }
 
@@ -100,6 +106,7 @@ namespace SimWorldHost.UI
                 case RegisterTab.Work: return "Work";
                 case RegisterTab.Letters: return "Letters";
                 case RegisterTab.Chronicle: return "Chronicle";
+                case RegisterTab.Research: return "Research";
                 default: return "";
             }
         }
@@ -124,6 +131,9 @@ namespace SimWorldHost.UI
                     break;
                 case RegisterTab.Chronicle:
                     _chronicle.Render(snapshot.TicksGame);
+                    break;
+                case RegisterTab.Research:
+                    _research.Render(snapshot.Research);
                     break;
             }
         }

@@ -54,6 +54,39 @@ namespace SimWorldHost.UI
         /// <summary><see cref="GodCommands.SetWorkPriority"/>.</summary>
         SetWorkPriority,
 
+        /// <summary><see cref="GodViewSnapshot.Research"/>: the Research tab reads the project list.</summary>
+        ViewResearch,
+
+        /// <summary><see cref="GodCommands.SetResearchProject"/>.</summary>
+        SetResearchProject,
+
+        /// <summary><see cref="GodViewSnapshot.VisitingTraders"/>: the Trade tab reads the caravans present.</summary>
+        ViewTrade,
+
+        /// <summary><see cref="GodCommands.BuyFromTrader"/>.</summary>
+        BuyFromTrader,
+
+        /// <summary><see cref="GodCommands.SellToTrader"/>.</summary>
+        SellToTrader,
+
+        /// <summary><see cref="GodViewSnapshot.Civilizations"/>: the Diplomacy tab reads the other civilizations.</summary>
+        ViewDiplomacy,
+
+        /// <summary><see cref="GodCommands.DeclareWar"/>.</summary>
+        DeclareWar,
+
+        /// <summary><see cref="GodCommands.MakePeace"/>.</summary>
+        MakePeace,
+
+        /// <summary><see cref="GodViewSnapshot.Storyteller"/>: the Story tab reads the storyteller and difficulty.</summary>
+        ViewStoryteller,
+
+        /// <summary><see cref="GodCommands.SetStoryteller"/>.</summary>
+        SetStoryteller,
+
+        /// <summary><see cref="GodCommands.SetDifficulty"/>.</summary>
+        SetDifficulty,
+
         /// <summary><see cref="GodViewSnapshot.Alerts"/>: an alert chip opens the core's explanation.</summary>
         ViewAlerts,
 
@@ -120,6 +153,17 @@ namespace SimWorldHost.UI
                 case Lever.ViewRoster: return (typeof(GodViewSnapshot), nameof(GodViewSnapshot.CitizensOf));
                 case Lever.ViewWorkPriorities: return (typeof(GodViewSnapshot), nameof(GodViewSnapshot.WorkPrioritiesOf));
                 case Lever.SetWorkPriority: return (typeof(GodCommands), nameof(GodCommands.SetWorkPriority));
+                case Lever.ViewResearch: return (typeof(GodViewSnapshot), nameof(GodViewSnapshot.Research));
+                case Lever.SetResearchProject: return (typeof(GodCommands), nameof(GodCommands.SetResearchProject));
+                case Lever.ViewTrade: return (typeof(GodViewSnapshot), nameof(GodViewSnapshot.VisitingTraders));
+                case Lever.BuyFromTrader: return (typeof(GodCommands), nameof(GodCommands.BuyFromTrader));
+                case Lever.SellToTrader: return (typeof(GodCommands), nameof(GodCommands.SellToTrader));
+                case Lever.ViewDiplomacy: return (typeof(GodViewSnapshot), nameof(GodViewSnapshot.Civilizations));
+                case Lever.DeclareWar: return (typeof(GodCommands), nameof(GodCommands.DeclareWar));
+                case Lever.MakePeace: return (typeof(GodCommands), nameof(GodCommands.MakePeace));
+                case Lever.ViewStoryteller: return (typeof(GodViewSnapshot), nameof(GodViewSnapshot.Storyteller));
+                case Lever.SetStoryteller: return (typeof(GodCommands), nameof(GodCommands.SetStoryteller));
+                case Lever.SetDifficulty: return (typeof(GodCommands), nameof(GodCommands.SetDifficulty));
                 case Lever.ViewAlerts: return (typeof(GodViewSnapshot), nameof(GodViewSnapshot.Alerts));
                 case Lever.ViewLetters: return (typeof(GodViewSnapshot), nameof(GodViewSnapshot.Letters));
                 case Lever.DismissLetter: return (typeof(GodCommands), nameof(GodCommands.DismissLetter));

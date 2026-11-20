@@ -1,0 +1,240 @@
+using System.Collections.Generic;
+using System.Globalization;
+using SimWorld.God.View;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace SimWorldHost.UI
+{
+    /// <summary>
+    /// The Research screen of the <see cref="RegisterWindow"/>: what the civilization studies now and how far
+    /// along it is (<see cref="GodViewSnapshot.Research"/>), and every project it could study instead.
+    /// A project the core says can start now (<see cref="ResearchProjectOption.CanStartNow"/>, not finished)
+    /// has a Study button, which asks <see cref="GodCommands.SetResearchProject"/>; the core's answer is shown
+    /// verbatim. A locked project has no control and names what it is locked behind, in the core's labels
+    /// (<see cref="ResearchProjectOption.LockedBehind"/>). Finished projects are one line, counted.
+    ///
+    /// <para/>Groups, in the seam's own order inside each: the project being studied, then what can start
+    /// now, then what is locked. The player's question is "what do we learn next", so the choices come first.
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class ResearchPanel : MonoBehaviour
+    {
+        private const float ButtonHeight = 26f;
+        private const float StudyWidth = 92f;
+        private const float StripeWidth = 4f;
+
+        private readonly List<Row> _rows = new List<Row>();
+        private readonly List<string> _shown = new List<string>();
+        private RectTransform _list;
+        private Text _current;
+        private GameObject _feedbackRow;
+        private Text _feedback;
+        private Text _finished;
+
+        /// <summary>Rows as drawn: "label | state | control", control "Study" or empty.</summary>
+        public IReadOnlyList<string> ShownRows => _shown;
+
+        public string ShownCurrent => _current != null ? _current.text : null;
+
+        public string ShownFinished => _finished != null && _finished.gameObject.activeSelf ? _finished.text : null;
+
+        public string ShownFeedback => _feedbackRow != null && _feedbackRow.activeSelf ? _feedback.text : null;
+
+        // ---- the view model ----
+
+        public enum Group
+        {
+            Current,
+            Available,
+            Locked,
+            Finished,
+        }
+
+        /// <summary>Which group the core's flags put a project in. No judgement of the host's own.</summary>
+        public static Group GroupOf(ResearchProjectOption p)
+        {
+            if (p.IsCurrent) return Group.Current;
+            if (p.IsFinished) return Group.Finished;
+            return p.CanStartNow ? Group.Available : Group.Locked;
+        }
+
+        /// <summary>The projects to list, current first, then those that can start, then the locked ones;
+        /// each group in the seam's order. Finished projects are not rows.</summary>
+        public static List<ResearchProjectOption> Ordered(IReadOnlyList<ResearchProjectOption> projects)
+        {
+            var list = new List<ResearchProjectOption>(projects.Count);
+            foreach (Group g in new[] { Group.Current, Group.Available, Group.Locked })
+            {
+                foreach (ResearchProjectOption p in projects) if (GroupOf(p) == g) list.Add(p);
+            }
+            return list;
+        }
+
+        public static string Percent(float percent) =>
+            Mathf.RoundToInt(Mathf.Clamp(percent, 0f, 100f)).ToString(CultureInfo.InvariantCulture) + "%";
+
+        public static string CostText(float cost) => "cost " + Mathf.RoundToInt(cost).ToString(CultureInfo.InvariantCulture);
+
+        /// <summary>The line under the header: what is being studied and how far along, by the seam's numbers.</summary>
+        public static string CurrentText(ResearchOverview research)
+        {
+            if (research.CurrentProjectDefName == null) return "No research project is set.";
+            foreach (ResearchProjectOption p in research.Projects)
+            {
+                if (p.DefName == research.CurrentProjectDefName)
+                    return "Studying " + p.Label + ": " + Percent(research.CurrentProjectProgressPercent) + " done.";
+            }
+            return "Studying " + research.CurrentProjectDefName + ": " + Percent(research.CurrentProjectProgressPercent) + " done.";
+        }
+
+        /// <summary>The state column: progress for one being studied or begun, the core's prerequisites for a
+        /// locked one.</summary>
+        public static string StateText(ResearchProjectOption p)
+        {
+            switch (GroupOf(p))
+            {
+                case Group.Current: return "studying, " + Percent(p.ProgressPercent);
+                case Group.Locked:
+                    return p.LockedBehind.Count > 0 ? "locked behind " + string.Join(", ", p.LockedBehind) : "locked";
+                case Group.Finished: return "finished";
+                default: return p.ProgressPercent > 0f ? Percent(p.ProgressPercent) + " done" : CostText(p.Cost);
+            }
+        }
+
+        /// <summary>"12 finished: A, B, C" or null with none.</summary>
+        public static string FinishedText(IReadOnlyList<ResearchProjectOption> projects)
+        {
+            var labels = new List<string>();
+            foreach (ResearchProjectOption p in projects) if (GroupOf(p) == Group.Finished) labels.Add(p.Label);
+            if (labels.Count == 0) return null;
+            return labels.Count.ToString(CultureInfo.InvariantCulture) + " finished: " + string.Join(", ", labels);
+        }
+
+        // ---- the screen ----
+
+        public void Build()
+        {
+            if (_list != null) return;
+
+            UiStyle.AddVerticalStack(gameObject, 0f, 0f);
+
+            RectTransform top = UiStyle.CreateRect("Notes", transform);
+            UiStyle.AddVerticalStack(top.gameObject, UiStyle.Padding, 2f);
+            _current = UiStyle.CreateText("Current", top, UiStyle.BodySize, UiStyle.Ink, FontStyle.Bold);
+            _feedbackRow = UiStyle.CreateText("Feedback", top, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Italic).gameObject;
+            _feedback = _feedbackRow.GetComponent<Text>();
+            _feedbackRow.SetActive(false);
+
+            _list = UiScroll.Create(transform, horizontal: false, padding: UiStyle.Padding, spacing: UiStyle.Spacing);
+            _finished = UiStyle.CreateText("Finished", _list, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Italic);
+        }
+
+        public void Render(ResearchOverview research)
+        {
+            Build();
+            _shown.Clear();
+
+            _current.text = CurrentText(research);
+            List<ResearchProjectOption> ordered = Ordered(research.Projects);
+            while (_rows.Count < ordered.Count) _rows.Add(CreateRow());
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                Row row = _rows[i];
+                row.Root.SetActive(i < ordered.Count);
+                if (i < ordered.Count) Apply(row, ordered[i]);
+            }
+
+            // Last in the list, under every row.
+            string finished = FinishedText(research.Projects);
+            _finished.gameObject.SetActive(finished != null);
+            _finished.text = finished ?? "";
+            _finished.transform.SetAsLastSibling();
+        }
+
+        private void Apply(Row row, ResearchProjectOption p)
+        {
+            Group group = GroupOf(p);
+            bool study = group == Group.Available;
+            row.DefName = p.DefName;
+            row.Label.text = p.Label;
+            row.Label.color = group == Group.Locked ? UiStyle.MutedInk : UiStyle.Ink;
+            row.State.text = StateText(p);
+            row.State.color = group == Group.Locked ? UiStyle.RefusalInk : UiStyle.MutedInk;
+            row.Stripe.color = group == Group.Current ? UiStyle.Copper : group == Group.Available ? UiStyle.Thatch : UiStyle.Daub;
+            row.Study.gameObject.SetActive(study);
+
+            // A locked project's description is noise beside what it waits on; the rest carry the core's text.
+            bool describe = group != Group.Locked && !string.IsNullOrEmpty(p.Description);
+            row.Description.gameObject.SetActive(describe);
+            if (describe) row.Description.text = p.Description;
+
+            _shown.Add(p.Label + " | " + row.State.text + " | " + (study ? "Study" : ""));
+        }
+
+        private Row CreateRow()
+        {
+            var row = new Row();
+            RectTransform root = UiStyle.CreateRect("Project", _list);
+            UiStyle.AddVerticalStack(root.gameObject, 0f, 0f);
+            row.Root = root.gameObject;
+
+            RectTransform top = UiStyle.CreateRect("Top", root);
+            UiStyle.AddHorizontalRun(top.gameObject, 0f, UiStyle.Padding);
+
+            RectTransform stripe = UiStyle.CreateRect("Stripe", top);
+            row.Stripe = UiStyle.AddFill(stripe.gameObject, UiStyle.Thatch);
+            row.Stripe.raycastTarget = false;
+            UiStyle.Size(stripe.gameObject, StripeWidth, ButtonHeight);
+
+            row.Label = UiStyle.CreateText("Label", top, UiStyle.BodySize, UiStyle.Ink, FontStyle.Bold);
+            UiStyle.Size(row.Label.gameObject, 260f, -1f);
+            row.State = UiStyle.CreateText("State", top, UiStyle.SmallSize, UiStyle.MutedInk);
+            UiStyle.Size(row.State.gameObject, -1f, -1f).flexibleWidth = 1f;
+
+            row.Study = UiStyle.CreateButton("Study", top, UiStyle.Thatch, UiStyle.TimberDark, out Text study);
+            study.text = "Study";
+            study.fontSize = UiStyle.SmallSize;
+            UiStyle.Size(row.Study.gameObject, StudyWidth, ButtonHeight);
+            UiLever.Tag(row.Study, Lever.SetResearchProject);
+            row.Study.onClick.AddListener(() => Show(GodCommands.SetResearchProject(row.DefName)));
+
+            row.Description = UiStyle.CreateText("Description", root, UiStyle.SmallSize, UiStyle.MutedInk);
+            return row;
+        }
+
+        private void Show(GodCommandResult result)
+        {
+            _feedbackRow.SetActive(true);
+            _feedback.text = result.Reason;
+            _feedback.color = result.Outcome == GodCommandOutcome.Done ? UiStyle.Ink : UiStyle.RefusalInk;
+            Render(GodViewSnapshot.Capture().Research);
+        }
+
+        /// <summary>Clicks Study on <paramref name="defName"/>, as a player would. False when that project has
+        /// no Study on screen.</summary>
+        public bool ClickStudy(string defName)
+        {
+            foreach (Row row in _rows)
+            {
+                if (row.Root.activeSelf && row.DefName == defName && row.Study.gameObject.activeSelf)
+                {
+                    row.Study.onClick.Invoke();
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private sealed class Row
+        {
+            public GameObject Root;
+            public Image Stripe;
+            public Text Label;
+            public Text State;
+            public Text Description;
+            public Button Study;
+            public string DefName;
+        }
+    }
+}
