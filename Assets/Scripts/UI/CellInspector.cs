@@ -53,8 +53,8 @@ namespace SimWorldHost.UI
     /// <para/><b>Bills.</b> When a built workbench covers the cell, <see cref="BenchBillsPanel"/> under the
     /// lines offers its bills (<see cref="MapCommands.QueueBill"/>, <see cref="MapCommands.SetBillSuspended"/>).
     ///
-    /// <para/><b>Orders.</b> When a citizen of the open settlement stands on the cell, <see cref="OrdersPanel"/>
-    /// offers direct orders for them (<see cref="MapCommands.OrderJob(int, string, IntVec3)"/>,
+    /// <para/><b>Orders.</b> When a citizen of the open settlement stands on the cell, <see cref="OrdersPanel"/>,
+    /// beside the inspector, offers direct orders for them (<see cref="MapCommands.OrderJob(int, string, IntVec3)"/>,
     /// <see cref="MapCommands.CancelOrder"/>).
     /// </summary>
     public sealed class CellInspector : MonoBehaviour
@@ -139,7 +139,16 @@ namespace SimWorldHost.UI
             _bills.Build();
             _bills.gameObject.SetActive(false);
 
-            _orders = UiStyle.CreateRect("Orders", actions).gameObject.AddComponent<OrdersPanel>();
+            // Beside the inspector, bottom-aligned, outside its layout: under it, a citizen's lines plus the
+            // orders would run the inspector up over the left column.
+            RectTransform orders = UiStyle.CreateRect("Orders", transform);
+            orders.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            orders.anchorMin = new Vector2(1f, 0f);
+            orders.anchorMax = new Vector2(1f, 0f);
+            orders.pivot = Vector2.zero;
+            orders.anchoredPosition = new Vector2(UiStyle.Padding, 0f);
+            orders.sizeDelta = new Vector2(Width, 0f);
+            _orders = orders.gameObject.AddComponent<OrdersPanel>();
             _orders.Build();
             _orders.gameObject.SetActive(false);
         }

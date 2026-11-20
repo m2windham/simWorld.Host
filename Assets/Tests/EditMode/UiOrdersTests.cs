@@ -96,6 +96,14 @@ namespace SimWorldHost.Tests
                 OrdersPanel orders = shell.Inspector.Orders;
                 Assert.IsTrue(orders.gameObject.activeInHierarchy, "Picking a citizen's cell offers orders.");
                 Assert.AreEqual(citizen.ThingId, orders.Subject);
+                Canvas.ForceUpdateCanvases();
+                var inspectorCorners = new Vector3[4];
+                var ordersCorners = new Vector3[4];
+                ((RectTransform)shell.Inspector.transform).GetWorldCorners(inspectorCorners);
+                ((RectTransform)orders.transform).GetWorldCorners(ordersCorners);
+                Assert.Greater(ordersCorners[2].y - ordersCorners[0].y, 0f, "The orders panel has a height.");
+                Assert.GreaterOrEqual(ordersCorners[0].x, inspectorCorners[2].x, "Orders stand beside the inspector, not over it.");
+                Assert.AreEqual(inspectorCorners[0].y, ordersCorners[0].y, 0.5f, "Both sit on the bottom margin.");
 
                 // An order that needs someone, aimed at a cell with nobody: no target named, nothing sent.
                 IntVec3 empty = EmptyCellNear(snapshot, citizen.Position);

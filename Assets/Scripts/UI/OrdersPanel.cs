@@ -40,7 +40,7 @@ namespace SimWorldHost.UI
     }
 
     /// <summary>
-    /// "Go and do that, there", for one citizen: shown inside the <see cref="CellInspector"/> when the cell
+    /// "Go and do that, there", for one citizen: shown beside the <see cref="CellInspector"/> when the cell
     /// picked holds a citizen of the open settlement. An order button arms targeting; the next left click on
     /// the map names the target and makes one <see cref="MapCommands.OrderJob(int, string, IntVec3)"/> (or its
     /// Thing overload). "Cancel orders" is <see cref="MapCommands.CancelOrder"/>. Every result's reason is
@@ -113,10 +113,13 @@ namespace SimWorldHost.UI
         {
             if (_title != null) return;
 
-            UiStyle.AddVerticalStack(gameObject, 0f, 2f);
-            _title = UiStyle.CreateText("Title", transform, UiStyle.BodySize, UiStyle.Ink, FontStyle.Bold);
+            // Its own trimmed panel: it stands beside the inspector rather than under it, so a long pawn
+            // description plus the orders never runs the inspector up over the left column.
+            RectTransform inner = UiStyle.DecoratePanel(gameObject, UiStyle.PanelFill, fitContent: true);
+            UiStyle.AddVerticalStack(inner.gameObject, UiStyle.Padding, 2f);
+            _title = UiStyle.CreateText("Title", inner, UiStyle.BodySize, UiStyle.Ink, FontStyle.Bold);
 
-            RectTransform grid = UiStyle.CreateRect("Orders", transform);
+            RectTransform grid = UiStyle.CreateRect("Orders", inner);
             var layout = grid.gameObject.AddComponent<GridLayoutGroup>();
             layout.spacing = new Vector2(UiStyle.Spacing, UiStyle.Spacing);
             layout.cellSize = new Vector2((CellInspector.Width - 2f * UiStyle.TrimWidth - 2f * UiStyle.Padding - 2f * UiStyle.Spacing) / 3f, ButtonHeight);
@@ -133,16 +136,16 @@ namespace SimWorldHost.UI
                 _buttons.Add((Kinds[i], (Image)b.targetGraphic, label));
             }
 
-            Button cancel = UiStyle.CreateButton("CancelOrders", transform, UiStyle.Plank, UiStyle.Plaster, out Text cancelLabel);
+            Button cancel = UiStyle.CreateButton("CancelOrders", inner, UiStyle.Plank, UiStyle.Plaster, out Text cancelLabel);
             cancelLabel.text = "Cancel orders";
             cancelLabel.fontSize = UiStyle.SmallSize;
             UiStyle.Size(cancel.gameObject, -1f, ButtonHeight);
             UiLever.Tag(cancel, Lever.CancelOrder);
             cancel.onClick.AddListener(() => CancelOrders());
 
-            _prompt = UiStyle.CreateText("Prompt", transform, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Bold);
+            _prompt = UiStyle.CreateText("Prompt", inner, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Bold);
             _prompt.gameObject.SetActive(false);
-            _feedback = UiStyle.CreateText("Feedback", transform, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Italic);
+            _feedback = UiStyle.CreateText("Feedback", inner, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Italic);
             _feedback.gameObject.SetActive(false);
         }
 
