@@ -74,6 +74,16 @@ namespace SimWorldHost.UI
 
         /// <summary><see cref="MapCommands.SetBillSuspended"/>.</summary>
         SetBillSuspended,
+
+        /// <summary><see cref="MapCommands.UnmarkZone"/>.</summary>
+        UnmarkZone,
+
+        /// <summary><see cref="MapCommands.SetStockpileFilter"/>.</summary>
+        SetStockpileFilter,
+
+        /// <summary><see cref="BuildPanel.ShowSection"/>: which of the build panel's lists is drawn. Host layout,
+        /// not simulation state.</summary>
+        ShowBuildSection,
     }
 
     /// <summary>
@@ -133,6 +143,9 @@ namespace SimWorldHost.UI
                 case Lever.ViewChronicle: return (typeof(GodViewSnapshot), nameof(GodViewSnapshot.ChronicleSince));
                 case Lever.QueueBill: return (typeof(MapCommands), nameof(MapCommands.QueueBill));
                 case Lever.SetBillSuspended: return (typeof(MapCommands), nameof(MapCommands.SetBillSuspended));
+                case Lever.UnmarkZone: return (typeof(MapCommands), nameof(MapCommands.UnmarkZone));
+                case Lever.SetStockpileFilter: return (typeof(MapCommands), nameof(MapCommands.SetStockpileFilter));
+                case Lever.ShowBuildSection: return (typeof(BuildPanel), nameof(BuildPanel.ShowSection));
                 default: throw new ArgumentOutOfRangeException(nameof(lever), lever, "No seam call for this lever.");
             }
         }

@@ -84,6 +84,7 @@ namespace SimWorldHost.Tests
             panel.Build();
 
             int buttons = 0;
+            int tabs = 0;
             foreach (Component c in panel.GetComponentsInChildren<Component>(true))
             {
                 if (c == null || c.GetType().FullName != ButtonTypeName) continue;
@@ -91,11 +92,18 @@ namespace SimWorldHost.Tests
 
                 UiLever tag = c.GetComponent<UiLever>();
                 Assert.IsTrue(tag != null, $"Button '{c.name}' carries no lever.");
+                if (tag.Lever == Lever.ShowBuildSection)
+                {
+                    tabs++; // a tab only chooses which list is drawn; it is not one of the entries
+                    buttons--;
+                    continue;
+                }
                 (Type type, string member) = UiLever.Target(tag.Lever);
                 Assert.AreEqual(typeof(MapCommands), type, $"Button '{c.name}' reaches {type.Name}, not MapCommands.");
                 Assert.IsNotEmpty(type.GetMember(member, BindingFlags.Public | BindingFlags.Static), $"MapCommands.{member} does not exist.");
             }
-            Assert.AreEqual(BuildPanel.Buildables.Length + 1 + BuildPanel.Crops.Length, buttons);
+            Assert.AreEqual(BuildPanel.Buildables.Length + 1 + BuildPanel.Crops.Length + 1 + BuildPanel.GoodsGroups.Length + 1, buttons);
+            Assert.AreEqual(Enum.GetValues(typeof(BuildSection)).Length, tabs, "One tab per list.");
         }
 
         [Test]

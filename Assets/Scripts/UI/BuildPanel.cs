@@ -20,6 +20,23 @@ namespace SimWorldHost.UI
 
         /// <summary>Two left clicks, two corners, one <see cref="MapCommands.MarkGrowingZone"/>.</summary>
         GrowingZone,
+
+        /// <summary>Two left clicks, two corners, one <see cref="MapCommands.UnmarkZone"/>.</summary>
+        UnmarkZone,
+
+        /// <summary>Each left click is one <see cref="MapCommands.SetStockpileFilter"/> on the stockpile under
+        /// it, with the chosen goods group.</summary>
+        StockpileGoods,
+    }
+
+    /// <summary>Which of the panel's lists is on screen. Layout only: the simulation never sees it.</summary>
+    public enum BuildSection
+    {
+        /// <summary>Blueprints.</summary>
+        Build,
+
+        /// <summary>Stockpiles, fields, unmarking, and what a stockpile keeps.</summary>
+        Zones,
     }
 
     /// <summary>
@@ -49,6 +66,18 @@ namespace SimWorldHost.UI
     /// rectangle between them. The crop list is the content's cultivated plants; the core refuses a crop it
     /// cannot grow, never one that merely grows slowly.
     ///
+    /// <para/><b>Unmark and goods.</b> "Unmark zone" takes two corners like a zone and removes every cell
+    /// between them from whatever zone holds it, stockpile or field. A goods entry ("Food") is a mode too:
+    /// each click sets the stockpile under the cursor to keep exactly that group
+    /// (<see cref="MapCommands.SetStockpileFilter"/>), and a click off any stockpile is refused in the core's
+    /// words. The groups are fixed lists from content (<see cref="GoodsGroups"/>), as the buildables are; the
+    /// seam shows neither where zones are nor what a stockpile keeps (REQ-004 asks for both), so the panel
+    /// says so rather than guessing.
+    ///
+    /// <para/><b>One list at a time.</b> Tabs along the top show Build or Zones, so the panel stays short and
+    /// the edicts above it keep their room. Choosing a tab only changes what is drawn; it leaves any mode in
+    /// progress unless that mode belongs to the other list.
+    ///
     /// <para/>No footprint size is shown: the views carry a size only for a Thing already on the map
     /// (<see cref="ThingView.OccupiedSize"/>), and writing one here would be a second copy of content.
     /// </summary>
@@ -71,7 +100,49 @@ namespace SimWorldHost.UI
         /// <summary>The cultivated plants in content (<c>Plants_Cultivated.xml</c>).</summary>
         public static readonly string[] Crops = { "Plant_Potato", "Plant_Rice" };
 
+        /// <summary>Goods a stockpile can be told to keep, by group, from the item defs in content
+        /// (<c>ThingDefs_Items</c>, <c>ThingDefs_Weapons</c>, <c>ThingDefs_Apparel</c>). Corpses are in no group:
+        /// the core's own default stockpile keeps them out too. <see cref="AllGoods"/> is every group together.</summary>
+        public static readonly (string name, string[] defNames)[] GoodsGroups =
+        {
+            ("Food", new[]
+            {
+                "RawPotatoes", "RawRice", "RawBerries", "Meat_Generic", "Milk", "EggAnimalUnfertilized",
+                "MealSimple", "MealFine", "MealLavish", "Pemmican", "Beer",
+            }),
+            ("Materials", new[]
+            {
+                "WoodLog", "Steel", "Cloth", "Leather_Plain", "WoolAnimal", "BlocksSandstone", "BlocksGranite",
+                "BlocksLimestone", "Plasteel", "Silver", "Gold", "Copper", "Tin", "Jade", "Uranium", "Coal", "Flint", "Salt",
+            }),
+            ("Stone chunks", new[] { "ChunkSandstone", "ChunkGranite", "ChunkLimestone" }),
+            ("Medicine", new[] { "MedicineHerbal", "MedicineIndustrial", "Flake" }),
+            ("Gear", new[]
+            {
+                "MeleeWeapon_Knife", "MeleeWeapon_Club", "Bow_Short", "Gun_Revolver", "Gun_AssaultRifle",
+                "Apparel_Shirt", "Apparel_Pants", "Apparel_TribalRobe", "Apparel_Parka", "Apparel_FlakVest",
+                "Apparel_SimpleHelmet", "SimpleProstheticLeg",
+            }),
+        };
+
+        /// <summary>The name of the entry that is every goods group together.</summary>
+        public const string AllGoods = "All goods";
+
+        /// <summary>The defNames a goods entry sends: one group's, or every group's for <see cref="AllGoods"/>.</summary>
+        public static List<string> GoodsFor(string group)
+        {
+            var defs = new List<string>();
+            foreach ((string name, string[] defNames) in GoodsGroups)
+            {
+                if (group == AllGoods || group == name) defs.AddRange(defNames);
+            }
+            return defs;
+        }
+
         private readonly List<Entry> _entries = new List<Entry>();
+        private readonly List<(BuildSection section, GameObject root, Image fill, Text label)> _tabs =
+            new List<(BuildSection, GameObject, Image, Text)>();
+        private BuildSection _section;
 
         private Text _mode;
         private Text _feedback;
@@ -83,6 +154,9 @@ namespace SimWorldHost.UI
         private Vector3Int? _corner;
 
         public BuildMode Mode => _current;
+
+        /// <summary>The list on screen.</summary>
+        public BuildSection Section => _section;
 
         /// <summary>The defName being placed, or the crop being zoned; null otherwise.</summary>
         public string DefName => _defName;
@@ -111,8 +185,16 @@ namespace SimWorldHost.UI
             RectTransform inner = UiStyle.DecoratePanel(gameObject, UiStyle.PanelFill, fitContent: true);
             UiStyle.AddVerticalStack(inner.gameObject, 0f, 0f);
 
-            Header(inner, "Build");
-            RectTransform list = UiStyle.CreateRect("Buildables", inner);
+            RectTransform tabs = UiStyle.CreateRect("Tabs", inner);
+            UiStyle.AddFill(tabs.gameObject, UiStyle.Trim);
+            HorizontalLayoutGroup run = UiStyle.AddHorizontalRun(tabs.gameObject, UiStyle.Spacing, UiStyle.Spacing);
+            run.childForceExpandWidth = true;
+            run.padding = new RectOffset(run.padding.left, run.padding.right, 3, 3);
+            UiStyle.Size(tabs.gameObject, -1f, 30f);
+            RectTransform buildSection = AddSection(inner, BuildSection.Build, tabs, "Build");
+            RectTransform zonesSection = AddSection(inner, BuildSection.Zones, tabs, "Zones");
+
+            RectTransform list = UiStyle.CreateRect("Buildables", buildSection);
             AddTwoPerRow(list.gameObject);
             foreach (string defName in Buildables)
             {
@@ -120,8 +202,7 @@ namespace SimWorldHost.UI
                 AddEntry(list, LabelFor(defName), BuildMode.Place, defName, Lever.PlaceBlueprint, () => Toggle(BuildMode.Place, captured));
             }
 
-            Header(inner, "Zones");
-            RectTransform zones = UiStyle.CreateRect("Zones", inner);
+            RectTransform zones = UiStyle.CreateRect("Zones", zonesSection);
             AddTwoPerRow(zones.gameObject);
             AddEntry(zones, "Stockpile", BuildMode.Stockpile, null, Lever.MarkStockpile, () => Toggle(BuildMode.Stockpile, null));
             foreach (string crop in Crops)
@@ -130,13 +211,39 @@ namespace SimWorldHost.UI
                 AddEntry(zones, "Field: " + LabelFor(crop), BuildMode.GrowingZone, crop, Lever.MarkGrowingZone,
                     () => Toggle(BuildMode.GrowingZone, captured));
             }
+            AddEntry(zones, "Unmark zone", BuildMode.UnmarkZone, null, Lever.UnmarkZone, () => Toggle(BuildMode.UnmarkZone, null));
+
+            Header(zonesSection, "Stockpile keeps");
+            RectTransform goods = UiStyle.CreateRect("Goods", zonesSection);
+            AddTwoPerRow(goods.gameObject);
+            foreach ((string name, string[] _) in GoodsGroups)
+            {
+                string captured = name;
+                AddEntry(goods, name, BuildMode.StockpileGoods, name, Lever.SetStockpileFilter,
+                    () => Toggle(BuildMode.StockpileGoods, captured));
+            }
+            AddEntry(goods, AllGoods, BuildMode.StockpileGoods, AllGoods, Lever.SetStockpileFilter,
+                () => Toggle(BuildMode.StockpileGoods, AllGoods));
 
             RectTransform foot = UiStyle.CreateRect("Status", inner);
             UiStyle.AddVerticalStack(foot.gameObject, UiStyle.Padding, 2f);
             _mode = UiStyle.CreateText("Mode", foot, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Bold);
             _feedback = UiStyle.CreateText("Feedback", foot, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Italic);
+            ShowSection(BuildSection.Build);
+        }
+
+        /// <summary>Shows one list. A mode from the other list is left first, so the entry that is on is
+        /// always on screen.</summary>
+        public void ShowSection(BuildSection section)
+        {
+            if (Active && SectionOf(_current) != section) EndMode();
+            _section = section;
             Render();
         }
+
+        /// <summary>The list a mode's entry sits in.</summary>
+        public static BuildSection SectionOf(BuildMode mode) =>
+            mode == BuildMode.Place || mode == BuildMode.None ? BuildSection.Build : BuildSection.Zones;
 
         /// <summary>Enters placement for <paramref name="defName"/>, facing North, at the selected cell until
         /// the mouse moves.</summary>
@@ -145,6 +252,11 @@ namespace SimWorldHost.UI
         public void BeginStockpile() => Begin(BuildMode.Stockpile, null);
 
         public void BeginGrowingZone(string cropDefName) => Begin(BuildMode.GrowingZone, cropDefName);
+
+        public void BeginUnmarkZone() => Begin(BuildMode.UnmarkZone, null);
+
+        /// <summary>Enters goods mode for one of <see cref="GoodsGroups"/>, or <see cref="AllGoods"/>.</summary>
+        public void BeginStockpileGoods(string group) => Begin(BuildMode.StockpileGoods, group);
 
         /// <summary>Leaves whatever mode is on. Clears <see cref="UiSelection.Pending"/>; keeps the last
         /// reason on screen, since it is still true.</summary>
@@ -185,8 +297,12 @@ namespace SimWorldHost.UI
                 case BuildMode.Place:
                     return Show(MapCommands.PlaceBlueprint(_defName, ToCore(cell), new Rot4(_rot)));
 
+                case BuildMode.StockpileGoods:
+                    return Show(MapCommands.SetStockpileFilter(ToCore(cell), GoodsFor(_defName)));
+
                 case BuildMode.Stockpile:
                 case BuildMode.GrowingZone:
+                case BuildMode.UnmarkZone:
                     if (!_corner.HasValue)
                     {
                         _corner = cell;
@@ -195,10 +311,7 @@ namespace SimWorldHost.UI
                     }
                     List<IntVec3> cells = CellsBetween(_corner.Value, cell);
                     _corner = null;
-                    MapCommandResult result = _current == BuildMode.Stockpile
-                        ? MapCommands.MarkStockpile(cells)
-                        : MapCommands.MarkGrowingZone(_defName, cells);
-                    return Show(result);
+                    return Show(RectCommand(_current, _defName, cells));
 
                 default:
                     return null;
@@ -228,6 +341,17 @@ namespace SimWorldHost.UI
             return result;
         }
 
+        /// <summary>The one command a two-corner mode sends with the rectangle's cells.</summary>
+        private static MapCommandResult RectCommand(BuildMode mode, string defName, List<IntVec3> cells)
+        {
+            switch (mode)
+            {
+                case BuildMode.Stockpile: return MapCommands.MarkStockpile(cells);
+                case BuildMode.GrowingZone: return MapCommands.MarkGrowingZone(defName, cells);
+                default: return MapCommands.UnmarkZone(cells);
+            }
+        }
+
         private static IntVec3 ToCore(Vector3Int cell) => new IntVec3(cell.x, 0, cell.z);
 
         private void Toggle(BuildMode mode, string defName)
@@ -238,6 +362,7 @@ namespace SimWorldHost.UI
 
         private void Begin(BuildMode mode, string defName)
         {
+            _section = SectionOf(mode);
             _current = mode;
             _defName = defName;
             _rot = 0;
@@ -254,6 +379,14 @@ namespace SimWorldHost.UI
         {
             if (_mode == null) return;
 
+            foreach ((BuildSection section, GameObject root, Image fill, Text label) in _tabs)
+            {
+                bool shown = section == _section;
+                root.SetActive(shown);
+                fill.color = shown ? UiStyle.Plaster : UiStyle.Thatch;
+                label.color = UiStyle.TimberDark;
+            }
+
             foreach (Entry e in _entries)
             {
                 bool on = e.Mode == _current && e.DefName == _defName;
@@ -268,17 +401,37 @@ namespace SimWorldHost.UI
                     _mode.text = "Placing " + LabelFor(_defName) + ", facing " + new Rot4(_rot)
                         + ". R turns; right click or Esc stops.";
                     break;
+                case BuildMode.StockpileGoods:
+                    _mode.text = "Keep " + _defName + ": click any cell of a stockpile. Right click or Esc stops.";
+                    break;
                 case BuildMode.Stockpile:
                 case BuildMode.GrowingZone:
-                    string what = _current == BuildMode.Stockpile ? "Stockpile" : "Field of " + LabelFor(_defName);
+                case BuildMode.UnmarkZone:
+                    string what = _current == BuildMode.Stockpile ? "Stockpile"
+                        : _current == BuildMode.UnmarkZone ? "Unmark zone" : "Field of " + LabelFor(_defName);
                     _mode.text = _corner.HasValue
                         ? what + ": first corner " + _corner.Value.x + ", " + _corner.Value.z + ". Click the opposite corner."
                         : what + ": click one corner, then the opposite one. Right click or Esc stops.";
                     break;
                 default:
-                    _mode.text = "Choose something to build or a zone to mark.";
+                    _mode.text = "Choose something to build or a zone to mark. The map does not show zones yet.";
                     break;
             }
+        }
+
+        /// <summary>A tab in <paramref name="tabs"/> and the section root it shows, under <paramref name="inner"/>.</summary>
+        private RectTransform AddSection(RectTransform inner, BuildSection section, RectTransform tabs, string title)
+        {
+            Button tab = UiStyle.CreateButton(title + "Tab", tabs, UiStyle.Thatch, UiStyle.TimberDark, out Text label);
+            label.text = title;
+            label.fontSize = UiStyle.BodySize;
+            UiLever.Tag(tab, Lever.ShowBuildSection);
+            tab.onClick.AddListener(() => ShowSection(section));
+
+            RectTransform root = UiStyle.CreateRect(title + "Section", inner);
+            UiStyle.AddVerticalStack(root.gameObject, 0f, 0f);
+            _tabs.Add((section, root.gameObject, (Image)tab.targetGraphic, label));
+            return root;
         }
 
         private static void Header(RectTransform parent, string title)
