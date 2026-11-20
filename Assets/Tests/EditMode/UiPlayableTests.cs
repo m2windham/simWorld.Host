@@ -271,10 +271,43 @@ namespace SimWorldHost.Tests
             Assert.LessOrEqual(RectIn(canvas, rows).xMax, track.xMin, "The rows run under the bar.");
 
             // Build is two to a row, in the order of its lists reading left to right, so Edicts has the room.
-            AssertTwoPerRow(canvas, shell.BuildPanel.transform.Find("Fill/Buildables"), BuildPanel.Buildables.Length);
-            AssertTwoPerRow(canvas, shell.BuildPanel.transform.Find("Fill/Zones"), 1 + BuildPanel.Crops.Length);
+            AssertTwoPerRow(canvas, shell.BuildPanel.transform.Find("Fill/BuildSection/Buildables"), BuildPanel.Buildables.Length);
+            Transform tabs = shell.BuildPanel.transform.Find("Fill/Tabs");
+            Assert.AreEqual(Enum.GetValues(typeof(BuildSection)).Length, tabs.childCount);
+            for (int i = 0; i < tabs.childCount; i++)
+            {
+                Rect tab = RectIn(canvas, tabs.GetChild(i));
+                Assert.Greater(tab.height, 10f, $"Tab '{tabs.GetChild(i).name}' has no height, so it is not on screen.");
+                Assert.Greater(tab.width, 40f, $"Tab '{tabs.GetChild(i).name}' has no width.");
+                if (i > 0) Assert.GreaterOrEqual(tab.xMin, RectIn(canvas, tabs.GetChild(i - 1)).xMax, "Tabs sit side by side.");
+            }
             Assert.GreaterOrEqual(viewRect.height, MinimumEdictRowsHeight,
                 $"Edicts shows {viewRect.height} of rows beside a Build {build.height} tall.");
+
+            // Each other list, shown in Build's place, is two to a row and leaves Edicts the same room.
+            BuildSection was = shell.BuildPanel.Section;
+            shell.BuildPanel.ShowSection(BuildSection.Zones);
+            Canvas.ForceUpdateCanvases();
+            AssertTwoPerRow(canvas, shell.BuildPanel.transform.Find("Fill/ZonesSection/Zones"), 1 + BuildPanel.Crops.Length + 1);
+            AssertTwoPerRow(canvas, shell.BuildPanel.transform.Find("Fill/ZonesSection/Goods"), BuildPanel.GoodsGroups.Length + 1);
+            float zonesView = RectIn(canvas, view).height;
+            Assert.GreaterOrEqual(zonesView, MinimumEdictRowsHeight,
+                $"Edicts shows {zonesView} of rows beside the Zones list, {RectIn(canvas, shell.BuildPanel.transform).height} tall.");
+
+            foreach ((BuildSection section, string list, int count) in new[]
+            {
+                (BuildSection.Areas, "Fill/AreasSection/Areas", 4),
+                (BuildSection.Care, "Fill/CareSection/MedicalCare", BuildPanel.MedicalCareOptions.Length),
+            })
+            {
+                shell.BuildPanel.ShowSection(section);
+                Canvas.ForceUpdateCanvases();
+                AssertTwoPerRow(canvas, shell.BuildPanel.transform.Find(list), count);
+                float shown = RectIn(canvas, view).height;
+                Assert.GreaterOrEqual(shown, MinimumEdictRowsHeight,
+                    $"Edicts shows {shown} of rows beside the {section} list, {RectIn(canvas, shell.BuildPanel.transform).height} tall.");
+            }
+            shell.BuildPanel.ShowSection(was);
         }
 
         private static void AssertTwoPerRow(RectTransform canvas, Transform list, int expected)

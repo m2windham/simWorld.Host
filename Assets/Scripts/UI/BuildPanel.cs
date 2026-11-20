@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using SimWorld.Health;
 using SimWorld.Map;
 using SimWorld.Map.View;
 using UnityEngine;
@@ -20,6 +21,37 @@ namespace SimWorldHost.UI
 
         /// <summary>Two left clicks, two corners, one <see cref="MapCommands.MarkGrowingZone"/>.</summary>
         GrowingZone,
+
+        /// <summary>Two left clicks, two corners, one <see cref="MapCommands.UnmarkZone"/>.</summary>
+        UnmarkZone,
+
+        /// <summary>Each left click is one <see cref="MapCommands.SetStockpileFilter"/> on the stockpile under
+        /// it, with the chosen goods group.</summary>
+        StockpileGoods,
+
+        /// <summary>Two left clicks, two corners, one <see cref="MapCommands.SetHomeArea"/>; the entry chooses
+        /// whether the cells are added or removed.</summary>
+        HomeArea,
+
+        /// <summary>Two left clicks, two corners, one <see cref="MapCommands.SetSnowClearArea"/>; the entry
+        /// chooses whether the cells are added or removed.</summary>
+        SnowClearArea,
+    }
+
+    /// <summary>Which of the panel's lists is on screen. Layout only: the simulation never sees it.</summary>
+    public enum BuildSection
+    {
+        /// <summary>Blueprints.</summary>
+        Build,
+
+        /// <summary>Stockpiles, fields, unmarking, and what a stockpile keeps.</summary>
+        Zones,
+
+        /// <summary>Standing rules over ground: the home area and the snow-clear area.</summary>
+        Areas,
+
+        /// <summary>The settlement's medical care.</summary>
+        Care,
     }
 
     /// <summary>
@@ -49,6 +81,30 @@ namespace SimWorldHost.UI
     /// rectangle between them. The crop list is the content's cultivated plants; the core refuses a crop it
     /// cannot grow, never one that merely grows slowly.
     ///
+    /// <para/><b>Unmark and goods.</b> "Unmark zone" takes two corners like a zone and removes every cell
+    /// between them from whatever zone holds it, stockpile or field. A goods entry ("Food") is a mode too:
+    /// each click sets the stockpile under the cursor to keep exactly that group
+    /// (<see cref="MapCommands.SetStockpileFilter"/>), and a click off any stockpile is refused in the core's
+    /// words. The groups are fixed lists from content (<see cref="GoodsGroups"/>), as the buildables are; the
+    /// seam shows neither where zones are nor what a stockpile keeps (REQ-004 asks for both), so the panel
+    /// says so rather than guessing.
+    ///
+    /// <para/><b>Areas.</b> Under Areas, "Home: add" and "Home: remove" paint the home area by two corners
+    /// (<see cref="MapCommands.SetHomeArea"/>): cleaning follows it, and once any cell is painted the
+    /// settlement places what it builds for itself inside it and nowhere else. "Snow: clear" and "Snow: leave"
+    /// paint the snow-clear area (<see cref="MapCommands.SetSnowClearArea"/>), which cleaners shovel. The core
+    /// refuses neither for being unwise; the map does not show either area yet (REQ-004).
+    ///
+    /// <para/><b>Medical care.</b> Under Care, one button per <see cref="MedicalCareCategory"/>: how the
+    /// settlement tends its wounded from now on (<see cref="MapCommands.SetMedicalCare"/>, read by tending and
+    /// by the choice of medicine). The core keeps one setting for the whole settlement, not one per person.
+    /// The seam does not say which setting is in force (REQ-004), so no button is shown as on; the reason
+    /// line says what was set.
+    ///
+    /// <para/><b>One list at a time.</b> Tabs along the top show Build, Zones, Areas or Care, so the panel stays short and
+    /// the edicts above it keep their room. Choosing a tab only changes what is drawn; it leaves any mode in
+    /// progress unless that mode belongs to the other list.
+    ///
     /// <para/>No footprint size is shown: the views carry a size only for a Thing already on the map
     /// (<see cref="ThingView.OccupiedSize"/>), and writing one here would be a second copy of content.
     /// </summary>
@@ -71,7 +127,65 @@ namespace SimWorldHost.UI
         /// <summary>The cultivated plants in content (<c>Plants_Cultivated.xml</c>).</summary>
         public static readonly string[] Crops = { "Plant_Potato", "Plant_Rice" };
 
+        /// <summary>Goods a stockpile can be told to keep, by group, from the item defs in content
+        /// (<c>ThingDefs_Items</c>, <c>ThingDefs_Weapons</c>, <c>ThingDefs_Apparel</c>). Corpses are in no group:
+        /// the core's own default stockpile keeps them out too. <see cref="AllGoods"/> is every group together.</summary>
+        public static readonly (string name, string[] defNames)[] GoodsGroups =
+        {
+            ("Food", new[]
+            {
+                "RawPotatoes", "RawRice", "RawBerries", "Meat_Generic", "Milk", "EggAnimalUnfertilized",
+                "MealSimple", "MealFine", "MealLavish", "Pemmican", "Beer",
+            }),
+            ("Materials", new[]
+            {
+                "WoodLog", "Steel", "Cloth", "Leather_Plain", "WoolAnimal", "BlocksSandstone", "BlocksGranite",
+                "BlocksLimestone", "Plasteel", "Silver", "Gold", "Copper", "Tin", "Jade", "Uranium", "Coal", "Flint", "Salt",
+            }),
+            ("Stone chunks", new[] { "ChunkSandstone", "ChunkGranite", "ChunkLimestone" }),
+            ("Medicine", new[] { "MedicineHerbal", "MedicineIndustrial", "Flake" }),
+            ("Gear", new[]
+            {
+                "MeleeWeapon_Knife", "MeleeWeapon_Club", "Bow_Short", "Gun_Revolver", "Gun_AssaultRifle",
+                "Apparel_Shirt", "Apparel_Pants", "Apparel_TribalRobe", "Apparel_Parka", "Apparel_FlakVest",
+                "Apparel_SimpleHelmet", "SimpleProstheticLeg",
+            }),
+        };
+
+        /// <summary>The <see cref="DefName"/> an area entry carries: whether its cells are added or removed.</summary>
+        public const string AreaAdd = "add";
+
+        public const string AreaRemove = "remove";
+
+        /// <summary>Every medical care setting, least care first, as the core orders them.</summary>
+        public static readonly MedicalCareCategory[] MedicalCareOptions =
+            (MedicalCareCategory[])System.Enum.GetValues(typeof(MedicalCareCategory));
+
+        /// <summary>The label for a setting: the core's name with spaces between its words.</summary>
+        public static string CareLabel(MedicalCareCategory category) =>
+            System.Text.RegularExpressions.Regex.Replace(category.ToString(), "(?<=[a-z])(?=[A-Z])", " ");
+
+        /// <summary><see cref="MapCommands.SetMedicalCare"/>, its reason verbatim. Leaves any mode as it was.</summary>
+        public MapCommandResult SetMedicalCare(MedicalCareCategory category) => Show(MapCommands.SetMedicalCare(category));
+
+        /// <summary>The name of the entry that is every goods group together.</summary>
+        public const string AllGoods = "All goods";
+
+        /// <summary>The defNames a goods entry sends: one group's, or every group's for <see cref="AllGoods"/>.</summary>
+        public static List<string> GoodsFor(string group)
+        {
+            var defs = new List<string>();
+            foreach ((string name, string[] defNames) in GoodsGroups)
+            {
+                if (group == AllGoods || group == name) defs.AddRange(defNames);
+            }
+            return defs;
+        }
+
         private readonly List<Entry> _entries = new List<Entry>();
+        private readonly List<(BuildSection section, GameObject root, Image fill, Text label)> _tabs =
+            new List<(BuildSection, GameObject, Image, Text)>();
+        private BuildSection _section;
 
         private Text _mode;
         private Text _feedback;
@@ -83,6 +197,9 @@ namespace SimWorldHost.UI
         private Vector3Int? _corner;
 
         public BuildMode Mode => _current;
+
+        /// <summary>The list on screen.</summary>
+        public BuildSection Section => _section;
 
         /// <summary>The defName being placed, or the crop being zoned; null otherwise.</summary>
         public string DefName => _defName;
@@ -111,8 +228,18 @@ namespace SimWorldHost.UI
             RectTransform inner = UiStyle.DecoratePanel(gameObject, UiStyle.PanelFill, fitContent: true);
             UiStyle.AddVerticalStack(inner.gameObject, 0f, 0f);
 
-            Header(inner, "Build");
-            RectTransform list = UiStyle.CreateRect("Buildables", inner);
+            RectTransform tabs = UiStyle.CreateRect("Tabs", inner);
+            UiStyle.AddFill(tabs.gameObject, UiStyle.Trim);
+            HorizontalLayoutGroup run = UiStyle.AddHorizontalRun(tabs.gameObject, UiStyle.Spacing, UiStyle.Spacing);
+            run.childForceExpandWidth = true;
+            run.padding = new RectOffset(run.padding.left, run.padding.right, 3, 3);
+            UiStyle.Size(tabs.gameObject, -1f, 30f);
+            RectTransform buildSection = AddSection(inner, BuildSection.Build, tabs, "Build");
+            RectTransform zonesSection = AddSection(inner, BuildSection.Zones, tabs, "Zones");
+            RectTransform areasSection = AddSection(inner, BuildSection.Areas, tabs, "Areas");
+            RectTransform careSection = AddSection(inner, BuildSection.Care, tabs, "Care");
+
+            RectTransform list = UiStyle.CreateRect("Buildables", buildSection);
             AddTwoPerRow(list.gameObject);
             foreach (string defName in Buildables)
             {
@@ -120,8 +247,7 @@ namespace SimWorldHost.UI
                 AddEntry(list, LabelFor(defName), BuildMode.Place, defName, Lever.PlaceBlueprint, () => Toggle(BuildMode.Place, captured));
             }
 
-            Header(inner, "Zones");
-            RectTransform zones = UiStyle.CreateRect("Zones", inner);
+            RectTransform zones = UiStyle.CreateRect("Zones", zonesSection);
             AddTwoPerRow(zones.gameObject);
             AddEntry(zones, "Stockpile", BuildMode.Stockpile, null, Lever.MarkStockpile, () => Toggle(BuildMode.Stockpile, null));
             foreach (string crop in Crops)
@@ -130,12 +256,77 @@ namespace SimWorldHost.UI
                 AddEntry(zones, "Field: " + LabelFor(crop), BuildMode.GrowingZone, crop, Lever.MarkGrowingZone,
                     () => Toggle(BuildMode.GrowingZone, captured));
             }
+            AddEntry(zones, "Unmark zone", BuildMode.UnmarkZone, null, Lever.UnmarkZone, () => Toggle(BuildMode.UnmarkZone, null));
+
+            Header(zonesSection, "Stockpile keeps");
+            RectTransform goods = UiStyle.CreateRect("Goods", zonesSection);
+            AddTwoPerRow(goods.gameObject);
+            foreach ((string name, string[] _) in GoodsGroups)
+            {
+                string captured = name;
+                AddEntry(goods, name, BuildMode.StockpileGoods, name, Lever.SetStockpileFilter,
+                    () => Toggle(BuildMode.StockpileGoods, captured));
+            }
+            AddEntry(goods, AllGoods, BuildMode.StockpileGoods, AllGoods, Lever.SetStockpileFilter,
+                () => Toggle(BuildMode.StockpileGoods, AllGoods));
+
+            Header(areasSection, "Home and snow");
+            RectTransform areas = UiStyle.CreateRect("Areas", areasSection);
+            AddTwoPerRow(areas.gameObject);
+            AddEntry(areas, "Home: add", BuildMode.HomeArea, AreaAdd, Lever.SetHomeArea,
+                () => Toggle(BuildMode.HomeArea, AreaAdd));
+            AddEntry(areas, "Home: remove", BuildMode.HomeArea, AreaRemove, Lever.SetHomeArea,
+                () => Toggle(BuildMode.HomeArea, AreaRemove));
+            AddEntry(areas, "Snow: clear", BuildMode.SnowClearArea, AreaAdd, Lever.SetSnowClearArea,
+                () => Toggle(BuildMode.SnowClearArea, AreaAdd));
+            AddEntry(areas, "Snow: leave", BuildMode.SnowClearArea, AreaRemove, Lever.SetSnowClearArea,
+                () => Toggle(BuildMode.SnowClearArea, AreaRemove));
+
+            Header(careSection, "Medical care");
+            RectTransform care = UiStyle.CreateRect("MedicalCare", careSection);
+            AddTwoPerRow(care.gameObject);
+            foreach (MedicalCareCategory category in MedicalCareOptions)
+            {
+                MedicalCareCategory captured = category;
+                Button button = UiStyle.CreateButton("Care " + category, care, UiStyle.Thatch, UiStyle.TimberDark, out Text label);
+                label.text = CareLabel(category);
+                label.fontSize = UiStyle.SmallSize;
+                UiLever.Tag(button, Lever.SetMedicalCare);
+                button.onClick.AddListener(() => SetMedicalCare(captured));
+            }
 
             RectTransform foot = UiStyle.CreateRect("Status", inner);
             UiStyle.AddVerticalStack(foot.gameObject, UiStyle.Padding, 2f);
             _mode = UiStyle.CreateText("Mode", foot, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Bold);
             _feedback = UiStyle.CreateText("Feedback", foot, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Italic);
+            ShowSection(BuildSection.Build);
+        }
+
+        /// <summary>Shows one list. A mode from the other list is left first, so the entry that is on is
+        /// always on screen.</summary>
+        public void ShowSection(BuildSection section)
+        {
+            if (Active && SectionOf(_current) != section) EndMode();
+            _section = section;
             Render();
+        }
+
+        /// <summary>The list a mode's entry sits in.</summary>
+        public static BuildSection SectionOf(BuildMode mode)
+        {
+            switch (mode)
+            {
+                case BuildMode.Stockpile:
+                case BuildMode.GrowingZone:
+                case BuildMode.UnmarkZone:
+                case BuildMode.StockpileGoods:
+                    return BuildSection.Zones;
+                case BuildMode.HomeArea:
+                case BuildMode.SnowClearArea:
+                    return BuildSection.Areas;
+                default:
+                    return BuildSection.Build;
+            }
         }
 
         /// <summary>Enters placement for <paramref name="defName"/>, facing North, at the selected cell until
@@ -145,6 +336,17 @@ namespace SimWorldHost.UI
         public void BeginStockpile() => Begin(BuildMode.Stockpile, null);
 
         public void BeginGrowingZone(string cropDefName) => Begin(BuildMode.GrowingZone, cropDefName);
+
+        public void BeginUnmarkZone() => Begin(BuildMode.UnmarkZone, null);
+
+        /// <summary>Enters home-area painting; <paramref name="add"/> false removes cells instead.</summary>
+        public void BeginHomeArea(bool add) => Begin(BuildMode.HomeArea, add ? AreaAdd : AreaRemove);
+
+        /// <summary>Enters snow-clear painting; <paramref name="add"/> false removes cells instead.</summary>
+        public void BeginSnowClearArea(bool add) => Begin(BuildMode.SnowClearArea, add ? AreaAdd : AreaRemove);
+
+        /// <summary>Enters goods mode for one of <see cref="GoodsGroups"/>, or <see cref="AllGoods"/>.</summary>
+        public void BeginStockpileGoods(string group) => Begin(BuildMode.StockpileGoods, group);
 
         /// <summary>Leaves whatever mode is on. Clears <see cref="UiSelection.Pending"/>; keeps the last
         /// reason on screen, since it is still true.</summary>
@@ -185,8 +387,14 @@ namespace SimWorldHost.UI
                 case BuildMode.Place:
                     return Show(MapCommands.PlaceBlueprint(_defName, ToCore(cell), new Rot4(_rot)));
 
+                case BuildMode.StockpileGoods:
+                    return Show(MapCommands.SetStockpileFilter(ToCore(cell), GoodsFor(_defName)));
+
                 case BuildMode.Stockpile:
                 case BuildMode.GrowingZone:
+                case BuildMode.UnmarkZone:
+                case BuildMode.HomeArea:
+                case BuildMode.SnowClearArea:
                     if (!_corner.HasValue)
                     {
                         _corner = cell;
@@ -195,10 +403,7 @@ namespace SimWorldHost.UI
                     }
                     List<IntVec3> cells = CellsBetween(_corner.Value, cell);
                     _corner = null;
-                    MapCommandResult result = _current == BuildMode.Stockpile
-                        ? MapCommands.MarkStockpile(cells)
-                        : MapCommands.MarkGrowingZone(_defName, cells);
-                    return Show(result);
+                    return Show(RectCommand(_current, _defName, cells));
 
                 default:
                     return null;
@@ -228,6 +433,19 @@ namespace SimWorldHost.UI
             return result;
         }
 
+        /// <summary>The one command a two-corner mode sends with the rectangle's cells.</summary>
+        private static MapCommandResult RectCommand(BuildMode mode, string defName, List<IntVec3> cells)
+        {
+            switch (mode)
+            {
+                case BuildMode.Stockpile: return MapCommands.MarkStockpile(cells);
+                case BuildMode.GrowingZone: return MapCommands.MarkGrowingZone(defName, cells);
+                case BuildMode.HomeArea: return MapCommands.SetHomeArea(cells, defName == AreaAdd);
+                case BuildMode.SnowClearArea: return MapCommands.SetSnowClearArea(cells, defName == AreaAdd);
+                default: return MapCommands.UnmarkZone(cells);
+            }
+        }
+
         private static IntVec3 ToCore(Vector3Int cell) => new IntVec3(cell.x, 0, cell.z);
 
         private void Toggle(BuildMode mode, string defName)
@@ -238,6 +456,7 @@ namespace SimWorldHost.UI
 
         private void Begin(BuildMode mode, string defName)
         {
+            _section = SectionOf(mode);
             _current = mode;
             _defName = defName;
             _rot = 0;
@@ -254,6 +473,14 @@ namespace SimWorldHost.UI
         {
             if (_mode == null) return;
 
+            foreach ((BuildSection section, GameObject root, Image fill, Text label) in _tabs)
+            {
+                bool shown = section == _section;
+                root.SetActive(shown);
+                fill.color = shown ? UiStyle.Plaster : UiStyle.Thatch;
+                label.color = UiStyle.TimberDark;
+            }
+
             foreach (Entry e in _entries)
             {
                 bool on = e.Mode == _current && e.DefName == _defName;
@@ -268,16 +495,64 @@ namespace SimWorldHost.UI
                     _mode.text = "Placing " + LabelFor(_defName) + ", facing " + new Rot4(_rot)
                         + ". R turns; right click or Esc stops.";
                     break;
+                case BuildMode.StockpileGoods:
+                    _mode.text = "Keep " + _defName + ": click any cell of a stockpile. Right click or Esc stops.";
+                    break;
                 case BuildMode.Stockpile:
                 case BuildMode.GrowingZone:
-                    string what = _current == BuildMode.Stockpile ? "Stockpile" : "Field of " + LabelFor(_defName);
+                case BuildMode.UnmarkZone:
+                case BuildMode.HomeArea:
+                case BuildMode.SnowClearArea:
+                    string what = ModeLabel(_current, _defName);
                     _mode.text = _corner.HasValue
                         ? what + ": first corner " + _corner.Value.x + ", " + _corner.Value.z + ". Click the opposite corner."
                         : what + ": click one corner, then the opposite one. Right click or Esc stops.";
                     break;
                 default:
-                    _mode.text = "Choose something to build or a zone to mark.";
+                    _mode.text = IdleText(_section);
                     break;
+            }
+        }
+
+        /// <summary>A tab in <paramref name="tabs"/> and the section root it shows, under <paramref name="inner"/>.</summary>
+        private RectTransform AddSection(RectTransform inner, BuildSection section, RectTransform tabs, string title)
+        {
+            Button tab = UiStyle.CreateButton(title + "Tab", tabs, UiStyle.Thatch, UiStyle.TimberDark, out Text label);
+            label.text = title;
+            label.fontSize = UiStyle.BodySize;
+            UiStyle.Size(tab.gameObject, -1f, 24f).flexibleWidth = 1f;
+            UiLever.Tag(tab, Lever.ShowBuildSection);
+            tab.onClick.AddListener(() => ShowSection(section));
+
+            RectTransform root = UiStyle.CreateRect(title + "Section", inner);
+            UiStyle.AddVerticalStack(root.gameObject, 0f, 0f);
+            _tabs.Add((section, root.gameObject, (Image)tab.targetGraphic, label));
+            return root;
+        }
+
+        /// <summary>The status line with no mode on: what the list shown is for, and what the map cannot show
+        /// yet.</summary>
+        private static string IdleText(BuildSection section)
+        {
+            switch (section)
+            {
+                case BuildSection.Zones: return "Mark or unmark a zone, or set what a stockpile keeps. The map does not show zones yet.";
+                case BuildSection.Areas: return "Paint or unpaint an area by two corners. The map does not show areas yet.";
+                case BuildSection.Care: return "How the wounded are tended from now on. The setting in force is not shown yet.";
+                default: return "Choose something to build.";
+            }
+        }
+
+        /// <summary>What a two-corner mode is called in the status line.</summary>
+        private static string ModeLabel(BuildMode mode, string defName)
+        {
+            switch (mode)
+            {
+                case BuildMode.Stockpile: return "Stockpile";
+                case BuildMode.UnmarkZone: return "Unmark zone";
+                case BuildMode.HomeArea: return defName == AreaAdd ? "Add to home area" : "Remove from home area";
+                case BuildMode.SnowClearArea: return defName == AreaAdd ? "Clear snow here" : "Stop clearing snow here";
+                default: return "Field of " + LabelFor(defName);
             }
         }
 

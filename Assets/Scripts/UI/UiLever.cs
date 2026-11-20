@@ -101,6 +101,37 @@ namespace SimWorldHost.UI
 
         /// <summary><see cref="GodViewSnapshot.ChronicleSince"/>: the Chronicle tab reads the history feed.</summary>
         ViewChronicle,
+
+        /// <summary><see cref="MapCommands.QueueBill"/>.</summary>
+        QueueBill,
+
+        /// <summary><see cref="MapCommands.SetBillSuspended"/>.</summary>
+        SetBillSuspended,
+
+        /// <summary><see cref="MapCommands.UnmarkZone"/>.</summary>
+        UnmarkZone,
+
+        /// <summary><see cref="MapCommands.SetStockpileFilter"/>.</summary>
+        SetStockpileFilter,
+
+        /// <summary><see cref="BuildPanel.ShowSection"/>: which of the build panel's lists is drawn. Host layout,
+        /// not simulation state.</summary>
+        ShowBuildSection,
+
+        /// <summary><see cref="MapCommands.SetHomeArea"/>.</summary>
+        SetHomeArea,
+
+        /// <summary><see cref="MapCommands.SetSnowClearArea"/>.</summary>
+        SetSnowClearArea,
+
+        /// <summary><see cref="MapCommands.SetMedicalCare"/>.</summary>
+        SetMedicalCare,
+
+        /// <summary><see cref="MapCommands.OrderJob"/>.</summary>
+        OrderJob,
+
+        /// <summary><see cref="MapCommands.CancelOrder"/>.</summary>
+        CancelOrder,
     }
 
     /// <summary>
@@ -169,6 +200,16 @@ namespace SimWorldHost.UI
                 case Lever.DismissLetter: return (typeof(GodCommands), nameof(GodCommands.DismissLetter));
                 case Lever.ResolveLetterChoice: return (typeof(GodCommands), nameof(GodCommands.ResolveLetterChoice));
                 case Lever.ViewChronicle: return (typeof(GodViewSnapshot), nameof(GodViewSnapshot.ChronicleSince));
+                case Lever.QueueBill: return (typeof(MapCommands), nameof(MapCommands.QueueBill));
+                case Lever.SetBillSuspended: return (typeof(MapCommands), nameof(MapCommands.SetBillSuspended));
+                case Lever.UnmarkZone: return (typeof(MapCommands), nameof(MapCommands.UnmarkZone));
+                case Lever.SetStockpileFilter: return (typeof(MapCommands), nameof(MapCommands.SetStockpileFilter));
+                case Lever.ShowBuildSection: return (typeof(BuildPanel), nameof(BuildPanel.ShowSection));
+                case Lever.SetHomeArea: return (typeof(MapCommands), nameof(MapCommands.SetHomeArea));
+                case Lever.SetSnowClearArea: return (typeof(MapCommands), nameof(MapCommands.SetSnowClearArea));
+                case Lever.SetMedicalCare: return (typeof(MapCommands), nameof(MapCommands.SetMedicalCare));
+                case Lever.OrderJob: return (typeof(MapCommands), nameof(MapCommands.OrderJob));
+                case Lever.CancelOrder: return (typeof(MapCommands), nameof(MapCommands.CancelOrder));
                 default: throw new ArgumentOutOfRangeException(nameof(lever), lever, "No seam call for this lever.");
             }
         }

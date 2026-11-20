@@ -255,6 +255,12 @@ namespace SimWorldHost.UI
         {
             if (!_build.Active)
             {
+                // An armed order takes the click as its target (OrdersPanel).
+                if (_inspector.Orders.Targeting)
+                {
+                    if (CellInspector.TryCellAt(ray, out Vector2Int target)) _inspector.Orders.ClickTarget(MapViewSnapshot.Capture(), target.x, target.y);
+                    return;
+                }
                 SelectAt(ray);
                 return;
             }
@@ -265,6 +271,7 @@ namespace SimWorldHost.UI
         public void Escape()
         {
             if (_build.Active) _build.EndMode();
+            else if (_inspector.Orders.Targeting) _inspector.Orders.Disarm();
             else ClearSelection();
         }
 
@@ -321,6 +328,7 @@ namespace SimWorldHost.UI
             if (right)
             {
                 if (_build.Active) _build.EndMode();
+                else if (_inspector.Orders.Targeting) _inspector.Orders.Disarm();
                 return;
             }
             ClickMap(_camera.ScreenPointToRay(Input.mousePosition));
