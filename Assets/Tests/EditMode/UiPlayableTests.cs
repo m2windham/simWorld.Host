@@ -284,6 +284,13 @@ namespace SimWorldHost.Tests
             float zonesView = RectIn(canvas, view).height;
             Assert.GreaterOrEqual(zonesView, MinimumEdictRowsHeight,
                 $"Edicts shows {zonesView} of rows beside the Zones list, {RectIn(canvas, shell.BuildPanel.transform).height} tall.");
+
+            shell.BuildPanel.ShowSection(BuildSection.Rules);
+            Canvas.ForceUpdateCanvases();
+            AssertTwoPerRow(canvas, shell.BuildPanel.transform.Find("Fill/RulesSection/Areas"), 4);
+            float rulesView = RectIn(canvas, view).height;
+            Assert.GreaterOrEqual(rulesView, MinimumEdictRowsHeight,
+                $"Edicts shows {rulesView} of rows beside the Rules list, {RectIn(canvas, shell.BuildPanel.transform).height} tall.");
             shell.BuildPanel.ShowSection(was);
         }
 

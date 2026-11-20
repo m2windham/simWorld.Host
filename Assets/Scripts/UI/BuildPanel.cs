@@ -27,6 +27,14 @@ namespace SimWorldHost.UI
         /// <summary>Each left click is one <see cref="MapCommands.SetStockpileFilter"/> on the stockpile under
         /// it, with the chosen goods group.</summary>
         StockpileGoods,
+
+        /// <summary>Two left clicks, two corners, one <see cref="MapCommands.SetHomeArea"/>; the entry chooses
+        /// whether the cells are added or removed.</summary>
+        HomeArea,
+
+        /// <summary>Two left clicks, two corners, one <see cref="MapCommands.SetSnowClearArea"/>; the entry
+        /// chooses whether the cells are added or removed.</summary>
+        SnowClearArea,
     }
 
     /// <summary>Which of the panel's lists is on screen. Layout only: the simulation never sees it.</summary>
@@ -37,6 +45,9 @@ namespace SimWorldHost.UI
 
         /// <summary>Stockpiles, fields, unmarking, and what a stockpile keeps.</summary>
         Zones,
+
+        /// <summary>Standing rules over ground: the home area and the snow-clear area.</summary>
+        Rules,
     }
 
     /// <summary>
@@ -74,7 +85,13 @@ namespace SimWorldHost.UI
     /// seam shows neither where zones are nor what a stockpile keeps (REQ-004 asks for both), so the panel
     /// says so rather than guessing.
     ///
-    /// <para/><b>One list at a time.</b> Tabs along the top show Build or Zones, so the panel stays short and
+    /// <para/><b>Areas.</b> Under Rules, "Home: add" and "Home: remove" paint the home area by two corners
+    /// (<see cref="MapCommands.SetHomeArea"/>): cleaning follows it, and once any cell is painted the
+    /// settlement places what it builds for itself inside it and nowhere else. "Snow: clear" and "Snow: leave"
+    /// paint the snow-clear area (<see cref="MapCommands.SetSnowClearArea"/>), which cleaners shovel. The core
+    /// refuses neither for being unwise; the map does not show either area yet (REQ-004).
+    ///
+    /// <para/><b>One list at a time.</b> Tabs along the top show Build, Zones or Rules, so the panel stays short and
     /// the edicts above it keep their room. Choosing a tab only changes what is drawn; it leaves any mode in
     /// progress unless that mode belongs to the other list.
     ///
@@ -124,6 +141,11 @@ namespace SimWorldHost.UI
                 "Apparel_SimpleHelmet", "SimpleProstheticLeg",
             }),
         };
+
+        /// <summary>The <see cref="DefName"/> an area entry carries: whether its cells are added or removed.</summary>
+        public const string AreaAdd = "add";
+
+        public const string AreaRemove = "remove";
 
         /// <summary>The name of the entry that is every goods group together.</summary>
         public const string AllGoods = "All goods";
@@ -193,6 +215,7 @@ namespace SimWorldHost.UI
             UiStyle.Size(tabs.gameObject, -1f, 30f);
             RectTransform buildSection = AddSection(inner, BuildSection.Build, tabs, "Build");
             RectTransform zonesSection = AddSection(inner, BuildSection.Zones, tabs, "Zones");
+            RectTransform rulesSection = AddSection(inner, BuildSection.Rules, tabs, "Rules");
 
             RectTransform list = UiStyle.CreateRect("Buildables", buildSection);
             AddTwoPerRow(list.gameObject);
@@ -225,6 +248,18 @@ namespace SimWorldHost.UI
             AddEntry(goods, AllGoods, BuildMode.StockpileGoods, AllGoods, Lever.SetStockpileFilter,
                 () => Toggle(BuildMode.StockpileGoods, AllGoods));
 
+            Header(rulesSection, "Areas");
+            RectTransform areas = UiStyle.CreateRect("Areas", rulesSection);
+            AddTwoPerRow(areas.gameObject);
+            AddEntry(areas, "Home: add", BuildMode.HomeArea, AreaAdd, Lever.SetHomeArea,
+                () => Toggle(BuildMode.HomeArea, AreaAdd));
+            AddEntry(areas, "Home: remove", BuildMode.HomeArea, AreaRemove, Lever.SetHomeArea,
+                () => Toggle(BuildMode.HomeArea, AreaRemove));
+            AddEntry(areas, "Snow: clear", BuildMode.SnowClearArea, AreaAdd, Lever.SetSnowClearArea,
+                () => Toggle(BuildMode.SnowClearArea, AreaAdd));
+            AddEntry(areas, "Snow: leave", BuildMode.SnowClearArea, AreaRemove, Lever.SetSnowClearArea,
+                () => Toggle(BuildMode.SnowClearArea, AreaRemove));
+
             RectTransform foot = UiStyle.CreateRect("Status", inner);
             UiStyle.AddVerticalStack(foot.gameObject, UiStyle.Padding, 2f);
             _mode = UiStyle.CreateText("Mode", foot, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Bold);
@@ -242,8 +277,22 @@ namespace SimWorldHost.UI
         }
 
         /// <summary>The list a mode's entry sits in.</summary>
-        public static BuildSection SectionOf(BuildMode mode) =>
-            mode == BuildMode.Place || mode == BuildMode.None ? BuildSection.Build : BuildSection.Zones;
+        public static BuildSection SectionOf(BuildMode mode)
+        {
+            switch (mode)
+            {
+                case BuildMode.Stockpile:
+                case BuildMode.GrowingZone:
+                case BuildMode.UnmarkZone:
+                case BuildMode.StockpileGoods:
+                    return BuildSection.Zones;
+                case BuildMode.HomeArea:
+                case BuildMode.SnowClearArea:
+                    return BuildSection.Rules;
+                default:
+                    return BuildSection.Build;
+            }
+        }
 
         /// <summary>Enters placement for <paramref name="defName"/>, facing North, at the selected cell until
         /// the mouse moves.</summary>
@@ -254,6 +303,12 @@ namespace SimWorldHost.UI
         public void BeginGrowingZone(string cropDefName) => Begin(BuildMode.GrowingZone, cropDefName);
 
         public void BeginUnmarkZone() => Begin(BuildMode.UnmarkZone, null);
+
+        /// <summary>Enters home-area painting; <paramref name="add"/> false removes cells instead.</summary>
+        public void BeginHomeArea(bool add) => Begin(BuildMode.HomeArea, add ? AreaAdd : AreaRemove);
+
+        /// <summary>Enters snow-clear painting; <paramref name="add"/> false removes cells instead.</summary>
+        public void BeginSnowClearArea(bool add) => Begin(BuildMode.SnowClearArea, add ? AreaAdd : AreaRemove);
 
         /// <summary>Enters goods mode for one of <see cref="GoodsGroups"/>, or <see cref="AllGoods"/>.</summary>
         public void BeginStockpileGoods(string group) => Begin(BuildMode.StockpileGoods, group);
@@ -303,6 +358,8 @@ namespace SimWorldHost.UI
                 case BuildMode.Stockpile:
                 case BuildMode.GrowingZone:
                 case BuildMode.UnmarkZone:
+                case BuildMode.HomeArea:
+                case BuildMode.SnowClearArea:
                     if (!_corner.HasValue)
                     {
                         _corner = cell;
@@ -348,6 +405,8 @@ namespace SimWorldHost.UI
             {
                 case BuildMode.Stockpile: return MapCommands.MarkStockpile(cells);
                 case BuildMode.GrowingZone: return MapCommands.MarkGrowingZone(defName, cells);
+                case BuildMode.HomeArea: return MapCommands.SetHomeArea(cells, defName == AreaAdd);
+                case BuildMode.SnowClearArea: return MapCommands.SetSnowClearArea(cells, defName == AreaAdd);
                 default: return MapCommands.UnmarkZone(cells);
             }
         }
@@ -407,8 +466,9 @@ namespace SimWorldHost.UI
                 case BuildMode.Stockpile:
                 case BuildMode.GrowingZone:
                 case BuildMode.UnmarkZone:
-                    string what = _current == BuildMode.Stockpile ? "Stockpile"
-                        : _current == BuildMode.UnmarkZone ? "Unmark zone" : "Field of " + LabelFor(_defName);
+                case BuildMode.HomeArea:
+                case BuildMode.SnowClearArea:
+                    string what = ModeLabel(_current, _defName);
                     _mode.text = _corner.HasValue
                         ? what + ": first corner " + _corner.Value.x + ", " + _corner.Value.z + ". Click the opposite corner."
                         : what + ": click one corner, then the opposite one. Right click or Esc stops.";
@@ -432,6 +492,19 @@ namespace SimWorldHost.UI
             UiStyle.AddVerticalStack(root.gameObject, 0f, 0f);
             _tabs.Add((section, root.gameObject, (Image)tab.targetGraphic, label));
             return root;
+        }
+
+        /// <summary>What a two-corner mode is called in the status line.</summary>
+        private static string ModeLabel(BuildMode mode, string defName)
+        {
+            switch (mode)
+            {
+                case BuildMode.Stockpile: return "Stockpile";
+                case BuildMode.UnmarkZone: return "Unmark zone";
+                case BuildMode.HomeArea: return defName == AreaAdd ? "Add to home area" : "Remove from home area";
+                case BuildMode.SnowClearArea: return defName == AreaAdd ? "Clear snow here" : "Stop clearing snow here";
+                default: return "Field of " + LabelFor(defName);
+            }
         }
 
         private static void Header(RectTransform parent, string title)

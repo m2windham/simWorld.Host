@@ -84,6 +84,12 @@ namespace SimWorldHost.UI
         /// <summary><see cref="BuildPanel.ShowSection"/>: which of the build panel's lists is drawn. Host layout,
         /// not simulation state.</summary>
         ShowBuildSection,
+
+        /// <summary><see cref="MapCommands.SetHomeArea"/>.</summary>
+        SetHomeArea,
+
+        /// <summary><see cref="MapCommands.SetSnowClearArea"/>.</summary>
+        SetSnowClearArea,
     }
 
     /// <summary>
@@ -146,6 +152,8 @@ namespace SimWorldHost.UI
                 case Lever.UnmarkZone: return (typeof(MapCommands), nameof(MapCommands.UnmarkZone));
                 case Lever.SetStockpileFilter: return (typeof(MapCommands), nameof(MapCommands.SetStockpileFilter));
                 case Lever.ShowBuildSection: return (typeof(BuildPanel), nameof(BuildPanel.ShowSection));
+                case Lever.SetHomeArea: return (typeof(MapCommands), nameof(MapCommands.SetHomeArea));
+                case Lever.SetSnowClearArea: return (typeof(MapCommands), nameof(MapCommands.SetSnowClearArea));
                 default: throw new ArgumentOutOfRangeException(nameof(lever), lever, "No seam call for this lever.");
             }
         }
