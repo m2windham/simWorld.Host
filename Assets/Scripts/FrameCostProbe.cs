@@ -84,6 +84,7 @@ namespace SimWorldHost
         private bool _blizzard;
         private bool _populated;   // -framecost-populated: restart once with rivals at time zero, as verify's populated scenario
         private bool _caravan;     // -framecost-caravan: land one rival caravan at the focused settlement, for a Trade capture
+        private bool _war;         // -framecost-war: with -framecost-caravan, then declare war on the caravan's civilization
         private const int SyntheticSnowVersion = int.MinValue;   // never a version the core hands out
         private const float BlizzardMeanTemperature = -30f;
         private string _snowAtPause = "";
@@ -154,6 +155,7 @@ namespace SimWorldHost
             probe._blizzard = System.Array.IndexOf(args, "-framecost-blizzard") >= 0;
             probe._populated = System.Array.IndexOf(args, "-framecost-populated") >= 0;
             probe._caravan = System.Array.IndexOf(args, "-framecost-caravan") >= 0;
+            probe._war = System.Array.IndexOf(args, "-framecost-war") >= 0;
             int tb = System.Array.IndexOf(args, "-framecost-tabs");
             if (tb >= 0 && tb + 1 < args.Length)
             {
@@ -220,6 +222,8 @@ namespace SimWorldHost
                 SimWorld.Defs.DefDatabase<SimWorld.Economy.TraderKindDef>.GetNamed("Caravan_Tribal_BulkGoods"), rival, stock,
                 new SimWorld.Sim.RandomStream(4242));
             Debug.Log("FrameCostProbe: landed a caravan of " + (rival?.name ?? "no civilization") + " at " + host?.name + ": " + (caravan != null));
+            if (_war && rival != null)
+                Debug.Log("FrameCostProbe: " + SimWorld.God.View.GodCommands.DeclareWar(rival.loadID).Reason);
         }
 
         private void LateUpdate()

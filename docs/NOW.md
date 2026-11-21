@@ -50,8 +50,24 @@ screen against the seam, a click through the command, and a stale row showing th
 trade tests land a caravan with the core's `TraderArrival.Land` as fixture. Captures from a batchmode Release
 player (`-framecost <dir> -framecost-views 60 -framecost-tabs research,trade,diplomacy,story`, plus
 `-framecost-populated` for diplomacy): `docs/baseline/2026-11-20_civic_{research,story,trade_empty,diplomacy_populated}.png`.
-**Not seen on screen:** the Trade table with a caravan present (no caravan exists at tick 600 in either start,
-and the player build must not land one); its layout is covered only by the EditMode tests.
+
+Trade trust and per-treaty offers (core `bb5abc9`, consumed 2026-11-20):
+
+- **Trade**: each caravan has a Trust line (tier, goodwill, and the price effect in words from
+  `TrustBuyPriceFactor`/`TrustSellPriceFactor`, e.g. "Buy prices 15% higher, sell prices 13% lower."; the unit
+  prices already carry it and are never re-factored). When `TrustAllowsTrade` is false, Buy and Sell are gone and
+  a red line says only a gift is accepted; that line is the host's own words from tier and goodwill, because the
+  core's refusal sentence is not on the view (asked for in `docs/requests/REQ_006_TRADE_TRUST_REASON.md`).
+  A Gift all column shows `GoodwillIfAllGifted`; Gift 1/10 per held good and Gift 10/100 silver (shown with
+  `GoodwillIfAllSilverGifted` when we hold silver) go through `GodCommands.GiftToTrader` (new `Lever.GiftToTrader`).
+  No gift controls for a caravan of no civilization.
+- **Diplomacy**: per treaty from `FactionRelationView.TreatyOffers`, a Sign button when `CanSign`, otherwise a
+  red line "Treaty: reason" with the core's reason verbatim (at war: Alliance and Non-aggression pact offered,
+  Trade agreement refused).
+- `FrameCostProbe` gained probe-only `-framecost-caravan` (lands one rival caravan at the focused settlement via
+  `TraderArrival.Land`) and `-framecost-war` (then declares war on that civilization). Captures:
+  `docs/baseline/2026-11-20_civic_{trade_caravan,trade_at_war,diplomacy_offers_at_war}.png`.
+- EditMode: 398 run, 397 pass, the one failure the accepted one.
 
 ## Verify mode: the release-candidate gate (2026-11-19)
 
