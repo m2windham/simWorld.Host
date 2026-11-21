@@ -59,15 +59,51 @@ namespace SimWorldHost.Tests
             for (int i = 0; i < civs.Count; i++)
             {
                 FactionRelationView c = civs[i];
-                string signs = c.CanSignTreaty ? string.Join(", ", treaties.Select(t => "Sign " + t.Label)) : c.TreatyReason;
+                Assert.AreEqual(treaties.Select(t => t.DefName), c.TreatyOffers.Select(o => o.DefName), "One offer per treaty, catalogue order.");
+                string signs = string.Join(", ", treaties.Select((t, k) =>
+                    c.TreatyOffers[k].CanSign ? "Sign " + t.Label : t.Label + ": " + c.TreatyOffers[k].Reason));
                 Assert.AreEqual(
                     c.Name + " | " + c.CivilizationLabel + " | " + DiplomacyPanel.StandingText(c) + " | "
                     + DiplomacyPanel.TreatiesText(c.Treaties) + " | " + (c.AtWar ? "Make peace" : "Declare war") + " | " + signs,
                     panel.ShownRows[i], $"'{c.CivilizationId}' as the seam gave it.");
-                Assert.AreEqual(c.CanSignTreaty ? null : c.TreatyReason, panel.ShownTreatyReason(c.CivilizationId),
-                    "A civilization no treaty can be signed with shows the core's reason in place of the buttons.");
-                if (!c.CanSignTreaty) Assert.IsFalse(panel.ClickSign(c.CivilizationId, treaties[0].DefName));
+                string refusals = string.Join("\n", treaties.Select((t, k) => (t, o: c.TreatyOffers[k]))
+                    .Where(x => !x.o.CanSign).Select(x => x.t.Label + ": " + x.o.Reason));
+                Assert.AreEqual(refusals.Length == 0 ? null : refusals, panel.ShownTreatyReason(c.CivilizationId),
+                    "Each refused treaty shows the core's own reason for it.");
+                for (int k = 0; k < treaties.Count; k++)
+                    if (!c.TreatyOffers[k].CanSign) Assert.IsFalse(panel.ClickSign(c.CivilizationId, treaties[k].DefName), "No Sign for a refused treaty.");
             }
+        }
+
+        [Test]
+        public void AtWarEachTreatyShowsItsOwnButtonOrReasonAndARefusedSignShowsTheCoresReason()
+        {
+            UiShell shell = _world.StartedShell(out int _, solo: false);
+            shell.RegisterTabs.Click(RegisterTab.Diplomacy);
+            DiplomacyPanel panel = shell.Register.Diplomacy;
+            FactionRelationView target = GodViewSnapshot.Capture().Civilizations.FirstOrDefault(c => !c.AtWar && !c.Defeated && c.CanSignTreaty);
+            Assert.IsNotNull(target, "Precondition: a rival at peace.");
+
+            // The rival goes to war elsewhere, so the row is stale: pick a treaty it offered and war refuses.
+            Assert.AreEqual(GodCommandOutcome.Done, GodCommands.DeclareWar(target.CivilizationId).Outcome);
+            FactionRelationView warRead = GodViewSnapshot.Capture().Civilizations.First(c => c.CivilizationId == target.CivilizationId);
+            TreatyOption treaty = TreatyCatalogue.Treaties().FirstOrDefault(t =>
+                target.TreatyOffers.Single(o => o.DefName == t.DefName).CanSign && !warRead.TreatyOffers.Single(o => o.DefName == t.DefName).CanSign);
+            Assert.IsNotNull(treaty, "Precondition: war refuses some treaty that peace offered.");
+            GodCommandResult expected = GodCommands.SignTreaty(target.CivilizationId, treaty.DefName);
+            Assert.AreEqual(GodCommandOutcome.Refused, expected.Outcome);
+            Assert.IsTrue(panel.ClickSign(target.CivilizationId, treaty.DefName), "The stale row still offers it.");
+            Assert.AreEqual(expected.Reason, panel.ShownFeedback, "The core's refusal, verbatim.");
+
+            // The click re-read the seam: per treaty, Sign where the core would sign, its reason where not.
+            FactionRelationView atWar = GodViewSnapshot.Capture().Civilizations.First(c => c.CivilizationId == target.CivilizationId);
+            Assert.IsTrue(atWar.TreatyOffers.Any(o => !o.CanSign), "Precondition: war refuses some treaty.");
+            Assert.IsFalse(panel.ClickSign(target.CivilizationId, treaty.DefName), "No Sign for the refused treaty.");
+            StringAssert.Contains(treaty.Label + ": " + atWar.TreatyOffers.Single(o => o.DefName == treaty.DefName).Reason,
+                panel.ShownTreatyReason(target.CivilizationId));
+            foreach (TreatyOfferView offer in atWar.TreatyOffers.Where(o => o.CanSign))
+                StringAssert.Contains("Sign " + TreatyCatalogue.Treaties().Single(t => t.DefName == offer.DefName).Label,
+                    panel.ShownRows.First(r => r.StartsWith(target.Name + " | ")), offer.DefName + " is still offered at war.");
         }
 
         [Test]
@@ -79,7 +115,7 @@ namespace SimWorldHost.Tests
 
             FactionRelationView target = GodViewSnapshot.Capture().Civilizations.FirstOrDefault(c => c.CanSignTreaty && !c.Defeated);
             Assert.IsNotNull(target, "Precondition: some rival will sign.");
-            TreatyOption treaty = TreatyCatalogue.Treaties()[0];
+            TreatyOption treaty = TreatyCatalogue.Treaties().First(t => target.TreatyOffers.Single(o => o.DefName == t.DefName).CanSign);
 
             Assert.IsTrue(panel.ClickSign(target.CivilizationId, treaty.DefName));
             Assert.AreEqual(treaty.Label + " signed with " + target.Name + ".", panel.ShownFeedback, "The core's sentence, verbatim.");

@@ -15,10 +15,10 @@ namespace SimWorldHost.UI
     /// Whether the move is allowed (a pact that forbids war, a permanent enemy) is the core's to say: its
     /// answer is shown verbatim.
     ///
-    /// <para/><b>Sign treaty.</b> Under each civilization, one Sign button per treaty in
-    /// <see cref="TreatyCatalogue.Treaties"/> (<see cref="GodCommands.SignTreaty"/>) while the seam's
-    /// <see cref="FactionRelationView.CanSignTreaty"/> holds; otherwise its <see cref="FactionRelationView.TreatyReason"/>,
-    /// verbatim, in place of the buttons. The core's refusal is per civilization, not per treaty, so it is one line.
+    /// <para/><b>Sign treaty.</b> Under each civilization, per treaty in <see cref="TreatyCatalogue.Treaties"/>:
+    /// a Sign button (<see cref="GodCommands.SignTreaty"/>) when that treaty's <see cref="TreatyOfferView.CanSign"/>
+    /// holds, otherwise a line "Treaty: reason" with the offer's <see cref="TreatyOfferView.Reason"/> verbatim
+    /// (at war, say, a trade agreement is refused while an alliance is offered).
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class DiplomacyPanel : MonoBehaviour
@@ -87,13 +87,28 @@ namespace SimWorldHost.UI
 
         public static string SignLabel(TreatyOption treaty) => "Sign " + treaty.Label;
 
-        /// <summary>What the treaty run offers: a Sign per treaty, or the core's reason when it would refuse.</summary>
+        /// <summary>The seam's offer of <paramref name="treaty"/> to <paramref name="c"/>, or null if it lists none.</summary>
+        public static TreatyOfferView OfferFor(FactionRelationView c, TreatyOption treaty)
+        {
+            foreach (TreatyOfferView o in c.TreatyOffers) if (o.DefName == treaty.DefName) return o;
+            return null;
+        }
+
+        /// <summary>"Trade agreement: reason" — a refused offer, the core's reason verbatim.</summary>
+        public static string RefusedText(TreatyOption treaty, TreatyOfferView offer) => treaty.Label + ": " + offer.Reason;
+
+        /// <summary>What the treaty run offers, per treaty in catalogue order: "Sign X" when the core would sign
+        /// it, "X: reason" when it would not.</summary>
         public static string TreatyControlsText(FactionRelationView c, IReadOnlyList<TreatyOption> treaties)
         {
-            if (!c.CanSignTreaty) return c.TreatyReason;
-            var labels = new List<string>(treaties.Count);
-            foreach (TreatyOption t in treaties) labels.Add(SignLabel(t));
-            return string.Join(", ", labels);
+            var parts = new List<string>(treaties.Count);
+            foreach (TreatyOption t in treaties)
+            {
+                TreatyOfferView offer = OfferFor(c, t);
+                if (offer == null) continue;
+                parts.Add(offer.CanSign ? SignLabel(t) : RefusedText(t, offer));
+            }
+            return string.Join(", ", parts);
         }
 
         /// <summary>The one move the seam's war flag leaves: peace while at war, war otherwise.</summary>
@@ -154,18 +169,20 @@ namespace SimWorldHost.UI
             row.ActionLabel.color = c.AtWar ? UiStyle.TimberDark : UiStyle.Plaster;
             UiLever.Tag(row.Action, c.AtWar ? Lever.MakePeace : Lever.DeclareWar);
 
-            int signs = c.CanSignTreaty ? treaties.Count : 0;
-            while (row.Signs.Count < signs) row.Signs.Add(CreateSign(row));
+            while (row.Signs.Count < treaties.Count) row.Signs.Add(CreateSign(row));
+            var refused = new List<string>();
             for (int t = 0; t < row.Signs.Count; t++)
             {
                 Sign sign = row.Signs[t];
-                sign.Button.gameObject.SetActive(t < signs);
-                if (t >= signs) continue;
+                TreatyOfferView offer = t < treaties.Count ? OfferFor(c, treaties[t]) : null;
+                sign.Button.gameObject.SetActive(offer != null && offer.CanSign);
+                if (offer == null) continue;
                 sign.TreatyDefName = treaties[t].DefName;
                 sign.Label.text = SignLabel(treaties[t]);
+                if (!offer.CanSign) refused.Add(RefusedText(treaties[t], offer));
             }
-            row.TreatyReason.gameObject.SetActive(!c.CanSignTreaty);
-            row.TreatyReason.text = c.CanSignTreaty ? "" : c.TreatyReason;
+            row.TreatyReason.gameObject.SetActive(refused.Count > 0);
+            row.TreatyReason.text = string.Join("\n", refused);
 
             _shown.Add(c.Name + " | " + c.CivilizationLabel + " | " + row.Standing.text + " | " + row.Treaties.text + " | " + control
                 + " | " + TreatyControlsText(c, treaties));
@@ -214,11 +231,11 @@ namespace SimWorldHost.UI
 
             row.Treaties = UiStyle.CreateText("Treaties", root, UiStyle.SmallSize, UiStyle.MutedInk);
 
-            // The treaties on offer, or why none can be signed: a run of its own under the row.
+            // The treaties on offer as a run of buttons, then one line per treaty the core would refuse.
             RectTransform run = UiStyle.CreateRect("SignTreaty", root);
             UiStyle.AddHorizontalRun(run.gameObject, 0f, UiStyle.Spacing);
             row.SignRun = run;
-            row.TreatyReason = UiStyle.CreateText("TreatyReason", run, UiStyle.SmallSize, UiStyle.RefusalInk);
+            row.TreatyReason = UiStyle.CreateText("TreatyRefusals", root, UiStyle.SmallSize, UiStyle.RefusalInk);
             return row;
         }
 
@@ -262,7 +279,8 @@ namespace SimWorldHost.UI
             return false;
         }
 
-        /// <summary>The line under <paramref name="civilizationId"/>'s row when no treaty can be signed, else null.</summary>
+        /// <summary>The refused-treaty lines under <paramref name="civilizationId"/>'s row ("Treaty: reason", one
+        /// per line), or null when every treaty can be signed.</summary>
         public string ShownTreatyReason(string civilizationId)
         {
             foreach (Row row in _rows)
