@@ -42,11 +42,17 @@ namespace SimWorldHost.Tests
         }
 
         [Test]
-        public void EveryOrderNamesAJobDefInContent()
+        public void TheOrderButtonsAreTheCataloguesJobsWithTheirLabels()
         {
-            foreach (OrderKind kind in OrdersPanel.Kinds)
+            OrdersPanel panel = NewComponent<OrdersPanel>();
+            panel.Build();
+            IReadOnlyList<OrderableJob> jobs = LeverCatalogue.OrderableJobs();
+            Assert.IsNotEmpty(jobs, "Precondition: content has orderable jobs.");
+            CollectionAssert.AreEqual(jobs.Select(j => j.DefName).ToList(), panel.Jobs.Select(j => j.DefName).ToList());
+            foreach (OrderableJob job in jobs)
             {
-                Assert.IsNotNull(DefDatabase<JobDef>.GetNamedSilentFail(kind.JobDefName), $"'{kind.JobDefName}' is not a JobDef in content.");
+                UiLever tag = panel.GetComponentsInChildren<UiLever>(true).First(t => t.name == "Order " + job.DefName);
+                Assert.AreEqual(job.Label, tag.GetComponentInChildren<UnityEngine.UI.Text>(true).text);
             }
         }
 
@@ -56,9 +62,10 @@ namespace SimWorldHost.Tests
             OrdersPanel panel = NewComponent<OrdersPanel>();
             panel.Build();
             UiLever[] tags = panel.GetComponentsInChildren<UiLever>(true);
-            Assert.AreEqual(OrdersPanel.Kinds.Length, tags.Count(t => t.Lever == Lever.OrderJob));
+            int jobs = LeverCatalogue.OrderableJobs().Count;
+            Assert.AreEqual(jobs, tags.Count(t => t.Lever == Lever.OrderJob));
             Assert.AreEqual(1, tags.Count(t => t.Lever == Lever.CancelOrder));
-            Assert.AreEqual(OrdersPanel.Kinds.Length + 1, tags.Length, "No untagged extras.");
+            Assert.AreEqual(jobs + 1, tags.Length, "No untagged extras.");
             Assert.AreEqual((typeof(MapCommands), nameof(MapCommands.OrderJob)), UiLever.Target(Lever.OrderJob));
             Assert.AreEqual((typeof(MapCommands), nameof(MapCommands.CancelOrder)), UiLever.Target(Lever.CancelOrder));
         }
@@ -83,6 +90,7 @@ namespace SimWorldHost.Tests
                 SimHarness harness = harnessGo.AddComponent<SimHarness>();
                 harness.StartGame();
                 Assert.IsTrue(harness.Running, harness.Status);
+                LeverReads.Invalidate();
                 SimWorld.Map.Map map = Find.God.Attention.FocusedSettlement.InteriorMap;
 
                 MapViewSnapshot snapshot = MapViewSnapshot.Capture();
@@ -96,6 +104,8 @@ namespace SimWorldHost.Tests
                 OrdersPanel orders = shell.Inspector.Orders;
                 Assert.IsTrue(orders.gameObject.activeInHierarchy, "Picking a citizen's cell offers orders.");
                 Assert.AreEqual(citizen.ThingId, orders.Subject);
+                Assert.AreEqual("On their own work.", orders.ShownStatus, "Nothing ordered yet, read from the core.");
+                Assert.IsFalse(orders.OffersCancel, "Nothing to cancel, so no Cancel.");
                 Canvas.ForceUpdateCanvases();
                 var inspectorCorners = new Vector3[4];
                 var ordersCorners = new Vector3[4];
@@ -111,7 +121,8 @@ namespace SimWorldHost.Tests
                 Assert.IsTrue(orders.Targeting);
                 shell.ClickMap(RayAt(empty.x, empty.z));
                 Assert.IsTrue(orders.Targeting, "Still waiting for a target.");
-                StringAssert.Contains("nothing to tend", orders.ShownPrompt);
+                StringAssert.Contains("nothing there", orders.ShownPrompt);
+                StringAssert.Contains(LeverCatalogue.OrderableJobs().First(j => j.DefName == "TendPatient").TargetHint, orders.ShownPrompt);
                 Assert.IsNull(orders.LastResult, "Nothing was asked of the core.");
                 shell.Escape();
                 Assert.IsFalse(orders.Targeting, "Escape disarms before it clears the selection.");
@@ -130,15 +141,19 @@ namespace SimWorldHost.Tests
                 shell.RefreshInspector();
                 Assert.AreEqual(citizen.ThingId, orders.Subject, "The citizen stays picked after walking off the cell.");
                 Assert.IsNotEmpty(orders.ShownDoing, "What they are doing, from the roster, is on screen.");
+                Assert.AreEqual("On your order: " + DefLabels.LabelOf("Goto") + ".", orders.ShownStatus,
+                    "The core says the job is the player's order.");
+                Assert.IsTrue(orders.OffersCancel);
 
                 Click(orders, "CancelOrders");
                 Assert.AreEqual(MapCommandOutcome.Done, orders.LastResult.Outcome, orders.LastResult.Reason);
                 Assert.AreEqual(orders.LastResult.Reason, orders.ShownFeedback);
                 Assert.IsFalse(pawn.jobs.curJob != null && pawn.jobs.curJob.playerForced, "Back on their own work.");
 
-                Click(orders, "CancelOrders");
-                Assert.AreEqual(MapCommandOutcome.NoChange, orders.LastResult.Outcome, "Nothing left to cancel.");
-                Assert.AreEqual(orders.LastResult.Reason, orders.ShownFeedback);
+                shell.RefreshInspector();
+                Assert.IsFalse(orders.OffersCancel, "Nothing left to cancel, so Cancel goes away.");
+                Assert.AreEqual("On their own work.", orders.ShownStatus);
+                Assert.AreEqual(MapCommandOutcome.NoChange, orders.CancelOrders().Outcome, "The core agrees.");
             }
             finally
             {

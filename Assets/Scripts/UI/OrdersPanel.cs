@@ -8,37 +8,6 @@ using UnityEngine.UI;
 
 namespace SimWorldHost.UI
 {
-    /// <summary>What an order is done to: a place, or a thing of one kind standing there.</summary>
-    public enum OrderTarget
-    {
-        /// <summary>The clicked cell itself (<see cref="MapCommands.OrderJob(int, string, IntVec3)"/>).</summary>
-        Cell,
-
-        /// <summary>A built thing on the cell, rock included (natural rock is a building in content).</summary>
-        Building,
-
-        /// <summary>A plant on the cell.</summary>
-        Plant,
-
-        /// <summary>Someone on the cell other than the one being ordered.</summary>
-        Pawn,
-    }
-
-    /// <summary>One order the panel offers: its button label, the <c>JobDef</c> it names, and what it targets.</summary>
-    public readonly struct OrderKind
-    {
-        public OrderKind(string label, string jobDefName, OrderTarget target)
-        {
-            Label = label;
-            JobDefName = jobDefName;
-            Target = target;
-        }
-
-        public string Label { get; }
-        public string JobDefName { get; }
-        public OrderTarget Target { get; }
-    }
-
     /// <summary>
     /// "Go and do that, there", for one citizen: shown beside the <see cref="CellInspector"/> when the cell
     /// picked holds a citizen of the open settlement. An order button arms targeting; the next left click on
@@ -52,36 +21,28 @@ namespace SimWorldHost.UI
     /// a player directs their own people. Once picked, the citizen stays the subject while the same cell stays
     /// selected, even after they walk off it, so the player can watch the order being carried out.
     ///
-    /// <para/><b>Which orders.</b> The seam names no list of orderable jobs (REQ-004), so <see cref="Kinds"/> is
-    /// a short, fixed set of <c>JobDef</c>s from content whose drivers take one target: Goto (a cell), Mine (a
-    /// rock), CutPlant and Harvest (a plant), Hunt and TendPatient (someone). The core never refuses an order
+    /// <para/><b>Which orders.</b> One button per <see cref="LeverCatalogue.OrderableJobs"/>, labelled with the
+    /// job's own label. A Cell job takes the clicked cell; a Thing job takes someone other than the subject
+    /// standing there, else the first thing covering the cell that is not a plan. The core never refuses an order
     /// for being unwise, nor for a target of the wrong kind; a job that cannot be done fails in the simulation
-    /// and the citizen goes back to work. When the clicked cell has nothing of the kind an order needs, the
-    /// panel names no target and asks for another click instead of sending a guess.
+    /// and the citizen goes back to work. When the cell holds nothing at all, the panel names no target and asks
+    /// again with the job's <see cref="OrderableJob.TargetHint"/>.
     ///
     /// <para/><b>What they are doing</b> is the roster's own <see cref="CitizenLine.ActivityLabel"/>, after their
-    /// name in the panel's title, so the player sees an order taken. Whether a job is the player's order is not on the seam (REQ-004), so
-    /// "Cancel orders" is always offered and says "no orders to cancel" in the core's words when there are none.
+    /// name in the panel's title. Whether that is the player's order, and how many more are queued, is
+    /// <see cref="SettlementLevers.Citizens"/> (read through <see cref="LeverReads"/>), on the status line; "Cancel
+    /// orders" is offered only while there is something to cancel.
     /// </summary>
     public sealed class OrdersPanel : MonoBehaviour
     {
         private const float ButtonHeight = 24f;
 
-        /// <summary>The orders offered, in button order.</summary>
-        public static readonly OrderKind[] Kinds =
-        {
-            new OrderKind("Go to", "Goto", OrderTarget.Cell),
-            new OrderKind("Mine", "Mine", OrderTarget.Building),
-            new OrderKind("Cut plant", "CutPlant", OrderTarget.Plant),
-            new OrderKind("Harvest", "Harvest", OrderTarget.Plant),
-            new OrderKind("Hunt", "Hunt", OrderTarget.Pawn),
-            new OrderKind("Tend", "TendPatient", OrderTarget.Pawn),
-        };
-
-        private readonly List<(OrderKind kind, Image fill, Text label)> _buttons = new List<(OrderKind, Image, Text)>();
+        private readonly List<(OrderableJob job, Image fill, Text label)> _buttons = new List<(OrderableJob, Image, Text)>();
 
         private Text _title;
         private string _doing;
+        private Text _status;
+        private GameObject _cancel;
         private Text _prompt;
         private Text _feedback;
         private int _subject = -1;
@@ -96,7 +57,24 @@ namespace SimWorldHost.UI
         public bool Targeting => _armed.HasValue && gameObject.activeInHierarchy;
 
         /// <summary>The armed order, or null.</summary>
-        public OrderKind? Armed => _armed.HasValue ? Kinds[_armed.Value] : (OrderKind?)null;
+        public OrderableJob? Armed => _armed.HasValue ? _buttons[_armed.Value].job : (OrderableJob?)null;
+
+        /// <summary>The jobs with an order button, in button order.</summary>
+        public IReadOnlyList<OrderableJob> Jobs
+        {
+            get
+            {
+                var jobs = new List<OrderableJob>(_buttons.Count);
+                foreach (var b in _buttons) jobs.Add(b.job);
+                return jobs;
+            }
+        }
+
+        /// <summary>The status line: whether the citizen is on the player's order and what is queued.</summary>
+        public string ShownStatus => gameObject.activeSelf && _status != null ? _status.text : null;
+
+        /// <summary>True when "Cancel orders" is on screen.</summary>
+        public bool OffersCancel => _cancel != null && _cancel.activeSelf;
 
         /// <summary>The roster's activity for the citizen, as shown after their name, or null.</summary>
         public string ShownDoing => gameObject.activeSelf ? _doing : null;
@@ -125,16 +103,19 @@ namespace SimWorldHost.UI
             layout.cellSize = new Vector2((CellInspector.Width - 2f * UiStyle.TrimWidth - 2f * UiStyle.Padding - 2f * UiStyle.Spacing) / 3f, ButtonHeight);
             layout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
             layout.constraintCount = 3;
-            for (int i = 0; i < Kinds.Length; i++)
+            IReadOnlyList<OrderableJob> jobs = LeverCatalogue.OrderableJobs();
+            for (int i = 0; i < jobs.Count; i++)
             {
                 int captured = i;
-                Button b = UiStyle.CreateButton("Order " + Kinds[i].JobDefName, grid, UiStyle.Thatch, UiStyle.TimberDark, out Text label);
-                label.text = Kinds[i].Label;
+                Button b = UiStyle.CreateButton("Order " + jobs[i].DefName, grid, UiStyle.Thatch, UiStyle.TimberDark, out Text label);
+                label.text = jobs[i].Label;
                 label.fontSize = UiStyle.SmallSize;
                 UiLever.Tag(b, Lever.OrderJob);
                 b.onClick.AddListener(() => Arm(captured));
-                _buttons.Add((Kinds[i], (Image)b.targetGraphic, label));
+                _buttons.Add((jobs[i], (Image)b.targetGraphic, label));
             }
+
+            _status = UiStyle.CreateText("Status", inner, UiStyle.SmallSize, UiStyle.MutedInk);
 
             Button cancel = UiStyle.CreateButton("CancelOrders", inner, UiStyle.Plank, UiStyle.Plaster, out Text cancelLabel);
             cancelLabel.text = "Cancel orders";
@@ -142,6 +123,7 @@ namespace SimWorldHost.UI
             UiStyle.Size(cancel.gameObject, -1f, ButtonHeight);
             UiLever.Tag(cancel, Lever.CancelOrder);
             cancel.onClick.AddListener(() => CancelOrders());
+            _cancel = cancel.gameObject;
 
             _prompt = UiStyle.CreateText("Prompt", inner, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Bold);
             _prompt.gameObject.SetActive(false);
@@ -184,6 +166,10 @@ namespace SimWorldHost.UI
             CitizenLine line = FindLine(roster, _subject);
             _doing = line != null && !string.IsNullOrEmpty(line.ActivityLabel) ? line.ActivityLabel : null;
             _title.text = _doing != null ? "Orders: " + subject.Label + ", " + _doing : "Orders: " + subject.Label;
+
+            CitizenOrdersView state = FindOrders(LeverReads.For(snapshot), _subject);
+            _status.text = StatusOf(state);
+            _cancel.SetActive(state != null && state.HasOrders);
             RenderButtons();
         }
 
@@ -197,7 +183,7 @@ namespace SimWorldHost.UI
             }
             _armed = kindIndex;
             _prompt.gameObject.SetActive(true);
-            _prompt.text = Kinds[kindIndex].Label + ": click " + TargetWords(Kinds[kindIndex].Target)
+            _prompt.text = _buttons[kindIndex].job.Label + ": click " + _buttons[kindIndex].job.TargetHint
                 + ". Right click or Esc stops.";
             RenderButtons();
         }
@@ -218,25 +204,25 @@ namespace SimWorldHost.UI
         public MapCommandResult ClickTarget(MapViewSnapshot snapshot, int x, int z)
         {
             if (!_armed.HasValue) return null;
-            OrderKind kind = Kinds[_armed.Value];
+            OrderableJob job = _buttons[_armed.Value].job;
             var cell = new IntVec3(x, 0, z);
 
             MapCommandResult result;
-            if (kind.Target == OrderTarget.Cell)
+            if (job.Target == OrderTargetKind.Cell)
             {
-                result = MapCommands.OrderJob(_subject, kind.JobDefName, cell);
+                result = MapCommands.OrderJob(_subject, job.DefName, cell);
             }
             else
             {
-                int? target = TargetAt(snapshot, kind.Target, x, z, _subject);
+                int? target = TargetAt(snapshot, x, z, _subject);
                 if (!target.HasValue)
                 {
-                    _prompt.text = kind.Label + ": nothing to " + kind.Label.ToLowerInvariant() + " at "
+                    _prompt.text = job.Label + ": nothing there at "
                         + x.ToString(CultureInfo.InvariantCulture) + ", " + z.ToString(CultureInfo.InvariantCulture)
-                        + ". Click " + TargetWords(kind.Target) + ".";
+                        + ". Click " + job.TargetHint + ".";
                     return null;
                 }
-                result = MapCommands.OrderJob(_subject, kind.JobDefName, target.Value);
+                result = MapCommands.OrderJob(_subject, job.DefName, target.Value);
             }
 
             Disarm();
@@ -250,32 +236,39 @@ namespace SimWorldHost.UI
             return Show(MapCommands.CancelOrder(_subject));
         }
 
-        /// <summary>The id of what an order of <paramref name="target"/> kind would be aimed at on the cell, or
-        /// null. Someone other than <paramref name="subject"/> for a pawn order; a plant; or a built thing that
-        /// is not a plan.</summary>
-        public static int? TargetAt(MapViewSnapshot s, OrderTarget target, int x, int z, int subject)
+        /// <summary>The id of what a Thing order would be aimed at on the cell, or null: someone other than
+        /// <paramref name="subject"/> standing there, else the first thing covering the cell that is not a plan
+        /// (a Blueprint or Frame).</summary>
+        public static int? TargetAt(MapViewSnapshot s, int x, int z, int subject)
         {
             if (!s.HasMap) return null;
-            if (target == OrderTarget.Pawn)
+            foreach (PawnView p in s.Pawns)
             {
-                foreach (PawnView p in s.Pawns)
-                {
-                    if (p.ThingId != subject && p.Position.x == x && p.Position.z == z) return p.ThingId;
-                }
-                return null;
+                if (p.ThingId != subject && p.Position.x == x && p.Position.z == z) return p.ThingId;
             }
 
             foreach (ThingView t in s.AllThings())
             {
                 if (x < t.OccupiedMin.x || x >= t.OccupiedMin.x + t.OccupiedSize.x
-                    || z < t.OccupiedMin.z || z >= t.OccupiedMin.z + t.OccupiedSize.z)
+                    || z < t.OccupiedMin.z || z >= t.OccupiedMin.z + t.OccupiedSize.z
+                    || t.Category == SimWorld.Defs.ThingCategory.Blueprint || t.Category == SimWorld.Defs.ThingCategory.Frame)
                 {
                     continue;
                 }
-                if (target == OrderTarget.Plant && t.IsPlant) return t.ThingId;
-                if (target == OrderTarget.Building && t.Category == SimWorld.Defs.ThingCategory.Building) return t.ThingId;
+                return t.ThingId;
             }
             return null;
+        }
+
+        /// <summary>The status line for one citizen's order state, from <see cref="CitizenOrdersView"/>.</summary>
+        public static string StatusOf(CitizenOrdersView state)
+        {
+            if (state == null || !state.HasOrders) return "On their own work.";
+            string text = state.OnPlayerOrder
+                ? "On your order: " + DefLabels.LabelOf(state.CurrentJobDefName)
+                : "Not yet on your order";
+            if (state.QueuedOrders > 0) text += ", " + state.QueuedOrders.ToString(CultureInfo.InvariantCulture) + " more queued";
+            return text + ".";
         }
 
         /// <summary>The roster citizen standing on the cell, or null.</summary>
@@ -302,6 +295,7 @@ namespace SimWorldHost.UI
         private MapCommandResult Show(MapCommandResult result)
         {
             LastResult = result;
+            LeverReads.Invalidate();
             _feedback.gameObject.SetActive(true);
             _feedback.text = result.Reason;
             _feedback.color = result.Changed ? UiStyle.Ink : UiStyle.RefusalInk;
@@ -318,15 +312,13 @@ namespace SimWorldHost.UI
             }
         }
 
-        private static string TargetWords(OrderTarget target)
+        private static CitizenOrdersView FindOrders(SettlementLevers levers, int thingId)
         {
-            switch (target)
+            foreach (CitizenOrdersView c in levers.Citizens)
             {
-                case OrderTarget.Building: return "the rock or building";
-                case OrderTarget.Plant: return "the plant";
-                case OrderTarget.Pawn: return "who";
-                default: return "where";
+                if (c.ThingId == thingId) return c;
             }
+            return null;
         }
 
         private static PawnView FindPawn(MapViewSnapshot s, int thingId)
