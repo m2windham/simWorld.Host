@@ -6,6 +6,20 @@ zero, so do not plan from it. Plan from this file.
 
 _Updated 2026-10-07._
 
+## Windowed players crashed at exit: a Unity bug, worked around (2026-11-21)
+
+Every windowed Release player ended with an access violation at `UnityPlayer.dll+0x109401` after a clean log;
+batchmode never did. Symbolized with the PDB Unity ships beside the player
+(`Editor/Data/PlaybackEngines/windowsstandalonesupport/Variations/win64_player_nondevelopment_mono`):
+`RuntimeStatic<PlatformAccessibilityManager>::StaticDestroy+0x51`. An empty project with no packages crashes the
+same way, so it is Unity's. Cause, from the disassembly and a flag trace: a UI Automation root query
+(`WM_GETOBJECT`, `UiaRootObjectId`) sets a "connected" flag; `CleanupModule_Accessibility` unregisters the
+`WM_DESTROY` callback that would clear it before the window is destroyed; and when that callback does run, UI
+Automation re-queries at once and sets it again. At exit `StaticDestroy` sees the flag and reads the HWND through
+the freed window object. `Assets/Scripts/QuitCrashWorkaround.cs` destroys the main window at
+`Application.quitting`, behind a subclass that refuses root queries: exit code 0 (D3D12, D3D11, close and
+probe quit). `-no-quit-workaround` turns it off; retest with it after any Unity upgrade.
+
 ## Civilization levers in the register (2026-11-20)
 
 Four new register tabs (left column, rows of two under Citizens/Work and Letters/Chronicle), each its own
