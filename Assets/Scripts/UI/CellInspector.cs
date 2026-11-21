@@ -197,6 +197,7 @@ namespace SimWorldHost.UI
 
             _lines.Clear();
             Describe(snapshot, x, z, _lines);
+            if (snapshot.HasMap) DescribeLevers(LeverReads.For(snapshot), x, z, _lines);
 
             while (_texts.Count < _lines.Count)
             {
@@ -228,9 +229,9 @@ namespace SimWorldHost.UI
             }
             if (x < 0 || z < 0 || x >= s.SizeX || z >= s.SizeZ) return;
 
-            into.Add(new InspectorLine("Ground", s.Terrain.TerrainAt(x, z), nameof(MapViewSnapshot.Terrain)));
+            into.Add(new InspectorLine("Ground", DefLabels.LabelOf(s.Terrain.TerrainAt(x, z)), nameof(MapViewSnapshot.Terrain)));
             string roof = s.Roofs.RoofAt(x, z);
-            if (roof != null) into.Add(new InspectorLine("Roof", roof, nameof(MapViewSnapshot.Roofs)));
+            if (roof != null) into.Add(new InspectorLine("Roof", DefLabels.LabelOf(roof), nameof(MapViewSnapshot.Roofs)));
 
             IReadOnlyList<PawnView> pawns = s.Pawns;
             for (int i = 0; i < pawns.Count; i++)
@@ -248,14 +249,84 @@ namespace SimWorldHost.UI
             }
         }
 
+        /// <summary>The standing rules on the cell, from <see cref="SettlementLevers"/>: the zone that holds it
+        /// (what a stockpile keeps, what a field sows) and the areas it is painted into.</summary>
+        public static void DescribeLevers(SettlementLevers levers, int x, int z, List<InspectorLine> into)
+        {
+            if (!levers.HasMap) return;
+            foreach (ZoneView zone in levers.Zones)
+            {
+                if (!ZoneHolds(zone, x, z)) continue;
+                into.Add(new InspectorLine("Zone", zone.Label + ", " + zone.Cells.Count.ToString(CultureInfo.InvariantCulture)
+                    + " cells", nameof(SettlementLevers.Zones)));
+                if (zone.Kind == ZoneKind.Stockpile)
+                {
+                    into.Add(new InspectorLine("Keeps", KeepsText(zone.Allowed), nameof(SettlementLevers.Zones)));
+                }
+                else
+                {
+                    into.Add(new InspectorLine("Sows", DefLabels.LabelOf(zone.PlantDefToGrow) + (zone.AllowSow ? "" : " (sowing off)"),
+                        nameof(SettlementLevers.Zones)));
+                }
+                break;
+            }
+
+            var areas = new List<string>(2);
+            if (InArea(levers.Home, x, z)) areas.Add("Home");
+            if (InArea(levers.SnowClear, x, z)) areas.Add("Snow clearing");
+            if (areas.Count > 0) into.Add(new InspectorLine("Areas", string.Join(", ", areas), nameof(SettlementLevers.Home)));
+        }
+
+        /// <summary>What a stockpile keeps, in the build panel's goods groups: a group named whole when every
+        /// one of its goods is allowed, "some" of it when only part is, then anything outside the groups by label.
+        /// "Nothing" when the filter allows nothing.</summary>
+        public static string KeepsText(IReadOnlyList<DefOption> allowed)
+        {
+            if (allowed.Count == 0) return "Nothing";
+            var names = new HashSet<string>();
+            foreach (DefOption d in allowed) names.Add(d.DefName);
+
+            var parts = new List<string>();
+            var grouped = new HashSet<string>();
+            foreach ((string group, string[] defNames) in BuildPanel.GoodsGroups)
+            {
+                int kept = 0;
+                foreach (string d in defNames)
+                {
+                    grouped.Add(d);
+                    if (names.Contains(d)) kept++;
+                }
+                if (kept == defNames.Length) parts.Add(group);
+                else if (kept > 0) parts.Add("some " + group.ToLowerInvariant());
+            }
+            foreach (DefOption d in allowed)
+            {
+                if (!grouped.Contains(d.DefName)) parts.Add(d.Label);
+            }
+            return string.Join(", ", parts);
+        }
+
+        private static bool ZoneHolds(ZoneView zone, int x, int z)
+        {
+            IReadOnlyList<IntVec3> cells = zone.Cells;
+            for (int i = 0; i < cells.Count; i++)
+            {
+                if (cells[i].x == x && cells[i].z == z) return true;
+            }
+            return false;
+        }
+
+        private static bool InArea(AreaMask area, int x, int z) =>
+            x >= 0 && z >= 0 && x < area.SizeX && z < area.SizeZ && area.Contains(x, z);
+
         public static void DescribePawn(PawnView p, List<InspectorLine> into)
         {
             into.Add(new InspectorLine(null, p.Label, nameof(PawnView.Label), heading: true));
-            into.Add(new InspectorLine("Race", p.DefName, nameof(PawnView.DefName)));
-            AddIfAny(into, "Kind", p.KindDefName, nameof(PawnView.KindDefName));
+            into.Add(new InspectorLine("Race", DefLabels.LabelOf(p.DefName), nameof(PawnView.DefName)));
+            AddIfAny(into, "Kind", DefLabels.LabelOf(p.KindDefName), nameof(PawnView.KindDefName));
             into.Add(new InspectorLine("Gender", p.Gender.ToString(), nameof(PawnView.Gender)));
-            AddIfAny(into, "Life stage", p.LifeStageDefName, nameof(PawnView.LifeStageDefName));
-            AddIfAny(into, "Faction", p.FactionDefName, nameof(PawnView.FactionDefName));
+            AddIfAny(into, "Life stage", DefLabels.LabelOf(p.LifeStageDefName), nameof(PawnView.LifeStageDefName));
+            AddIfAny(into, "Faction", DefLabels.LabelOf(p.FactionDefName), nameof(PawnView.FactionDefName));
             into.Add(new InspectorLine("Health", Percent(p.HealthFraction), nameof(PawnView.HealthFraction)));
             if (p.Dead) into.Add(new InspectorLine(null, "Dead", nameof(PawnView.Dead)));
             if (p.Downed) into.Add(new InspectorLine(null, "Downed", nameof(PawnView.Downed)));
@@ -266,18 +337,20 @@ namespace SimWorldHost.UI
                     p.Destination.x.ToString(CultureInfo.InvariantCulture) + ", " + p.Destination.z.ToString(CultureInfo.InvariantCulture),
                     nameof(PawnView.Destination)));
             }
-            AddIfAny(into, "Mental state", p.MentalStateDefName, nameof(PawnView.MentalStateDefName));
-            AddIfAny(into, "Holding", p.PrimaryEquipmentDefName, nameof(PawnView.PrimaryEquipmentDefName));
+            AddIfAny(into, "Mental state", DefLabels.LabelOf(p.MentalStateDefName), nameof(PawnView.MentalStateDefName));
+            AddIfAny(into, "Holding", DefLabels.LabelOf(p.PrimaryEquipmentDefName), nameof(PawnView.PrimaryEquipmentDefName));
             if (p.ApparelDefNames != null && p.ApparelDefNames.Count > 0)
             {
-                into.Add(new InspectorLine("Wearing", string.Join(", ", p.ApparelDefNames), nameof(PawnView.ApparelDefNames)));
+                var worn = new List<string>(p.ApparelDefNames.Count);
+                foreach (string a in p.ApparelDefNames) worn.Add(DefLabels.LabelOf(a));
+                into.Add(new InspectorLine("Wearing", string.Join(", ", worn), nameof(PawnView.ApparelDefNames)));
             }
         }
 
         public static void DescribeThing(in ThingView t, List<InspectorLine> into)
         {
-            into.Add(new InspectorLine(null, t.DefName, nameof(ThingView.DefName), heading: true));
-            AddIfAny(into, "Made of", t.StuffDefName, nameof(ThingView.StuffDefName));
+            into.Add(new InspectorLine(null, DefLabels.LabelOf(t.DefName), nameof(ThingView.DefName), heading: true));
+            AddIfAny(into, "Made of", DefLabels.LabelOf(t.StuffDefName), nameof(ThingView.StuffDefName));
             into.Add(new InspectorLine("Category", t.Category.ToString(), nameof(ThingView.Category)));
             if (t.StackCount > 1)
             {

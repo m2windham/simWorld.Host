@@ -74,6 +74,7 @@ namespace SimWorldHost.Tests
                 var inside = new IntVec3(4, 0, 5);
                 var outside = new IntVec3(6, 0, 5);
                 BuildPanel panel = NewPanel();
+                int homeBefore = MapViewSnapshot.CaptureLevers().Home.TrueCount;
 
                 panel.BeginHomeArea(true);
                 panel.ClickCell(a);
@@ -84,6 +85,14 @@ namespace SimWorldHost.Tests
                 Assert.IsTrue(map.areaManager.Home[inside]);
                 Assert.IsTrue(map.areaManager.Home[new IntVec3(a.x, 0, a.z)] && map.areaManager.Home[new IntVec3(b.x, 0, b.z)]);
                 Assert.IsFalse(map.areaManager.Home[outside], "Only the rectangle.");
+                SettlementLevers levers = MapViewSnapshot.CaptureLevers();
+                Assert.IsTrue(levers.Home.Contains(inside.x, inside.z));
+                int homeAfter = levers.Home.TrueCount;
+                Assert.LessOrEqual(homeAfter, homeBefore + 9);
+                Assert.Greater(homeAfter, homeBefore - 1);
+                panel.EndMode();
+                panel.ShowSection(BuildSection.Areas);
+                StringAssert.StartsWith("Home area: " + homeAfter + " cell", panel.ShownMode, "The count, read back from the core.");
 
                 panel.BeginHomeArea(false);
                 panel.ClickCell(b);

@@ -79,6 +79,9 @@ namespace SimWorldHost.Tests
                     Click(panel, "Care " + category);
                     Assert.AreEqual(category, map.medicalCare, $"The '{BuildPanel.CareLabel(category)}' button set the map's own care.");
                     StringAssert.Contains(category.ToString(), panel.ShownFeedback, "The core's reason names the setting.");
+                    Assert.AreEqual(category, MapViewSnapshot.CaptureLevers().MedicalCare, "The read agrees with the map.");
+                    StringAssert.StartsWith("In force: " + BuildPanel.CareLabel(category) + ".", panel.ShownMode,
+                        "The setting in force, read back from the core.");
                 }
             }
             finally

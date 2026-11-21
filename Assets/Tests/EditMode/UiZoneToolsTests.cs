@@ -42,8 +42,7 @@ namespace SimWorldHost.Tests
         [Test]
         public void EveryGoodsDefIsAStorableItemAndNoneIsListedTwice()
         {
-            var storable = new ThingFilter();
-            storable.SetFromPreset(StorageSettingsPreset.DefaultStockpile);
+            var storable = new HashSet<string>(LeverCatalogue.StorableThings().Select(d => d.DefName));
 
             var seen = new HashSet<string>();
             foreach ((string name, string[] defNames) in BuildPanel.GoodsGroups)
@@ -51,9 +50,7 @@ namespace SimWorldHost.Tests
                 Assert.IsNotEmpty(defNames, name);
                 foreach (string defName in defNames)
                 {
-                    ThingDef def = DefDatabase<ThingDef>.GetNamedSilentFail(defName);
-                    Assert.IsNotNull(def, $"'{defName}' ({name}) is not a ThingDef in the core's content.");
-                    Assert.IsTrue(storable.Allows(def), $"'{defName}' ({name}) is not something the core's default stockpile keeps.");
+                    Assert.IsTrue(storable.Contains(defName), $"'{defName}' ({name}) is not in LeverCatalogue.StorableThings().");
                     Assert.IsTrue(seen.Add(defName), $"'{defName}' is in two groups.");
                 }
             }
@@ -131,6 +128,15 @@ namespace SimWorldHost.Tests
                 Assert.AreEqual(food.Reason, panel.ShownFeedback, "The core's words, verbatim.");
                 Assert.IsTrue(stockpile.filter.Allows(rice));
                 Assert.IsFalse(stockpile.filter.Allows(wood), "Food only: wood is no longer kept here.");
+                ZoneView read = MapViewSnapshot.CaptureLevers().Zones
+                    .Single(z => z.Kind == ZoneKind.Stockpile && z.Cells.Any(c => c.x == b.x && c.z == b.z));
+                CollectionAssert.AreEquivalent(BuildPanel.GoodsFor("Food"), read.Allowed.Select(d => d.DefName).ToList(),
+                    "The stockpile reads back exactly what the goods entry sent.");
+                Assert.AreEqual("Food", CellInspector.KeepsText(read.Allowed), "The inspector names the group.");
+                var lines = new List<InspectorLine>();
+                CellInspector.DescribeLevers(MapViewSnapshot.CaptureLevers(), b.x, b.z, lines);
+                Assert.IsTrue(lines.Any(l => l.Text.Contains("Keeps") && l.Text.Contains("Food")),
+                    "Picking the stockpile's cell says what it keeps: " + string.Join(" | ", lines.Select(l => l.Text)));
                 Assert.AreEqual(BuildMode.StockpileGoods, panel.Mode, "Goods mode stays on for the next stockpile.");
 
                 MapCommandResult offPile = panel.ClickCell(off);

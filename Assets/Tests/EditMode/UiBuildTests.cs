@@ -68,11 +68,20 @@ namespace SimWorldHost.Tests
             }
         }
 
-        [TestCase("StorageHut", "StorageHut")]
-        [TestCase("Plant_Potato", "Plant Potato")]
-        public void LabelsAreTheDefNameWithSpacesForUnderscores(string defName, string label)
+        [Test]
+        public void EveryBuildAndCropLabelIsTheContentsOwn()
         {
-            Assert.AreEqual(label, BuildPanel.LabelFor(defName));
+            foreach (string defName in BuildPanel.Buildables)
+            {
+                Assert.IsTrue(DefLabels.IsKnown(defName), defName);
+                Assert.AreEqual(DefLabels.LabelOf(defName), BuildPanel.LabelFor(defName));
+            }
+            foreach (string defName in BuildPanel.Crops)
+            {
+                Assert.IsTrue(DefLabels.IsKnown(defName), defName);
+                Assert.AreEqual(DefLabels.LabelOf(defName), BuildPanel.LabelFor(defName));
+            }
+            Assert.AreNotEqual("WallGranite", BuildPanel.LabelFor("WallGranite"), "A player name, not the defName.");
         }
 
         // ---- the lever test ----

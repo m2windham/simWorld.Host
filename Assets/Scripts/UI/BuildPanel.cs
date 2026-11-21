@@ -85,21 +85,26 @@ namespace SimWorldHost.UI
     /// between them from whatever zone holds it, stockpile or field. A goods entry ("Food") is a mode too:
     /// each click sets the stockpile under the cursor to keep exactly that group
     /// (<see cref="MapCommands.SetStockpileFilter"/>), and a click off any stockpile is refused in the core's
-    /// words. The groups are fixed lists from content (<see cref="GoodsGroups"/>), as the buildables are; the
-    /// seam shows neither where zones are nor what a stockpile keeps (REQ-004 asks for both), so the panel
-    /// says so rather than guessing.
+    /// words. The groups are fixed lists from content (<see cref="GoodsGroups"/>), as the buildables are, and a
+    /// test holds them to <see cref="LeverCatalogue.StorableThings"/>. With no mode on, the Zones tab counts the
+    /// settlement's stockpiles and fields from <see cref="SettlementLevers.Zones"/>; what one stockpile keeps is
+    /// on the <see cref="CellInspector"/> for any of its cells.
     ///
     /// <para/><b>Areas.</b> Under Areas, "Home: add" and "Home: remove" paint the home area by two corners
     /// (<see cref="MapCommands.SetHomeArea"/>): cleaning follows it, and once any cell is painted the
     /// settlement places what it builds for itself inside it and nowhere else. "Snow: clear" and "Snow: leave"
     /// paint the snow-clear area (<see cref="MapCommands.SetSnowClearArea"/>), which cleaners shovel. The core
-    /// refuses neither for being unwise; the map does not show either area yet (REQ-004).
+    /// refuses neither for being unwise. With no mode on, the Areas tab says how many cells each area holds
+    /// (<see cref="AreaMask.TrueCount"/>); the inspector says which areas a picked cell is in.
     ///
     /// <para/><b>Medical care.</b> Under Care, one button per <see cref="MedicalCareCategory"/>: how the
     /// settlement tends its wounded from now on (<see cref="MapCommands.SetMedicalCare"/>, read by tending and
     /// by the choice of medicine). The core keeps one setting for the whole settlement, not one per person.
-    /// The seam does not say which setting is in force (REQ-004), so no button is shown as on; the reason
-    /// line says what was set.
+    /// The setting in force (<see cref="SettlementLevers.MedicalCare"/>) is the button shown as on.
+    ///
+    /// <para/><b>Reads.</b> Counts and the care in force come from <see cref="LeverReads"/>, read again after
+    /// every command and whenever the panel redraws. Every name on a button is the content's own label
+    /// (<see cref="DefLabels.LabelOf"/>).
     ///
     /// <para/><b>One list at a time.</b> Tabs along the top show Build, Zones, Areas or Care, so the panel stays short and
     /// the edicts above it keep their room. Choosing a tab only changes what is drawn; it leaves any mode in
@@ -183,6 +188,8 @@ namespace SimWorldHost.UI
         }
 
         private readonly List<Entry> _entries = new List<Entry>();
+        private readonly List<(MedicalCareCategory category, Image fill, Text label)> _care =
+            new List<(MedicalCareCategory, Image, Text)>();
         private readonly List<(BuildSection section, GameObject root, Image fill, Text label)> _tabs =
             new List<(BuildSection, GameObject, Image, Text)>();
         private BuildSection _section;
@@ -217,8 +224,8 @@ namespace SimWorldHost.UI
         /// <summary>The last command's reason as shown, or null when none is.</summary>
         public string ShownFeedback => _feedback != null && _feedback.gameObject.activeSelf ? _feedback.text : null;
 
-        /// <summary>The label on screen for a defName: underscores become spaces, nothing else.</summary>
-        public static string LabelFor(string defName) => defName.Replace('_', ' ');
+        /// <summary>The label on screen for a defName: the content's own (<see cref="DefLabels.LabelOf"/>).</summary>
+        public static string LabelFor(string defName) => DefLabels.LabelOf(defName);
 
         /// <summary>Builds the panel inside this GameObject's rect. Idempotent.</summary>
         public void Build()
@@ -244,7 +251,7 @@ namespace SimWorldHost.UI
             foreach (string defName in Buildables)
             {
                 string captured = defName;
-                AddEntry(list, LabelFor(defName), BuildMode.Place, defName, Lever.PlaceBlueprint, () => Toggle(BuildMode.Place, captured));
+                AddEntry(list, LabelFor(defName), BuildMode.Place, defName, Lever.PlaceBlueprint, () => Toggle(BuildMode.Place, captured), defName);
             }
 
             RectTransform zones = UiStyle.CreateRect("Zones", zonesSection);
@@ -254,7 +261,7 @@ namespace SimWorldHost.UI
             {
                 string captured = crop;
                 AddEntry(zones, "Field: " + LabelFor(crop), BuildMode.GrowingZone, crop, Lever.MarkGrowingZone,
-                    () => Toggle(BuildMode.GrowingZone, captured));
+                    () => Toggle(BuildMode.GrowingZone, captured), "Field: " + crop);
             }
             AddEntry(zones, "Unmark zone", BuildMode.UnmarkZone, null, Lever.UnmarkZone, () => Toggle(BuildMode.UnmarkZone, null));
 
@@ -293,6 +300,7 @@ namespace SimWorldHost.UI
                 label.fontSize = UiStyle.SmallSize;
                 UiLever.Tag(button, Lever.SetMedicalCare);
                 button.onClick.AddListener(() => SetMedicalCare(captured));
+                _care.Add((category, (Image)button.targetGraphic, label));
             }
 
             RectTransform foot = UiStyle.CreateRect("Status", inner);
@@ -426,6 +434,7 @@ namespace SimWorldHost.UI
         /// <summary>Shows <paramref name="result"/>'s reason as the core wrote it, and returns it.</summary>
         public MapCommandResult Show(MapCommandResult result)
         {
+            LeverReads.Invalidate();
             _feedback.gameObject.SetActive(true);
             _feedback.text = result.Reason;
             _feedback.color = result.Changed ? UiStyle.Ink : UiStyle.RefusalInk;
@@ -488,6 +497,14 @@ namespace SimWorldHost.UI
                 e.Label.color = on ? UiStyle.Plaster : UiStyle.TimberDark;
             }
 
+            SettlementLevers levers = LeverReads.For(MapViewSnapshot.Capture());
+            foreach ((MedicalCareCategory category, Image fill, Text label) in _care)
+            {
+                bool on = levers.HasMap && levers.MedicalCare == category;
+                fill.color = on ? UiStyle.Plank : UiStyle.Thatch;
+                label.color = on ? UiStyle.Plaster : UiStyle.TimberDark;
+            }
+
             _mode.gameObject.SetActive(true);
             switch (_current)
             {
@@ -509,7 +526,7 @@ namespace SimWorldHost.UI
                         : what + ": click one corner, then the opposite one. Right click or Esc stops.";
                     break;
                 default:
-                    _mode.text = IdleText(_section);
+                    _mode.text = IdleText(_section, levers);
                     break;
             }
         }
@@ -530,18 +547,35 @@ namespace SimWorldHost.UI
             return root;
         }
 
-        /// <summary>The status line with no mode on: what the list shown is for, and what the map cannot show
-        /// yet.</summary>
-        private static string IdleText(BuildSection section)
+        /// <summary>The status line with no mode on: what the list shown is for, and what the settlement has
+        /// now, read from <paramref name="levers"/>.</summary>
+        public static string IdleText(BuildSection section, SettlementLevers levers)
         {
             switch (section)
             {
-                case BuildSection.Zones: return "Mark or unmark a zone, or set what a stockpile keeps. The map does not show zones yet.";
-                case BuildSection.Areas: return "Paint or unpaint an area by two corners. The map does not show areas yet.";
-                case BuildSection.Care: return "How the wounded are tended from now on. The setting in force is not shown yet.";
+                case BuildSection.Zones:
+                    if (!levers.HasMap) return "Mark or unmark a zone, or set what a stockpile keeps.";
+                    int stockpiles = 0, fields = 0;
+                    foreach (ZoneView z in levers.Zones)
+                    {
+                        if (z.Kind == ZoneKind.Stockpile) stockpiles++;
+                        else fields++;
+                    }
+                    return Count(stockpiles, "stockpile") + ", " + Count(fields, "field")
+                        + ". Pick a zone's cell to see what it keeps or sows.";
+                case BuildSection.Areas:
+                    if (!levers.HasMap) return "Paint or unpaint an area by two corners.";
+                    return "Home area: " + Count(levers.Home.TrueCount, "cell") + ". Snow clearing: "
+                        + Count(levers.SnowClear.TrueCount, "cell") + ".";
+                case BuildSection.Care:
+                    if (!levers.HasMap) return "How the wounded are tended from now on.";
+                    return "In force: " + CareLabel(levers.MedicalCare) + ". How the wounded are tended from now on.";
                 default: return "Choose something to build.";
             }
         }
+
+        private static string Count(int n, string noun) =>
+            n.ToString(System.Globalization.CultureInfo.InvariantCulture) + " " + noun + (n == 1 ? "" : "s");
 
         /// <summary>What a two-corner mode is called in the status line.</summary>
         private static string ModeLabel(BuildMode mode, string defName)
@@ -580,9 +614,9 @@ namespace SimWorldHost.UI
         }
 
         private void AddEntry(RectTransform parent, string text, BuildMode mode, string defName, Lever lever,
-            UnityEngine.Events.UnityAction action)
+            UnityEngine.Events.UnityAction action, string objectName = null)
         {
-            Button button = UiStyle.CreateButton(text, parent, UiStyle.Thatch, UiStyle.TimberDark, out Text label);
+            Button button = UiStyle.CreateButton(objectName ?? text, parent, UiStyle.Thatch, UiStyle.TimberDark, out Text label);
             label.text = text;
             label.fontSize = UiStyle.SmallSize;
             UiLever.Tag(button, lever);
