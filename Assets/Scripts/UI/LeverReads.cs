@@ -18,6 +18,12 @@ namespace SimWorldHost.UI
         private static SettlementLevers _levers;
         private static int _tile = int.MinValue;
         private static long _session = long.MinValue;
+        private static DesignationsView _marks;
+        private static int _marksTick;
+
+        /// <summary>How many game ticks a designations read stays good for: short, as marks are placed and
+        /// claimed by pawns as they work.</summary>
+        public const int MarksStaleAfterTicks = 30;
 
         /// <summary>The levers of the settlement <paramref name="snapshot"/> shows, captured afresh when stale.</summary>
         public static SettlementLevers For(MapViewSnapshot snapshot)
@@ -33,7 +39,24 @@ namespace SimWorldHost.UI
             return _levers;
         }
 
-        /// <summary>Drops the capture, so the next read sees what a command just changed.</summary>
-        public static void Invalidate() => _levers = null;
+        /// <summary>The designations on the settlement <paramref name="snapshot"/> shows
+        /// (<see cref="MapViewSnapshot.DesignationsOf()"/>), read afresh when stale.</summary>
+        public static DesignationsView Marks(MapViewSnapshot snapshot)
+        {
+            if (_marks == null || _marks.SessionId != snapshot.SessionId
+                || System.Math.Abs(snapshot.TicksGame - _marksTick) >= MarksStaleAfterTicks)
+            {
+                _marks = MapViewSnapshot.DesignationsOf();
+                _marksTick = snapshot.TicksGame;
+            }
+            return _marks;
+        }
+
+        /// <summary>Drops the captures, so the next read sees what a command just changed.</summary>
+        public static void Invalidate()
+        {
+            _levers = null;
+            _marks = null;
+        }
     }
 }

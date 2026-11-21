@@ -197,7 +197,11 @@ namespace SimWorldHost.UI
 
             _lines.Clear();
             Describe(snapshot, x, z, _lines);
-            if (snapshot.HasMap) DescribeLevers(LeverReads.For(snapshot), x, z, _lines);
+            if (snapshot.HasMap)
+            {
+                DescribeLevers(LeverReads.For(snapshot), x, z, _lines);
+                DescribeMarks(LeverReads.Marks(snapshot), snapshot, x, z, _lines);
+            }
 
             while (_texts.Count < _lines.Count)
             {
@@ -304,6 +308,39 @@ namespace SimWorldHost.UI
                 if (!grouped.Contains(d.DefName)) parts.Add(d.Label);
             }
             return string.Join(", ", parts);
+        }
+
+        /// <summary>The designations on the cell or on anything standing on it, each with whose it is: one line,
+        /// "Mine (yours), Hunt (settlement's)". Nothing when there are none.</summary>
+        public static void DescribeMarks(DesignationsView marks, MapViewSnapshot s, int x, int z, List<InspectorLine> into)
+        {
+            if (!marks.HasMap || marks.Designations.Count == 0) return;
+            List<string> parts = null;
+            foreach (DesignationView d in marks.Designations)
+            {
+                if (!MarkIsOn(d, s, x, z)) continue;
+                parts ??= new List<string>(2);
+                parts.Add(BuildPanel.MarkLabel(d.DefName) + (d.ByPlayer ? " (yours)" : " (settlement's)"));
+            }
+            if (parts != null) into.Add(new InspectorLine("Marked", string.Join(", ", parts), nameof(DesignationsView.Designations)));
+        }
+
+        /// <summary>True when <paramref name="d"/> is on cell (<paramref name="x"/>, <paramref name="z"/>): a cell
+        /// mark there, or a thing mark on a pawn now standing there or on a thing whose footprint covers it.</summary>
+        public static bool MarkIsOn(DesignationView d, MapViewSnapshot s, int x, int z)
+        {
+            if (!d.TargetsThing) return d.Cell.x == x && d.Cell.z == z;
+            foreach (PawnView p in s.Pawns)
+            {
+                if (p.ThingId == d.ThingId) return p.Position.x == x && p.Position.z == z;
+            }
+            foreach (ThingView t in s.AllThings())
+            {
+                if (t.ThingId != d.ThingId) continue;
+                return x >= t.OccupiedMin.x && x < t.OccupiedMin.x + t.OccupiedSize.x
+                    && z >= t.OccupiedMin.z && z < t.OccupiedMin.z + t.OccupiedSize.z;
+            }
+            return d.Cell.x == x && d.Cell.z == z;
         }
 
         private static bool ZoneHolds(ZoneView zone, int x, int z)

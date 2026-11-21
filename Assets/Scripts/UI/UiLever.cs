@@ -144,6 +144,15 @@ namespace SimWorldHost.UI
 
         /// <summary><see cref="MapCommands.CancelOrder"/>.</summary>
         CancelOrder,
+
+        /// <summary><see cref="MapCommands.Designate(string, System.Collections.Generic.IReadOnlyList{SimWorld.Map.IntVec3})"/>.</summary>
+        Designate,
+
+        /// <summary><see cref="MapCommands.RemoveDesignations(string, System.Collections.Generic.IReadOnlyList{SimWorld.Map.IntVec3})"/>.</summary>
+        RemoveDesignations,
+
+        /// <summary><see cref="MapCommands.SetSettlementInitiative"/>.</summary>
+        SetSettlementInitiative,
     }
 
     /// <summary>
@@ -226,6 +235,9 @@ namespace SimWorldHost.UI
                 case Lever.SetMedicalCare: return (typeof(MapCommands), nameof(MapCommands.SetMedicalCare));
                 case Lever.OrderJob: return (typeof(MapCommands), nameof(MapCommands.OrderJob));
                 case Lever.CancelOrder: return (typeof(MapCommands), nameof(MapCommands.CancelOrder));
+                case Lever.Designate: return (typeof(MapCommands), nameof(MapCommands.Designate));
+                case Lever.RemoveDesignations: return (typeof(MapCommands), nameof(MapCommands.RemoveDesignations));
+                case Lever.SetSettlementInitiative: return (typeof(MapCommands), nameof(MapCommands.SetSettlementInitiative));
                 default: throw new ArgumentOutOfRangeException(nameof(lever), lever, "No seam call for this lever.");
             }
         }

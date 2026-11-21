@@ -297,7 +297,9 @@ namespace SimWorldHost.Tests
             foreach ((BuildSection section, string list, int count) in new[]
             {
                 (BuildSection.Areas, "Fill/AreasSection/Areas", 4),
-                (BuildSection.Care, "Fill/CareSection/MedicalCare", BuildPanel.MedicalCareOptions.Length),
+                (BuildSection.Care, "Fill/RulesSection/MedicalCare", BuildPanel.MedicalCareOptions.Length),
+                (BuildSection.Care, "Fill/RulesSection/Initiatives", BuildPanel.Initiatives.Length),
+                (BuildSection.Mark, "Fill/MarkSection/Marks", BuildPanel.Designations.Length + 1),
             })
             {
                 shell.BuildPanel.ShowSection(section);

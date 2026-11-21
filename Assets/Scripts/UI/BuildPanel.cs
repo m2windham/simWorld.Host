@@ -36,6 +36,14 @@ namespace SimWorldHost.UI
         /// <summary>Two left clicks, two corners, one <see cref="MapCommands.SetSnowClearArea"/>; the entry
         /// chooses whether the cells are added or removed.</summary>
         SnowClearArea,
+
+        /// <summary>Two left clicks, two corners, one <see cref="MapCommands.Designate(string, IReadOnlyList{IntVec3})"/>
+        /// of the entry's designation.</summary>
+        Designate,
+
+        /// <summary>Two left clicks, two corners, one <see cref="MapCommands.RemoveDesignations(string, IReadOnlyList{IntVec3})"/>
+        /// of every kind of mark.</summary>
+        Undesignate,
     }
 
     /// <summary>Which of the panel's lists is on screen. Layout only: the simulation never sees it.</summary>
@@ -50,8 +58,12 @@ namespace SimWorldHost.UI
         /// <summary>Standing rules over ground: the home area and the snow-clear area.</summary>
         Areas,
 
-        /// <summary>The settlement's medical care.</summary>
+        /// <summary>Standing rules: the settlement's medical care and its own initiative for designated work.</summary>
         Care,
+
+        /// <summary>Marks for work: mine, cut, harvest, hunt, tame, slaughter, deconstruct, haul; and cancelling
+        /// them.</summary>
+        Mark,
     }
 
     /// <summary>
@@ -157,6 +169,33 @@ namespace SimWorldHost.UI
             }),
         };
 
+        /// <summary>Every designation the player can place (<see cref="MapCommands.Designate(string, IReadOnlyList{IntVec3})"/>),
+        /// in RimWorld's designator order. The seam has no catalogue of them; a test holds this list to content's
+        /// <c>DesignationDef</c>s.</summary>
+        public static readonly string[] Designations =
+        {
+            "Mine", "CutPlant", "HarvestPlant", "Hunt", "Tame", "Slaughter", "Deconstruct", "HaulUrgently",
+        };
+
+        /// <summary>The kinds of designated work a settlement also does on its own initiative
+        /// (<see cref="MapCommands.SetSettlementInitiative"/>), in the order <see cref="DesignationsView.Initiatives"/>
+        /// reports them.</summary>
+        public static readonly string[] Initiatives = { "Mine", "CutPlant", "Hunt", "Tame" };
+
+        /// <summary>The player's name for a designation: content's label, or its defName with the words spaced
+        /// out when content gives none.</summary>
+        public static string MarkLabel(string designationDefName) => OrdersPanel.JobLabel(designationDefName);
+
+        /// <summary><see cref="MapCommands.SetSettlementInitiative"/>, its reason verbatim.</summary>
+        public MapCommandResult SetInitiative(string designationDefName, bool on) =>
+            Show(MapCommands.SetSettlementInitiative(designationDefName, on));
+
+        /// <summary>Enters marking for <paramref name="designationDefName"/>, by two corners.</summary>
+        public void BeginDesignate(string designationDefName) => Begin(BuildMode.Designate, designationDefName);
+
+        /// <summary>Enters cancelling every kind of mark, by two corners.</summary>
+        public void BeginUndesignate() => Begin(BuildMode.Undesignate, null);
+
         /// <summary>The <see cref="DefName"/> an area entry carries: whether its cells are added or removed.</summary>
         public const string AreaAdd = "add";
 
@@ -190,6 +229,7 @@ namespace SimWorldHost.UI
         private readonly List<Entry> _entries = new List<Entry>();
         private readonly List<(MedicalCareCategory category, Image fill, Text label)> _care =
             new List<(MedicalCareCategory, Image, Text)>();
+        private readonly List<(string def, Image fill, Text label)> _initiatives = new List<(string, Image, Text)>();
         private readonly List<(BuildSection section, GameObject root, Image fill, Text label)> _tabs =
             new List<(BuildSection, GameObject, Image, Text)>();
         private BuildSection _section;
@@ -244,7 +284,8 @@ namespace SimWorldHost.UI
             RectTransform buildSection = AddSection(inner, BuildSection.Build, tabs, "Build");
             RectTransform zonesSection = AddSection(inner, BuildSection.Zones, tabs, "Zones");
             RectTransform areasSection = AddSection(inner, BuildSection.Areas, tabs, "Areas");
-            RectTransform careSection = AddSection(inner, BuildSection.Care, tabs, "Care");
+            RectTransform careSection = AddSection(inner, BuildSection.Care, tabs, "Rules");
+            RectTransform markSection = AddSection(inner, BuildSection.Mark, tabs, "Mark");
 
             RectTransform list = UiStyle.CreateRect("Buildables", buildSection);
             AddTwoPerRow(list.gameObject);
@@ -303,6 +344,32 @@ namespace SimWorldHost.UI
                 _care.Add((category, (Image)button.targetGraphic, label));
             }
 
+            Header(careSection, "Settlement's own work");
+            RectTransform initiatives = UiStyle.CreateRect("Initiatives", careSection);
+            AddTwoPerRow(initiatives.gameObject);
+            foreach (string def in Initiatives)
+            {
+                string captured = def;
+                Button button = UiStyle.CreateButton("Initiative " + def, initiatives, UiStyle.Thatch, UiStyle.TimberDark, out Text label);
+                label.text = MarkLabel(def);
+                label.fontSize = UiStyle.SmallSize;
+                UiLever.Tag(button, Lever.SetSettlementInitiative);
+                button.onClick.AddListener(() => SetInitiative(captured, !InitiativeOn(captured)));
+                _initiatives.Add((def, (Image)button.targetGraphic, label));
+            }
+
+            Header(markSection, "Mark for work");
+            RectTransform marks = UiStyle.CreateRect("Marks", markSection);
+            AddTwoPerRow(marks.gameObject);
+            foreach (string def in Designations)
+            {
+                string captured = def;
+                AddEntry(marks, MarkLabel(def), BuildMode.Designate, def, Lever.Designate,
+                    () => Toggle(BuildMode.Designate, captured), "Mark " + def);
+            }
+            AddEntry(marks, "Cancel marks", BuildMode.Undesignate, null, Lever.RemoveDesignations,
+                () => Toggle(BuildMode.Undesignate, null));
+
             RectTransform foot = UiStyle.CreateRect("Status", inner);
             UiStyle.AddVerticalStack(foot.gameObject, UiStyle.Padding, 2f);
             _mode = UiStyle.CreateText("Mode", foot, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Bold);
@@ -332,6 +399,9 @@ namespace SimWorldHost.UI
                 case BuildMode.HomeArea:
                 case BuildMode.SnowClearArea:
                     return BuildSection.Areas;
+                case BuildMode.Designate:
+                case BuildMode.Undesignate:
+                    return BuildSection.Mark;
                 default:
                     return BuildSection.Build;
             }
@@ -403,6 +473,8 @@ namespace SimWorldHost.UI
                 case BuildMode.UnmarkZone:
                 case BuildMode.HomeArea:
                 case BuildMode.SnowClearArea:
+                case BuildMode.Designate:
+                case BuildMode.Undesignate:
                     if (!_corner.HasValue)
                     {
                         _corner = cell;
@@ -451,6 +523,8 @@ namespace SimWorldHost.UI
                 case BuildMode.GrowingZone: return MapCommands.MarkGrowingZone(defName, cells);
                 case BuildMode.HomeArea: return MapCommands.SetHomeArea(cells, defName == AreaAdd);
                 case BuildMode.SnowClearArea: return MapCommands.SetSnowClearArea(cells, defName == AreaAdd);
+                case BuildMode.Designate: return MapCommands.Designate(defName, cells);
+                case BuildMode.Undesignate: return MapCommands.RemoveDesignations(null, cells);
                 default: return MapCommands.UnmarkZone(cells);
             }
         }
@@ -497,7 +571,16 @@ namespace SimWorldHost.UI
                 e.Label.color = on ? UiStyle.Plaster : UiStyle.TimberDark;
             }
 
-            SettlementLevers levers = LeverReads.For(MapViewSnapshot.Capture());
+            MapViewSnapshot snapshot = MapViewSnapshot.Capture();
+            SettlementLevers levers = LeverReads.For(snapshot);
+            DesignationsView marks = LeverReads.Marks(snapshot);
+            foreach ((string def, Image fill, Text label) in _initiatives)
+            {
+                bool on = InitiativeOn(marks, def);
+                fill.color = on ? UiStyle.Plank : UiStyle.Thatch;
+                label.color = on ? UiStyle.Plaster : UiStyle.TimberDark;
+                label.text = MarkLabel(def) + (marks.HasMap ? (on ? ": on" : ": off") : "");
+            }
             foreach ((MedicalCareCategory category, Image fill, Text label) in _care)
             {
                 bool on = levers.HasMap && levers.MedicalCare == category;
@@ -520,13 +603,15 @@ namespace SimWorldHost.UI
                 case BuildMode.UnmarkZone:
                 case BuildMode.HomeArea:
                 case BuildMode.SnowClearArea:
+                case BuildMode.Designate:
+                case BuildMode.Undesignate:
                     string what = ModeLabel(_current, _defName);
                     _mode.text = _corner.HasValue
                         ? what + ": first corner " + _corner.Value.x + ", " + _corner.Value.z + ". Click the opposite corner."
                         : what + ": click one corner, then the opposite one. Right click or Esc stops.";
                     break;
                 default:
-                    _mode.text = IdleText(_section, levers);
+                    _mode.text = _section == BuildSection.Mark ? MarkIdleText(marks) : IdleText(_section, levers);
                     break;
             }
         }
@@ -568,11 +653,38 @@ namespace SimWorldHost.UI
                     return "Home area: " + Count(levers.Home.TrueCount, "cell") + ". Snow clearing: "
                         + Count(levers.SnowClear.TrueCount, "cell") + ".";
                 case BuildSection.Care:
-                    if (!levers.HasMap) return "How the wounded are tended from now on.";
-                    return "In force: " + CareLabel(levers.MedicalCare) + ". How the wounded are tended from now on.";
+                    if (!levers.HasMap) return "How the wounded are tended, and what the settlement does unasked.";
+                    return "In force: " + CareLabel(levers.MedicalCare) + ". Own work that is off still does your marks.";
                 default: return "Choose something to build.";
             }
         }
+
+        /// <summary>The Mark tab's status line with no mode on: how many marks are the player's and how many the
+        /// settlement's, from <paramref name="marks"/>.</summary>
+        public static string MarkIdleText(DesignationsView marks)
+        {
+            if (!marks.HasMap) return "Mark things for work by two corners. Your marks are worked first.";
+            int yours = 0;
+            foreach (DesignationView d in marks.Designations)
+            {
+                if (d.ByPlayer) yours++;
+            }
+            return Count(yours, "mark") + " yours, " + (marks.Designations.Count - yours).ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + " the settlement's. Yours are worked first.";
+        }
+
+        /// <summary>Whether the settlement's own initiative for <paramref name="def"/> is on, as last read; true
+        /// when the read does not name it (the core's default).</summary>
+        public static bool InitiativeOn(DesignationsView marks, string def)
+        {
+            foreach (InitiativeSwitchView s in marks.Initiatives)
+            {
+                if (s.DesignationDefName == def) return s.On;
+            }
+            return true;
+        }
+
+        private static bool InitiativeOn(string def) => InitiativeOn(MapViewSnapshot.DesignationsOf(), def);
 
         private static string Count(int n, string noun) =>
             n.ToString(System.Globalization.CultureInfo.InvariantCulture) + " " + noun + (n == 1 ? "" : "s");
@@ -586,6 +698,8 @@ namespace SimWorldHost.UI
                 case BuildMode.UnmarkZone: return "Unmark zone";
                 case BuildMode.HomeArea: return defName == AreaAdd ? "Add to home area" : "Remove from home area";
                 case BuildMode.SnowClearArea: return defName == AreaAdd ? "Clear snow here" : "Stop clearing snow here";
+                case BuildMode.Designate: return "Mark: " + MarkLabel(defName);
+                case BuildMode.Undesignate: return "Cancel marks";
                 default: return "Field of " + LabelFor(defName);
             }
         }
