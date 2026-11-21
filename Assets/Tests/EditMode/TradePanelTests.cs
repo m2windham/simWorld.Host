@@ -3,6 +3,7 @@ using System.Linq;
 using NUnit.Framework;
 using SimWorld.Defs;
 using SimWorld.Economy;
+using SimWorld.Factions;
 using SimWorld.God;
 using SimWorld.God.View;
 using SimWorld.Sim;
@@ -67,9 +68,12 @@ namespace SimWorldHost.Tests
             Assert.AreEqual(1, traders.Count);
             VisitingTraderView trader = traders[0];
             Assert.IsNull(panel.ShownEmpty);
-            Assert.AreEqual(new[] { TradePanel.Title(trader) + " / " + TradePanel.Details(trader) }, panel.ShownHeaders);
+            Assert.IsNull(trader.FactionGoodwill, "Precondition: a caravan of no civilization.");
+            Assert.AreEqual(new[] { TradePanel.Title(trader) + " / " + TradePanel.Details(trader) + " / " + TradePanel.TrustText(trader) },
+                panel.ShownHeaders, "No civilization: no gift line, and trade is allowed.");
             StringAssert.Contains(trader.SettlementName, panel.ShownHeaders[0]);
             StringAssert.Contains(trader.TraderKindLabel, panel.ShownHeaders[0]);
+            StringAssert.Contains("Trust: " + trader.TrustTier, panel.ShownHeaders[0]);
 
             Assert.AreEqual(trader.Goods.Count, panel.ShownRows.Count);
             for (int i = 0; i < trader.Goods.Count; i++)
@@ -78,8 +82,9 @@ namespace SimWorldHost.Tests
                 Assert.AreEqual(
                     trader.SettlementName + " | " + g.Label + " | " + g.CountTraderHas + " | " + g.CountSettlementHas + " | "
                     + TradePanel.Price(g.UnitBuyPrice) + " | " + TradePanel.Price(g.UnitSellPrice) + " | "
-                    + string.Join(", ", TradePanel.Controls(g)),
-                    panel.ShownRows[i], $"'{g.DefName}' as the seam gave it.");
+                    + TradePanel.GiftAllText(trader, g) + " | " + string.Join(", ", TradePanel.Controls(trader, g)),
+                    panel.ShownRows[i], $"'{g.DefName}' as the seam gave it: the seam's unit prices, never re-factored.");
+                StringAssert.DoesNotContain("Gift", panel.ShownRows[i], "A caravan of no civilization has nobody to give to.");
                 if (g.CountTraderHas == 0) Assert.IsFalse(panel.Click(tile, g.DefName, buy: true, step: 1), "Nothing to buy, no Buy.");
                 if (g.CountSettlementHas == 0) Assert.IsFalse(panel.Click(tile, g.DefName, buy: false, step: 1), "Nothing held, no Sell.");
             }
@@ -122,8 +127,113 @@ namespace SimWorldHost.Tests
             StringAssert.Contains(" | " + after.CountSettlementHas + " | ", panel.ShownRows[row], "The screen re-read the seam.");
         }
 
+        [TestCase(1f, 1f, "Prices as usual.")]
+        [TestCase(1.15f, 1f / 1.15f, "Buy prices 15% higher, sell prices 13% lower.")]
+        [TestCase(0.9f, 1f / 0.9f, "Buy prices 10% lower, sell prices 11% higher.")]
+        public void ThePriceEffectIsTheTwoFactorsInWords(float buy, float sell, string expected)
+        {
+            Assert.AreEqual(expected, TradePanel.PriceEffect(buy, sell));
+        }
+
+        [Test]
+        public void ACivilizationsCaravanShowsTrustAndAGiftGoesThroughTheCore()
+        {
+            UiShell shell = _world.StartedShell(out int tile, solo: false);
+            Faction rival = PeacefulRival();
+            LandCaravan(tile, rival);
+            shell.RegisterTabs.Click(RegisterTab.Trade);
+            TradePanel panel = shell.Register.Trade;
+
+            VisitingTraderView trader = GodViewSnapshot.Capture().VisitingTraders.Single();
+            Assert.IsNotNull(trader.FactionGoodwill, "Precondition: the caravan has a civilization.");
+            StringAssert.Contains(TradePanel.TrustText(trader), panel.ShownHeaders[0]);
+            StringAssert.Contains("goodwill " + trader.FactionGoodwill.Value, panel.ShownHeaders[0]);
+
+            TradeLineView held = trader.Goods.FirstOrDefault(g => g.CountSettlementHas > 0);
+            Assert.IsNotNull(held, "Precondition: the settlement holds something to give.");
+            StringAssert.Contains(" | +" + held.GoodwillIfAllGifted + " | ", panel.ShownRows[trader.Goods.ToList().IndexOf(held)],
+                "The goodwill giving all of it would win, as the seam computed it.");
+
+            Assert.IsTrue(panel.Click(tile, held.DefName, TradePanel.Move.Gift, 1));
+            StringAssert.StartsWith(trader.SettlementName + " gave 1 " + held.Label + " (worth ", panel.ShownFeedback, "The core's sentence.");
+            StringAssert.Contains(" to " + rival.name + ".", panel.ShownFeedback);
+            TradeLineView after = GodViewSnapshot.Capture().VisitingTraders.Single().Goods.First(g => g.DefName == held.DefName);
+            Assert.AreEqual(held.CountSettlementHas - 1, after.CountSettlementHas, "The gift went through the core.");
+        }
+
+        [Test]
+        public void AtWarTradeIsNotOfferedTheGiftIsAndAStaleBuyShowsTheCoresRefusal()
+        {
+            UiShell shell = _world.StartedShell(out int tile, solo: false);
+            Faction rival = PeacefulRival();
+            LandCaravan(tile, rival);
+            shell.RegisterTabs.Click(RegisterTab.Trade);
+            TradePanel panel = shell.Register.Trade;
+            Assert.IsTrue(GodViewSnapshot.Capture().VisitingTraders.Single().TrustAllowsTrade, "Precondition: trade at peace.");
+
+            // War is declared elsewhere; the screen still shows the peaceful read, so Buy is still on screen.
+            Assert.AreEqual(GodCommandOutcome.Done, GodCommands.DeclareWar(rival.loadID).Outcome);
+            GodCommandResult expected = GodCommands.BuyFromTrader(tile, "WoodLog", 1);
+            Assert.AreEqual(GodCommandOutcome.Refused, expected.Outcome);
+            Assert.IsTrue(panel.Click(tile, "WoodLog", TradePanel.Move.Buy, 1));
+            Assert.AreEqual(expected.Reason, panel.ShownFeedback, "The core's refusal, verbatim.");
+
+            // The click re-read the seam: at war there is no Buy or Sell, the tier says why, and Gift stays.
+            VisitingTraderView trader = GodViewSnapshot.Capture().VisitingTraders.Single();
+            Assert.IsFalse(trader.TrustAllowsTrade);
+            StringAssert.Contains(TradePanel.NoTradeText(trader), panel.ShownHeaders[0]);
+            Assert.IsFalse(panel.Click(tile, "WoodLog", TradePanel.Move.Buy, 1), "No Buy at war.");
+            foreach (string row in panel.ShownRows)
+            {
+                StringAssert.DoesNotContain("Buy ", row);
+                StringAssert.DoesNotContain("Sell ", row);
+            }
+            Assert.IsTrue(panel.ShownRows.Any(r => r.Contains("Gift 1")), "A gift is still accepted at war.");
+        }
+
+        [Test]
+        public void GivingSilverGoesThroughTheCore()
+        {
+            UiShell shell = _world.StartedShell(out int tile, solo: false);
+            Faction rival = PeacefulRival();
+            LandCaravan(tile, rival);
+            shell.RegisterTabs.Click(RegisterTab.Trade);
+            TradePanel panel = shell.Register.Trade;
+
+            // Earn some silver first, through the panel, so there is some to give.
+            VisitingTraderView trader = GodViewSnapshot.Capture().VisitingTraders.Single();
+            TradeLineView held = trader.Goods.FirstOrDefault(g => g.CountSettlementHas >= 10 && g.UnitSellPrice > 1f);
+            if (held != null) panel.Click(tile, held.DefName, TradePanel.Move.Sell, 10);
+            trader = GodViewSnapshot.Capture().VisitingTraders.Single();
+            if (TradePanel.SilverGiftText(trader) == null) Assert.Inconclusive("The settlement held no silver to give.");
+            StringAssert.Contains(TradePanel.SilverGiftText(trader), panel.ShownHeaders[0]);
+
+            Assert.IsTrue(panel.ClickGiftSilver(tile, TradePanel.SilverSteps[0]));
+            int step = TradePanel.SilverSteps[0];
+            if (trader.SettlementSilver >= step)
+            {
+                StringAssert.StartsWith(trader.SettlementName + " gave " + step + " Silver", panel.ShownFeedback, "The core's sentence.");
+                Assert.AreEqual(trader.SettlementSilver - step, GodViewSnapshot.Capture().VisitingTraders.Single().SettlementSilver);
+            }
+            else
+            {
+                StringAssert.Contains("holds only " + trader.SettlementSilver, panel.ShownFeedback, "The core's refusal.");
+            }
+        }
+
+        /// <summary>A rival civilization at peace with the player and not a permanent enemy.</summary>
+        private static Faction PeacefulRival()
+        {
+            Faction player = Find.FactionManager.OfPlayer;
+            Faction rival = Find.FactionManager.AllFactionsListForReading
+                .FirstOrDefault(f => f != player && !f.defeated && !f.def.permanentEnemy && !player.WarWith(f)
+                    && GodViewSnapshot.Capture().Civilizations.Any(c => c.CivilizationId == f.loadID && c.Standing != DiplomaticStanding.Hostile));
+            Assert.IsNotNull(rival, "Precondition: a populated start holds a peaceful rival.");
+            return rival;
+        }
+
         /// <summary>A caravan on <paramref name="tile"/> with a fixed stock: a little wood and a purse.</summary>
-        private static void LandCaravan(int tile)
+        private static void LandCaravan(int tile, Faction faction = null)
         {
             SimWorld.World.Settlement host = AttentionManager.SettlementAt(tile);
             Assert.IsNotNull(host);
@@ -133,7 +243,7 @@ namespace SimWorldHost.Tests
                 (DefDatabase<ThingDef>.GetNamed("Silver"), 2000),
             };
             TraderCaravan caravan = TraderArrival.Land(
-                host, DefDatabase<TraderKindDef>.GetNamed("Caravan_Tribal_BulkGoods"), null, stock, new RandomStream(4242));
+                host, DefDatabase<TraderKindDef>.GetNamed("Caravan_Tribal_BulkGoods"), faction, stock, new RandomStream(4242));
             Assert.IsNotNull(caravan, "The caravan landed.");
         }
     }

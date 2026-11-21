@@ -69,6 +69,9 @@ namespace SimWorldHost.UI
         /// <summary><see cref="GodCommands.SellToTrader"/>.</summary>
         SellToTrader,
 
+        /// <summary><see cref="GodCommands.GiftToTrader"/>.</summary>
+        GiftToTrader,
+
         /// <summary><see cref="GodViewSnapshot.Civilizations"/>: the Diplomacy tab reads the other civilizations.</summary>
         ViewDiplomacy,
 
@@ -210,6 +213,7 @@ namespace SimWorldHost.UI
                 case Lever.ViewTrade: return (typeof(GodViewSnapshot), nameof(GodViewSnapshot.VisitingTraders));
                 case Lever.BuyFromTrader: return (typeof(GodCommands), nameof(GodCommands.BuyFromTrader));
                 case Lever.SellToTrader: return (typeof(GodCommands), nameof(GodCommands.SellToTrader));
+                case Lever.GiftToTrader: return (typeof(GodCommands), nameof(GodCommands.GiftToTrader));
                 case Lever.ViewDiplomacy: return (typeof(GodViewSnapshot), nameof(GodViewSnapshot.Civilizations));
                 case Lever.DeclareWar: return (typeof(GodCommands), nameof(GodCommands.DeclareWar));
                 case Lever.MakePeace: return (typeof(GodCommands), nameof(GodCommands.MakePeace));
