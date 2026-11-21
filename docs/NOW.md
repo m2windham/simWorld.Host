@@ -70,8 +70,8 @@ Trade trust and per-treaty offers (core `bb5abc9`, consumed 2026-11-20):
 - **Trade**: each caravan has a Trust line (tier, goodwill, and the price effect in words from
   `TrustBuyPriceFactor`/`TrustSellPriceFactor`, e.g. "Buy prices 15% higher, sell prices 13% lower."; the unit
   prices already carry it and are never re-factored). When `TrustAllowsTrade` is false, Buy and Sell are gone and
-  a red line says only a gift is accepted; that line is the host's own words from tier and goodwill, because the
-  core's refusal sentence is not on the view (asked for in `docs/requests/REQ_006_TRADE_TRUST_REASON.md`).
+  a red line shows the core's `VisitingTraderView.TrustReason` verbatim (REQ_006, core `b1fef17`, consumed
+  2026-11-21; it was the host's own words before).
   A Gift all column shows `GoodwillIfAllGifted`; Gift 1/10 per held good and Gift 10/100 silver (shown with
   `GoodwillIfAllSilverGifted` when we hold silver) go through `GodCommands.GiftToTrader` (new `Lever.GiftToTrader`).
   No gift controls for a caravan of no civilization.

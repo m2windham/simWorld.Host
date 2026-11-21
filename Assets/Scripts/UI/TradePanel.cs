@@ -19,9 +19,8 @@ namespace SimWorldHost.UI
     /// <para/><b>Trust.</b> Goodwill is trust (<see cref="VisitingTraderView.FactionGoodwill"/>,
     /// <see cref="VisitingTraderView.TrustTier"/>). The unit prices already carry the tier's factor, so the
     /// factor is only put into words here, never applied again. When the tier refuses trade
-    /// (<see cref="VisitingTraderView.TrustAllowsTrade"/> false) there is no Buy or Sell, and the caravan says
-    /// that only a gift is accepted; the core's own refusal sentence is not on the view (asked for in
-    /// <c>docs/requests/REQ_006_TRADE_TRUST_REASON.md</c>), so that line names only the tier and goodwill.
+    /// (<see cref="VisitingTraderView.TrustAllowsTrade"/> false) there is no Buy or Sell, and the caravan shows
+    /// the core's own refusal, <see cref="VisitingTraderView.TrustReason"/>, verbatim (REQ_006); Gift stays.
     ///
     /// <para/><b>What is offered.</b> Buy only on a line the caravan carries, Sell and Gift only on one the
     /// settlement holds, Gift only to a caravan of some civilization (one of none has nobody's goodwill to win):
@@ -101,14 +100,9 @@ namespace SimWorldHost.UI
         private static string Percent(int delta, string up, string down) =>
             delta == 0 ? "as usual" : Count(Mathf.Abs(delta)) + "% " + (delta > 0 ? up : down);
 
-        /// <summary>The line in place of Buy and Sell when the tier refuses trade: the seam's tier and goodwill,
-        /// and what <see cref="VisitingTraderView.TrustAllowsTrade"/> means. Null while trade is allowed.</summary>
-        public static string NoTradeText(VisitingTraderView t)
-        {
-            if (t.TrustAllowsTrade) return null;
-            string who = string.IsNullOrEmpty(t.FactionName) ? "This caravan" : t.FactionName;
-            return who + " will not buy or sell with us at " + t.TrustTier + "; only a gift is accepted.";
-        }
+        /// <summary>The line in place of Buy and Sell when the tier refuses trade: the core's refusal,
+        /// <see cref="VisitingTraderView.TrustReason"/>, verbatim. Null while trade is allowed.</summary>
+        public static string NoTradeText(VisitingTraderView t) => t.TrustAllowsTrade ? null : t.TrustReason;
 
         /// <summary>"Our silver: 120. All of it would win 4 goodwill." Null when there is none to give or nobody to give it to.</summary>
         public static string SilverGiftText(VisitingTraderView t)

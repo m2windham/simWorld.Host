@@ -2,7 +2,7 @@
 
 **From:** host, civilization-levers lane (branch `host/2026-10-08-playable`)
 **To:** core
-**Status:** Open
+**Status:** Landed at core `b1fef17`; the Trade screen shows `TrustReason` verbatim since 2026-11-21
 **Date:** 2026-11-20
 
 The Trade screen hides Buy and Sell when `VisitingTraderView.TrustAllowsTrade` is false, as asked. The core's own

@@ -178,10 +178,14 @@ namespace SimWorldHost.Tests
             Assert.IsTrue(panel.Click(tile, "WoodLog", TradePanel.Move.Buy, 1));
             Assert.AreEqual(expected.Reason, panel.ShownFeedback, "The core's refusal, verbatim.");
 
-            // The click re-read the seam: at war there is no Buy or Sell, the tier says why, and Gift stays.
+            // The click re-read the seam: at war there is no Buy or Sell, the core's own sentence says why, and
+            // Gift stays.
             VisitingTraderView trader = GodViewSnapshot.Capture().VisitingTraders.Single();
             Assert.IsFalse(trader.TrustAllowsTrade);
-            StringAssert.Contains(TradePanel.NoTradeText(trader), panel.ShownHeaders[0]);
+            Assert.AreEqual(trader.TrustReason, TradePanel.NoTradeText(trader), "The seam's sentence, verbatim.");
+            Assert.AreEqual(rival.name + " will not trade with us: we are at war.", trader.TrustReason);
+            Assert.IsTrue(panel.ShownHeaders[0].Split(new[] { " / " }, System.StringSplitOptions.None).Contains(expected.Reason),
+                "The screen says what the command refuses with, as its own line.");
             Assert.IsFalse(panel.Click(tile, "WoodLog", TradePanel.Move.Buy, 1), "No Buy at war.");
             foreach (string row in panel.ShownRows)
             {
