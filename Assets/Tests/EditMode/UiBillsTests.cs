@@ -54,7 +54,7 @@ namespace SimWorldHost.Tests
             foreach (DefOption r in recipes)
             {
                 Transform button = panel.GetComponentsInChildren<UiLever>(true).First(t => t.name == "Queue " + r.DefName).transform;
-                Assert.AreEqual("Queue: " + r.Label, button.GetComponentInChildren<UnityEngine.UI.Text>(true).text);
+                Assert.AreEqual(r.Label, button.GetComponentInChildren<UnityEngine.UI.Text>(true).text);
             }
         }
 
@@ -131,8 +131,9 @@ namespace SimWorldHost.Tests
 
                 inspector.Render(MapViewSnapshot.Capture(), cell.x, cell.z);
                 BillView read = MapViewSnapshot.CaptureLevers().Benches.Single(b => b.ThingId == stove.thingIDNumber).Bills.Single();
-                CollectionAssert.AreEqual(new[] { BenchBillsPanel.Describe(read) + "  ·  Suspend" }, panel.ShownBills(),
+                CollectionAssert.AreEqual(new[] { BenchBillsPanel.Describe(read) }, panel.ShownBills(),
                     "One row for the one real bill, read back from the core.");
+                CollectionAssert.AreEqual(new[] { "Suspend" }, panel.ShownToggles());
                 StringAssert.StartsWith(DefLabels.LabelOf("CookMealFine"), panel.ShownBills()[0], "The recipe's label, not its defName.");
 
                 MapCommandResult suspended = ClickNamed(panel, "Bill 0");
@@ -141,6 +142,7 @@ namespace SimWorldHost.Tests
                 Assert.AreEqual(suspended.Reason, panel.ShownFeedback);
                 inspector.Render(MapViewSnapshot.Capture(), cell.x, cell.z);
                 StringAssert.Contains("suspended", panel.ShownBills()[0], "The row reads the suspension back.");
+                CollectionAssert.AreEqual(new[] { "Resume" }, panel.ShownToggles());
 
                 MapCommandResult resumed = ClickNamed(panel, "Bill 0");
                 Assert.AreEqual(MapCommandOutcome.Done, resumed.Outcome, resumed.Reason);

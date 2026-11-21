@@ -27,7 +27,10 @@ namespace SimWorldHost.UI
         private const float ButtonHeight = 24f;
 
         private readonly Dictionary<string, Button> _recipeButtons = new Dictionary<string, Button>();
-        private readonly List<Button> _billRows = new List<Button>();
+        private const float ToggleWidth = 76f;
+
+        private readonly List<(GameObject row, Text text, Button toggle, Text verb)> _billRows =
+            new List<(GameObject, Text, Button, Text)>();
 
         private Text _title;
         private Text _feedback;
@@ -56,13 +59,24 @@ namespace SimWorldHost.UI
             return shown;
         }
 
-        /// <summary>The text of each bill row on screen, in queue order.</summary>
+        /// <summary>The words of each bill row on screen, in queue order (<see cref="Describe"/>).</summary>
         public List<string> ShownBills()
         {
             var shown = new List<string>();
-            foreach (Button row in _billRows)
+            foreach (var r in _billRows)
             {
-                if (row.gameObject.activeSelf) shown.Add(row.GetComponentInChildren<Text>().text);
+                if (r.row.activeSelf) shown.Add(r.text.text);
+            }
+            return shown;
+        }
+
+        /// <summary>The verb on each bill row's button, "Suspend" or "Resume", in queue order.</summary>
+        public List<string> ShownToggles()
+        {
+            var shown = new List<string>();
+            foreach (var r in _billRows)
+            {
+                if (r.row.activeSelf) shown.Add(r.verb.text);
             }
             return shown;
         }
@@ -77,6 +91,7 @@ namespace SimWorldHost.UI
 
             RectTransform queue = UiStyle.CreateRect("Queue", transform);
             UiStyle.AddVerticalStack(queue.gameObject, 0f, 2f);
+            UiStyle.CreateText("QueueHeader", queue, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Italic).text = "Queue a bill:";
             foreach (BenchRecipes bench in LeverCatalogue.BillGivers())
             {
                 foreach (DefOption recipe in bench.Recipes)
@@ -84,7 +99,7 @@ namespace SimWorldHost.UI
                     if (_recipeButtons.ContainsKey(recipe.DefName)) continue;
                     string captured = recipe.DefName;
                     Button b = UiStyle.CreateButton("Queue " + recipe.DefName, queue, UiStyle.Thatch, UiStyle.TimberDark, out Text label);
-                    label.text = "Queue: " + recipe.Label;
+                    label.text = recipe.Label;
                     label.fontSize = UiStyle.SmallSize;
                     UiStyle.Size(b.gameObject, -1f, ButtonHeight);
                     UiLever.Tag(b, Lever.QueueBill);
@@ -144,20 +159,22 @@ namespace SimWorldHost.UI
             {
                 if (!_recipeButtons.TryGetValue(r.DefName, out Button b)) continue;
                 b.gameObject.SetActive(true);
-                b.GetComponentInChildren<Text>().text = "Queue: " + r.Label + (r.Researched ? "" : " (not researched)");
+                b.GetComponentInChildren<Text>().text = r.Label + (r.Researched ? "" : " (unresearched)");
             }
 
             while (_billRows.Count < bench.Bills.Count) AddBillRow();
             for (int i = 0; i < _billRows.Count; i++)
             {
+                var r = _billRows[i];
                 bool used = i < bench.Bills.Count;
-                _billRows[i].gameObject.SetActive(used);
+                r.row.SetActive(used);
                 if (!used) continue;
                 BillView bill = bench.Bills[i];
-                Text label = _billRows[i].GetComponentInChildren<Text>();
-                label.text = Describe(bill) + (bill.Suspended ? "  ·  Resume" : "  ·  Suspend");
-                label.color = bill.Suspended ? UiStyle.Plaster : UiStyle.TimberDark;
-                _billRows[i].GetComponent<Image>().color = bill.Suspended ? UiStyle.Plank : UiStyle.Thatch;
+                r.text.text = Describe(bill);
+                r.text.color = bill.Suspended ? UiStyle.MutedInk : UiStyle.Ink;
+                r.verb.text = bill.Suspended ? "Resume" : "Suspend";
+                r.verb.color = bill.Suspended ? UiStyle.TimberDark : UiStyle.Plaster;
+                ((Image)r.toggle.targetGraphic).color = bill.Suspended ? UiStyle.Thatch : UiStyle.Plank;
             }
             _noBills.gameObject.SetActive(bench.Bills.Count == 0);
         }
@@ -201,22 +218,30 @@ namespace SimWorldHost.UI
             return result;
         }
 
-        /// <summary>A row for the next bill index; a click flips that bill's suspension as last read.</summary>
+        /// <summary>A row for the next bill index: the bill in words, and a button that flips that bill's
+        /// suspension as last read.</summary>
         private void AddBillRow()
         {
             int index = _billRows.Count;
-            Button b = UiStyle.CreateButton("Bill " + index.ToString(CultureInfo.InvariantCulture), _bills,
-                UiStyle.Thatch, UiStyle.TimberDark, out Text label);
-            label.fontSize = UiStyle.SmallSize;
-            label.alignment = TextAnchor.MiddleLeft;
-            UiStyle.Size(b.gameObject, -1f, ButtonHeight);
+            string number = index.ToString(CultureInfo.InvariantCulture);
+            RectTransform row = UiStyle.CreateRect("BillRow " + number, _bills);
+            UiStyle.AddHorizontalRun(row.gameObject, 0f, UiStyle.Spacing);
+            UiStyle.Size(row.gameObject, -1f, ButtonHeight + 4f);
+
+            Text text = UiStyle.CreateText("Bill", row, UiStyle.SmallSize, UiStyle.Ink);
+            text.alignment = TextAnchor.MiddleLeft;
+            UiStyle.Size(text.gameObject, -1f, ButtonHeight + 4f).flexibleWidth = 1f;
+
+            Button b = UiStyle.CreateButton("Bill " + number, row, UiStyle.Plank, UiStyle.Plaster, out Text verb);
+            verb.fontSize = UiStyle.SmallSize;
+            UiStyle.Size(b.gameObject, ToggleWidth, ButtonHeight);
             UiLever.Tag(b, Lever.SetBillSuspended);
             b.onClick.AddListener(() =>
             {
                 if (_bench == null || index >= _bench.Bills.Count) return;
                 SetSuspended(_bench.Bills[index].Index, !_bench.Bills[index].Suspended);
             });
-            _billRows.Add(b);
+            _billRows.Add((row.gameObject, text, b, verb));
         }
     }
 }
