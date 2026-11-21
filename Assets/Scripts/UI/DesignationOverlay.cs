@@ -23,7 +23,7 @@ namespace SimWorldHost.UI
         public const float MarkerHeight = 1.35f;
 
         /// <summary>The marker's width in cells.</summary>
-        public const float MarkerSize = 0.45f;
+        public const float MarkerSize = 0.65f;
 
         public const int PollEveryFrames = 10;
 
