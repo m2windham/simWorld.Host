@@ -83,6 +83,7 @@ namespace SimWorldHost
         private bool _snowLaid;
         private bool _blizzard;
         private bool _populated;   // -framecost-populated: restart once with rivals at time zero, as verify's populated scenario
+        private bool _caravan;     // -framecost-caravan: land one rival caravan at the focused settlement, for a Trade capture
         private const int SyntheticSnowVersion = int.MinValue;   // never a version the core hands out
         private const float BlizzardMeanTemperature = -30f;
         private string _snowAtPause = "";
@@ -152,6 +153,7 @@ namespace SimWorldHost
             probe._snow = System.Array.IndexOf(args, "-framecost-snow") >= 0;
             probe._blizzard = System.Array.IndexOf(args, "-framecost-blizzard") >= 0;
             probe._populated = System.Array.IndexOf(args, "-framecost-populated") >= 0;
+            probe._caravan = System.Array.IndexOf(args, "-framecost-caravan") >= 0;
             int tb = System.Array.IndexOf(args, "-framecost-tabs");
             if (tb >= 0 && tb + 1 < args.Length)
             {
@@ -194,6 +196,32 @@ namespace SimWorldHost
             _report.AppendLine("| -: | -: | -: | -: | -: | -: | -: | -: |");
         }
 
+        /// <summary>Probe only, never a game path: lands one caravan of the first civilization that is not ours
+        /// at the focused settlement through <c>Economy.TraderArrival.Land</c>, as the Trade tests do, so a capture
+        /// can show a caravan at tick zero (none arrive on their own that early).</summary>
+        private void LandCaravan()
+        {
+            int? tile = SimWorld.God.View.GodViewSnapshot.Capture().FocusedSettlementTile;
+            if (!tile.HasValue) return;
+            _caravan = false;
+            SimWorld.World.Settlement host = SimWorld.God.AttentionManager.SettlementAt(tile.Value);
+            SimWorld.Factions.Faction player = SimWorld.Sim.Find.FactionManager.OfPlayer;
+            SimWorld.Factions.Faction rival = null;
+            foreach (SimWorld.Factions.Faction f in SimWorld.Sim.Find.FactionManager.AllFactionsListForReading)
+            {
+                if (f != player && !f.defeated && !f.def.permanentEnemy) { rival = f; break; }
+            }
+            var stock = new List<(SimWorld.Defs.ThingDef, int)>
+            {
+                (SimWorld.Defs.DefDatabase<SimWorld.Defs.ThingDef>.GetNamed("WoodLog"), 40),
+                (SimWorld.Defs.DefDatabase<SimWorld.Defs.ThingDef>.GetNamed("Silver"), 600),
+            };
+            var caravan = SimWorld.Economy.TraderArrival.Land(host,
+                SimWorld.Defs.DefDatabase<SimWorld.Economy.TraderKindDef>.GetNamed("Caravan_Tribal_BulkGoods"), rival, stock,
+                new SimWorld.Sim.RandomStream(4242));
+            Debug.Log("FrameCostProbe: landed a caravan of " + (rival?.name ?? "no civilization") + " at " + host?.name + ": " + (caravan != null));
+        }
+
         private void LateUpdate()
         {
             if (_renderer == null) _renderer = FindAnyObjectByType<MapRenderer>();
@@ -205,6 +233,7 @@ namespace SimWorldHost
                 _harness.SoloStart = false;
                 _harness.StartGame();
             }
+            if (_caravan && _harness != null && !_populated) LandCaravan();
             if (_renderer == null || _cam == null || _harness == null || !_renderer.HasScene) return;
             if (_snow)
             {
