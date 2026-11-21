@@ -52,8 +52,17 @@ namespace SimWorldHost.Tests
             foreach (OrderableJob job in jobs)
             {
                 UiLever tag = panel.GetComponentsInChildren<UiLever>(true).First(t => t.name == "Order " + job.DefName);
-                Assert.AreEqual(job.Label, tag.GetComponentInChildren<UnityEngine.UI.Text>(true).text);
+                Assert.AreEqual(OrdersPanel.JobLabel(job.DefName), tag.GetComponentInChildren<UnityEngine.UI.Text>(true).text);
+                Assert.IsTrue(job.Label == job.DefName || OrdersPanel.JobLabel(job.DefName) == job.Label,
+                    "A labelled job shows its content label.");
             }
+        }
+
+        [TestCase("TendPatient", "Tend patient")]
+        [TestCase("Goto", "Goto")]
+        public void AJobWithNoLabelHasItsWordsSpacedOut(string defName, string shown)
+        {
+            Assert.AreEqual(DefLabels.LabelOf(defName) == defName ? shown : DefLabels.LabelOf(defName), OrdersPanel.JobLabel(defName));
         }
 
         [Test]
@@ -141,7 +150,7 @@ namespace SimWorldHost.Tests
                 shell.RefreshInspector();
                 Assert.AreEqual(citizen.ThingId, orders.Subject, "The citizen stays picked after walking off the cell.");
                 Assert.IsNotEmpty(orders.ShownDoing, "What they are doing, from the roster, is on screen.");
-                Assert.AreEqual("On your order: " + DefLabels.LabelOf("Goto") + ".", orders.ShownStatus,
+                Assert.AreEqual("On your order: " + OrdersPanel.JobLabel("Goto") + ".", orders.ShownStatus,
                     "The core says the job is the player's order.");
                 Assert.IsTrue(orders.OffersCancel);
 

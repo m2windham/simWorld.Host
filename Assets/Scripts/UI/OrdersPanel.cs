@@ -100,15 +100,16 @@ namespace SimWorldHost.UI
             RectTransform grid = UiStyle.CreateRect("Orders", inner);
             var layout = grid.gameObject.AddComponent<GridLayoutGroup>();
             layout.spacing = new Vector2(UiStyle.Spacing, UiStyle.Spacing);
-            layout.cellSize = new Vector2((CellInspector.Width - 2f * UiStyle.TrimWidth - 2f * UiStyle.Padding - 2f * UiStyle.Spacing) / 3f, ButtonHeight);
+            // Two to a row: the catalogue's labels ("Tend patient") are wider than a third of the panel.
+            layout.cellSize = new Vector2((CellInspector.Width - 2f * UiStyle.TrimWidth - 2f * UiStyle.Padding - UiStyle.Spacing) / 2f, ButtonHeight);
             layout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-            layout.constraintCount = 3;
+            layout.constraintCount = 2;
             IReadOnlyList<OrderableJob> jobs = LeverCatalogue.OrderableJobs();
             for (int i = 0; i < jobs.Count; i++)
             {
                 int captured = i;
                 Button b = UiStyle.CreateButton("Order " + jobs[i].DefName, grid, UiStyle.Thatch, UiStyle.TimberDark, out Text label);
-                label.text = jobs[i].Label;
+                label.text = JobLabel(jobs[i].DefName);
                 label.fontSize = UiStyle.SmallSize;
                 UiLever.Tag(b, Lever.OrderJob);
                 b.onClick.AddListener(() => Arm(captured));
@@ -183,7 +184,7 @@ namespace SimWorldHost.UI
             }
             _armed = kindIndex;
             _prompt.gameObject.SetActive(true);
-            _prompt.text = _buttons[kindIndex].job.Label + ": click " + _buttons[kindIndex].job.TargetHint
+            _prompt.text = JobLabel(_buttons[kindIndex].job.DefName) + ": click " + _buttons[kindIndex].job.TargetHint
                 + ". Right click or Esc stops.";
             RenderButtons();
         }
@@ -217,7 +218,7 @@ namespace SimWorldHost.UI
                 int? target = TargetAt(snapshot, x, z, _subject);
                 if (!target.HasValue)
                 {
-                    _prompt.text = job.Label + ": nothing there at "
+                    _prompt.text = JobLabel(job.DefName) + ": nothing there at "
                         + x.ToString(CultureInfo.InvariantCulture) + ", " + z.ToString(CultureInfo.InvariantCulture)
                         + ". Click " + job.TargetHint + ".";
                     return null;
@@ -260,12 +261,35 @@ namespace SimWorldHost.UI
             return null;
         }
 
+        /// <summary>A job's name for the player: its content label (<see cref="DefLabels.LabelOf"/>), or, for a
+        /// JobDef that carries no label in content (most do not), its defName with its words spaced out
+        /// ("TendPatient" reads "Tend patient").</summary>
+        public static string JobLabel(string jobDefName)
+        {
+            string label = DefLabels.LabelOf(jobDefName);
+            if (label != jobDefName || string.IsNullOrEmpty(label)) return label;
+            var spaced = new System.Text.StringBuilder(label.Length + 4);
+            for (int i = 0; i < label.Length; i++)
+            {
+                char c = label[i];
+                if (i > 0 && char.IsUpper(c) && char.IsLower(label[i - 1]))
+                {
+                    spaced.Append(' ').Append(char.ToLowerInvariant(c));
+                }
+                else
+                {
+                    spaced.Append(c);
+                }
+            }
+            return spaced.ToString();
+        }
+
         /// <summary>The status line for one citizen's order state, from <see cref="CitizenOrdersView"/>.</summary>
         public static string StatusOf(CitizenOrdersView state)
         {
             if (state == null || !state.HasOrders) return "On their own work.";
             string text = state.OnPlayerOrder
-                ? "On your order: " + DefLabels.LabelOf(state.CurrentJobDefName)
+                ? "On your order: " + JobLabel(state.CurrentJobDefName)
                 : "Not yet on your order";
             if (state.QueuedOrders > 0) text += ", " + state.QueuedOrders.ToString(CultureInfo.InvariantCulture) + " more queued";
             return text + ".";
