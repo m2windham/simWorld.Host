@@ -43,21 +43,18 @@ namespace SimWorldHost.Tests
         }
 
         [Test]
-        public void TheBenchTableIsEveryBillGiverInContentWithItsOwnRecipes()
+        public void TheRecipeButtonsAreTheCataloguesRecipesWithTheirLabels()
         {
-            var billGivers = DefDatabase<ThingDef>.AllDefs
-                .Where(d => d.comps != null && d.comps.Any(c => c is CompProperties_BillGiver))
-                .Select(d => d.defName)
-                .OrderBy(n => n, StringComparer.Ordinal)
-                .ToList();
-            CollectionAssert.AreEqual(billGivers, BenchBillsPanel.BenchRecipes.Keys.OrderBy(n => n, StringComparer.Ordinal).ToList(),
-                "Every bench with a bill-giver comp, and nothing else.");
+            BenchBillsPanel panel = NewComponent<BenchBillsPanel>();
+            panel.Build();
 
-            foreach (KeyValuePair<string, string[]> pair in BenchBillsPanel.BenchRecipes)
+            List<DefOption> recipes = LeverCatalogue.BillGivers().SelectMany(b => b.Recipes)
+                .GroupBy(r => r.DefName).Select(g => g.First()).ToList();
+            Assert.IsNotEmpty(recipes, "Precondition: content has bill-giving benches.");
+            foreach (DefOption r in recipes)
             {
-                ThingDef bench = DefDatabase<ThingDef>.GetNamed(pair.Key);
-                CollectionAssert.AreEquivalent(bench.AllRecipes.Select(r => r.defName).ToList(), pair.Value,
-                    $"{pair.Key}'s recipes are its recipeUsers in content.");
+                Transform button = panel.GetComponentsInChildren<UiLever>(true).First(t => t.name == "Queue " + r.DefName).transform;
+                Assert.AreEqual("Queue: " + r.Label, button.GetComponentInChildren<UnityEngine.UI.Text>(true).text);
             }
         }
 
@@ -78,8 +75,8 @@ namespace SimWorldHost.Tests
                 Assert.AreEqual(typeof(MapCommands), type);
                 Assert.IsNotEmpty(type.GetMember(member, BindingFlags.Public | BindingFlags.Static), $"MapCommands.{member} does not exist.");
             }
-            int recipes = BenchBillsPanel.BenchRecipes.Values.SelectMany(r => r).Distinct().Count();
-            Assert.AreEqual(recipes + 2 * BenchBillsPanel.BillSlots, buttons);
+            int recipes = LeverCatalogue.BillGivers().SelectMany(b => b.Recipes).Select(r => r.DefName).Distinct().Count();
+            Assert.AreEqual(recipes, buttons, "One Queue button per recipe; bill rows appear only for real bills.");
         }
 
         [Test]
@@ -115,12 +112,14 @@ namespace SimWorldHost.Tests
                 BillStack bills = stove.GetComp<CompBillGiver>().BillStack;
                 Assert.AreEqual(0, bills.Count, "Precondition: a new stove has no bills.");
 
+                LeverReads.Invalidate();
                 CellInspector inspector = NewComponent<CellInspector>();
                 inspector.Render(MapViewSnapshot.Capture(), cell.x, cell.z);
                 BenchBillsPanel panel = inspector.Bills;
                 Assert.IsTrue(panel.gameObject.activeSelf, "A built bench on the cell shows its bills.");
                 Assert.AreEqual("FueledStove", panel.ShownBench);
-                CollectionAssert.AreEqual(BenchBillsPanel.BenchRecipes["FueledStove"], panel.ShownRecipes());
+                CollectionAssert.AreEqual(LeverCatalogue.RecipesOf("FueledStove").Select(r => r.DefName).ToList(), panel.ShownRecipes());
+                Assert.IsEmpty(panel.ShownBills(), "A new stove has no bill rows.");
 
                 MapCommandResult queued = ClickNamed(panel, "Queue CookMealFine");
                 Assert.AreEqual(MapCommandOutcome.Done, queued.Outcome, queued.Reason);
@@ -130,16 +129,26 @@ namespace SimWorldHost.Tests
                 Assert.AreEqual("CookMealFine", bill.recipe.defName);
                 Assert.AreEqual(BillRepeatMode.Forever, bill.repeatMode);
 
-                MapCommandResult suspended = ClickNamed(panel, "Suspend 0");
-                Assert.AreEqual(MapCommandOutcome.Done, suspended.Outcome, suspended.Reason);
-                Assert.IsTrue(bill.suspended, "Suspend 0 reached the stove's first bill.");
-                Assert.AreEqual(suspended.Reason, panel.ShownFeedback);
+                inspector.Render(MapViewSnapshot.Capture(), cell.x, cell.z);
+                BillView read = MapViewSnapshot.CaptureLevers().Benches.Single(b => b.ThingId == stove.thingIDNumber).Bills.Single();
+                CollectionAssert.AreEqual(new[] { BenchBillsPanel.Describe(read) + "  ·  Suspend" }, panel.ShownBills(),
+                    "One row for the one real bill, read back from the core.");
+                StringAssert.StartsWith(DefLabels.LabelOf("CookMealFine"), panel.ShownBills()[0], "The recipe's label, not its defName.");
 
-                MapCommandResult resumed = ClickNamed(panel, "Resume 0");
+                MapCommandResult suspended = ClickNamed(panel, "Bill 0");
+                Assert.AreEqual(MapCommandOutcome.Done, suspended.Outcome, suspended.Reason);
+                Assert.IsTrue(bill.suspended, "The row reached the stove's own bill.");
+                Assert.AreEqual(suspended.Reason, panel.ShownFeedback);
+                inspector.Render(MapViewSnapshot.Capture(), cell.x, cell.z);
+                StringAssert.Contains("suspended", panel.ShownBills()[0], "The row reads the suspension back.");
+
+                MapCommandResult resumed = ClickNamed(panel, "Bill 0");
                 Assert.AreEqual(MapCommandOutcome.Done, resumed.Outcome, resumed.Reason);
                 Assert.IsFalse(bill.suspended);
+                inspector.Render(MapViewSnapshot.Capture(), cell.x, cell.z);
+                StringAssert.DoesNotContain("suspended", panel.ShownBills()[0]);
 
-                MapCommandResult none = ClickNamed(panel, "Suspend 2");
+                MapCommandResult none = panel.SetSuspended(2, true);
                 Assert.AreEqual(MapCommandOutcome.Refused, none.Outcome, "Bill 2 does not exist.");
                 Assert.AreEqual(none.Reason, panel.ShownFeedback, "The refusal, verbatim.");
 

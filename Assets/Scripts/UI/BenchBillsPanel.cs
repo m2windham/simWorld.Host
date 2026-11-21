@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Globalization;
+using SimWorld.Crafting;
 using SimWorld.Defs;
 using SimWorld.Map;
 using SimWorld.Map.View;
@@ -14,47 +15,28 @@ namespace SimWorldHost.UI
     /// <see cref="MapCommands"/>: <see cref="MapCommands.QueueBill"/> and <see cref="MapCommands.SetBillSuspended"/>,
     /// each result's <see cref="MapCommandResult.Reason"/> shown verbatim.
     ///
-    /// <para/><b>Why the recipe lists are fixed.</b> The seam names no bench's recipes and the host may not walk
-    /// the <c>DefDatabase</c> (the same reason <see cref="BuildPanel.Buildables"/> is fixed). So
-    /// <see cref="BenchRecipes"/> is the content's own <c>recipeUsers</c>, bench by bench, for every bench that
-    /// carries <c>CompProperties_BillGiver</c>; an EditMode test checks each pair against content. Nothing is
-    /// greyed out for research or ingredients: <c>QueueBill</c> never refuses those, and a bill for something
-    /// nobody can make yet is the player's call.
-    ///
-    /// <para/><b>Why bills are numbered, not named.</b> <see cref="MapViewSnapshot"/> carries no bill list, so
-    /// the panel cannot say which bill is which, nor whether one is suspended (REQ-004 asks for it). The core
-    /// numbers a bench's bills from 0 in queue order, and the settlement's own initiatives queue bills too, so
-    /// the first bill is often not the player's. The panel offers Suspend and Resume for the first
-    /// <see cref="BillSlots"/> numbers and lets the core's reply say what happened, or that there is no such
-    /// bill. A blind control, honestly labelled, until the read lands.
+    /// <para/>What the bench runs comes from the core: the recipe buttons are <see cref="LeverCatalogue.BillGivers"/>
+    /// (one per distinct recipe, shown when the bench offers it), and each bill on the bench is one row from
+    /// <see cref="SettlementLevers.Benches"/>, read through <see cref="LeverReads"/> and again after every command.
+    /// A row says what the bill makes, how it repeats, and whether it is suspended or paused; clicking it flips
+    /// the suspension of that very bill. Nothing is greyed out for research: <c>QueueBill</c> never refuses an
+    /// unresearched recipe, so the panel only says so and leaves the call to the player.
     /// </summary>
     public sealed class BenchBillsPanel : MonoBehaviour
     {
-        /// <summary>How many bill numbers get a Suspend/Resume pair.</summary>
-        public const int BillSlots = 3;
-
         private const float ButtonHeight = 24f;
 
-        /// <summary>Every bill-giving bench in content and the recipes that name it in <c>recipeUsers</c>.
-        /// <c>TableButcher</c> is absent on purpose: it carries no bill-giver comp, so the core refuses any bill
-        /// there.</summary>
-        public static readonly IReadOnlyDictionary<string, string[]> BenchRecipes = new Dictionary<string, string[]>
-        {
-            { "FueledStove", new[] { "CookMealSimple", "CookMealFine", "CookMealLavish", "MakePemmican" } },
-            { "TableStonecutter", new[] { "Make_Blocks_Sandstone", "Make_Blocks_Granite", "Make_Blocks_Limestone" } },
-            { "Smithy", new[] { "Make_MeleeWeapon_Knife" } },
-            { "TableTailor", new[] { "Make_Apparel_Shirt" } },
-        };
-
-        private readonly Dictionary<string, GameObject> _recipeButtons = new Dictionary<string, GameObject>();
+        private readonly Dictionary<string, Button> _recipeButtons = new Dictionary<string, Button>();
+        private readonly List<Button> _billRows = new List<Button>();
 
         private Text _title;
         private Text _feedback;
-        private string _bench;
-        private IntVec3 _benchCell;
+        private Text _noBills;
+        private RectTransform _bills;
+        private BenchView _bench;
 
         /// <summary>The bench defName shown, or null when the panel is hidden.</summary>
-        public string ShownBench => gameObject.activeSelf ? _bench : null;
+        public string ShownBench => gameObject.activeSelf && _bench != null ? _bench.DefName : null;
 
         /// <summary>The last command's reason as shown, or null when none is.</summary>
         public string ShownFeedback => _feedback != null && _feedback.gameObject.activeSelf ? _feedback.text : null;
@@ -62,14 +44,25 @@ namespace SimWorldHost.UI
         /// <summary>The last command's result, or null before any.</summary>
         public MapCommandResult LastResult { get; private set; }
 
-        /// <summary>The recipe defNames with a Queue button on screen, in order.</summary>
+        /// <summary>The recipe defNames with a Queue button on screen, in the bench's order.</summary>
         public List<string> ShownRecipes()
         {
             var shown = new List<string>();
-            if (_bench == null || !BenchRecipes.TryGetValue(_bench, out string[] recipes)) return shown;
-            foreach (string r in recipes)
+            if (_bench == null) return shown;
+            foreach (RecipeOption r in _bench.Recipes)
             {
-                if (_recipeButtons.TryGetValue(r, out GameObject b) && b.activeSelf) shown.Add(r);
+                if (_recipeButtons.TryGetValue(r.DefName, out Button b) && b.gameObject.activeSelf) shown.Add(r.DefName);
+            }
+            return shown;
+        }
+
+        /// <summary>The text of each bill row on screen, in queue order.</summary>
+        public List<string> ShownBills()
+        {
+            var shown = new List<string>();
+            foreach (Button row in _billRows)
+            {
+                if (row.gameObject.activeSelf) shown.Add(row.GetComponentInChildren<Text>().text);
             }
             return shown;
         }
@@ -84,68 +77,56 @@ namespace SimWorldHost.UI
 
             RectTransform queue = UiStyle.CreateRect("Queue", transform);
             UiStyle.AddVerticalStack(queue.gameObject, 0f, 2f);
-            var seen = new HashSet<string>();
-            foreach (string[] recipes in BenchRecipes.Values)
+            foreach (BenchRecipes bench in LeverCatalogue.BillGivers())
             {
-                foreach (string recipe in recipes)
+                foreach (DefOption recipe in bench.Recipes)
                 {
-                    if (!seen.Add(recipe)) continue;
-                    string captured = recipe;
-                    Button b = UiStyle.CreateButton("Queue " + recipe, queue, UiStyle.Thatch, UiStyle.TimberDark, out Text label);
-                    label.text = "Queue: " + BuildPanel.LabelFor(recipe);
+                    if (_recipeButtons.ContainsKey(recipe.DefName)) continue;
+                    string captured = recipe.DefName;
+                    Button b = UiStyle.CreateButton("Queue " + recipe.DefName, queue, UiStyle.Thatch, UiStyle.TimberDark, out Text label);
+                    label.text = "Queue: " + recipe.Label;
                     label.fontSize = UiStyle.SmallSize;
                     UiStyle.Size(b.gameObject, -1f, ButtonHeight);
                     UiLever.Tag(b, Lever.QueueBill);
                     b.onClick.AddListener(() => Queue(captured));
-                    _recipeButtons.Add(recipe, b.gameObject);
+                    _recipeButtons.Add(recipe.DefName, b);
                 }
             }
 
-            Text note = UiStyle.CreateText("BillsNote", transform, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Italic);
-            note.text = "Bills are numbered from 0 in queue order; the seam does not list them yet.";
-
-            RectTransform slots = UiStyle.CreateRect("Suspend", transform);
-            var grid = slots.gameObject.AddComponent<GridLayoutGroup>();
-            grid.spacing = new Vector2(UiStyle.Spacing, UiStyle.Spacing);
-            grid.cellSize = new Vector2((CellInspector.Width - 2f * UiStyle.TrimWidth - 2f * UiStyle.Padding - UiStyle.Spacing) * 0.5f, ButtonHeight);
-            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-            grid.constraintCount = 2;
-            for (int i = 0; i < BillSlots; i++)
-            {
-                AddSuspendButton(slots, i, true);
-                AddSuspendButton(slots, i, false);
-            }
+            _bills = UiStyle.CreateRect("BillRows", transform);
+            UiStyle.AddVerticalStack(_bills.gameObject, 0f, 2f);
+            _noBills = UiStyle.CreateText("NoBills", _bills, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Italic);
+            _noBills.text = "No bills on this bench.";
 
             _feedback = UiStyle.CreateText("Feedback", transform, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Italic);
             _feedback.gameObject.SetActive(false);
         }
 
-        /// <summary>The built bill-giving bench whose footprint covers (<paramref name="x"/>, <paramref name="z"/>),
-        /// or null. Only a <see cref="ThingCategory.Building"/>: a Blueprint or Frame carries its own defName and
-        /// takes no bills.</summary>
-        public static bool TryBenchAt(MapViewSnapshot s, int x, int z, out ThingView bench)
+        /// <summary>The bench in <paramref name="levers"/> whose footprint covers (<paramref name="x"/>,
+        /// <paramref name="z"/>), matched through the snapshot's built thing on that cell, or null.</summary>
+        public static BenchView BenchAt(MapViewSnapshot s, SettlementLevers levers, int x, int z)
         {
-            bench = default;
-            if (!s.HasMap) return false;
+            if (!s.HasMap || !levers.HasMap || levers.Benches.Count == 0) return null;
             foreach (ThingView t in s.AllThings())
             {
-                if (t.Category == ThingCategory.Building && BenchRecipes.ContainsKey(t.DefName)
-                    && x >= t.OccupiedMin.x && x < t.OccupiedMin.x + t.OccupiedSize.x
-                    && z >= t.OccupiedMin.z && z < t.OccupiedMin.z + t.OccupiedSize.z)
+                if (t.Category != ThingCategory.Building
+                    || x < t.OccupiedMin.x || x >= t.OccupiedMin.x + t.OccupiedSize.x
+                    || z < t.OccupiedMin.z || z >= t.OccupiedMin.z + t.OccupiedSize.z) continue;
+                foreach (BenchView b in levers.Benches)
                 {
-                    bench = t;
-                    return true;
+                    if (b.ThingId == t.ThingId) return b;
                 }
             }
-            return false;
+            return null;
         }
 
-        /// <summary>Shows the bills controls for the bench on the cell, or hides the panel when there is none.
-        /// A reason stays on screen only while the same bench is shown.</summary>
+        /// <summary>Shows the bills of the bench on the cell, or hides the panel when there is none. A reason
+        /// stays on screen only while the same bench is shown.</summary>
         public void Render(MapViewSnapshot snapshot, int x, int z)
         {
             Build();
-            if (!TryBenchAt(snapshot, x, z, out ThingView bench))
+            BenchView bench = BenchAt(snapshot, LeverReads.For(snapshot), x, z);
+            if (bench == null)
             {
                 _bench = null;
                 _feedback.gameObject.SetActive(false);
@@ -153,45 +134,89 @@ namespace SimWorldHost.UI
                 return;
             }
 
-            if (bench.DefName != _bench || bench.Position != _benchCell) _feedback.gameObject.SetActive(false);
-            _bench = bench.DefName;
-            _benchCell = bench.Position;
+            if (_bench == null || bench.ThingId != _bench.ThingId) _feedback.gameObject.SetActive(false);
+            _bench = bench;
             gameObject.SetActive(true);
-            _title.text = "Bills: " + BuildPanel.LabelFor(_bench);
+            _title.text = "Bills: " + bench.Label;
 
-            string[] recipes = BenchRecipes[_bench];
-            foreach (KeyValuePair<string, GameObject> pair in _recipeButtons)
+            foreach (Button b in _recipeButtons.Values) b.gameObject.SetActive(false);
+            foreach (RecipeOption r in bench.Recipes)
             {
-                pair.Value.SetActive(System.Array.IndexOf(recipes, pair.Key) >= 0);
+                if (!_recipeButtons.TryGetValue(r.DefName, out Button b)) continue;
+                b.gameObject.SetActive(true);
+                b.GetComponentInChildren<Text>().text = "Queue: " + r.Label + (r.Researched ? "" : " (not researched)");
             }
+
+            while (_billRows.Count < bench.Bills.Count) AddBillRow();
+            for (int i = 0; i < _billRows.Count; i++)
+            {
+                bool used = i < bench.Bills.Count;
+                _billRows[i].gameObject.SetActive(used);
+                if (!used) continue;
+                BillView bill = bench.Bills[i];
+                Text label = _billRows[i].GetComponentInChildren<Text>();
+                label.text = Describe(bill) + (bill.Suspended ? "  ·  Resume" : "  ·  Suspend");
+                label.color = bill.Suspended ? UiStyle.Plaster : UiStyle.TimberDark;
+                _billRows[i].GetComponent<Image>().color = bill.Suspended ? UiStyle.Plank : UiStyle.Thatch;
+            }
+            _noBills.gameObject.SetActive(bench.Bills.Count == 0);
+        }
+
+        /// <summary>One bill in words: what it makes, how it repeats, and whether it is held.</summary>
+        public static string Describe(BillView bill)
+        {
+            string text = bill.RecipeLabel;
+            switch (bill.RepeatMode)
+            {
+                case BillRepeatMode.Forever:
+                    text += ", forever";
+                    break;
+                case BillRepeatMode.RepeatCount:
+                    text += ", " + (bill.RepeatCountLeft ?? 0).ToString(CultureInfo.InvariantCulture) + " more";
+                    break;
+                case BillRepeatMode.TargetCount:
+                    text += ", until " + (bill.TargetCount ?? 0).ToString(CultureInfo.InvariantCulture) + " in stock";
+                    break;
+            }
+            if (bill.Suspended) text += ", suspended";
+            if (bill.Paused) text += ", paused (target met)";
+            return text;
         }
 
         /// <summary><see cref="MapCommands.QueueBill"/> at the bench shown, its reason verbatim.</summary>
-        public MapCommandResult Queue(string recipeDefName) => Show(MapCommands.QueueBill(_benchCell, recipeDefName));
+        public MapCommandResult Queue(string recipeDefName) => Show(MapCommands.QueueBill(_bench.Position, recipeDefName));
 
         /// <summary><see cref="MapCommands.SetBillSuspended"/> for bill <paramref name="billIndex"/>, its reason
         /// verbatim.</summary>
         public MapCommandResult SetSuspended(int billIndex, bool suspended) =>
-            Show(MapCommands.SetBillSuspended(_benchCell, billIndex, suspended));
+            Show(MapCommands.SetBillSuspended(_bench.Position, billIndex, suspended));
 
         private MapCommandResult Show(MapCommandResult result)
         {
             LastResult = result;
+            LeverReads.Invalidate();
             _feedback.gameObject.SetActive(true);
             _feedback.text = result.Reason;
             _feedback.color = result.Changed ? UiStyle.Ink : UiStyle.RefusalInk;
             return result;
         }
 
-        private void AddSuspendButton(RectTransform parent, int index, bool suspend)
+        /// <summary>A row for the next bill index; a click flips that bill's suspension as last read.</summary>
+        private void AddBillRow()
         {
-            string text = (suspend ? "Suspend " : "Resume ") + index.ToString(CultureInfo.InvariantCulture);
-            Button b = UiStyle.CreateButton(text, parent, suspend ? UiStyle.Plank : UiStyle.Thatch,
-                suspend ? UiStyle.Plaster : UiStyle.TimberDark, out Text label);
-            label.text = text;
+            int index = _billRows.Count;
+            Button b = UiStyle.CreateButton("Bill " + index.ToString(CultureInfo.InvariantCulture), _bills,
+                UiStyle.Thatch, UiStyle.TimberDark, out Text label);
             label.fontSize = UiStyle.SmallSize;
+            label.alignment = TextAnchor.MiddleLeft;
+            UiStyle.Size(b.gameObject, -1f, ButtonHeight);
             UiLever.Tag(b, Lever.SetBillSuspended);
-            b.onClick.AddListener(() => SetSuspended(index, suspend));
+            b.onClick.AddListener(() =>
+            {
+                if (_bench == null || index >= _bench.Bills.Count) return;
+                SetSuspended(_bench.Bills[index].Index, !_bench.Bills[index].Suspended);
+            });
+            _billRows.Add(b);
         }
     }
 }
