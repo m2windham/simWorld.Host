@@ -6,6 +6,47 @@ zero, so do not plan from it. Plan from this file.
 
 _Updated 2026-10-07._
 
+## REQ 007 consumed, and the quest gate judges the path (2026-11-22, core `bc07a75`)
+
+The core's main tree is at integration `bc07a75`; REQ 007 landed at `97785c7` (`DwellingView`, `OutdoorTemperature`,
+`TemperatureAt`, `RoofView.IsEarthen`, `ThingView.SwitchedOn`/`FuelFraction`).
+
+- **Inspector** (`CellInspector`): on any cell of a house's plot, the rung as a heading ("Pit house"), "Household:"
+  the name or "vacant", "Under construction" while not `IsComplete`, "Beds: N of M built", and "Air: 19 °C inside,
+  22 °C outside" (or "open to the outdoors, N °C" on a finished house that is not closed; nothing while it is going
+  up). That replaces "Under this roof" on a house; a roofed block that is no house (the dormitory) keeps it, plus
+  "Room air" from `MapViewSnapshot.TemperatureAt` when the room is closed. Nothing under the open sky. Any thing
+  with a switch shows "Switched: on/off", any that burns fuel "Fuel: N%" or "out".
+- **Roofs**: earthen by `RoofView.IsEarthen` (`MapRenderer.EarthenRoofSwatch` "moss"); the host no longer names
+  `RoofEarth`. `RoofColour(defName, earthen)`.
+- **Pit house mounds** (`RoofBlocks.AddBerm`, `Plot`): an earthen rectangular roof block that a dwelling plot
+  overlaps gets earth banked from under its eaves to the ground 1 cell out (`BermRun`) on its back and sides, cut
+  square at the front so the door side stays open; the plot's facing says which side that is (North: front on
+  low z). Same submesh and material as the roof, so no extra draw. It hides the salmon `WallEarth` fallback cubes
+  on three sides; the street-facing fronts still show them until `WallEarth` has art. Compare
+  `2026-11-22_dwellings_meso_vs12.png` (before) with the new capture.
+- **`FrameCostProbe`**: `-framecost-inspect-house` (after the ViewSizes, picks a finished house with a household,
+  selects its middle cell, captures `<label>_inspect_house.png` and writes the inspector lines to the report); the
+  report now lists the dwelling plots with facing, beds, household and indoor air.
+- **Quest gate** (core note `docs/host/verify-quest-gate.md`: about one 61-day solo run in three offers no quest,
+  the storyteller's 5-in-80 pick): `quests` is now judged in both scenarios. With a quest letter offered, its gates
+  are `questLettersOffered >= 1` and `questsAcceptedByCommand >= questLettersOffered` (every offered quest accepted
+  through `GodCommands.ResolveLetterChoice`). With none offered it is **not exercised** (`VerifyGroup.MarkNotExercised`,
+  reason in the note), which neither passes nor fails. The verdict is per group Pass / Fail / NotExercised /
+  NotApplicable (`VerifyResult`); the run exits 0 when every group passes or is not exercised. Quest weights are
+  untouched.
+
+Verified: EditMode in batchmode 409 run, 408 pass, the one failure the accepted
+`FidelityLit_compiles_and_carries_URP_Lits_passes`. Headless `-verify` Release player (build `req7`, host `91ade22`,
+core `bc07a75`, both scenarios, 61 days, core benches and a windowed check running alongside): **exit 0, 24 groups
+pass and quests pass** (solo not exercised, 0 letters; populated 2 offered, 2 accepted by command), 2,873 s wall;
+zero exceptions; both round trips byte-identical (solo 6,748,475, populated 7,293,745 bytes).
+`H:\dev\_builds\verify\out_req7\verify_report.json`. Windowed Release player at 1280x720 (build `req7w`, `-framecost
+<dir> -framecost-dwelling House_Meso -framecost-tick 360000 -framecost-views 12 -framecost-inspect-house`, day 7):
+ten finished pit houses, each with a household, indoor air 17.7-19.2 °C against 22.1 °C outside; zero exceptions.
+Capture: `docs/baseline/2026-11-22_req7_inspect_pit_house.png` (the inspector on the Stormcrest pit house; berms
+on the houses behind it).
+
 ## Dwellings are roofed rooms now (2026-11-22, core `0d77578`)
 
 The core's main tree (`H:\dev\simWorld`) now sits detached at `integration/2026-11` `0d77578`. There a `House_*` is
@@ -563,7 +604,7 @@ repository is the only channel both can see. So:
 | REQ-001: construction progress, dwellings | Ask 1 **landed** on the core's `main` (simWorld#87): `ThingView.BuildProgress`, in deltas at every 5%; the host does not consume it yet. Ask 3 already true. Ask 2 (dwellings) deferred; the building-versus-room decision is with the project owner |
 | REQ-002: the asset worklist | Delivered 09-25 and checked by the core; the Limestone screenshot and relief measurement are still owed |
 | REQ-003: re-onboarding, trees and multi-cell | Answered 09-25. Trees and beds landed (simWorld#86). **Multi-cell footprints landed** (simWorld#88): `Bed` is **1×2** on the core's `main`, placed at any of four facings, with the sleeper on the head cell (`Position`). **The 1×2 bed model landed 2026-10-07** (`4458063`, pillow `8e9b636`) and draws rotated in-game (`after_bed`) |
-| REQ-007: dwelling plots, room temperature, earthen roof flag, flick/fuel state | **Open** (2026-11-22). Meanwhile the host reads houses off the roof grid (`RoofBlocks`) and shows households on citizens |
+| REQ-007: dwelling plots, room temperature, earthen roof flag, flick/fuel state | **Landed** at core `97785c7`, consumed 2026-11-22: house lines, room air, switch and fuel in the inspector; `IsEarthen` roofs; pit house berms from the plot's facing |
 | Review: lanes 2 and 3 (`6255ffb`) | **Superseded 2026-10-06.** Colour now comes from the palette atlas through the import hook; the stylized shaders and their material palette are unused (`StylizedLit` survives for the fallback cube only). See `docs/reviews/2026-09-26_LANE_2_3_STYLIZED_SHADERS.md` for the original finding |
 
 ## What landed while you were away
