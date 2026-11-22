@@ -1,10 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Reflection;
 using System.Runtime.Serialization;
 using NUnit.Framework;
+using SimWorld.Defs;
 using SimWorld.God.View;
+using SimWorld.Map;
 using SimWorld.Map.View;
+using SimWorld.Things;
 using SimWorld.Sim;
 using SimWorldHost.UI;
 using UnityEngine;
@@ -117,6 +121,96 @@ namespace SimWorldHost.Tests
 
             Assert.IsNotEmpty(lines);
             AssertSourcedFrom(typeof(PawnView), lines);
+        }
+
+        // ---- houses, room air, hearths and coolers (REQ 007) ----
+
+        /// <summary>A <see cref="DwellingView"/> as the core would hand it; its constructor is internal.</summary>
+        private static DwellingView House(string label, bool complete, int bedsStanding, int bedsPlanned, string household,
+            float? indoor) =>
+            (DwellingView)Activator.CreateInstance(typeof(DwellingView), BindingFlags.NonPublic | BindingFlags.Instance, null,
+                new object[]
+                {
+                    "House_Meso", label, 1, new IntVec3(10, 0, 20), new IntVec2(5, 4), Rot4.North, complete, bedsStanding,
+                    bedsPlanned, household == null ? (int?)null : 7, household, indoor, "RoofEarth",
+                }, CultureInfo.InvariantCulture);
+
+        private static ThingView Thing(string defName, bool? switchedOn, float fuel) =>
+            (ThingView)Activator.CreateInstance(typeof(ThingView), BindingFlags.NonPublic | BindingFlags.Instance, null,
+                new object[]
+                {
+                    1, defName, null, new IntVec3(3, 0, 3), Rot4.North, new IntVec3(3, 0, 3), new IntVec2(1, 1), 1,
+                    ThingCategory.Building, AltitudeLayer.Building, 1f, 0f, 1f, switchedOn, fuel,
+                }, CultureInfo.InvariantCulture);
+
+        [Test]
+        public void AFinishedHouseShowsItsRungHouseholdBedsAndTheAirInsideAgainstOutside()
+        {
+            var lines = new List<InspectorLine>();
+            CellInspector.DescribeDwelling(House("pit house", true, 3, 3, "Ash household", 18.4f), 34.2f, lines);
+
+            CollectionAssert.AreEqual(
+                new[] { "Pit house", "Household: Ash household", "Beds: 3 of 3 built", "Air: 18 \u00B0C inside, 34 \u00B0C outside" },
+                lines.ConvertAll(l => l.Text));
+            Assert.IsTrue(lines[0].Heading);
+            AssertSourcedFrom(typeof(DwellingView), lines);
+        }
+
+        [Test]
+        public void AHouseGoingUpIsVacantUnderConstructionAndHasNoAirOfItsOwn()
+        {
+            var lines = new List<InspectorLine>();
+            CellInspector.DescribeDwelling(House("windbreak hut", false, 1, 4, null, null), 30f, lines);
+
+            CollectionAssert.AreEqual(
+                new[] { "Windbreak hut", "Household: vacant", "Under construction", "Beds: 1 of 4 built" },
+                lines.ConvertAll(l => l.Text));
+            AssertSourcedFrom(typeof(DwellingView), lines);
+        }
+
+        [Test]
+        public void AFinishedHouseOpenToTheOutdoorsSaysSo()
+        {
+            var lines = new List<InspectorLine>();
+            CellInspector.DescribeDwelling(House("longhouse", true, 6, 6, "Birch household", null), -3.6f, lines);
+            Assert.AreEqual("Air: open to the outdoors, -4 \u00B0C", lines[lines.Count - 1].Text);
+        }
+
+        [Test]
+        public void RoomAirIsShownIndoorsOnly()
+        {
+            var lines = new List<InspectorLine>();
+            CellInspector.DescribeRoomAir(Temperature(21f, 30, 35f), lines);
+            CellInspector.DescribeRoomAir(Temperature(null, 0, 35f), lines);
+            CellInspector.DescribeRoomAir(null, lines);
+
+            Assert.AreEqual(1, lines.Count, "under the open sky the outdoor air alone decides nothing about the cell");
+            Assert.AreEqual("Room air: 21 \u00B0C inside, 35 \u00B0C outside, 30 cells", lines[0].Text);
+            AssertSourcedFrom(typeof(CellTemperatureView), lines);
+        }
+
+        private static CellTemperatureView Temperature(float? room, int cells, float outdoor) =>
+            (CellTemperatureView)Activator.CreateInstance(typeof(CellTemperatureView), BindingFlags.NonPublic | BindingFlags.Instance, null,
+                new object[] { true, null, new IntVec3(1, 0, 1), room, cells, outdoor }, CultureInfo.InvariantCulture);
+
+        [TestCase(true, 0.42f, "on", "42%")]
+        [TestCase(false, 0f, "off", "out")]
+        public void AHearthOrCoolerShowsItsSwitchAndFuel(bool on, float fuel, string switched, string fuelText)
+        {
+            var lines = new List<InspectorLine>();
+            CellInspector.DescribeThing(Thing("Campfire", on, fuel), lines);
+
+            Assert.AreEqual(1, lines.FindAll(l => l.Text == "Switched: " + switched).Count);
+            Assert.AreEqual(1, lines.FindAll(l => l.Text == "Fuel: " + fuelText).Count);
+            AssertSourcedFrom(typeof(ThingView), lines);
+        }
+
+        [Test]
+        public void AThingWithNoSwitchAndNoFuelShowsNeither()
+        {
+            var lines = new List<InspectorLine>();
+            CellInspector.DescribeThing(Thing("Wall", null, -1f), lines);
+            Assert.IsFalse(lines.Exists(l => l.Label == "Switched" || l.Label == "Fuel"));
         }
 
         private static void AssertSourcedFrom(Type view, List<InspectorLine> lines)

@@ -105,6 +105,54 @@ namespace SimWorldHost.Tests
             }
         }
 
+        /// <summary>A pit house (an earthen block on a dwelling plot) is banked with earth down to the ground on its
+        /// back and sides, and not in front, where its door is; a constructed roof, or an earthen one on no plot, is
+        /// not banked.</summary>
+        [TestCase(false, TestName = "Berm on a plot facing North leaves the low-z front open")]
+        [TestCase(true, TestName = "Berm on a plot facing South leaves the high-z front open")]
+        public void An_earthen_house_on_a_plot_is_banked_on_every_side_but_its_front(bool frontNorth)
+        {
+            int[] cells = Grid(20, 20, (3, 4, 9, 9, 2));
+            List<RoofBlocks.Block> blocks = RoofBlocks.Find(20, 20, cells, Natural);
+            var plots = new[] { new RoofBlocks.Plot(3, 4, 7, 6, frontNorth) };
+            Mesh mesh = RoofBlocks.BuildMesh(blocks, 20, Natural.Length, Earthen, plots);
+            try
+            {
+                Bounds b = mesh.bounds;
+                float reach = RoofBlocks.Overhang + RoofBlocks.BermRun;
+                Assert.AreEqual(0f, b.min.y, 1e-4f, "the bank reaches the ground");
+                Assert.AreEqual(3 - reach, b.min.x, 1e-4f);
+                Assert.AreEqual(10 + reach, b.max.x, 1e-4f);
+                Assert.AreEqual(frontNorth ? 4 - reach : 4 - RoofBlocks.Overhang, b.min.z, 1e-4f);
+                Assert.AreEqual(frontNorth ? 10 + RoofBlocks.Overhang : 10 + reach, b.max.z, 1e-4f);
+
+                Vector3[] v = mesh.vertices;
+                Vector3[] n = mesh.normals;
+                int[] t = mesh.GetTriangles(2);
+                var centre = new Vector3(6.5f, 0f, 7f);
+                for (int i = 0; i < t.Length; i += 3)
+                {
+                    Vector3 wound = Vector3.Cross(v[t[i + 1]] - v[t[i]], v[t[i + 2]] - v[t[i]]);
+                    if (wound.sqrMagnitude < 1e-10f) continue;
+                    Assert.Greater(Vector3.Dot(wound, n[t[i]]), 0f, $"triangle {i / 3} is wound against its normal");
+                    Vector3 mid = (v[t[i]] + v[t[i + 1]] + v[t[i + 2]]) / 3f;
+                    Assert.Greater(Vector3.Dot(n[t[i]], mid - centre), 0f, $"triangle {i / 3} faces into the house");
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(mesh);
+            }
+
+            var town = new[] { new RoofBlocks.Plot(3, 4, 7, 6, frontNorth) };
+            Mesh gable = RoofBlocks.BuildMesh(RoofBlocks.Find(20, 20, Grid(20, 20, (3, 4, 9, 9, 0)), Natural), 20, Natural.Length, Earthen, town);
+            Mesh loose = RoofBlocks.BuildMesh(RoofBlocks.Find(20, 20, cells, Natural), 20, Natural.Length, Earthen);
+            Assert.AreEqual(RoofBlocks.EaveHeight - RoofBlocks.EaveThickness, gable.bounds.min.y, 1e-4f, "a constructed roof is not banked");
+            Assert.AreEqual(RoofBlocks.EarthEaveHeight - RoofBlocks.EaveThickness, loose.bounds.min.y, 1e-4f, "no plot, no bank");
+            Object.DestroyImmediate(gable);
+            Object.DestroyImmediate(loose);
+        }
+
         /// <summary>The eaves rest on the walls: above the tallest wall model, and not so far above it that the
         /// roof floats. An earth bank has no model and draws as the 1.0 fallback cube, which sits under it too.</summary>
         [Test]
@@ -133,11 +181,12 @@ namespace SimWorldHost.Tests
         public void Built_roofs_are_drawn_in_palette_swatches()
         {
             Assert.IsTrue(DefColors.TryPalette(MapRenderer.RoofSwatches["RoofConstructed"], out Color thatch));
-            Assert.IsTrue(DefColors.TryPalette(MapRenderer.RoofSwatches["RoofEarth"], out Color moss));
-            Assert.AreEqual(Shaded(thatch), MapRenderer.RoofColour("RoofConstructed"));
-            Assert.AreEqual(Shaded(moss), MapRenderer.RoofColour("RoofEarth"));
-            Assert.IsTrue(MapRenderer.IsEarthenRoof("RoofEarth"));
-            Assert.IsFalse(MapRenderer.IsEarthenRoof("RoofConstructed"));
+            Assert.IsTrue(DefColors.TryPalette(MapRenderer.EarthenRoofSwatch, out Color moss));
+            Assert.AreEqual(Shaded(thatch), MapRenderer.RoofColour("RoofConstructed", earthen: false));
+            Assert.AreEqual(Shaded(moss), MapRenderer.RoofColour("RoofEarth", earthen: true),
+                "an earthen roof is sod by RoofView.IsEarthen, not by its defName");
+            Assert.AreEqual(Shaded(moss), MapRenderer.RoofColour("RoofSodLater", earthen: true));
+            Assert.IsFalse(MapRenderer.RoofSwatches.ContainsKey("RoofEarth"), "the host no longer names RoofEarth");
         }
 
         private static Color Shaded(Color c) =>

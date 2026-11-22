@@ -197,7 +197,9 @@ namespace SimWorldHost.UI
                 + "  ·  tick " + snapshot.TicksGame.ToString(CultureInfo.InvariantCulture);
 
             _lines.Clear();
-            Describe(snapshot, x, z, _lines);
+            bool inBounds = snapshot.HasMap && x >= 0 && z >= 0 && x < snapshot.SizeX && z < snapshot.SizeZ;
+            CellTemperatureView temperature = inBounds ? MapViewSnapshot.TemperatureAt(snapshot.Tile, new IntVec3(x, 0, z)) : null;
+            Describe(snapshot, x, z, _lines, temperature);
             if (snapshot.HasMap) DescribeHouseholds(snapshot, GodViewSnapshot.CitizensOf(snapshot.Tile), x, z, _lines);
             if (snapshot.HasMap)
             {
@@ -225,8 +227,10 @@ namespace SimWorldHost.UI
         }
 
         /// <summary>Every line for one cell: the absence reason verbatim when there is no map; otherwise the
-        /// ground, the roof, each pawn on the cell, then each Thing whose footprint covers it.</summary>
-        public static void Describe(MapViewSnapshot s, int x, int z, List<InspectorLine> into)
+        /// ground, the roof, the house whose plot holds the cell (or else the roofed block and, indoors, the room's
+        /// air), each pawn on the cell, then each Thing whose footprint covers it. <paramref name="temperature"/> is
+        /// the click-time read for the cell (<see cref="MapViewSnapshot.TemperatureAt(int, IntVec3)"/>), or null.</summary>
+        public static void Describe(MapViewSnapshot s, int x, int z, List<InspectorLine> into, CellTemperatureView temperature = null)
         {
             if (!s.HasMap)
             {
@@ -238,7 +242,16 @@ namespace SimWorldHost.UI
             into.Add(new InspectorLine("Ground", DefLabels.LabelOf(s.Terrain.TerrainAt(x, z)), nameof(MapViewSnapshot.Terrain)));
             string roof = s.Roofs.RoofAt(x, z);
             if (roof != null) into.Add(new InspectorLine("Roof", DefLabels.LabelOf(roof), nameof(MapViewSnapshot.Roofs)));
-            DescribeRoofedBlock(s, x, z, into);
+            DwellingView house = DwellingAt(s, x, z);
+            if (house != null)
+            {
+                DescribeDwelling(house, s.OutdoorTemperature, into);
+            }
+            else
+            {
+                DescribeRoofedBlock(s, x, z, into);
+                DescribeRoomAir(temperature, into);
+            }
 
             IReadOnlyList<PawnView> pawns = s.Pawns;
             for (int i = 0; i < pawns.Count; i++)
@@ -256,11 +269,67 @@ namespace SimWorldHost.UI
             }
         }
 
+        /// <summary>The house whose plot holds (<paramref name="x"/>, <paramref name="z"/>), or null.</summary>
+        public static DwellingView DwellingAt(MapViewSnapshot s, int x, int z)
+        {
+            IReadOnlyList<DwellingView> houses = s.Dwellings;
+            for (int i = 0; i < houses.Count; i++)
+            {
+                DwellingView d = houses[i];
+                if (x >= d.OccupiedMin.x && x < d.OccupiedMin.x + d.OccupiedSize.x
+                    && z >= d.OccupiedMin.z && z < d.OccupiedMin.z + d.OccupiedSize.z)
+                {
+                    return d;
+                }
+            }
+            return null;
+        }
+
         /// <summary>
-        /// Under a built roof, the building it covers, read as the renderer reads it (<see cref="RoofBlocks"/>):
-        /// its size and the beds and doors inside. A dwelling is walls, a door and beds under one roof now, not one
-        /// thing with a label, and the seam does not yet carry its plot, rung or household
-        /// (<c>docs/requests/REQ_007_DWELLING_PLOTS_AND_ROOMS.md</c>), so this is what the host can say of it.
+        /// A house (REQ 007): its rung, whose it is, whether it is still going up, its beds, and the air inside
+        /// against the air outside. Each answers a player's question: which rung is this and who lives here (or is
+        /// it free for a new household); is it finished or still waiting on builders; does it sleep everyone; and
+        /// is it doing its job, keeping a heat wave or a frost out. A finished house with no indoor air is open to
+        /// the outdoors (a door or a roof cell missing), which is worth seeing too. A house still going up has
+        /// no air of its own yet and gets no temperature line.
+        /// </summary>
+        public static void DescribeDwelling(DwellingView d, float outdoorTemperature, List<InspectorLine> into)
+        {
+            into.Add(new InspectorLine(null, Capitalised(d.Label), nameof(DwellingView.Label), heading: true));
+            into.Add(new InspectorLine("Household", d.HouseholdName ?? "vacant", nameof(DwellingView.HouseholdName)));
+            if (!d.IsComplete) into.Add(new InspectorLine(null, "Under construction", nameof(DwellingView.IsComplete)));
+            into.Add(new InspectorLine("Beds", d.BedsStanding.ToString(CultureInfo.InvariantCulture) + " of "
+                + d.BedsPlanned.ToString(CultureInfo.InvariantCulture) + " built", nameof(DwellingView.BedsStanding)));
+            if (d.IndoorTemperature != null)
+            {
+                into.Add(new InspectorLine("Air", InsideOutside(d.IndoorTemperature.Value, outdoorTemperature), nameof(DwellingView.IndoorTemperature)));
+            }
+            else if (d.IsComplete)
+            {
+                into.Add(new InspectorLine("Air", "open to the outdoors, " + Degrees(outdoorTemperature), nameof(DwellingView.IndoorTemperature)));
+            }
+        }
+
+        /// <summary>Indoors but in no house (a dormitory, a workshop): the room's air against the outdoor air. Under
+        /// the open sky nothing: the outdoor air alone is no decision about this cell.</summary>
+        public static void DescribeRoomAir(CellTemperatureView t, List<InspectorLine> into)
+        {
+            if (t == null || !t.HasMap || t.RoomTemperature == null) return;
+            into.Add(new InspectorLine("Room air", InsideOutside(t.RoomTemperature.Value, t.OutdoorTemperature)
+                + ", " + Count(t.RoomCellCount, "cell"), nameof(CellTemperatureView.RoomTemperature)));
+        }
+
+        public static string InsideOutside(float inside, float outside) => Degrees(inside) + " inside, " + Degrees(outside) + " outside";
+
+        public static string Degrees(float celsius) => Mathf.RoundToInt(celsius).ToString(CultureInfo.InvariantCulture) + " \u00B0C";
+
+        private static string Capitalised(string s) =>
+            string.IsNullOrEmpty(s) ? s : char.ToUpperInvariant(s[0]) + s.Substring(1);
+
+        /// <summary>
+        /// Under a built roof that is no house's plot (a dormitory, a workshop), the building it covers, read as the
+        /// renderer reads it (<see cref="RoofBlocks"/>): its size and the beds and doors inside. A house says more of
+        /// itself (<see cref="DescribeDwelling"/>).
         /// </summary>
         public static void DescribeRoofedBlock(MapViewSnapshot s, int x, int z, List<InspectorLine> into)
         {
@@ -448,6 +517,10 @@ namespace SimWorldHost.UI
             if (t.HealthFraction < 1f) into.Add(new InspectorLine("Condition", Percent(t.HealthFraction), nameof(ThingView.HealthFraction)));
             if (t.IsPlant) into.Add(new InspectorLine("Growth", Percent(t.PlantGrowth), nameof(ThingView.PlantGrowth)));
             if (t.BuildProgress < 1f) into.Add(new InspectorLine("Built", Percent(t.BuildProgress), nameof(ThingView.BuildProgress)));
+            // A campfire or a cooler: is it running, and will it keep running? The switch as it stands (a pawn has
+            // to walk over to flip it), and the fuel against a full load; a cold hearth reads "out".
+            if (t.SwitchedOn != null) into.Add(new InspectorLine("Switched", t.SwitchedOn.Value ? "on" : "off", nameof(ThingView.SwitchedOn)));
+            if (t.BurnsFuel) into.Add(new InspectorLine("Fuel", t.FuelFraction <= 0f ? "out" : Percent(t.FuelFraction), nameof(ThingView.FuelFraction)));
         }
 
         private static void AddIfAny(List<InspectorLine> into, string label, string value, string source)

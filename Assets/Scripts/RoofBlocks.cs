@@ -7,13 +7,12 @@ namespace SimWorldHost
     /// The built roofs of a map, read as blocks a player can see: each 4-connected run of cells under the same
     /// built (not natural) roof, and a mesh that puts a roof on top of it.
     ///
-    /// <para/><b>Why the host reads houses off the roof grid.</b> A dwelling is no longer one thing with one model:
-    /// the core raises it as real walls, a door and beds, and its builders then roof it
-    /// (<c>AutoBuildRoofAreaSetter</c> marks the room and every wall round it). The view carries every one of those
-    /// walls and beds, and the roof per cell (<see cref="SimWorld.Map.View.RoofLayer"/>), but not the dwelling's plot
-    /// (<c>docs/requests/REQ_007_DWELLING_PLOTS_AND_ROOMS.md</c>). The roofed block is the part of a house the player
-    /// reads it by, and the roof grid alone says where it is: a closed room and its walls under one roof. Until the
-    /// seam carries plots, a block is "a building under a roof", not "the Smiths' longhouse".
+    /// <para/><b>Why the roof is read off the roof grid.</b> A dwelling is no longer one thing with one model: the
+    /// core raises it as real walls, a door and beds, and its builders then roof it (<c>AutoBuildRoofAreaSetter</c>
+    /// marks the room and every wall round it). The roof grid (<see cref="SimWorld.Map.View.RoofLayer"/>) says where
+    /// roof is actually laid, house or not (a dormitory too), so it decides where a roof is drawn. The dwelling plots
+    /// (<see cref="SimWorld.Map.View.DwellingView"/>, REQ 007) add what the grid cannot say: which side is a house's
+    /// front, so the earth banked against a pit house's walls (<see cref="Plot"/>) leaves its door open.
     ///
     /// <para/><b>Shape.</b> A rectangular block gets a pitched roof over its walls, ridge along its longer side: a
     /// gable for a constructed roof, a low hip, closer to a mound, for an earthen one. Anything else (an L-shaped or
@@ -46,6 +45,34 @@ namespace SimWorldHost
         /// <summary>An earthen roof is a low heap: a hip at this pitch, capped at <see cref="MaxHipRise"/>.</summary>
         public const float HipPitch = 0.2f;
         public const float MaxHipRise = 1.0f;
+
+        /// <summary>How far the earth banked round an earthen house runs out from under its eaves to the ground.</summary>
+        public const float BermRun = 1.0f;
+
+        /// <summary>A dwelling plot as the mesh needs it: the cells it covers and which edge is its front (the door
+        /// side). A plan is laid facing North (front on its low-z edge) or South (front on its high-z edge) only.</summary>
+        public readonly struct Plot
+        {
+            public Plot(int minX, int minZ, int width, int depth, bool frontNorth)
+            {
+                MinX = minX;
+                MinZ = minZ;
+                Width = width;
+                Depth = depth;
+                FrontNorth = frontNorth;
+            }
+
+            public int MinX { get; }
+            public int MinZ { get; }
+            public int Width { get; }
+            public int Depth { get; }
+
+            /// <summary>True when the front is the high-z edge (a plan turned South); false for the low-z edge.</summary>
+            public bool FrontNorth { get; }
+
+            public bool Overlaps(Block b) =>
+                MinX <= b.MaxX && MinX + Width - 1 >= b.MinX && MinZ <= b.MaxZ && MinZ + Depth - 1 >= b.MinZ;
+        }
 
         /// <summary>One block: the cells of one built roof def that touch each other.</summary>
         public sealed class Block
@@ -112,9 +139,12 @@ namespace SimWorldHost
         /// <summary>
         /// One mesh for every block, one submesh per palette entry (empty for natural ones), flat-shaded, so each
         /// roof def draws with its own material. <paramref name="earthenByPalette"/> picks the hip over the gable.
-        /// Null when there is no block.
+        /// A rectangular earthen block that a dwelling plot in <paramref name="plots"/> overlaps is a pit house: its
+        /// walls are banked with earth (<see cref="AddBerm"/>) on every side but its front, in the roof's own
+        /// submesh. Null when there is no block.
         /// </summary>
-        public static Mesh BuildMesh(List<Block> blocks, int sizeX, int paletteCount, IReadOnlyList<bool> earthenByPalette)
+        public static Mesh BuildMesh(List<Block> blocks, int sizeX, int paletteCount, IReadOnlyList<bool> earthenByPalette,
+            IReadOnlyList<Plot> plots = null)
         {
             if (blocks.Count == 0) return null;
             var verts = new List<Vector3>();
@@ -128,6 +158,13 @@ namespace SimWorldHost
                 bool earthen = b.PaletteIndex < earthenByPalette.Count && earthenByPalette[b.PaletteIndex];
                 if (b.IsRectangle) AddPitched(b, earthen, verts, normals, into);
                 else AddSlab(b, sizeX, EaveFor(earthen), verts, normals, into);
+                if (!earthen || !b.IsRectangle || plots == null) continue;
+                for (int i = 0; i < plots.Count; i++)
+                {
+                    if (!plots[i].Overlaps(b)) continue;
+                    AddBerm(b, plots[i].FrontNorth, verts, normals, into);
+                    break;
+                }
             }
 
             var mesh = new Mesh { name = "SimWorld/Roofs", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
@@ -176,6 +213,35 @@ namespace SimWorldHost
             Face(v, n, t, centre, P(u1, d, v1), P(u0, d, v1), P(u0, e, v1), P(u1, e, v1));
             Face(v, n, t, centre, P(u0, d, v1), P(u0, d, v0), P(u0, e, v0), P(u0, e, v1));
             Face(v, n, t, centre, P(u1, d, v0), P(u1, d, v1), P(u1, e, v1), P(u1, e, v0));
+        }
+
+        /// <summary>
+        /// Earth banked against a pit house's walls: from just under the eave's edge down to the ground
+        /// <see cref="BermRun"/> further out, on the back and both sides, a hip-like frustum with its front cut off
+        /// square so the door and the walls beside it stay in view. Before REQ 007 the host could not tell which
+        /// side a house's door was on, so it could not bank one without burying the door.
+        /// </summary>
+        private static void AddBerm(Block b, bool frontNorth, List<Vector3> v, List<Vector3> n, List<int> t)
+        {
+            float top = EaveFor(true) - EaveThickness;
+            float ax0 = b.MinX - Overhang, ax1 = b.MaxX + 1 + Overhang;
+            float az0 = b.MinZ - Overhang, az1 = b.MaxZ + 1 + Overhang;
+            float bx0 = ax0 - BermRun, bx1 = ax1 + BermRun;
+            float bz0 = az0 - BermRun, bz1 = az1 + BermRun;
+            var centre = new Vector3((ax0 + ax1) * 0.5f, 0f, (az0 + az1) * 0.5f);
+
+            // The back: a full trapezoid, its ends meeting the sides on the diagonal.
+            if (frontNorth) Face(v, n, t, centre, new Vector3(ax0, top, az0), new Vector3(ax1, top, az0), new Vector3(bx1, 0f, bz0), new Vector3(bx0, 0f, bz0));
+            else Face(v, n, t, centre, new Vector3(ax0, top, az1), new Vector3(ax1, top, az1), new Vector3(bx1, 0f, bz1), new Vector3(bx0, 0f, bz1));
+
+            // The sides: diagonal at the back, square at the front, where an upright triangle closes the end.
+            float front = frontNorth ? az1 : az0;
+            float zs = frontNorth ? bz0 : az0;
+            float zn = frontNorth ? az1 : bz1;
+            Face(v, n, t, centre, new Vector3(ax0, top, az0), new Vector3(ax0, top, az1), new Vector3(bx0, 0f, zn), new Vector3(bx0, 0f, zs));
+            Face(v, n, t, centre, new Vector3(ax1, top, az0), new Vector3(ax1, top, az1), new Vector3(bx1, 0f, zn), new Vector3(bx1, 0f, zs));
+            Face(v, n, t, centre, new Vector3(ax0, top, front), new Vector3(ax0, 0f, front), new Vector3(bx0, 0f, front));
+            Face(v, n, t, centre, new Vector3(ax1, top, front), new Vector3(ax1, 0f, front), new Vector3(bx1, 0f, front));
         }
 
         private static void AddSlab(Block b, int sizeX, float eave, List<Vector3> v, List<Vector3> n, List<int> t)

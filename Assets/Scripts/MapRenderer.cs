@@ -179,6 +179,7 @@ namespace SimWorldHost
         private Mesh _roofMesh;                                         // built roofs in 3D, RoofBlocks
         private readonly List<Material> _roofBlockMats = new List<Material>(); // per roof palette entry
         private readonly List<RoofBlocks.Block> _roofBlocks = new List<RoofBlocks.Block>();
+        private readonly List<RoofBlocks.Plot> _plots = new List<RoofBlocks.Plot>(); // dwelling plots, for the berms
         private int _sizeX;
         private int _sizeZ;
 
@@ -356,6 +357,7 @@ namespace SimWorldHost
             if (delta.FullResync) { DropScene(); return; }
 
             if (delta.Terrain != null) RebuildTerrain(delta.Terrain);
+            SetPlots(delta.Dwellings);
             if (delta.Roofs != null) RebuildRoofs(delta.Roofs);
             if (delta.Snow != null) _pendingSnow = delta.Snow;
             if (_pendingSnow != null && Time.unscaledTime >= _nextSnowTime)
@@ -381,6 +383,7 @@ namespace SimWorldHost
         {
             SizeMassGrid(snapshot.SizeX, snapshot.SizeZ, snapshot.ChunksX);
             RebuildTerrain(snapshot.Terrain);
+            SetPlots(snapshot.Dwellings);
             RebuildRoofs(snapshot.Roofs);
             for (int i = 0; i < snapshot.Chunks.Count; i++) RebuildChunk(snapshot.Chunks[i]);
             SetPawns(snapshot.Pawns, snapshot.TicksGame);
@@ -414,6 +417,7 @@ namespace SimWorldHost
             if (_roofTex != null) { Destroy(_roofTex); _roofTex = null; }
             if (_roofMesh != null) { Destroy(_roofMesh); _roofMesh = null; }
             _roofBlocks.Clear();
+            _plots.Clear();
             if (_waterTex != null) { Destroy(_waterTex); _waterTex = null; }
             _hasWater = false;
             _snow.Clear();
@@ -787,30 +791,43 @@ namespace SimWorldHost
             RebuildRoofBlocks(layer);
         }
 
-        /// <summary>Which swatch a built roof is drawn in, by its defName; a roof content adds later falls back to
-        /// <see cref="DefColors.For"/>. Appearance is the host's to decide, as <see cref="VisualRegistry"/> decides a
-        /// model's.</summary>
+        /// <summary>Which swatch a built roof is drawn in, by its defName. An earthen roof
+        /// (<see cref="RoofView.IsEarthen"/>) not named here is sod, <see cref="EarthenRoofSwatch"/>; any other falls
+        /// back to <see cref="DefColors.For"/>. Appearance is the host's to decide, as <see cref="VisualRegistry"/>
+        /// decides a model's.</summary>
         public static readonly Dictionary<string, string> RoofSwatches = new Dictionary<string, string>
         {
             { "RoofConstructed", "thatch" },
-            { "RoofEarth", "moss" },
         };
 
-        /// <summary>Roofs drawn as a low earthen heap rather than a gable. The seam carries
-        /// <see cref="RoofView.IsNatural"/> and <see cref="RoofView.IsThickRoof"/> but not the core's
-        /// <c>RoofDef.isEarthen</c> (REQ_007 asks), so it is named here until then.</summary>
-        public static bool IsEarthenRoof(string defName) => defName == "RoofEarth";
+        /// <summary>The swatch of every earthen roof, and of the earth banked against a pit house's walls.</summary>
+        public const string EarthenRoofSwatch = "moss";
 
         /// <summary>A roof is one large flat-lit plane facing the sun, where a model's faces turn away from it; at its
         /// swatch it read as a sheet of yellow at ViewSize 30 (2026-11-22 capture), so it is drawn this much darker.</summary>
         public const float RoofShade = 0.72f;
 
-        public static Color RoofColour(string defName)
+        public static Color RoofColour(string defName, bool earthen)
         {
             string swatch;
             Color c;
-            if (!RoofSwatches.TryGetValue(defName, out swatch) || !DefColors.TryPalette(swatch, out c)) c = DefColors.For(defName);
+            if (!RoofSwatches.TryGetValue(defName, out swatch)) swatch = earthen ? EarthenRoofSwatch : null;
+            if (swatch == null || !DefColors.TryPalette(swatch, out c)) c = DefColors.For(defName);
             return new Color(c.r * RoofShade, c.g * RoofShade, c.b * RoofShade, 1f);
+        }
+
+        /// <summary>The dwelling plots, held for the next roof rebuild (a pit house's earth is banked on every side
+        /// but its front). Plots come on every delta; the berm is rebuilt with the roof, which is laid after the plot
+        /// and is what makes a berm appear at all.</summary>
+        private void SetPlots(IReadOnlyList<DwellingView> dwellings)
+        {
+            _plots.Clear();
+            for (int i = 0; i < dwellings.Count; i++)
+            {
+                DwellingView d = dwellings[i];
+                _plots.Add(new RoofBlocks.Plot(d.OccupiedMin.x, d.OccupiedMin.z, d.OccupiedSize.x, d.OccupiedSize.z,
+                    frontNorth: d.Rotation == Rot4.South));
+            }
         }
 
         /// <summary>A built roof in 3D, on top of its walls (<see cref="RoofBlocks"/>): what makes a house read as
@@ -822,12 +839,12 @@ namespace SimWorldHost
             for (int i = 0; i < natural.Length; i++)
             {
                 natural[i] = layer.Palette[i].IsNatural;
-                earthen[i] = IsEarthenRoof(layer.Palette[i].DefName);
+                earthen[i] = layer.Palette[i].IsEarthen;
             }
             _roofBlocks.Clear();
             _roofBlocks.AddRange(RoofBlocks.Find(layer.SizeX, layer.SizeZ, layer.Cells, natural));
             if (_roofMesh != null) { Destroy(_roofMesh); _roofMesh = null; }
-            _roofMesh = RoofBlocks.BuildMesh(_roofBlocks, layer.SizeX, natural.Length, earthen);
+            _roofMesh = RoofBlocks.BuildMesh(_roofBlocks, layer.SizeX, natural.Length, earthen, _plots);
 
             while (_roofBlockMats.Count < natural.Length) _roofBlockMats.Add(null);
             for (int i = 0; i < natural.Length; i++)
@@ -838,7 +855,7 @@ namespace SimWorldHost
                     _roofBlockMats[i] = new Material(RequireShader("Universal Render Pipeline/Lit")) { name = "SimWorld/Roof" };
                     if (_roofBlockMats[i].HasProperty("_Smoothness")) _roofBlockMats[i].SetFloat("_Smoothness", 0.05f);
                 }
-                _roofBlockMats[i].SetColor("_BaseColor", RoofColour(layer.Palette[i].DefName));
+                _roofBlockMats[i].SetColor("_BaseColor", RoofColour(layer.Palette[i].DefName, earthen[i]));
             }
         }
 
