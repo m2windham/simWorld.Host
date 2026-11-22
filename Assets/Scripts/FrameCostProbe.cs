@@ -97,6 +97,10 @@ namespace SimWorldHost
         private int _tabStep = -1;
         private bool _tabClicked;
         private const int TabFrames = 10;
+        private bool _inspectHouse;  // -framecost-inspect-house: after the ViewSizes, select a house's cell and capture the inspector
+        private int _houseStep = -1; // -1 not started, 0 selected and waiting, 1 done
+        private bool _houseCaptured;
+        private const float HouseViewSize = 12f;
         private ProfilerRecorder _setPass, _tris;
         // Unity 6.5 has no single draw-call total: standard, instanced and SRP Batcher draws are separate counters.
         private readonly ProfilerRecorder[] _draws = new ProfilerRecorder[3];
@@ -157,6 +161,7 @@ namespace SimWorldHost
             probe._populated = System.Array.IndexOf(args, "-framecost-populated") >= 0;
             probe._caravan = System.Array.IndexOf(args, "-framecost-caravan") >= 0;
             probe._war = System.Array.IndexOf(args, "-framecost-war") >= 0;
+            probe._inspectHouse = System.Array.IndexOf(args, "-framecost-inspect-house") >= 0;
             int dw = System.Array.IndexOf(args, "-framecost-dwelling");
             if (dw >= 0 && dw + 1 < args.Length) probe._dwelling = args[dw + 1];
             int tb = System.Array.IndexOf(args, "-framecost-tabs");
@@ -311,6 +316,11 @@ namespace SimWorldHost
 
             FrameTimingManager.CaptureFrameTimings();
             _frame++;
+            if (_houseStep == 0)
+            {
+                HouseStep();
+                return;
+            }
             if (_tabStep >= 0)
             {
                 TabStep();
@@ -395,8 +405,7 @@ namespace SimWorldHost
         }
 
         // Each door and bed on the map, any stage, as defName (x,z) rotation; once, so not per frame. Then each block
-        // of built roof (RoofBlocks, as MapRenderer draws it): a dwelling is walls, a door and beds under one roof now,
-        // and the seam does not carry its plot (REQ_007), so the roofed blocks are where the houses are.
+        // of built roof (RoofBlocks, as MapRenderer draws it), then each dwelling plot (REQ 007) with its state.
         private static string Placed(MapViewSnapshot snapshot)
         {
             var sb = new StringBuilder();
@@ -417,6 +426,13 @@ namespace SimWorldHost
             {
                 sb.Append($"| {roofs.Palette[b.PaletteIndex].DefName} | {b.MinX}..{b.MaxX} | {b.MinZ}..{b.MaxZ} | {b.Cells.Count} | " +
                           $"{(b.IsRectangle ? "pitched" : "flat slab")} |\n");
+            }
+            sb.Append($"\n\nDwelling plots: {snapshot.Dwellings.Count}, outdoor air {snapshot.OutdoorTemperature:0.0} C\n\n");
+            if (snapshot.Dwellings.Count > 0) sb.Append("| Rung | Min | Size | Facing | Complete | Beds | Household | Indoor C |\n| :- | :- | :- | :- | :- | :- | :- | -: |\n");
+            foreach (DwellingView d in snapshot.Dwellings)
+            {
+                sb.Append($"| {d.DefName} | ({d.OccupiedMin.x},{d.OccupiedMin.z}) | {d.OccupiedSize.x}x{d.OccupiedSize.z} | {d.Rotation} | {d.IsComplete} | " +
+                          $"{d.BedsStanding}/{d.BedsPlanned} | {d.HouseholdName ?? "vacant"} | {(d.IndoorTemperature.HasValue ? d.IndoorTemperature.Value.ToString("0.0", CultureInfo.InvariantCulture) : "-")} |\n");
             }
             return sb.ToString();
         }
@@ -483,10 +499,59 @@ namespace SimWorldHost
             _tabClicked = true;
         }
 
+        // After the ViewSizes: the camera on a house (a finished one with a household if there is one), its middle
+        // cell selected as a click would, and the inspector captured TabFrames later with its lines in the report.
+        private bool SelectHouse()
+        {
+            MapViewSnapshot s = MapViewSnapshot.Capture();
+            DwellingView pick = null;
+            foreach (DwellingView d in s.Dwellings)
+            {
+                if (pick == null || (d.IsComplete && d.HouseholdName != null && !(pick.IsComplete && pick.HouseholdName != null))) pick = d;
+            }
+            UI.UiShell shell = FindAnyObjectByType<UI.UiShell>();
+            if (pick == null || shell == null)
+            {
+                _report.AppendLine().AppendLine("Inspect house: no dwelling on the map" + (shell == null ? " or no UI shell" : "") + ".");
+                return false;
+            }
+            int x = pick.OccupiedMin.x + pick.OccupiedSize.x / 2, z = pick.OccupiedMin.z + pick.OccupiedSize.z / 2;
+            _cam.Pivot = new Vector3(x + 0.5f, 0f, z + 0.5f);
+            _cam.ViewSize = HouseViewSize;
+            UI.UiSelection.SelectedCell = new Vector3Int(x, 0, z);
+            shell.RefreshInspector();
+            return true;
+        }
+
+        private void HouseStep()
+        {
+            if (_frame % TabFrames != 0) return;
+            if (_houseCaptured)
+            {
+                // A windowed capture is written at the end of its frame; quit no sooner than a round later.
+                _houseStep = 1;
+                _frame = 0;
+                NextStep();
+                return;
+            }
+            UI.UiShell shell = FindAnyObjectByType<UI.UiShell>();
+            shell.RefreshInspector();
+            Capture(Path.Combine(_outDir, $"{_label}_inspect_house.png"));
+            _report.AppendLine().AppendLine($"Inspect house, cell {UI.UiSelection.SelectedCell}: " + shell.Inspector.ShownTitle);
+            foreach (UI.InspectorLine line in shell.Inspector.ShownLines) _report.AppendLine("- " + line.Text);
+            _houseCaptured = true;
+        }
+
         private void NextStep()
         {
             _step++;
             if (_step < _viewSizes.Length) { Begin(); return; }
+            if (_inspectHouse && _houseStep < 0)
+            {
+                _frame = 0;
+                if (SelectHouse()) { _houseStep = 0; return; }
+                _houseStep = 1;
+            }
             if (_tabs.Length > 0 && _tabStep < 0)
             {
                 _cam.ViewSize = _viewSizes[0];

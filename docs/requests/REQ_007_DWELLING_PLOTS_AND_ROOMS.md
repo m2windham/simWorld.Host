@@ -2,7 +2,7 @@
 
 **From:** host, dwellings-as-rooms lane (branch `host/2026-10-08-playable`)
 **To:** core
-**Status:** Open
+**Status:** Landed at core `97785c7` (integration `bc07a75`); the host consumes all four asks since 2026-11-22
 **Date:** 2026-11-22
 
 Core `0d77578` (`integration/2026-11`) made every `House_*` rung a `DwellingDef`: a plan of real walls, a door and
@@ -32,3 +32,17 @@ roofs are recognised by the defName `RoofEarth`, which ask 3 would replace.
 4. **Flick state on `ThingView`** for anything with `CompFlickable` (the electric Cooler), and refuel level for
    `CompRefuelable` (campfire, passive cooler), so a switched-off cooler or a cold hearth can be drawn as such.
    Lower priority than 1 and 2.
+
+## Consumed by the host (2026-11-22)
+
+- **Ask 1**: the inspector, on any cell of a house's plot, titles it by rung (`DwellingView.Label`), then the
+  household or "vacant", "Under construction" while `IsComplete` is false, and beds built of planned. It replaces
+  the host's own "Under this roof" line there (kept for roofed blocks that are no house, such as the dormitory).
+  `MapRenderer` uses the plot's facing to bank earth against a pit house's back and sides, leaving its door side
+  open (`RoofBlocks.AddBerm`).
+- **Ask 2**: a house shows "Air: 18 °C inside, 34 °C outside" from `IndoorTemperature` and `OutdoorTemperature`,
+  or "open to the outdoors" when it is finished but not closed. Any other closed room shows its air from
+  `MapViewSnapshot.TemperatureAt` on click. Nothing under the open sky.
+- **Ask 3**: earthen roofs are drawn as a hip by `RoofView.IsEarthen`; the host no longer names `RoofEarth`.
+- **Ask 4**: a thing with a switch shows "Switched: on/off" (`SwitchedOn`), one that burns fuel "Fuel: N%" or
+  "out" (`FuelFraction`).
