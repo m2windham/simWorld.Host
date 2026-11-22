@@ -45,6 +45,8 @@ namespace SimWorldHost.UI
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Install()
         {
+            // A -nographics player (verify) has no device to draw with; RenderMeshInstanced throws every frame there.
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) return;
             if (FindAnyObjectByType<DesignationOverlay>() != null) return;
             new GameObject("DesignationOverlay").AddComponent<DesignationOverlay>();
         }
