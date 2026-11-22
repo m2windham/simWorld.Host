@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using SimWorld.Defs;
+using SimWorld.God.View;
 using SimWorld.Map;
 using SimWorld.Map.View;
 using UnityEngine;
@@ -197,6 +198,7 @@ namespace SimWorldHost.UI
 
             _lines.Clear();
             Describe(snapshot, x, z, _lines);
+            if (snapshot.HasMap) DescribeHouseholds(snapshot, GodViewSnapshot.CitizensOf(snapshot.Tile), x, z, _lines);
             if (snapshot.HasMap)
             {
                 DescribeLevers(LeverReads.For(snapshot), x, z, _lines);
@@ -236,6 +238,7 @@ namespace SimWorldHost.UI
             into.Add(new InspectorLine("Ground", DefLabels.LabelOf(s.Terrain.TerrainAt(x, z)), nameof(MapViewSnapshot.Terrain)));
             string roof = s.Roofs.RoofAt(x, z);
             if (roof != null) into.Add(new InspectorLine("Roof", DefLabels.LabelOf(roof), nameof(MapViewSnapshot.Roofs)));
+            DescribeRoofedBlock(s, x, z, into);
 
             IReadOnlyList<PawnView> pawns = s.Pawns;
             for (int i = 0; i < pawns.Count; i++)
@@ -252,6 +255,55 @@ namespace SimWorldHost.UI
                 }
             }
         }
+
+        /// <summary>
+        /// Under a built roof, the building it covers, read as the renderer reads it (<see cref="RoofBlocks"/>):
+        /// its size and the beds and doors inside. A dwelling is walls, a door and beds under one roof now, not one
+        /// thing with a label, and the seam does not yet carry its plot, rung or household
+        /// (<c>docs/requests/REQ_007_DWELLING_PLOTS_AND_ROOMS.md</c>), so this is what the host can say of it.
+        /// </summary>
+        public static void DescribeRoofedBlock(MapViewSnapshot s, int x, int z, List<InspectorLine> into)
+        {
+            RoofLayer roofs = s.Roofs;
+            if (roofs.SizeX == 0 || !roofs.IsRoofed(x, z)) return;
+            var natural = new bool[roofs.Palette.Count];
+            for (int i = 0; i < natural.Length; i++) natural[i] = roofs.Palette[i].IsNatural;
+            foreach (RoofBlocks.Block b in RoofBlocks.Find(roofs.SizeX, roofs.SizeZ, roofs.Cells, natural))
+            {
+                if (!b.Contains(x, z, roofs.SizeX)) continue;
+                int beds = 0, doors = 0;
+                foreach (ThingView t in s.AllThings())
+                {
+                    if (!b.Contains(t.Position.x, t.Position.z, roofs.SizeX) || t.BuildProgress < 1f) continue;
+                    if (t.DefName == "Bed") beds++;
+                    else if (t.DefName == "Door") doors++;
+                }
+                string text = b.Width.ToString(CultureInfo.InvariantCulture) + " x " + b.Depth.ToString(CultureInfo.InvariantCulture)
+                    + " cells, " + Count(beds, "bed") + ", " + Count(doors, "door");
+                into.Add(new InspectorLine("Under this roof", text, nameof(MapViewSnapshot.Roofs)));
+                return;
+            }
+        }
+
+        /// <summary>Each citizen standing on the cell's household, from the settlement roster
+        /// (<see cref="CitizenLine.HouseholdName"/>).</summary>
+        public static void DescribeHouseholds(MapViewSnapshot s, SettlementRoster roster, int x, int z, List<InspectorLine> into)
+        {
+            if (roster == null) return;
+            foreach (PawnView p in s.Pawns)
+            {
+                if (p.Position.x != x || p.Position.z != z) continue;
+                foreach (CitizenLine c in roster.Citizens)
+                {
+                    if (c.ThingId != p.ThingId) continue;
+                    into.Add(new InspectorLine("Household", c.HouseholdName ?? "none", nameof(CitizenLine.HouseholdName)));
+                    break;
+                }
+            }
+        }
+
+        private static string Count(int n, string noun) =>
+            n.ToString(CultureInfo.InvariantCulture) + " " + noun + (n == 1 ? "" : "s");
 
         /// <summary>The standing rules on the cell, from <see cref="SettlementLevers"/>: the zone that holds it
         /// (what a stockpile keeps, what a field sows) and the areas it is painted into.</summary>

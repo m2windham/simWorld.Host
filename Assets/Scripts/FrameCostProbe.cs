@@ -84,6 +84,7 @@ namespace SimWorldHost
         private bool _blizzard;
         private bool _populated;   // -framecost-populated: restart once with rivals at time zero, as verify's populated scenario
         private bool _caravan;     // -framecost-caravan: land one rival caravan at the focused settlement, for a Trade capture
+        private string _dwelling;  // -framecost-dwelling House_X: finish that rung's research and warm fast, for a capture of houses
         private bool _war;         // -framecost-war: with -framecost-caravan, then declare war on the caravan's civilization
         private const int SyntheticSnowVersion = int.MinValue;   // never a version the core hands out
         private const float BlizzardMeanTemperature = -30f;
@@ -156,6 +157,8 @@ namespace SimWorldHost
             probe._populated = System.Array.IndexOf(args, "-framecost-populated") >= 0;
             probe._caravan = System.Array.IndexOf(args, "-framecost-caravan") >= 0;
             probe._war = System.Array.IndexOf(args, "-framecost-war") >= 0;
+            int dw = System.Array.IndexOf(args, "-framecost-dwelling");
+            if (dw >= 0 && dw + 1 < args.Length) probe._dwelling = args[dw + 1];
             int tb = System.Array.IndexOf(args, "-framecost-tabs");
             if (tb >= 0 && tb + 1 < args.Length)
             {
@@ -226,6 +229,27 @@ namespace SimWorldHost
                 Debug.Log("FrameCostProbe: " + SimWorld.God.View.GodCommands.DeclareWar(rival.loadID).Reason);
         }
 
+        /// <summary>Probe only, never a game path: finishes the research a dwelling rung needs (and what that needs)
+        /// through the core's <c>ResearchManager.FinishProject</c>, so a capture can show houses going up and roofed
+        /// without a run long enough to research them. The settlement then plans and raises them itself.</summary>
+        private void FinishDwellingResearch()
+        {
+            var rung = SimWorld.Defs.DefDatabase<SimWorld.Building.DwellingDef>.GetNamed(_dwelling);
+            var todo = new Stack<SimWorld.Research.ResearchProjectDef>(rung.researchPrerequisites);
+            while (todo.Count > 0)
+            {
+                SimWorld.Research.ResearchProjectDef r = todo.Pop();
+                if (r.IsFinished) continue;
+                if (r.prerequisites != null) foreach (var pre in r.prerequisites) todo.Push(pre);
+                if (r.hiddenPrerequisites != null) foreach (var pre in r.hiddenPrerequisites) todo.Push(pre);
+                SimWorld.Sim.Find.ResearchManager.FinishProject(r);
+            }
+            Debug.Log($"FrameCostProbe: research for {_dwelling} finished; preferred rung now {SimWorld.Building.DwellingUtility.PreferredDwellingDef()?.defName}");
+            _dwellingResearched = true;
+        }
+
+        private bool _dwellingResearched;
+
         private void LateUpdate()
         {
             if (_renderer == null) _renderer = FindAnyObjectByType<MapRenderer>();
@@ -238,6 +262,13 @@ namespace SimWorldHost
                 _harness.StartGame();
             }
             if (_caravan && _harness != null && !_populated) LandCaravan();
+            if (_dwelling != null && !_dwellingResearched && _harness != null && !_populated && _renderer != null && _renderer.HasScene) FinishDwellingResearch();
+            if (_dwelling != null && !_warm && _harness != null)
+            {
+                // Houses take days to raise; warm as fast as verify does, then the capture runs at the normal pace.
+                _harness.TicksPerSecond = 4000f;
+                _harness.MaxTicksPerFrame = 60;
+            }
             if (_renderer == null || _cam == null || _harness == null || !_renderer.HasScene) return;
             if (_snow)
             {
@@ -363,43 +394,32 @@ namespace SimWorldHost
             File.WriteAllBytes(path, _readback.EncodeToPNG());
         }
 
-        // Each dwelling, door and bed on the map, any stage, as defName (x,z) rotation; once, so not per frame.
-        // Then one row per dwelling: which side of the street it stands on and which way its front faces. The street
-        // runs along the compound door's row (the core's SettlementCompound.StreetZ, which the seam does not carry, so
-        // it is read off the door turned East). A dwelling model's front is authored toward -Z (DwellingFacingTests
-        // pins the models and the renderer's turn); turned by its Rot4 as MapRenderer turns it, it must face the street.
+        // Each door and bed on the map, any stage, as defName (x,z) rotation; once, so not per frame. Then each block
+        // of built roof (RoofBlocks, as MapRenderer draws it): a dwelling is walls, a door and beds under one roof now,
+        // and the seam does not carry its plot (REQ_007), so the roofed blocks are where the houses are.
         private static string Placed(MapViewSnapshot snapshot)
         {
             var sb = new StringBuilder();
-            int? streetZ = null;
             foreach (ThingView t in snapshot.AllThings())
             {
-                if (t.DefName.Contains("House_") || t.DefName.EndsWith("Door") || t.DefName.EndsWith("Bed"))
+                if (t.DefName.EndsWith("Door") || t.DefName.EndsWith("Bed"))
                     sb.Append($"{t.DefName} ({t.Position.x},{t.Position.z}) {t.Rotation}; ");
-                if (t.DefName == "Door" && t.Rotation.AsInt == 1) streetZ = t.Position.z;
             }
-            if (sb.Length == 0) return "none";
-            if (streetZ == null) return sb.Append("\n\nNo compound door turned East, so no street row to check dwellings against.").ToString();
+            if (sb.Length == 0) sb.Append("none");
 
-            sb.Append($"\n\nStreet row z={streetZ}. Dwelling facing (front = model -Z turned by the thing's Rot4):\n\n");
-            sb.Append("| Dwelling | Rot | Cells x | Cells z | Street is | Front faces | Faces street |\n| :- | :- | :- | :- | :- | :- | :- |\n");
-            int ok = 0, bad = 0;
-            foreach (ThingView t in snapshot.AllThings())
+            RoofLayer roofs = snapshot.Roofs;
+            var natural = new bool[roofs.Palette.Count];
+            for (int i = 0; i < natural.Length; i++) natural[i] = roofs.Palette[i].IsNatural;
+            List<RoofBlocks.Block> blocks = RoofBlocks.Find(roofs.SizeX, roofs.SizeZ, roofs.Cells, natural);
+            sb.Append($"\n\nBuilt roof blocks: {blocks.Count}\n\n");
+            if (blocks.Count > 0) sb.Append("| Roof | Cells x | Cells z | Cells | Shape |\n| :- | :- | :- | -: | :- |\n");
+            foreach (RoofBlocks.Block b in blocks)
             {
-                if (!t.DefName.Contains("House_")) continue;
-                int minZ = t.OccupiedMin.z, maxZ = minZ + t.OccupiedSize.z - 1;
-                Vector3 street = minZ > streetZ ? Vector3.back : maxZ < streetZ ? Vector3.forward : Vector3.zero;
-                Vector3 front = Quaternion.Euler(0f, 90f * t.Rotation.AsInt, 0f) * Vector3.back;
-                bool faces = street != Vector3.zero && Vector3.Dot(front, street) > 0.9f;
-                if (faces) ok++; else bad++;
-                sb.Append($"| {t.DefName} | {t.Rotation} | {t.OccupiedMin.x}..{t.OccupiedMin.x + t.OccupiedSize.x - 1} | {minZ}..{maxZ} | " +
-                          $"{Compass(street)} | {Compass(front)} | {(faces ? "yes" : "**NO**")} |\n");
+                sb.Append($"| {roofs.Palette[b.PaletteIndex].DefName} | {b.MinX}..{b.MaxX} | {b.MinZ}..{b.MaxZ} | {b.Cells.Count} | " +
+                          $"{(b.IsRectangle ? "pitched" : "flat slab")} |\n");
             }
-            return sb.Append($"\n{ok} dwellings face the street, {bad} do not.").ToString();
+            return sb.ToString();
         }
-
-        private static string Compass(Vector3 d) =>
-            d == Vector3.zero ? "on it" : d.z > 0.5f ? "north" : d.z < -0.5f ? "south" : d.x > 0.5f ? "east" : "west";
 
         // The UI drawn into its own transparent target and laid over the world capture here, on the CPU: a second
         // URP camera into the world's target clears it whatever its clear flags say. UI blending onto transparent
@@ -487,7 +507,7 @@ namespace SimWorldHost
                                $"{(_renderer.Snow.Version == SyntheticSnowVersion ? "showing the synthetic field (-framecost-snow), re-handed every frame" : "showing the seam's snow")}" +
                                $"{(_blizzard ? "; -framecost-blizzard held SnowHard and a cold climate while warming" : "")}.");
             _report.AppendLine();
-            _report.AppendLine("Dwellings, doors and beds (any stage), to choose a pivot: " + _placed);
+            _report.AppendLine("Doors and beds (any stage) and built roofs, to choose a pivot: " + _placed);
             File.WriteAllText(Path.Combine(_outDir, $"{_label}_frame_cost.md"), _report.ToString());
             Application.Quit();
         }

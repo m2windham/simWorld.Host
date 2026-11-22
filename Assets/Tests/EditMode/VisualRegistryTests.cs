@@ -119,23 +119,16 @@ namespace SimWorldHost.Tests
             Assert.AreEqual(4, seen.Count, "all 4 Sandstone variants should be selected across thing ids");
         }
 
+        /// <summary>The one-model dwellings are retired (moved to <c>Assets/Art/Retired/Dwellings</c>): a house is now
+        /// walls, a door and beds under a roof, and no thing carries a <c>House_*</c> defName, so none may draw.</summary>
         [Test]
-        public void Multi_era_dwellings_ship_four_variants_per_era_and_resolve_cleanly()
+        public void Retired_one_model_dwellings_are_not_in_the_registry()
         {
-            string[] eras = { "House_Paleo", "House_Meso", "House_Neo", "House_Chalco" };
-
-            foreach (string era in eras)
+            foreach (string era in new[] { "House_Paleo", "House_Meso", "House_Neo", "House_Chalco" })
             {
-                Assert.AreEqual(4, VisualRegistry.VariantCount(era), $"{era} must have exactly 4 variants imported.");
-
-                var seen = new System.Collections.Generic.HashSet<GameObject>();
-                for (int thingId = 0; thingId < 256; thingId++)
-                {
-                    GameObject go = VisualRegistry.Resolve(era, thingId);
-                    Assert.IsNotNull(go, $"{era} must resolve to a valid prefab for thingId {thingId}");
-                    seen.Add(go);
-                }
-                Assert.AreEqual(4, seen.Count, $"all 4 variants of {era} should be selected across thing ids");
+                Assert.AreEqual(0, VisualRegistry.VariantCount(era), era);
+                Assert.AreEqual(0, VisualRegistry.VariantCount("Blueprint_" + era), "Blueprint_" + era);
+                Assert.AreEqual(0, VisualRegistry.VariantCount("Frame_" + era), "Frame_" + era);
             }
         }
     }

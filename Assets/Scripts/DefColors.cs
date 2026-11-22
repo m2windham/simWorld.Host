@@ -76,7 +76,7 @@ namespace SimWorldHost
             }
             else if (Has(k, "plant", "tree", "grass", "bush", "berry")) { famHue = 0.28f; satScale = 1.10f; valBias = 0.00f; }
             else if (Has(k, "sand")) { famHue = 0.11f; satScale = 0.70f; valBias = 0.10f; }
-            else if (Has(k, "soil", "mud", "dirt")) { famHue = 0.07f; satScale = 0.75f; valBias = -0.05f; }
+            else if (Has(k, "soil", "mud", "dirt", "earth")) { famHue = 0.07f; satScale = 0.75f; valBias = -0.05f; }
             else if (Has(k, "wood", "log")) { famHue = 0.08f; satScale = 0.90f; valBias = 0.00f; }
             else
             {

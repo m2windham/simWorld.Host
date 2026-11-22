@@ -76,7 +76,7 @@ namespace SimWorldHost.EditorTools
 
         /// <summary>
         /// The map with this suffix delivered for the model at <paramref name="modelPath"/>, or null: the model's
-        /// own (<c>House_Paleo_a_albedo.png</c>) before its family's (<c>House_Paleo_albedo.png</c>).
+        /// own (<c>Plant_TreePoplar_a_albedo.png</c>) before its family's (<c>Plant_TreePoplar_albedo.png</c>).
         /// </summary>
         public static string MapPathFor(string modelPath, string suffix)
         {

@@ -1,0 +1,146 @@
+using System.Collections.Generic;
+
+using NUnit.Framework;
+
+using UnityEngine;
+
+namespace SimWorldHost.Tests
+{
+    /// <summary>
+    /// A dwelling is walls, a door and beds under a roof its builders lay, so the roof is what makes it read as a
+    /// house from the play zoom. <see cref="RoofBlocks"/> turns the roof grid into blocks and the blocks into a roof
+    /// on top of the walls; these pin the reading (built roofs only, one block per touching run of one roof) and the
+    /// geometry (above the walls, facing out, covering the block).
+    /// </summary>
+    public sealed class RoofBlocksTests
+    {
+        private const int Unroofed = -1;
+
+        // Palette: 0 a built roof, 1 a natural one (rock overhead), 2 an earthen roof.
+        private static readonly bool[] Natural = { false, true, false };
+        private static readonly bool[] Earthen = { false, false, true };
+
+        private static int[] Grid(int sizeX, int sizeZ, params (int minX, int minZ, int maxX, int maxZ, int roof)[] rects)
+        {
+            var cells = new int[sizeX * sizeZ];
+            for (int i = 0; i < cells.Length; i++) cells[i] = Unroofed;
+            foreach ((int minX, int minZ, int maxX, int maxZ, int roof) in rects)
+            {
+                for (int z = minZ; z <= maxZ; z++)
+                    for (int x = minX; x <= maxX; x++)
+                        cells[z * sizeX + x] = roof;
+            }
+            return cells;
+        }
+
+        [Test]
+        public void Built_roofs_become_blocks_and_natural_roof_does_not()
+        {
+            int[] cells = Grid(20, 20, (2, 2, 7, 7, 2), (10, 3, 16, 6, 0), (0, 15, 19, 19, 1));
+            List<RoofBlocks.Block> blocks = RoofBlocks.Find(20, 20, cells, Natural);
+
+            Assert.AreEqual(2, blocks.Count, "the pit house and the town house; the rock overhead is not a block");
+            Assert.AreEqual(2, blocks[0].PaletteIndex);
+            Assert.AreEqual((6, 6, 36), (blocks[0].Width, blocks[0].Depth, blocks[0].Cells.Count));
+            Assert.IsTrue(blocks[0].IsRectangle);
+            Assert.AreEqual((7, 4), (blocks[1].Width, blocks[1].Depth));
+        }
+
+        [Test]
+        public void Two_roofs_that_touch_stay_two_blocks()
+        {
+            int[] cells = Grid(12, 6, (0, 0, 5, 5, 0), (6, 0, 11, 5, 2));
+            Assert.AreEqual(2, RoofBlocks.Find(12, 6, cells, Natural).Count);
+        }
+
+        [Test]
+        public void A_ragged_block_is_not_a_rectangle_and_still_gets_a_roof()
+        {
+            int[] cells = Grid(10, 10, (1, 1, 6, 3, 0), (1, 4, 3, 7, 0));
+            List<RoofBlocks.Block> blocks = RoofBlocks.Find(10, 10, cells, Natural);
+            Assert.AreEqual(1, blocks.Count);
+            Assert.IsFalse(blocks[0].IsRectangle);
+
+            Mesh mesh = RoofBlocks.BuildMesh(blocks, 10, Natural.Length, Earthen);
+            Assert.Greater(mesh.GetTriangles(0).Length, 0);
+            Object.DestroyImmediate(mesh);
+        }
+
+        [TestCase(0, TestName = "Gable over a constructed roof")]
+        [TestCase(2, TestName = "Hip over an earthen roof")]
+        public void A_pitched_roof_sits_on_the_walls_covers_the_block_and_faces_out(int roof)
+        {
+            int[] cells = Grid(20, 20, (3, 4, 9, 9, roof));
+            List<RoofBlocks.Block> blocks = RoofBlocks.Find(20, 20, cells, Natural);
+            Mesh mesh = RoofBlocks.BuildMesh(blocks, 20, Natural.Length, Earthen);
+            try
+            {
+                Bounds b = mesh.bounds;
+                float eave = RoofBlocks.EaveFor(roof == 2);
+                Assert.AreEqual(eave - RoofBlocks.EaveThickness, b.min.y, 1e-4f, "nothing hangs below the eave");
+                Assert.AreEqual(eave + RoofBlocks.Rise(6 + 2 * RoofBlocks.Overhang, roof == 2), b.max.y, 1e-4f);
+                Assert.AreEqual(3 - RoofBlocks.Overhang, b.min.x, 1e-4f);
+                Assert.AreEqual(10 + RoofBlocks.Overhang, b.max.x, 1e-4f);
+                Assert.AreEqual(4 - RoofBlocks.Overhang, b.min.z, 1e-4f);
+                Assert.AreEqual(10 + RoofBlocks.Overhang, b.max.z, 1e-4f);
+
+                Vector3[] v = mesh.vertices;
+                Vector3[] n = mesh.normals;
+                int[] t = mesh.GetTriangles(roof);
+                Assert.Greater(t.Length, 0, "the block draws in its own roof's submesh");
+                var centre = new Vector3(6.5f, eave, 7f);
+                for (int i = 0; i < t.Length; i += 3)
+                {
+                    // Unity's front face is clockwise seen from outside: the winding's cross product is the normal.
+                    Vector3 wound = Vector3.Cross(v[t[i + 1]] - v[t[i]], v[t[i + 2]] - v[t[i]]);
+                    if (wound.sqrMagnitude < 1e-10f) continue;
+                    Assert.Greater(Vector3.Dot(wound, n[t[i]]), 0f, $"triangle {i / 3} is wound against its normal");
+                    Vector3 mid = (v[t[i]] + v[t[i + 1]] + v[t[i + 2]]) / 3f;
+                    Assert.Greater(Vector3.Dot(n[t[i]], mid - centre), 0f, $"triangle {i / 3} faces into the roof");
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(mesh);
+            }
+        }
+
+        /// <summary>The eaves rest on the walls: above the tallest wall model, and not so far above it that the
+        /// roof floats. An earth bank has no model and draws as the 1.0 fallback cube, which sits under it too.</summary>
+        [Test]
+        public void The_eaves_rest_on_the_tallest_wall()
+        {
+            float tallest = 1f;
+            foreach (string wall in new[] { "Wall", "WallGranite", "WallLimestone", "WallSandstone" })
+            {
+                GameObject prefab = VisualRegistry.Resolve(wall, 0);
+                if (prefab == null) continue;
+                MeshFilter filter = prefab.GetComponentInChildren<MeshRenderer>().GetComponent<MeshFilter>();
+                Bounds local = filter.sharedMesh.bounds;
+                Matrix4x4 m = filter.transform.localToWorldMatrix;
+                for (int i = 0; i < 8; i++)
+                {
+                    var corner = new Vector3((i & 1) == 0 ? local.min.x : local.max.x, (i & 2) == 0 ? local.min.y : local.max.y,
+                        (i & 4) == 0 ? local.min.z : local.max.z);
+                    tallest = Mathf.Max(tallest, m.MultiplyPoint3x4(corner).y);
+                }
+            }
+            Assert.GreaterOrEqual(RoofBlocks.EaveHeight, tallest, $"the tallest wall stands {tallest:F3} high");
+            Assert.LessOrEqual(RoofBlocks.EaveHeight - tallest, 0.35f, $"the tallest wall stands {tallest:F3} high; the roof floats");
+        }
+
+        [Test]
+        public void Built_roofs_are_drawn_in_palette_swatches()
+        {
+            Assert.IsTrue(DefColors.TryPalette(MapRenderer.RoofSwatches["RoofConstructed"], out Color thatch));
+            Assert.IsTrue(DefColors.TryPalette(MapRenderer.RoofSwatches["RoofEarth"], out Color moss));
+            Assert.AreEqual(Shaded(thatch), MapRenderer.RoofColour("RoofConstructed"));
+            Assert.AreEqual(Shaded(moss), MapRenderer.RoofColour("RoofEarth"));
+            Assert.IsTrue(MapRenderer.IsEarthenRoof("RoofEarth"));
+            Assert.IsFalse(MapRenderer.IsEarthenRoof("RoofConstructed"));
+        }
+
+        private static Color Shaded(Color c) =>
+            new Color(c.r * MapRenderer.RoofShade, c.g * MapRenderer.RoofShade, c.b * MapRenderer.RoofShade, 1f);
+    }
+}

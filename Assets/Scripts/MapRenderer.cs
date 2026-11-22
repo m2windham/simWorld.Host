@@ -121,6 +121,13 @@ namespace SimWorldHost
         /// </summary>
         public const float FarLodViewSize = 20f;
 
+        /// <summary>ViewSize below which built roofs are not drawn: zoomed in this far the player is looking at a
+        /// household, not at the village, and the flat roof overlay still marks which floor is covered.</summary>
+        public const float RoofHideViewSize = 9f;
+
+        /// <summary>The built roofs as <see cref="RoofBlocks"/> read them, for the inspector and the probes.</summary>
+        public IReadOnlyList<RoofBlocks.Block> RoofBlockList => _roofBlocks;
+
         /// <summary>The light that moves on open water, drawn over the terrain's water cells.</summary>
         public const string WaterGlintShaderName = "SimWorld/WaterGlint";
 
@@ -140,6 +147,8 @@ namespace SimWorldHost
         [Header("Layers")]
         [SerializeField] private bool _drawTerrain = true;
         [SerializeField] private bool _drawRoofs = true;
+        [Tooltip("Below this ViewSize built roofs are lifted off, so a player zoomed in on a house sees its beds and people.")]
+        [SerializeField] private float _roofHideViewSize = RoofHideViewSize;
         [SerializeField] private bool _drawThings = true;
         [SerializeField] private bool _drawPawns = true;
 
@@ -167,6 +176,9 @@ namespace SimWorldHost
         private bool _occDirty;
         private float _nextOccTime;
         private Material _roofMat;
+        private Mesh _roofMesh;                                         // built roofs in 3D, RoofBlocks
+        private readonly List<Material> _roofBlockMats = new List<Material>(); // per roof palette entry
+        private readonly List<RoofBlocks.Block> _roofBlocks = new List<RoofBlocks.Block>();
         private int _sizeX;
         private int _sizeZ;
 
@@ -400,6 +412,8 @@ namespace SimWorldHost
             if (_noiseTex != null) { Destroy(_noiseTex); _noiseTex = null; }
             _occDirty = false;
             if (_roofTex != null) { Destroy(_roofTex); _roofTex = null; }
+            if (_roofMesh != null) { Destroy(_roofMesh); _roofMesh = null; }
+            _roofBlocks.Clear();
             if (_waterTex != null) { Destroy(_waterTex); _waterTex = null; }
             _hasWater = false;
             _snow.Clear();
@@ -769,6 +783,63 @@ namespace SimWorldHost
                 }
             }
             _roofMat.mainTexture = _roofTex;
+
+            RebuildRoofBlocks(layer);
+        }
+
+        /// <summary>Which swatch a built roof is drawn in, by its defName; a roof content adds later falls back to
+        /// <see cref="DefColors.For"/>. Appearance is the host's to decide, as <see cref="VisualRegistry"/> decides a
+        /// model's.</summary>
+        public static readonly Dictionary<string, string> RoofSwatches = new Dictionary<string, string>
+        {
+            { "RoofConstructed", "thatch" },
+            { "RoofEarth", "moss" },
+        };
+
+        /// <summary>Roofs drawn as a low earthen heap rather than a gable. The seam carries
+        /// <see cref="RoofView.IsNatural"/> and <see cref="RoofView.IsThickRoof"/> but not the core's
+        /// <c>RoofDef.isEarthen</c> (REQ_007 asks), so it is named here until then.</summary>
+        public static bool IsEarthenRoof(string defName) => defName == "RoofEarth";
+
+        /// <summary>A roof is one large flat-lit plane facing the sun, where a model's faces turn away from it; at its
+        /// swatch it read as a sheet of yellow at ViewSize 30 (2026-11-22 capture), so it is drawn this much darker.</summary>
+        public const float RoofShade = 0.72f;
+
+        public static Color RoofColour(string defName)
+        {
+            string swatch;
+            Color c;
+            if (!RoofSwatches.TryGetValue(defName, out swatch) || !DefColors.TryPalette(swatch, out c)) c = DefColors.For(defName);
+            return new Color(c.r * RoofShade, c.g * RoofShade, c.b * RoofShade, 1f);
+        }
+
+        /// <summary>A built roof in 3D, on top of its walls (<see cref="RoofBlocks"/>): what makes a house read as
+        /// a house at the play zoom. Rebuilt only when the roof version moves, as the overlay is.</summary>
+        private void RebuildRoofBlocks(RoofLayer layer)
+        {
+            var natural = new bool[layer.Palette.Count];
+            var earthen = new bool[layer.Palette.Count];
+            for (int i = 0; i < natural.Length; i++)
+            {
+                natural[i] = layer.Palette[i].IsNatural;
+                earthen[i] = IsEarthenRoof(layer.Palette[i].DefName);
+            }
+            _roofBlocks.Clear();
+            _roofBlocks.AddRange(RoofBlocks.Find(layer.SizeX, layer.SizeZ, layer.Cells, natural));
+            if (_roofMesh != null) { Destroy(_roofMesh); _roofMesh = null; }
+            _roofMesh = RoofBlocks.BuildMesh(_roofBlocks, layer.SizeX, natural.Length, earthen);
+
+            while (_roofBlockMats.Count < natural.Length) _roofBlockMats.Add(null);
+            for (int i = 0; i < natural.Length; i++)
+            {
+                if (natural[i]) continue;
+                if (_roofBlockMats[i] == null)
+                {
+                    _roofBlockMats[i] = new Material(RequireShader("Universal Render Pipeline/Lit")) { name = "SimWorld/Roof" };
+                    if (_roofBlockMats[i].HasProperty("_Smoothness")) _roofBlockMats[i].SetFloat("_Smoothness", 0.05f);
+                }
+                _roofBlockMats[i].SetColor("_BaseColor", RoofColour(layer.Palette[i].DefName));
+            }
         }
 
         private static void EnsureTexture(ref Texture2D tex, string name, int w, int h)
@@ -1353,6 +1424,17 @@ namespace SimWorldHost
                     new RenderParams(_roofMat) { worldBounds = bounds, shadowCastingMode = ShadowCastingMode.Off },
                     _groundQuad, 0,
                     Matrix4x4.TRS(new Vector3(0f, RoofOverlayHeight, 0f), Quaternion.identity, new Vector3(_sizeX, 1f, _sizeZ)));
+            }
+
+            if (_drawRoofs && _roofMesh != null && viewSize >= _roofHideViewSize)
+            {
+                for (int i = 0; i < _roofMesh.subMeshCount && i < _roofBlockMats.Count; i++)
+                {
+                    if (_roofBlockMats[i] == null) continue;
+                    Graphics.RenderMesh(
+                        new RenderParams(_roofBlockMats[i]) { worldBounds = bounds, shadowCastingMode = ShadowCastingMode.On, receiveShadows = true },
+                        _roofMesh, i, Matrix4x4.identity);
+                }
             }
 
             if (_drawThings)
