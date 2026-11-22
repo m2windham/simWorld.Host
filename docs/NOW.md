@@ -44,7 +44,7 @@ beside the gabled dormitory; zero exceptions. Captures `docs/baseline/2026-11-22
 (the paleo pair is from before `RoofShade`, so its thatch is brighter than shipped). Frame cost there, windowed and
 contended by core benches, ViewSize 60: 299 draw calls, 40 SetPass, 7.11M triangles, main work 3.45 ms.
 Headless `-verify` Release player (build `dwell2`, host `df125ff`, core `0d77578`, both scenarios, 61 days; core
-benches running throughout): **24 of 25 groups pass, exit 2**. `H:\dev\_buildserify\out_dwellerify_report.json`.
+benches running throughout): **24 of 25 groups pass, exit 2**. `H:\dev\_builds\verify\out_dwell\verify_report.json`.
 Both save, load, save round trips are byte-identical (6,748,475 solo). The failure is **quests in solo**: no quest
 letter in 61 days (rc6 had 3). It is the core's trajectory moving, not a host path: on the same seed the solo
 director fired 20 incidents instead of 24 (one visitor group instead of four, a flu, an eclipse, two heat waves) and
