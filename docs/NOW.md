@@ -6,6 +6,56 @@ zero, so do not plan from it. Plan from this file.
 
 _Updated 2026-10-07._
 
+## Dwellings are roofed rooms now (2026-11-22, core `0d77578`)
+
+The core's main tree (`H:\dev\simWorld`) now sits detached at `integration/2026-11` `0d77578`. There a `House_*` is
+a `DwellingDef`, not a ThingDef: a plan of real walls (`WallEarth` earth banks for the pit house and longhouse), a
+door and beds, raised through blueprints and frames and then roofed by `AutoBuildRoofAreaSetter` (`RoofConstructed`,
+or `RoofEarth` on the earth-sheltered rungs). New things with no art yet, so fallback cubes: `WallEarth`,
+`Campfire`, `PassiveCooler`, `Cooler` and their `Blueprint_`/`Frame_`. That is the Model repo's next worklist.
+
+- **Walls, doors and beds** draw through the ordinary per-thing path; nothing dwelling-specific was needed.
+- **Roofs in 3D** (`Assets/Scripts/RoofBlocks.cs`, drawn by `MapRenderer`): every 4-connected run of one built
+  (non-natural) roof in `MapViewSnapshot.Roofs` is a block. A rectangular block gets a pitched roof on its walls,
+  ridge along the long side: a gable for a constructed roof (swatch `thatch`), a low hip for an earthen one
+  (`moss`), both at `RoofShade` 0.72 of the swatch. A ragged block gets a flat slab. Eaves at 1.05 (the tallest wall
+  model is 1.02), earthen eaves at 1.0 on the earth-bank cubes; 0.2 overhang; one URP Lit material per roof def,
+  shadows on. Below ViewSize 9 (`RoofHideViewSize`) the roofs lift off so the beds and people show; the old flat
+  translucent overlay still marks the covered floor. Natural roofs keep the overlay only.
+- **Inspector**: under a built roof, "Under this roof: W x D cells, N beds, M doors" (the same block). For a
+  citizen on the cell, "Household" from `CitizenLine.HouseholdName`. The rung, the plot and whose house it is are
+  not in the seam: `docs/requests/REQ_007_DWELLING_PLOTS_AND_ROOMS.md` asks for dwelling plots, room temperature,
+  `RoofView.IsEarthen` (the host names `RoofEarth` until then) and flick/fuel state.
+- **The one-model houses are retired**: `House_*_a..d`, `Blueprint_House_*`, `Frame_House_*` moved (with their
+  metas) to `Assets/Art/Retired/Dwellings`, outside `Resources`, so they neither ship nor resolve. No old model fits
+  a new part as the roof is drawn now (the seam has no plot to put a 4x5 mound on). `DwellingFacingTests` is gone;
+  `VisualRegistryTests` now pins that the retired families do not resolve; `RoofBlocksTests` (new) pins blocks,
+  geometry, eave height against the wall models and the swatches. `check_defnames.py` exits 0 with no exception.
+- **`FrameCostProbe`**: the placement readout lists doors, beds and the built roof blocks instead of the House
+  facing table. New probe-only `-framecost-dwelling <House_X>` finishes that rung's research through
+  `ResearchManager.FinishProject` and warms at 4,000 ticks/s, so a capture shows the houses built.
+- `DefColors`: an `earth` name takes the soil family (the earth-bank cube was hashed to any hue). It still reads
+  salmon in the capture; art for `WallEarth` is the fix.
+
+Verified: EditMode 396 run, 395 pass, the one failure the accepted `FidelityLit_compiles_and_carries_URP_Lits_passes`.
+Windowed Release player at 1280x720 (`-framecost <dir> -framecost-dwelling House_Paleo|House_Meso -framecost-tick
+360000`, day 7): ten windbreak huts or ten pit houses along the street, each pitched or hipped over its walls,
+beside the gabled dormitory; zero exceptions. Captures `docs/baseline/2026-11-22_dwellings_{paleo,meso}_vs{12,30}.png`
+(the paleo pair is from before `RoofShade`, so its thatch is brighter than shipped). Frame cost there, windowed and
+contended by core benches, ViewSize 60: 299 draw calls, 40 SetPass, 7.11M triangles, main work 3.45 ms.
+Headless `-verify` Release player (build `dwell2`, host `df125ff`, core `0d77578`, both scenarios, 61 days; core
+benches running throughout): **24 of 25 groups pass, exit 2**. `H:\dev\_buildserify\out_dwellerify_report.json`.
+Both save, load, save round trips are byte-identical (6,748,475 solo). The failure is **quests in solo**: no quest
+letter in 61 days (rc6 had 3). It is the core's trajectory moving, not a host path: on the same seed the solo
+director fired 20 incidents instead of 24 (one visitor group instead of four, a flu, an eclipse, two heat waves) and
+research finished 72 projects instead of 76; populated still offered and accepted 2 quests. The host's changes touch
+no sim path (the probe flag is probe-only). Worth a look by the core lane: whether the shelter merge should leave
+the solo start with no quest for two months.
+
+That run also logged 3,980 `Instancing is not supported` from `DesignationOverlay` (added 2026-11-20, after the last
+green verify): under `-nographics` it drew every frame. It now does not install without a graphics device; a
+3-day solo smoke on build `dwell3` logged zero exceptions and a byte-identical round trip.
+
 ## Windowed players crashed at exit: a Unity bug, worked around (2026-11-21)
 
 Every windowed Release player ended with an access violation at `UnityPlayer.dll+0x109401` after a clean log;
@@ -513,6 +563,7 @@ repository is the only channel both can see. So:
 | REQ-001: construction progress, dwellings | Ask 1 **landed** on the core's `main` (simWorld#87): `ThingView.BuildProgress`, in deltas at every 5%; the host does not consume it yet. Ask 3 already true. Ask 2 (dwellings) deferred; the building-versus-room decision is with the project owner |
 | REQ-002: the asset worklist | Delivered 09-25 and checked by the core; the Limestone screenshot and relief measurement are still owed |
 | REQ-003: re-onboarding, trees and multi-cell | Answered 09-25. Trees and beds landed (simWorld#86). **Multi-cell footprints landed** (simWorld#88): `Bed` is **1×2** on the core's `main`, placed at any of four facings, with the sleeper on the head cell (`Position`). **The 1×2 bed model landed 2026-10-07** (`4458063`, pillow `8e9b636`) and draws rotated in-game (`after_bed`) |
+| REQ-007: dwelling plots, room temperature, earthen roof flag, flick/fuel state | **Open** (2026-11-22). Meanwhile the host reads houses off the roof grid (`RoofBlocks`) and shows households on citizens |
 | Review: lanes 2 and 3 (`6255ffb`) | **Superseded 2026-10-06.** Colour now comes from the palette atlas through the import hook; the stylized shaders and their material palette are unused (`StylizedLit` survives for the fallback cube only). See `docs/reviews/2026-09-26_LANE_2_3_STYLIZED_SHADERS.md` for the original finding |
 
 ## What landed while you were away
