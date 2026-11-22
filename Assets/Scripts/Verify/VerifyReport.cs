@@ -68,7 +68,35 @@ namespace SimWorldHost.Verify
 
         /// <summary>True when there is at least one gate and every gate is met. A group with no gate has not
         /// said what would count as evidence, so it is not exercised.</summary>
-        public bool Exercised => _gates.Count > 0 && _gates.All(g => this[g.Counter] >= g.Min);
+        public bool Exercised => NotExercisedReason == null && _gates.Count > 0 && _gates.All(g => this[g.Counter] >= g.Min);
+
+        /// <summary>Set when the run legitimately offered the group nothing to check (no quest was offered on this
+        /// seed): reported as information, neither a pass nor a failure. Only a group whose path hangs on a random
+        /// draw the run does not control may say so, and it says why.</summary>
+        public string NotExercisedReason { get; private set; }
+
+        public bool IsNotExercised => NotExercisedReason != null;
+
+        public VerifyGroup MarkNotExercised(string reason)
+        {
+            NotExercisedReason = reason;
+            Note = reason;
+            return this;
+        }
+
+        /// <summary>The group does not stand in the way of a green run: exercised, or legitimately not.</summary>
+        public bool Acceptable => Exercised || IsNotExercised;
+    }
+
+    /// <summary>A group's result in one scenario, or across them.</summary>
+    public enum VerifyResult
+    {
+        /// <summary>The group is not judged in that scenario, or the scenario did not run.</summary>
+        NotApplicable,
+        Pass,
+        Fail,
+        /// <summary>The run offered nothing to check (<see cref="VerifyGroup.NotExercisedReason"/>).</summary>
+        NotExercised,
     }
 
     /// <summary>
@@ -112,12 +140,13 @@ namespace SimWorldHost.Verify
         public IEnumerable<string> Missing => ExpectedGroups.Where(id => !_groups.ContainsKey(id));
         public IEnumerable<string> Unknown => _groups.Keys.Where(id => System.Array.IndexOf(ExpectedGroups, id) < 0).OrderBy(x => x, System.StringComparer.Ordinal);
 
-        /// <summary>Every expected group present and exercised, no unknown group, no run error.</summary>
+        /// <summary>Every expected group present and exercised (or legitimately not exercised), no unknown group,
+        /// no run error.</summary>
         public bool AllPassed =>
             string.IsNullOrEmpty(Error)
             && !Missing.Any()
             && !Unknown.Any()
-            && ExpectedGroups.All(id => _groups[id].Exercised);
+            && ExpectedGroups.All(id => _groups[id].Acceptable);
 
         /// <summary>0 only when <see cref="AllPassed"/>; 2 otherwise (1 is what Unity uses for its own failures).</summary>
         public int ExitCode => AllPassed ? 0 : 2;
@@ -145,6 +174,7 @@ namespace SimWorldHost.Verify
                 sb.Append("    {\n");
                 sb.Append("      \"id\": ").Append(Quote(g.Id)).Append(",\n");
                 sb.Append("      \"exercised\": ").Append(g.Exercised ? "true" : "false").Append(",\n");
+                sb.Append("      \"notExercised\": ").Append(g.IsNotExercised ? "true" : "false").Append(",\n");
                 sb.Append("      \"source\": ").Append(Quote(g.Source)).Append(",\n");
                 sb.Append("      \"gates\": [");
                 sb.Append(string.Join(", ", g.Gates.Select(gt =>
@@ -176,7 +206,7 @@ namespace SimWorldHost.Verify
                     sb.Append(id).Append(": MISSING\n");
                     continue;
                 }
-                sb.Append(id).Append(": ").Append(g.Exercised ? "PASS" : "FAIL").Append(" (")
+                sb.Append(id).Append(": ").Append(g.Exercised ? "PASS" : g.IsNotExercised ? "NOT EXERCISED" : "FAIL").Append(" (")
                   .Append(string.Join(", ", g.Gates.Select(gt => gt.Counter + "=" + g[gt.Counter].ToString(CultureInfo.InvariantCulture) + "/" + gt.Min.ToString(CultureInfo.InvariantCulture))))
                   .Append(")\n");
             }
@@ -236,13 +266,22 @@ namespace SimWorldHost.Verify
         /// as information; those groups are judged on the shipped solo start.</summary>
         public static readonly string[] PopulatedGroups = { "worldgen", "combat", "economy" };
 
+        /// <summary>Groups judged in both scenarios. Quests: whether a quest is offered at all is a storyteller roll
+        /// (about one 61-day solo run in three offers none, core <c>docs/host/verify-quest-gate.md</c>), so the check
+        /// is that every offered quest can be accepted, in whichever scenario one is offered.</summary>
+        public static readonly string[] BothGroups = { "quests" };
+
         public static bool AppliesIn(string groupId, string scenario) =>
-            scenario == Populated ? Array.IndexOf(PopulatedGroups, groupId) >= 0 : groupId != "economy";
+            Array.IndexOf(BothGroups, groupId) >= 0
+            || (scenario == Populated ? Array.IndexOf(PopulatedGroups, groupId) >= 0 : groupId != "economy");
     }
 
     /// <summary>
     /// The verdict across scenarios: a group passes when it was judged in at least one scenario it applies to and
-    /// was exercised in every such scenario that ran without a run error. The exit code is 0 only when all 25 pass.
+    /// was exercised in every such scenario that ran without a run error. A group legitimately not exercised in a
+    /// scenario (<see cref="VerifyGroup.MarkNotExercised"/>) neither passes nor fails there; one not exercised
+    /// anywhere it applies is reported as not exercised and does not fail the run. The exit code is 0 only when
+    /// all 25 pass or are not exercised.
     /// </summary>
     public sealed class VerifyVerdict
     {
@@ -252,30 +291,50 @@ namespace SimWorldHost.Verify
 
         public IEnumerable<string> Scenarios => _runs.Select(r => r.Key);
 
-        /// <summary>True, false, or null when the group does not apply in that scenario or the scenario did not run.</summary>
-        public bool? ResultIn(string groupId, string scenario)
+        public VerifyResult ResultIn(string groupId, string scenario)
         {
-            if (!VerifyScenarios.AppliesIn(groupId, scenario)) return null;
+            if (!VerifyScenarios.AppliesIn(groupId, scenario)) return VerifyResult.NotApplicable;
             foreach (KeyValuePair<string, VerifyReport> run in _runs)
             {
                 if (run.Key != scenario) continue;
                 VerifyGroup g = run.Value.Find(groupId);
-                return string.IsNullOrEmpty(run.Value.Error) && g != null && g.Exercised;
+                if (!string.IsNullOrEmpty(run.Value.Error) || g == null) return VerifyResult.Fail;
+                return g.Exercised ? VerifyResult.Pass : g.IsNotExercised ? VerifyResult.NotExercised : VerifyResult.Fail;
             }
-            return null;
+            return VerifyResult.NotApplicable;
         }
 
-        public bool GroupPassed(string groupId)
+        /// <summary>Fail if it failed anywhere it applies; otherwise Pass if it passed anywhere; otherwise
+        /// NotExercised if a scenario legitimately offered nothing; otherwise NotApplicable (never judged).</summary>
+        public VerifyResult GroupResult(string groupId)
         {
-            bool? any = null;
+            bool pass = false, idle = false;
             foreach (KeyValuePair<string, VerifyReport> run in _runs)
             {
-                bool? r = ResultIn(groupId, run.Key);
-                if (r == false) return false;
-                if (r == true) any = true;
+                switch (ResultIn(groupId, run.Key))
+                {
+                    case VerifyResult.Fail: return VerifyResult.Fail;
+                    case VerifyResult.Pass: pass = true; break;
+                    case VerifyResult.NotExercised: idle = true; break;
+                }
             }
-            return any == true;
+            return pass ? VerifyResult.Pass : idle ? VerifyResult.NotExercised : VerifyResult.NotApplicable;
         }
+
+        /// <summary>True when the group does not stand in the way of a green run: passed, or not exercised.</summary>
+        public bool GroupPassed(string groupId)
+        {
+            VerifyResult r = GroupResult(groupId);
+            return r == VerifyResult.Pass || r == VerifyResult.NotExercised;
+        }
+
+        private static string Word(VerifyResult r) => r switch
+        {
+            VerifyResult.Pass => "pass",
+            VerifyResult.Fail => "fail",
+            VerifyResult.NotExercised => "not exercised",
+            _ => "n/a",
+        };
 
         public bool AllPassed => _runs.Count > 0 && VerifyReport.ExpectedGroups.All(GroupPassed);
 
@@ -296,13 +355,11 @@ namespace SimWorldHost.Verify
                 first = false;
                 sb.Append("    {\"id\": ").Append(VerifyReport.Quote(id))
                   .Append(", \"passed\": ").Append(GroupPassed(id) ? "true" : "false")
+                  .Append(", \"result\": ").Append(VerifyReport.Quote(Word(GroupResult(id))))
                   .Append(", \"appliesIn\": [").Append(string.Join(", ", VerifyScenarios.All.Where(s => VerifyScenarios.AppliesIn(id, s)).Select(VerifyReport.Quote))).Append(']')
                   .Append(", \"results\": [")
                   .Append(string.Join(", ", _runs.Select(run =>
-                  {
-                      bool? r = ResultIn(id, run.Key);
-                      return "{\"scenario\": " + VerifyReport.Quote(run.Key) + ", \"result\": " + VerifyReport.Quote(r == null ? "n/a" : r.Value ? "pass" : "fail") + "}";
-                  })))
+                      "{\"scenario\": " + VerifyReport.Quote(run.Key) + ", \"result\": " + VerifyReport.Quote(Word(ResultIn(id, run.Key))) + "}")))
                   .Append("]}");
             }
             sb.Append("\n  ],\n");
@@ -318,12 +375,9 @@ namespace SimWorldHost.Verify
             sb.Append("group: verdict (").Append(string.Join(", ", Scenarios)).Append(")\n");
             foreach (string id in VerifyReport.ExpectedGroups)
             {
-                sb.Append(id).Append(": ").Append(GroupPassed(id) ? "PASS" : "FAIL").Append(" (")
-                  .Append(string.Join(", ", _runs.Select(run =>
-                  {
-                      bool? r = ResultIn(id, run.Key);
-                      return run.Key + " " + (r == null ? "n/a" : r.Value ? "pass" : "fail");
-                  })))
+                VerifyResult g = GroupResult(id);
+                sb.Append(id).Append(": ").Append(g == VerifyResult.Pass ? "PASS" : g == VerifyResult.NotExercised ? "NOT EXERCISED" : "FAIL").Append(" (")
+                  .Append(string.Join(", ", _runs.Select(run => run.Key + " " + Word(ResultIn(id, run.Key)))))
                   .Append(")\n");
             }
             return sb.ToString();

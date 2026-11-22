@@ -809,8 +809,23 @@ namespace SimWorldHost.Verify
             r.Group("social", "core-read").Set("opinionChanges", _opinionChanges).Gate("opinionChanges", 1)
                 .Note = "Opinions are not on the seam; read with SocialUtility.OpinionOf, read-only.";
 
-            r.Group("quests", "seam+command").Set("questLettersOffered", _questLetters.Count).Set("questsAcceptedByCommand", _questsAccepted)
-                .Gate("questLettersOffered", 1);
+            // Whether a quest is offered at all is the storyteller's roll (GiveQuest is 5 of 80 on a RandomMain
+            // firing; about one 61-day solo run in three offers none, core docs/host/verify-quest-gate.md), and the
+            // core suite proves it can (DirectorTests, QuestTests). What the host owns is the path from an offered
+            // letter to an accepted quest, so that is the gate: every quest letter offered is accepted through
+            // GodCommands.ResolveLetterChoice, as the Letters screen does. None offered: not exercised, not failed.
+            VerifyGroup quests = r.Group("quests", "seam+command").Set("questLettersOffered", _questLetters.Count)
+                .Set("questsAcceptedByCommand", _questsAccepted);
+            if (_questLetters.Count == 0)
+            {
+                quests.MarkNotExercised("No quest letter was offered in this run: the storyteller's GiveQuest pick did not come up "
+                    + "(about one 61-day solo run in three, core docs/host/verify-quest-gate.md). Information, not a failure.");
+            }
+            else
+            {
+                quests.Gate("questLettersOffered", 1).Gate("questsAcceptedByCommand", _questLetters.Count);
+                quests.Note = "Every offered quest letter must be accepted through GodCommands.ResolveLetterChoice.";
+            }
 
             r.Group("demography", "seam").Set("births", _births).Set("deaths", _deaths).Set("households", _households.Count)
                 .Gate("births", 1).Gate("deaths", 1);

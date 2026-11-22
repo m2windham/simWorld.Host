@@ -211,10 +211,10 @@ namespace SimWorldHost.Tests
         }
 
         [Test]
-        public void Populated_Judges_Only_The_Groups_Rivals_Reach()
+        public void Populated_Judges_The_Groups_Rivals_Reach_And_Quests()
         {
             CollectionAssert.AreEquivalent(
-                new[] { "worldgen", "combat", "economy" },
+                new[] { "worldgen", "combat", "economy", "quests" },
                 VerifyReport.ExpectedGroups.Where(id => VerifyScenarios.AppliesIn(id, VerifyScenarios.Populated)));
         }
 
@@ -222,12 +222,78 @@ namespace SimWorldHost.Tests
         public void Verdict_Ignores_A_Populated_Failure_In_A_Group_Judged_On_Solo()
         {
             VerifyReport populated = AllPassing();
-            populated.Find("quests").Gate("questLettersOffered", 1);
+            populated.Find("demography").Gate("births", 1);
             var v = new VerifyVerdict();
             v.Add(VerifyScenarios.Solo, AllPassing());
             v.Add(VerifyScenarios.Populated, populated);
-            Assert.IsNull(v.ResultIn("quests", VerifyScenarios.Populated));
+            Assert.AreEqual(VerifyResult.NotApplicable, v.ResultIn("demography", VerifyScenarios.Populated));
             Assert.IsTrue(v.AllPassed);
+        }
+
+        // ---- quests: not exercised when none is offered, every offered quest accepted otherwise ----
+
+        [Test]
+        public void A_Not_Exercised_Group_Neither_Passes_Nor_Fails_The_Run()
+        {
+            VerifyReport r = AllPassing();
+            VerifyGroup quests = new VerifyReport().Group("quests", "seam+command");
+            r.Find("quests").MarkNotExercised("No quest was offered.");
+
+            Assert.IsFalse(r.Find("quests").Exercised);
+            Assert.IsTrue(r.Find("quests").IsNotExercised);
+            Assert.AreEqual("No quest was offered.", r.Find("quests").Note, "the reason is in the report");
+            Assert.IsTrue(r.AllPassed);
+            Assert.IsFalse(quests.Acceptable, "a group that neither met a gate nor said why is not acceptable");
+            StringAssert.Contains("quests: NOT EXERCISED", r.ToTable());
+        }
+
+        [Test]
+        public void Quests_Not_Offered_In_Either_Scenario_Are_Not_Exercised_And_Do_Not_Fail()
+        {
+            VerifyReport solo = AllPassing();
+            VerifyReport populated = AllPassing();
+            solo.Find("quests").MarkNotExercised("none offered");
+            populated.Find("quests").MarkNotExercised("none offered");
+            var v = new VerifyVerdict();
+            v.Add(VerifyScenarios.Solo, solo);
+            v.Add(VerifyScenarios.Populated, populated);
+
+            Assert.AreEqual(VerifyResult.NotExercised, v.GroupResult("quests"));
+            Assert.IsTrue(v.AllPassed);
+            Assert.AreEqual(0, v.ExitCode);
+            StringAssert.Contains("quests: NOT EXERCISED (solo not exercised, populated not exercised)", v.ToTable());
+        }
+
+        [Test]
+        public void Quests_Offered_In_One_Scenario_Are_Judged_There()
+        {
+            VerifyReport solo = AllPassing();
+            solo.Find("quests").MarkNotExercised("none offered");
+            var v = new VerifyVerdict();
+            v.Add(VerifyScenarios.Solo, solo);
+            v.Add(VerifyScenarios.Populated, AllPassing());
+
+            Assert.AreEqual(VerifyResult.NotExercised, v.ResultIn("quests", VerifyScenarios.Solo));
+            Assert.AreEqual(VerifyResult.Pass, v.ResultIn("quests", VerifyScenarios.Populated));
+            Assert.AreEqual(VerifyResult.Pass, v.GroupResult("quests"));
+        }
+
+        [Test]
+        public void An_Offered_Quest_That_Was_Not_Accepted_Fails_The_Group()
+        {
+            // The runner's gate when quests are offered: every offered letter accepted through the command.
+            VerifyReport solo = AllPassing();
+            VerifyReport populated = AllPassing();
+            solo.Find("quests").MarkNotExercised("none offered");
+            const long offered = 2;
+            populated.Group("quests", "seam+command").Set("questLettersOffered", offered).Set("questsAcceptedByCommand", 1)
+                .Gate("questLettersOffered", 1).Gate("questsAcceptedByCommand", offered);
+            var v = new VerifyVerdict();
+            v.Add(VerifyScenarios.Solo, solo);
+            v.Add(VerifyScenarios.Populated, populated);
+
+            Assert.AreEqual(VerifyResult.Fail, v.GroupResult("quests"));
+            Assert.IsFalse(v.AllPassed);
         }
 
         [Test]
@@ -239,7 +305,7 @@ namespace SimWorldHost.Tests
             v.Add(VerifyScenarios.Solo, solo);
             v.Add(VerifyScenarios.Populated, AllPassing());
 
-            Assert.IsNull(v.ResultIn("economy", VerifyScenarios.Solo));
+            Assert.AreEqual(VerifyResult.NotApplicable, v.ResultIn("economy", VerifyScenarios.Solo));
             Assert.IsTrue(v.GroupPassed("economy"));
             Assert.IsTrue(v.AllPassed);
             Assert.AreEqual(0, v.ExitCode);
@@ -254,8 +320,8 @@ namespace SimWorldHost.Tests
             v.Add(VerifyScenarios.Solo, AllPassing());
             v.Add(VerifyScenarios.Populated, populated);
 
-            Assert.AreEqual(true, v.ResultIn("combat", VerifyScenarios.Solo));
-            Assert.AreEqual(false, v.ResultIn("combat", VerifyScenarios.Populated));
+            Assert.AreEqual(VerifyResult.Pass, v.ResultIn("combat", VerifyScenarios.Solo));
+            Assert.AreEqual(VerifyResult.Fail, v.ResultIn("combat", VerifyScenarios.Populated));
             Assert.IsFalse(v.GroupPassed("combat"));
             Assert.AreNotEqual(0, v.ExitCode);
         }
