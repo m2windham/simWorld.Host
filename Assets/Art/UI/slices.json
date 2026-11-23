@@ -1,0 +1,173 @@
+{
+  "pixelsPerUnit": 200,
+  "items": [
+    {
+      "name": "Frames/ButtonSecondary_Disabled",
+      "left": 14,
+      "top": 14,
+      "right": 14,
+      "bottom": 14
+    },
+    {
+      "name": "Frames/ButtonSecondary_Hover",
+      "left": 14,
+      "top": 14,
+      "right": 14,
+      "bottom": 14
+    },
+    {
+      "name": "Frames/ButtonSecondary_Normal",
+      "left": 14,
+      "top": 14,
+      "right": 14,
+      "bottom": 14
+    },
+    {
+      "name": "Frames/ButtonSecondary_Pressed",
+      "left": 14,
+      "top": 14,
+      "right": 14,
+      "bottom": 14
+    },
+    {
+      "name": "Frames/Button_Disabled",
+      "left": 14,
+      "top": 14,
+      "right": 14,
+      "bottom": 14
+    },
+    {
+      "name": "Frames/Button_Hover",
+      "left": 14,
+      "top": 14,
+      "right": 14,
+      "bottom": 14
+    },
+    {
+      "name": "Frames/Button_Normal",
+      "left": 14,
+      "top": 14,
+      "right": 14,
+      "bottom": 14
+    },
+    {
+      "name": "Frames/Button_Pressed",
+      "left": 14,
+      "top": 14,
+      "right": 14,
+      "bottom": 14
+    },
+    {
+      "name": "Frames/Divider",
+      "left": 12,
+      "top": 0,
+      "right": 12,
+      "bottom": 0
+    },
+    {
+      "name": "Frames/HeaderBar",
+      "left": 12,
+      "top": 10,
+      "right": 12,
+      "bottom": 10
+    },
+    {
+      "name": "Frames/LetterCard",
+      "left": 82,
+      "top": 70,
+      "right": 14,
+      "bottom": 18
+    },
+    {
+      "name": "Frames/LetterCard_Slot",
+      "left": 18,
+      "top": 10,
+      "right": 56,
+      "bottom": 56
+    },
+    {
+      "name": "Frames/LetterCard_Stripe",
+      "left": 82,
+      "top": 70,
+      "right": 14,
+      "bottom": 18
+    },
+    {
+      "name": "Frames/Panel",
+      "left": 16,
+      "top": 16,
+      "right": 16,
+      "bottom": 16
+    },
+    {
+      "name": "Frames/PanelInset",
+      "left": 10,
+      "top": 10,
+      "right": 10,
+      "bottom": 10
+    },
+    {
+      "name": "Frames/ScrollThumb",
+      "left": 8,
+      "top": 10,
+      "right": 8,
+      "bottom": 10
+    },
+    {
+      "name": "Frames/ScrollTrack",
+      "left": 8,
+      "top": 10,
+      "right": 8,
+      "bottom": 10
+    },
+    {
+      "name": "Frames/Tab_Active",
+      "left": 14,
+      "top": 14,
+      "right": 14,
+      "bottom": 4
+    },
+    {
+      "name": "Frames/Tab_Inactive",
+      "left": 14,
+      "top": 14,
+      "right": 14,
+      "bottom": 6
+    },
+    {
+      "name": "Frames/Toggle_Off",
+      "left": 0,
+      "top": 0,
+      "right": 0,
+      "bottom": 0
+    },
+    {
+      "name": "Frames/Toggle_On",
+      "left": 0,
+      "top": 0,
+      "right": 0,
+      "bottom": 0
+    },
+    {
+      "name": "Frames/Tooltip",
+      "left": 10,
+      "top": 10,
+      "right": 10,
+      "bottom": 10
+    },
+    {
+      "name": "Tint/Fill",
+      "left": 8,
+      "top": 8,
+      "right": 8,
+      "bottom": 8
+    },
+    {
+      "name": "Tint/Trim",
+      "left": 8,
+      "top": 8,
+      "right": 8,
+      "bottom": 8
+    }
+  ]
+}
