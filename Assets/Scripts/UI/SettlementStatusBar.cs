@@ -93,13 +93,27 @@ namespace SimWorldHost.UI
             return progress > 0f ? label + ": " + state + " (" + pct + " done)" : label + ": " + state;
         }
 
+        // Each value asks for its own width (the Text's preferred, one line) and may shrink to nothing: when the
+        // bar is too narrow for all of them (a speed that falls behind adds "(at 61%)"), the run gives each the
+        // same share of its own, so they shrink together and never run into one another. Only the time absorbs
+        // spare width, holding it to the right edge.
+        private static void Slot(Text text, bool absorbs)
+        {
+            // One line, cut where the slot ends: wrapping onto a second line that the bar's height truncates.
+            text.horizontalOverflow = HorizontalWrapMode.Wrap;
+            text.verticalOverflow = VerticalWrapMode.Truncate;
+            LayoutElement e = text.gameObject.AddComponent<LayoutElement>();
+            e.minWidth = 0f;
+            e.flexibleWidth = absorbs ? 1f : 0f;
+        }
+
         /// <summary>Builds the bar's children inside this GameObject's rect. Idempotent.</summary>
         public void Build()
         {
             if (_place != null) return;
 
             RectTransform inner = UiStyle.DecoratePanel(gameObject, UiStyle.PanelFill, fitContent: false);
-            UiStyle.AddHorizontalRun(inner.gameObject, UiStyle.Padding * 1.5f, UiStyle.Padding * 3f);
+            UiStyle.AddHorizontalRun(inner.gameObject, UiStyle.Padding * 1.5f, UiStyle.Padding);
 
             _place = UiStyle.CreateText("Place", inner, UiStyle.TitleSize, UiStyle.Ink, FontStyle.Bold);
             _needs = UiStyle.CreateText("Needs", inner, UiStyle.BodySize, UiStyle.Ink);
@@ -119,13 +133,14 @@ namespace SimWorldHost.UI
             _conditions = UiStyle.CreateText("Conditions", inner, UiStyle.BodySize, UiStyle.RefusalInk, FontStyle.Bold);
             _time = UiStyle.CreateText("Time", inner, UiStyle.BodySize, UiStyle.Ink, FontStyle.Bold);
 
-            // Single-line strip: a value that does not fit is cut, never wrapped under the bar.
-            _place.horizontalOverflow = HorizontalWrapMode.Overflow;
-            _needs.horizontalOverflow = HorizontalWrapMode.Overflow;
-            _era.horizontalOverflow = HorizontalWrapMode.Overflow;
-            _date.horizontalOverflow = HorizontalWrapMode.Overflow;
-            _conditions.horizontalOverflow = HorizontalWrapMode.Overflow;
-            _time.horizontalOverflow = HorizontalWrapMode.Overflow;
+            // Fixed slots: each value has its share of the bar whatever it says, so a long one ("Speed 5 (at
+            // 60%)", a heat wave) is cut at its own slot's edge and never runs over its neighbour.
+            Slot(_place, absorbs: false);
+            Slot(_needs, absorbs: false);
+            Slot(_era, absorbs: false);
+            Slot(_date, absorbs: false);
+            Slot(_conditions, absorbs: false);
+            Slot(_time, absorbs: true);
 
             // The missing gates hang under the bar, outside its layout.
             RectTransform gates = UiStyle.CreateRect("EraGates", transform);

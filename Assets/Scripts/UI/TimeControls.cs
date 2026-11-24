@@ -112,7 +112,8 @@ namespace SimWorldHost.UI
             }
 
             _state = UiStyle.CreateText("State", inner, UiStyle.BodySize, UiStyle.Ink, FontStyle.Bold);
-            _state.horizontalOverflow = HorizontalWrapMode.Overflow;
+            _state.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _state.verticalOverflow = VerticalWrapMode.Truncate;
             UiStyle.Size(_state.gameObject, 64f, ButtonHeight);
         }
 
@@ -156,7 +157,10 @@ namespace SimWorldHost.UI
                 _speedFills[i].color = i == current ? UiStyle.Plank : UiStyle.Thatch;
                 _speedLabels[i].color = i == current ? UiStyle.Plaster : UiStyle.TimberDark;
             }
-            _state.text = StateLabel;
+            // The panel's slot is narrow: the state without "(at N%)", which the status bar's own slot carries.
+            string state = StateLabel;
+            int behind = state.IndexOf(" (at ", System.StringComparison.Ordinal);
+            _state.text = behind >= 0 ? state.Substring(0, behind) : state;
         }
     }
 }
