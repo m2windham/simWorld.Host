@@ -372,7 +372,6 @@ namespace SimWorldHost.UI
             _inspector.gameObject.SetActive(false);
         }
 
-        private RectTransform _leftColumn;
         private EraBanner _eraBanner;
 
         public EraBanner EraBanner => _eraBanner;
@@ -387,14 +386,17 @@ namespace SimWorldHost.UI
             if (_iso != null) _iso.Recenter();
         }
 
-        /// <summary>The room under the left column, down to the bottom margin: the most the inspector may stand.
-        /// 0 (no cap) before the canvas has a size.</summary>
+        /// <summary>The room under the register's buttons, down to the bottom margin: the most the inspector may
+        /// stand. It may cover the stock list below them (the playtest's first room, under the whole column, left
+        /// three lines); never the buttons. 0 (no cap) before the canvas has a size.</summary>
         public float InspectorRoom()
         {
-            float canvas = ((RectTransform)_canvas.transform).rect.height;
-            if (canvas <= 0f || _leftColumn == null) return 0f;
-            float top = 2f * Margin + SettlementStatusBar.Height + _leftColumn.rect.height;
-            return Mathf.Max(0f, canvas - top - 2f * Margin);
+            var canvas = (RectTransform)_canvas.transform;
+            if (canvas.rect.height <= 0f || _tabs == null) return 0f;
+            var corners = new Vector3[4];
+            ((RectTransform)_tabs.transform).GetWorldCorners(corners);
+            float above = canvas.InverseTransformPoint(corners[0]).y - canvas.rect.yMin;
+            return Mathf.Max(0f, above - 2f * Margin);
         }
 
         private void RenderInspector(MapViewSnapshot map)
@@ -548,7 +550,6 @@ namespace SimWorldHost.UI
 
             // Left column: each panel takes its own height, the column stacks them.
             RectTransform column = UiStyle.CreateRect("LeftColumn", canvasGo.transform);
-            _leftColumn = column;
             column.anchorMin = new Vector2(0f, 1f);
             column.anchorMax = new Vector2(0f, 1f);
             column.pivot = new Vector2(0f, 1f);
