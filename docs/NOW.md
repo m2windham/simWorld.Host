@@ -6,6 +6,31 @@ zero, so do not plan from it. Plan from this file.
 
 _Updated 2026-10-07._
 
+## Fourth round, host side (2026-11-24, branch `host/playtest-ui`, core `73ef9a0`)
+
+One commit per item, EditMode in `PlaytestFourTests` (and `EventPlacesTests` for the notice).
+
+- **Jump to follows the subjects** (`LettersPanel.JumpSpotFor`): with `LetterView.LookTargetsNow` non-empty, it goes
+  to the subject nearest the middle of those on the first one's settlement (so the selected cell has a raider on
+  it and the inspector names them); with none left on a map, to `Location` as before, and only then does a threat or
+  visitor card say "Jump to shows where they arrived." The round-2 "they may have moved since" line is gone. Tested
+  with a real raid (`RoughOutlanders`, brought explicitly: a young game's own enemies may not raid yet).
+- **Research letters are quiet**: no card of their own. Side-by-side `ResearchFinished` letters fold into one card,
+  "Research done: A, B", no text, one Dismiss for them all; the tab counts cards. `ResearchNotice` now shows the
+  letters ("Research done: X", gathering any that come while it is up) instead of diffing the research overview,
+  so a scenario's starting technology or a debug finish no longer pops a notice (the core sends no letter for those).
+- **Era filter** (`CellInspector.InCurrentEra`): through `EraView.IsAvailableInCurrentEra`; no host script names
+  `SimWorld.Research.EraAvailability` now (a test reads the sources). The no-game guard went too: with no game the
+  core's era is null and everything is shown.
+- **Probe**: `-framecost-playtest2` ends with `raid` (a 300-point raid on the open settlement, time running) and
+  `raidjump` (paused, Jump to on the raid letter, register closed so the map shows).
+- **Seen** in windowed Release player `r4` (`-framecost-tick 20000`, captures in `H:/dev/_builds/host-ui/r4_out`,
+  `docs/baseline/2026-11-24_round4_raid_jump.png`): the raid letter arrived at (0,45), its raiders stood at (1,38),
+  (1,44), (2,38); Jump to went to (1,38), following, and selected it: the inspector reads "Ashford, Kind: Raider,
+  Faction: Rough outlanders". The Letters screen showed "Research done: Fire" as one card with only Dismiss. The
+  player quit by itself cleanly (`Application.Quit`). Not seen: the notice itself on screen (no capture fell in its
+  10 seconds), and a fold of two or more research letters (only one had come).
+
 ## Third round, host side (2026-11-24, branch `host/playtest-ui`, core `669781d`)
 
 One commit per item, EditMode in `PlaytestThreeTests`, seen in windowed Release players `pt3` and `pt3b`
