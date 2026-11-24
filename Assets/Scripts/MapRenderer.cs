@@ -796,11 +796,13 @@ namespace SimWorldHost
             {
                 RoofView roof = layer.Palette[i];
 
+                // Open ground under overhead mountain shades darker; at 0.13 and 0.88 alpha it read as a black hole
+                // in the map (playtest 2, east of the river), so it is a shade, not a blackout.
                 // Never hardcode "RoofRockThick". IsThickRoof and IsNatural are carried for exactly this
                 // reason, and getting it wrong draws a solid mountain as open sky — on the settlements
                 // where roofs matter most.
                 Color c = roof.IsNatural
-                    ? (roof.IsThickRoof ? new Color(0.13f, 0.12f, 0.14f, 0.88f) : new Color(0.28f, 0.27f, 0.30f, 0.55f))
+                    ? (roof.IsThickRoof ? new Color(0.22f, 0.21f, 0.24f, 0.6f) : new Color(0.30f, 0.29f, 0.32f, 0.4f))
                     : new Color(0.62f, 0.58f, 0.50f, 0.32f);
                 palette[i] = c;
             }
