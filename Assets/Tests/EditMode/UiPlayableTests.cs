@@ -258,16 +258,16 @@ namespace SimWorldHost.Tests
             UiSelection.SelectedCell = new Vector3Int(4, 0, 5);
             float read = Time.unscaledTime;
             shell.RefreshInspector();
-            StringAssert.StartsWith("Cell 4, 5", shell.Inspector.ShownTitle);
+            Assert.AreEqual(new Vector2Int(4, 5), shell.Inspector.ShownCell);
 
             // EditMode has no world to move on, so the selection moves instead, without a render: the panel
             // is now stale, and must stay so until the interval is up and not a moment longer.
             UiSelection.SelectedCell = new Vector3Int(6, 0, 7);
             shell.Tick(read + shell.InspectorRefreshSeconds - 0.1f);
-            StringAssert.StartsWith("Cell 4, 5", shell.Inspector.ShownTitle, "Re-read before it was due.");
+            Assert.AreEqual(new Vector2Int(4, 5), shell.Inspector.ShownCell, "Re-read before it was due.");
 
             shell.Tick(read + shell.InspectorRefreshSeconds);
-            StringAssert.StartsWith("Cell 6, 7", shell.Inspector.ShownTitle, "Not re-read when it was due.");
+            Assert.AreEqual(new Vector2Int(6, 7), shell.Inspector.ShownCell, "Not re-read when it was due.");
         }
 
         [Test]

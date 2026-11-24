@@ -79,6 +79,25 @@ namespace SimWorldHost.UI
 
         public string ShownTitle => _title != null ? _title.text : null;
 
+        /// <summary>The cell last drawn, for code that needs to know which (the title names it in words).</summary>
+        public Vector2Int ShownCell => new Vector2Int(_x, _z);
+
+        /// <summary>
+        /// What the header calls the cell, in the player's words: the first thing described on it (a pawn, a
+        /// building, a plant), or else its ground; empty when there is nothing to say. Never coordinates or a
+        /// tick, which were a developer's readout.
+        /// </summary>
+        public static string PlaceTitle(IReadOnlyList<InspectorLine> lines)
+        {
+            string ground = null;
+            foreach (InspectorLine line in lines)
+            {
+                if (line.Heading && !string.IsNullOrEmpty(line.Text)) return Capitalised(line.Text);
+                if (ground == null && line.Label == "Ground") ground = line.Value;
+            }
+            return ground != null ? Capitalised(ground) : string.Empty;
+        }
+
         /// <summary>True when the Cancel control is on screen.</summary>
         public bool OffersCancel => _cancel != null && _cancel.activeSelf;
 
@@ -126,10 +145,27 @@ namespace SimWorldHost.UI
             UiStyle.Size(header.gameObject, -1f, 30f);
             _title = UiStyle.CreateText("Title", header, UiStyle.TitleSize, UiStyle.HeaderInk, FontStyle.Bold);
 
-            _body = UiStyle.CreateRect("Lines", inner);
+            // The lines scroll inside a view whose height is capped (MaxHeight), so a tall cell never runs the
+            // panel up over the left column's Register buttons.
+            RectTransform view = UiStyle.CreateRect("LinesView", inner);
+            UiStyle.AddFill(view.gameObject, UiStyle.PanelFill);
+            view.gameObject.AddComponent<RectMask2D>();
+            _bodyView = UiStyle.Size(view.gameObject, -1f, 0f);
+            _body = UiStyle.CreateRect("Lines", view);
+            _body.anchorMin = new Vector2(0f, 1f);
+            _body.anchorMax = Vector2.one;
+            _body.pivot = new Vector2(0.5f, 1f);
+            _body.sizeDelta = Vector2.zero;
             UiStyle.AddVerticalStack(_body.gameObject, UiStyle.Padding, 2f);
+            _body.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            ScrollRect scroll = view.gameObject.AddComponent<ScrollRect>();
+            scroll.content = _body;
+            scroll.horizontal = false;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = 32f;
 
             RectTransform actions = UiStyle.CreateRect("Actions", inner);
+            _actions = actions;
             UiStyle.AddVerticalStack(actions.gameObject, UiStyle.Padding, 2f);
             Button cancel = UiStyle.CreateButton("Cancel", actions, UiStyle.Plank, UiStyle.Plaster, out Text label);
             label.text = "Cancel designation";
@@ -198,9 +234,6 @@ namespace SimWorldHost.UI
             _cancel.SetActive(BlueprintAt(snapshot, x, z));
             _bills.Render(snapshot, x, z);
             _orders.Render(snapshot, x, z);
-            _title.text = "Cell " + x.ToString(CultureInfo.InvariantCulture) + ", " + z.ToString(CultureInfo.InvariantCulture)
-                + "  ·  tick " + snapshot.TicksGame.ToString(CultureInfo.InvariantCulture);
-
             _lines.Clear();
             bool inBounds = snapshot.HasMap && x >= 0 && z >= 0 && x < snapshot.SizeX && z < snapshot.SizeZ;
             CellTemperatureView temperature = inBounds ? MapViewSnapshot.TemperatureAt(snapshot.Tile, new IntVec3(x, 0, z)) : null;
@@ -229,6 +262,37 @@ namespace SimWorldHost.UI
                 text.fontSize = line.Heading ? UiStyle.BodySize : UiStyle.SmallSize;
                 text.color = line.Heading ? UiStyle.Ink : UiStyle.MutedInk;
             }
+            _title.text = PlaceTitle(_lines);
+            FitHeight();
+        }
+
+        private LayoutElement _bodyView;
+        private RectTransform _actions;
+        private const float HeaderHeight = 30f;
+
+        /// <summary>The most the whole panel may stand, in canvas units; 0 or less for no cap. Set by the shell
+        /// from the room under the left column.</summary>
+        public float MaxHeight { get; set; }
+
+        /// <summary>The height the lines' view was given: all of them, or what the cap leaves, scrolling.</summary>
+        public float ShownBodyHeight => _bodyView != null ? _bodyView.preferredHeight : 0f;
+
+        /// <summary>The lines' view height: their own, or less when <paramref name="max"/> (the panel's cap)
+        /// leaves less once the header and the actions are taken. Never below a few lines.</summary>
+        public static float BodyHeight(float natural, float max, float header, float actions)
+        {
+            if (max <= 0f) return natural;
+            return Mathf.Clamp(max - header - actions, Mathf.Min(natural, 60f), natural);
+        }
+
+        private void FitHeight()
+        {
+            LayoutRebuilder.ForceRebuildLayoutImmediate(_body);
+            float natural = LayoutUtility.GetPreferredHeight(_body);
+            float actions = _actions != null ? LayoutUtility.GetPreferredHeight(_actions) : 0f;
+            float h = BodyHeight(natural, MaxHeight, HeaderHeight + 2f * UiStyle.TrimWidth, actions);
+            _bodyView.minHeight = h;
+            _bodyView.preferredHeight = h;
         }
 
         /// <summary>Every line for one cell: the absence reason verbatim when there is no map; otherwise the

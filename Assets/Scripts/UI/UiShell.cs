@@ -314,6 +314,12 @@ namespace SimWorldHost.UI
             if (map.HasMap && CellInspector.TryCellAt(ray, out Vector2Int cell)
                 && cell.x >= 0 && cell.y >= 0 && cell.x < map.SizeX && cell.y < map.SizeZ)
             {
+                // A second click on the cell already shown closes it.
+                if (_inspector.gameObject.activeSelf && UiSelection.SelectedCell == new Vector3Int(cell.x, 0, cell.y))
+                {
+                    ClearSelection();
+                    return;
+                }
                 UiSelection.SelectedCell = new Vector3Int(cell.x, 0, cell.y);
                 RenderInspector(map);
                 // A click on one of the settlement's people opens who they are, not only what stands there.
@@ -361,10 +367,22 @@ namespace SimWorldHost.UI
             _inspector.gameObject.SetActive(false);
         }
 
+        private RectTransform _leftColumn;
+        /// <summary>The room under the left column, down to the bottom margin: the most the inspector may stand.
+        /// 0 (no cap) before the canvas has a size.</summary>
+        public float InspectorRoom()
+        {
+            float canvas = ((RectTransform)_canvas.transform).rect.height;
+            if (canvas <= 0f || _leftColumn == null) return 0f;
+            float top = 2f * Margin + SettlementStatusBar.Height + _leftColumn.rect.height;
+            return Mathf.Max(0f, canvas - top - 2f * Margin);
+        }
+
         private void RenderInspector(MapViewSnapshot map)
         {
             Vector3Int cell = UiSelection.SelectedCell.Value;
             _inspector.gameObject.SetActive(true);
+            _inspector.MaxHeight = InspectorRoom();
             _inspector.Render(map, cell.x, cell.z);
         }
 
@@ -510,6 +528,7 @@ namespace SimWorldHost.UI
 
             // Left column: each panel takes its own height, the column stacks them.
             RectTransform column = UiStyle.CreateRect("LeftColumn", canvasGo.transform);
+            _leftColumn = column;
             column.anchorMin = new Vector2(0f, 1f);
             column.anchorMax = new Vector2(0f, 1f);
             column.pivot = new Vector2(0f, 1f);
