@@ -205,16 +205,20 @@ namespace SimWorldHost.UI
         /// (<see cref="GodCommands.OpenSettlement"/>), pans the camera to its cell and selects it, so the
         /// inspector says what stands there now. False when there is no cell or the settlement cannot be opened.
         /// </summary>
-        public bool JumpTo(EventLocationView where)
+        public bool JumpTo(EventLocationView where) =>
+            where != null && where.Cell.HasValue && JumpTo(where.Tile, where.Cell.Value.x, where.Cell.Value.z);
+
+        /// <summary>A letter's "Jump to" (<see cref="LettersPanel.JumpSpotFor(LetterView)"/>): as
+        /// <see cref="JumpTo(EventLocationView)"/>.</summary>
+        public bool JumpTo(JumpSpot spot) => JumpTo(spot.Tile, spot.X, spot.Z);
+
+        private bool JumpTo(int tile, int x, int z)
         {
-            if (where == null || !where.Cell.HasValue) return false;
             GodViewSnapshot god = GodViewSnapshot.Capture();
-            if (where.Tile >= 0 && god.FocusedSettlementTile != where.Tile)
+            if (tile >= 0 && god.FocusedSettlementTile != tile)
             {
-                if (GodCommands.OpenSettlement(where.Tile).Outcome != GodCommandOutcome.Done) return false;
+                if (GodCommands.OpenSettlement(tile).Outcome != GodCommandOutcome.Done) return false;
             }
-            int x = where.Cell.Value.x;
-            int z = where.Cell.Value.z;
             if (_iso != null) _iso.FocusCell(x, z);
 
             MapViewSnapshot map = MapViewSnapshot.Capture();

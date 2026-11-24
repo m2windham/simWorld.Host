@@ -17,8 +17,10 @@ namespace SimWorldHost.UI
     ///
     /// <para/><b>Cards.</b> Each letter is drawn on the 2D lane's <c>LetterCard</c>, with its kind's stripe
     /// (<see cref="StripeSwatch"/>) and icon (<c>Icons/Letters/&lt;LetterDef&gt;</c>) in the card's well. A
-    /// letter that happened somewhere (<see cref="LetterView.Location"/> with a cell) has "Jump to", which
-    /// pans the camera there, opening that settlement first if another is open. Without the art the card is
+    /// letter that happened somewhere has "Jump to", which pans the camera there, opening that settlement
+    /// first if another is open: to where its subjects stand now (<see cref="LetterView.LookTargetsNow"/>,
+    /// <see cref="JumpSpotFor(LetterView)"/>), or, with none left on a map, to where it happened
+    /// (<see cref="LetterView.Location"/>). Without the art the card is
     /// a flat plaster row with a thin stripe, as before.
     /// </summary>
     [DisallowMultipleComponent]
@@ -41,10 +43,10 @@ namespace SimWorldHost.UI
         private GameObject _feedbackRow;
         private Text _feedback;
         private Text _empty;
-        private System.Func<EventLocationView, bool> _jump;
+        private System.Func<JumpSpot, bool> _jump;
 
         /// <summary>What "Jump to" does: the shell opens the place and pans the camera to it.</summary>
-        public void Bind(System.Func<EventLocationView, bool> jump) => _jump = jump;
+        public void Bind(System.Func<JumpSpot, bool> jump) => _jump = jump;
 
         /// <summary>Rows as drawn: "label | when | controls", controls "Dismiss" or the choice labels.</summary>
         public IReadOnlyList<string> ShownRows => _shown;
@@ -103,22 +105,71 @@ namespace SimWorldHost.UI
 
         /// <summary>The stripe colour for a letter kind: its palette swatch, or the panel's own fallbacks.</summary>
         /// <summary>
-        /// What "Jump to" shows, said on the card where it is not the obvious: for a threat or a visitor, the
-        /// place is where they arrived, and they will have moved since (the view carries the event's place,
-        /// not its pawns). Null where the place is the event itself (a quake, a death).
+        /// What "Jump to" shows, said on the card where it is not the obvious: for a threat or a visitor whose
+        /// subjects are no longer on a map (dead, gone), the place is where they arrived. Null when it follows
+        /// them (<paramref name="following"/>), and where the place is the event itself (a quake, a death).
         /// </summary>
-        public static string JumpNote(string letterDefName)
+        public static string JumpNote(string letterDefName, bool following)
         {
+            if (following) return null;
             switch (letterDefName)
             {
                 case "ThreatBig":
                 case "ThreatSmall":
                 case "NeutralEvent":
                 case "PositiveEvent":
-                    return "Jump to shows where they arrived; they may have moved since.";
+                    return "Jump to shows where they arrived.";
                 default:
                     return null;
             }
+        }
+
+        /// <summary>Where "Jump to" goes for <paramref name="letter"/>: see
+        /// <see cref="JumpSpotFor(IReadOnlyList{JumpSpot}, EventLocationView)"/>. Null when it has nowhere.</summary>
+        public static JumpSpot? JumpSpotFor(LetterView letter)
+        {
+            var now = new List<JumpSpot>(letter.LookTargetsNow.Count);
+            foreach (LookTargetNow t in letter.LookTargetsNow) now.Add(new JumpSpot(t.Tile, t.Cell.x, t.Cell.z, true));
+            return JumpSpotFor(now, letter.Location);
+        }
+
+        /// <summary>
+        /// Where "Jump to" goes: with subjects on a map now (<paramref name="now"/>, the letter's
+        /// <see cref="LetterView.LookTargetsNow"/>), the one of them nearest the middle of those on the first
+        /// one's settlement, so a raid is looked at in the thick of it and the cell selected has someone on it;
+        /// with none, where it happened (<paramref name="where"/>); null when that has no cell either.
+        /// </summary>
+        public static JumpSpot? JumpSpotFor(IReadOnlyList<JumpSpot> now, EventLocationView where)
+        {
+            if (now != null && now.Count > 0)
+            {
+                int tile = now[0].Tile;
+                float sx = 0f, sz = 0f;
+                int n = 0;
+                foreach (JumpSpot s in now)
+                {
+                    if (s.Tile != tile) continue;
+                    sx += s.X;
+                    sz += s.Z;
+                    n++;
+                }
+                float cx = sx / n, cz = sz / n;
+                JumpSpot best = now[0];
+                float bestD = float.MaxValue;
+                foreach (JumpSpot s in now)
+                {
+                    if (s.Tile != tile) continue;
+                    float d = (s.X - cx) * (s.X - cx) + (s.Z - cz) * (s.Z - cz);
+                    if (d < bestD)
+                    {
+                        bestD = d;
+                        best = s;
+                    }
+                }
+                return new JumpSpot(tile, best.X, best.Z, true);
+            }
+            if (!CanJump(where)) return null;
+            return new JumpSpot(where.Tile, where.Cell.Value.x, where.Cell.Value.z, false);
         }
 
         public static Color StripeColour(string letterDefName, bool isChoice)
@@ -172,15 +223,16 @@ namespace SimWorldHost.UI
             row.LetterID = letter.LetterID;
             row.Label.text = letter.Label;
             row.When.text = WhenText(letter.ArrivalTick);
-            string note = CanJump(letter.Location) ? JumpNote(letter.DefName) : null;
+            JumpSpot? spot = JumpSpotFor(letter);
+            string note = spot.HasValue ? JumpNote(letter.DefName, spot.Value.Following) : null;
             row.Text.text = note == null ? letter.Text : letter.Text + "\n" + note;
             row.Stripe.color = StripeColour(letter.DefName, letter.IsChoice);
             Sprite icon = UiArt.Icon(UiArt.Letters, letter.DefName);
             row.Icon.sprite = icon;
             row.Icon.gameObject.SetActive(icon != null);
 
-            row.Location = letter.Location;
-            bool jump = CanJump(letter.Location);
+            row.Spot = spot;
+            bool jump = spot.HasValue;
             row.Jump.gameObject.SetActive(jump);
             row.Dismiss.gameObject.SetActive(!letter.IsChoice);
             string controls = jump ? "Jump to" : "";
@@ -265,7 +317,10 @@ namespace SimWorldHost.UI
             jump.fontSize = UiStyle.SmallSize;
             UiStyle.Size(row.Jump.gameObject, JumpWidth, ButtonHeight);
             UiLever.Tag(row.Jump, Lever.JumpToEvent);
-            row.Jump.onClick.AddListener(() => _jump?.Invoke(row.Location));
+            row.Jump.onClick.AddListener(() =>
+            {
+                if (row.Spot.HasValue) _jump?.Invoke(row.Spot.Value);
+            });
             row.Jump.transform.SetSiblingIndex(row.Dismiss.transform.GetSiblingIndex());
 
             row.Text = UiStyle.CreateText("Text", root, UiStyle.SmallSize, UiStyle.Ink);
@@ -320,7 +375,7 @@ namespace SimWorldHost.UI
             {
                 if (row.Root.activeSelf && row.LetterID == letterID && row.Jump.gameObject.activeSelf)
                 {
-                    return _jump != null && _jump(row.Location);
+                    return _jump != null && row.Spot.HasValue && _jump(row.Spot.Value);
                 }
             }
             return false;
@@ -332,7 +387,7 @@ namespace SimWorldHost.UI
             public Image Stripe;
             public Image Icon;
             public Button Jump;
-            public EventLocationView Location;
+            public JumpSpot? Spot;
             public Text Label;
             public Text When;
             public Text Text;
@@ -348,5 +403,23 @@ namespace SimWorldHost.UI
             public Text Label;
             public int Index;
         }
+    }
+
+    /// <summary>Where a letter's "Jump to" goes: a settlement's tile and a cell on it. <see cref="Following"/>
+    /// when it is where the letter's subjects stand now rather than where it happened.</summary>
+    public readonly struct JumpSpot
+    {
+        public JumpSpot(int tile, int x, int z, bool following)
+        {
+            Tile = tile;
+            X = x;
+            Z = z;
+            Following = following;
+        }
+
+        public int Tile { get; }
+        public int X { get; }
+        public int Z { get; }
+        public bool Following { get; }
     }
 }

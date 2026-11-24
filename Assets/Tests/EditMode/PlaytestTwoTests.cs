@@ -180,7 +180,7 @@ namespace SimWorldHost.Tests
         [TestCase("NegativeEvent", false)]
         public void ACardSaysWhenJumpGoesToWhereTheyArrived(string kind, bool note)
         {
-            Assert.AreEqual(note, LettersPanel.JumpNote(kind) != null);
+            Assert.AreEqual(note, LettersPanel.JumpNote(kind, following: false) != null);
         }
 
         private static Rect RectIn(RectTransform space, Transform panel)
