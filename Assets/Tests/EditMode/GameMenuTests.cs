@@ -122,7 +122,8 @@ namespace SimWorldHost.Tests
             Assert.IsTrue(menu.SetupOpen, "New game opens the box; it does not end the world.");
             LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)menu.transform);
             Assert.AreEqual(before, LayoutUtility.GetPreferredHeight((RectTransform)menu.transform), 0.5f, "The box moves nothing.");
-            Assert.AreEqual(_world.Harness.Seed, menu.ShownSeed, "It starts from the running story's seed.");
+            Assert.AreNotEqual(_world.Harness.Seed, menu.ShownSeed, "A fresh seed, so Start makes a new world, not the same one again.");
+            Assert.IsFalse(string.IsNullOrWhiteSpace(menu.ShownSeed));
 
             StorytellerView story = GodViewSnapshot.Capture().Storyteller;
             Assert.AreEqual(story.Current.Label, menu.ShownTeller);

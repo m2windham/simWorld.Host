@@ -397,7 +397,9 @@ namespace SimWorldHost.UI
             StorytellerView story = GodViewSnapshot.Capture().Storyteller;
             _teller = story.Current?.DefName;
             _level = story.CurrentDifficulty?.DefName;
-            _seed.text = _harness != null ? _harness.Seed : "";
+            // A fresh seed, not the running one: Start with the box untouched made the same world again, so the
+            // playtest's every new game was the same settlement under the same name. To replay a world, type its seed.
+            _seed.text = FreshSeed(new System.Random());
             RenderChoices(story);
             _setup.SetActive(true);
         }
