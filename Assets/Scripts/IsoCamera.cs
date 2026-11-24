@@ -63,6 +63,11 @@ namespace SimWorldHost
         private float _targetViewSize;
         private Vector3 _dragOrigin;
         private bool _dragging;
+        private Vector3? _zoomAnchor;
+
+        /// <summary>How far past the map's edge, in cells, the pivot may go: enough to bring an edge cell to
+        /// the middle of the screen, never so far the map leaves it.</summary>
+        public const float EdgeMargin = 8f;
 
         /// <summary>The ground point the camera is centred on.</summary>
         public Vector3 Pivot
@@ -132,9 +137,41 @@ namespace SimWorldHost
         /// <summary>Advance the zoom easing by <paramref name="dt"/> seconds. Frame-rate independent.</summary>
         public void StepZoom(float dt)
         {
+            float before = _viewSize;
             float t = 1f - Mathf.Exp(-_zoomEaseRate * dt);
             _viewSize = Mathf.Lerp(_viewSize, _targetViewSize, t);
             if (Mathf.Abs(_viewSize - _targetViewSize) < 0.001f) _viewSize = _targetViewSize;
+            if (_zoomAnchor.HasValue && before > 0f) _pivot = ZoomAbout(_pivot, _zoomAnchor.Value, _viewSize / before);
+            if (_viewSize == _targetViewSize) _zoomAnchor = null;
+        }
+
+        /// <summary>
+        /// The pivot after the view scales by <paramref name="ratio"/> about ground point
+        /// <paramref name="anchor"/>, so the anchor stays under the same screen pixel. Orthographic with a
+        /// fixed rotation, a screen point's ground offset from the pivot is linear in ViewSize, so this is exact.
+        /// </summary>
+        public static Vector3 ZoomAbout(Vector3 pivot, Vector3 anchor, float ratio)
+        {
+            Vector3 p = anchor + (pivot - anchor) * ratio;
+            p.y = pivot.y;
+            return p;
+        }
+
+        /// <summary>The pivot held to the map (<paramref name="sizeX"/> by <paramref name="sizeZ"/>) plus
+        /// <see cref="EdgeMargin"/>, so the view can never be panned off into empty space.</summary>
+        public static Vector3 ClampPivot(Vector3 pivot, int sizeX, int sizeZ)
+        {
+            if (sizeX <= 0 || sizeZ <= 0) return pivot;
+            pivot.x = Mathf.Clamp(pivot.x, -EdgeMargin, sizeX + EdgeMargin);
+            pivot.z = Mathf.Clamp(pivot.z, -EdgeMargin, sizeZ + EdgeMargin);
+            return pivot;
+        }
+
+        /// <summary>Back to the settlement (the Home key): the same framing a load gets.</summary>
+        public void Recenter()
+        {
+            _zoomAnchor = null;
+            ReframeOnSettlement();
         }
 
         private void Awake()
@@ -150,6 +187,7 @@ namespace SimWorldHost
         private void LateUpdate()
         {
             AutoFrameOnce();
+            if (Input.GetKeyDown(KeyCode.Home) && !TypingInUi()) Recenter();
             HandleZoom();
             StepZoom(Time.unscaledDeltaTime);
             HandlePan();
@@ -164,6 +202,7 @@ namespace SimWorldHost
         /// <see cref="FocusViewSize"/> if the view is wider. A host camera move, nothing more.</summary>
         public void FocusCell(int x, int z)
         {
+            _zoomAnchor = null;
             _pivot = new Vector3(x + 0.5f, 0f, z + 0.5f);
             if (_targetViewSize > FocusViewSize) _targetViewSize = Mathf.Clamp(FocusViewSize, _minViewSize, _maxViewSize);
             Apply();
@@ -274,9 +313,14 @@ namespace SimWorldHost
         /// (it scrolls a list there), so the camera leaves its zoom alone. Public, with the pointer's
         /// whereabouts passed in, so a test can make the decision without a pointer.
         /// </summary>
-        public void Zoom(float scroll, bool pointerOverUi)
+        public void Zoom(float scroll, bool pointerOverUi) => Zoom(scroll, pointerOverUi, null);
+
+        /// <summary>As <see cref="Zoom(float, bool)"/>, about <paramref name="anchor"/>: the ground point
+        /// under the cursor stays under it while the zoom eases (null zooms about the screen centre).</summary>
+        public void Zoom(float scroll, bool pointerOverUi, Vector3? anchor)
         {
             if (pointerOverUi) return;
+            _zoomAnchor = anchor;
 
             // Multiplicative, so a step feels the same close in as far out.
             // Scroll moves the target; StepZoom eases the view toward it.
@@ -299,6 +343,7 @@ namespace SimWorldHost
         {
             if (!_dragging) return;
 
+            _zoomAnchor = null;
             Vector3 delta = screen - _dragOrigin;
             _dragOrigin = screen;
 
@@ -314,7 +359,21 @@ namespace SimWorldHost
             float scroll = Input.mouseScrollDelta.y;
             if (Mathf.Approximately(scroll, 0f)) return;
 
-            Zoom(scroll, PointerOverUi());
+            Vector3? anchor = null;
+            if (_camera != null)
+            {
+                Ray ray = _camera.ScreenPointToRay(Input.mousePosition);
+                if (ray.direction.y < -1e-6f) anchor = ray.GetPoint(-ray.origin.y / ray.direction.y);
+            }
+            Zoom(scroll, PointerOverUi(), anchor);
+        }
+
+        /// <summary>Whether a text field has the keyboard, so Home edits text rather than moving the view.</summary>
+        private static bool TypingInUi()
+        {
+            EventSystem events = EventSystem.current;
+            GameObject selected = events != null ? events.currentSelectedGameObject : null;
+            return selected != null && selected.GetComponent<UnityEngine.UI.InputField>() != null;
         }
 
         private void HandlePan()
@@ -342,6 +401,8 @@ namespace SimWorldHost
         private void Apply()
         {
             if (_camera == null) _camera = GetComponent<Camera>();
+
+            if (_renderer != null && _renderer.HasScene) _pivot = ClampPivot(_pivot, _renderer.SizeX, _renderer.SizeZ);
 
             // The one place rotation is ever written.
             transform.rotation = Quaternion.Euler(Pitch, Yaw, 0f);

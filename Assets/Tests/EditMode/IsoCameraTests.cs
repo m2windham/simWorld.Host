@@ -178,5 +178,41 @@ namespace SimWorldHost.Tests
             Assert.AreEqual(50f, pivot.z, 1e-4f);
             Assert.AreEqual(Mathf.Sqrt(200f * 200f + 100f * 100f) * 0.6f, viewSize, 1e-3f);
         }
+
+        [Test]
+        public void ZoomingKeepsTheGroundPointUnderTheCursorWhereItWas()
+        {
+            _cam.Pivot = new Vector3(50f, 0f, 50f);
+            Camera camera = _go.GetComponent<Camera>();
+            var anchor = new Vector3(70f, 0f, 40f);
+            Vector3 screenBefore = camera.WorldToScreenPoint(anchor);
+
+            _cam.Zoom(3f, false, anchor);
+            for (int i = 0; i < 200; i++) _cam.StepZoom(0.05f);
+            _cam.Pivot = _cam.Pivot;   // Apply
+            Vector3 screenAfter = camera.WorldToScreenPoint(anchor);
+
+            Assert.Less(_cam.ViewSize, 60f, "Zoomed in.");
+            Assert.AreEqual(screenBefore.x, screenAfter.x, 0.5f);
+            Assert.AreEqual(screenBefore.y, screenAfter.y, 0.5f);
+        }
+
+        [Test]
+        public void ZoomWithoutAnAnchorKeepsThePivot()
+        {
+            _cam.Pivot = new Vector3(50f, 0f, 50f);
+            _cam.Zoom(3f, false);
+            for (int i = 0; i < 50; i++) _cam.StepZoom(0.05f);
+            Assert.AreEqual(new Vector3(50f, 0f, 50f), _cam.Pivot);
+        }
+
+        [Test]
+        public void ThePivotIsHeldToTheMapAndItsMargin()
+        {
+            Assert.AreEqual(new Vector3(-IsoCamera.EdgeMargin, 0f, 200f + IsoCamera.EdgeMargin),
+                IsoCamera.ClampPivot(new Vector3(-500f, 0f, 900f), 200, 200));
+            Assert.AreEqual(new Vector3(10f, 0f, 20f), IsoCamera.ClampPivot(new Vector3(10f, 0f, 20f), 200, 200));
+            Assert.AreEqual(new Vector3(-500f, 0f, 0f), IsoCamera.ClampPivot(new Vector3(-500f, 0f, 0f), 0, 0), "No map, no limit.");
+        }
     }
 }
