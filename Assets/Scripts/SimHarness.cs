@@ -287,16 +287,17 @@ namespace SimWorldHost
             if (opened.Outcome != GodCommandOutcome.Done)
             {
                 Running = false;
-                Status = $"Could not open settlement on tile {tile}: {opened.Reason}";
-                Debug.LogWarning("[SimHarness] " + Status);
+                // Status is shown to the player (the game menu's report): plain words, no world-tile number.
+                Status = $"Could not open {home.Name}: {opened.Reason}";
+                Debug.LogWarning($"[SimHarness] {Status} (tile {tile})");
                 return;
             }
 
             OpenTile = tile;
             Running = true;
             _tickCredit = 0f;
-            Status = $"{home.Name} open on tile {tile}.";
-            Debug.Log($"[SimHarness] {Status} World {worldMs} ms, interior {watch.ElapsedMilliseconds - worldMs} ms.");
+            Status = $"{home.Name} is founded and open.";
+            Debug.Log($"[SimHarness] {Status} Tile {tile}. World {worldMs} ms, interior {watch.ElapsedMilliseconds - worldMs} ms.");
         }
 
         private void Update()
