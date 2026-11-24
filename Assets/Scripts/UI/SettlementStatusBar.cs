@@ -84,7 +84,7 @@ namespace SimWorldHost.UI
         /// <summary>One missing gate: its name and where it stands.</summary>
         public static string GateText(string label, bool isCurrent, bool canStartNow, float progress, IReadOnlyList<string> lockedBehind)
         {
-            string pct = Mathf.RoundToInt(Mathf.Clamp01(progress) * 100f).ToString(CultureInfo.InvariantCulture) + "%";
+            string pct = ResearchPanel.Percent(progress);
             if (isCurrent) return label + ": being researched, " + pct;
             string state;
             if (canStartNow) state = "can start now";

@@ -28,8 +28,9 @@ namespace SimWorldHost.Tests
         public void TearDown() => _world.Dispose();
 
         [TestCase(0f, "0%")]
-        [TestCase(33.4f, "33%")]
-        [TestCase(140f, "100%")]
+        [TestCase(0.334f, "33%")]
+        [TestCase(0.59f, "59%")]
+        [TestCase(1.4f, "100%")]
         public void APercentIsRoundedAndClamped(float value, string expected)
         {
             Assert.AreEqual(expected, ResearchPanel.Percent(value));

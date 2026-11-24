@@ -71,8 +71,11 @@ namespace SimWorldHost.UI
             return list;
         }
 
-        public static string Percent(float percent) =>
-            Mathf.RoundToInt(Mathf.Clamp(percent, 0f, 100f)).ToString(CultureInfo.InvariantCulture) + "%";
+        /// <summary>A share done as the player reads it. The seam's <c>ProgressPercent</c> is a 0-1 fraction
+        /// (<c>ResearchManager.ProgressPercent</c>), despite its name; this panel once read it as 0-100 and showed
+        /// 59% done as "1%" while the era list said 59%. Both now format through here.</summary>
+        public static string Percent(float fraction) =>
+            Mathf.RoundToInt(Mathf.Clamp01(fraction) * 100f).ToString(CultureInfo.InvariantCulture) + "%";
 
         public static string CostText(float cost) => "cost " + Mathf.RoundToInt(cost).ToString(CultureInfo.InvariantCulture);
 
