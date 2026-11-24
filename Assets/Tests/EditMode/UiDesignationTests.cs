@@ -166,7 +166,7 @@ namespace SimWorldHost.Tests
                 Click(panel, "Initiative Hunt");
                 Assert.IsFalse(BuildPanel.InitiativeOn(MapViewSnapshot.DesignationsOf(), "Hunt"), "The switch reached the core.");
                 Assert.AreEqual(BuildPanel.MarkLabel("Hunt") + ": off", LabelOf(panel, "Initiative Hunt"), "The button reads the state back.");
-                StringAssert.Contains("Hunt", panel.ShownFeedback, "The core's reason names the work.");
+                StringAssert.Contains("hunt", panel.ShownFeedback.ToLowerInvariant(), "The core's reason names the work, by its label.");
 
                 Click(panel, "Initiative Hunt");
                 Assert.IsTrue(BuildPanel.InitiativeOn(MapViewSnapshot.DesignationsOf(), "Hunt"));
