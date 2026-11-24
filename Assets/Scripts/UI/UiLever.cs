@@ -61,6 +61,9 @@ namespace SimWorldHost.UI
         /// <summary><see cref="GameMenu.CancelAsk"/>: closes the question, nothing saved or loaded.</summary>
         CancelSaveOrLoad,
 
+        /// <summary><see cref="EraBanner.Close"/>: closes the new-era card.</summary>
+        CloseEraBanner,
+
         /// <summary><see cref="IsoCamera.Recenter"/>: a host camera move.</summary>
         RecenterView,
 
@@ -295,6 +298,7 @@ namespace SimWorldHost.UI
                 case Lever.AskSaveGame: return (typeof(GameMenu), nameof(GameMenu.AskSave));
                 case Lever.AskLoadGame: return (typeof(GameMenu), nameof(GameMenu.AskLoad));
                 case Lever.CancelSaveOrLoad: return (typeof(GameMenu), nameof(GameMenu.CancelAsk));
+                case Lever.CloseEraBanner: return (typeof(EraBanner), nameof(EraBanner.Close));
                 case Lever.RecenterView: return (typeof(IsoCamera), nameof(IsoCamera.Recenter));
                 case Lever.SetupNewGame: return (typeof(GameMenu), nameof(GameMenu.OpenSetup));
                 case Lever.CancelNewGame: return (typeof(GameMenu), nameof(GameMenu.CancelNewGame));

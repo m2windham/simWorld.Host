@@ -195,6 +195,7 @@ namespace SimWorldHost.UI
             _register.Render(snapshot);
             if (_citizen.CitizenId.HasValue) _citizen.Render();
             _notice.Render(snapshot.ContentLoaded ? snapshot.Research : null, Time.unscaledTime);
+            _eraBanner.Render(snapshot.ContentLoaded ? snapshot.Era : null, Time.unscaledTime);
         }
 
         /// <summary>
@@ -300,6 +301,7 @@ namespace SimWorldHost.UI
             // Another game's history: the feed starts over from it, and so does what research is finished.
             _register.Chronicle.Reset();
             _notice.Forget();
+            _eraBanner.Forget();
         }
 
         /// <summary>Selects the cell <paramref name="ray"/> meets on the focused map, or clears the selection
@@ -357,6 +359,7 @@ namespace SimWorldHost.UI
             else if (_inspector.Orders.Targeting) _inspector.Orders.Disarm();
             else if (_menu.SetupOpen) _menu.CancelNewGame();
             else if (_menu.Asking) _menu.CancelAsk();
+            else if (_eraBanner.gameObject.activeSelf) _eraBanner.Close();
             else if (_alerts.Collapse()) { }
             else if (_citizen.CitizenId.HasValue) _citizen.Close();
             else ClearSelection();
@@ -369,6 +372,9 @@ namespace SimWorldHost.UI
         }
 
         private RectTransform _leftColumn;
+        private EraBanner _eraBanner;
+
+        public EraBanner EraBanner => _eraBanner;
         private Button _recenter;
 
         /// <summary>The recenter button's label, which carries its keys.</summary>
@@ -630,6 +636,14 @@ namespace SimWorldHost.UI
             notice.sizeDelta = new Vector2(ResearchNotice.Width, 0f);
             _notice = notice.gameObject.AddComponent<ResearchNotice>();
             _notice.Build();
+
+            // The moment an era is reached, in the middle of the screen over everything.
+            RectTransform banner = UiStyle.CreateRect("EraBanner", canvasGo.transform);
+            banner.anchorMin = banner.anchorMax = new Vector2(0.5f, 0.5f);
+            banner.pivot = new Vector2(0.5f, 0.5f);
+            banner.sizeDelta = new Vector2(EraBanner.Width, 0f);
+            _eraBanner = banner.gameObject.AddComponent<EraBanner>();
+            _eraBanner.Build();
             _alerts.Bind(ShowCitizen);
         }
 
