@@ -46,6 +46,8 @@ namespace SimWorldHost.UI
         private Text _prompt;
         private Text _feedback;
         private int _subject = -1;
+        private readonly HashSet<string> _allowed = new HashSet<string>();
+        private readonly List<GameObject> _roots = new List<GameObject>();
         private int _x = int.MinValue;
         private int _z = int.MinValue;
         private int? _armed;
@@ -67,6 +69,19 @@ namespace SimWorldHost.UI
                 var jobs = new List<OrderableJob>(_buttons.Count);
                 foreach (var b in _buttons) jobs.Add(b.job);
                 return jobs;
+            }
+        }
+
+        /// <summary>The jobs whose buttons are shown for the current citizen: the core's
+        /// <c>LeverCatalogue.OrderableJobsFor</c>, which offers a baby, the dead, the immobile and work the person
+        /// is incapable of nothing.</summary>
+        public IReadOnlyList<string> ShownJobs
+        {
+            get
+            {
+                var shown = new List<string>();
+                for (int i = 0; i < _buttons.Count; i++) if (_roots[i].activeSelf) shown.Add(_buttons[i].job.DefName);
+                return shown;
             }
         }
 
@@ -114,6 +129,7 @@ namespace SimWorldHost.UI
                 UiLever.Tag(b, Lever.OrderJob);
                 b.onClick.AddListener(() => Arm(captured));
                 _buttons.Add((jobs[i], (Image)b.targetGraphic, label));
+                _roots.Add(b.gameObject);
             }
 
             _status = UiStyle.CreateText("Status", inner, UiStyle.SmallSize, UiStyle.MutedInk);
@@ -168,8 +184,13 @@ namespace SimWorldHost.UI
             _doing = line != null && !string.IsNullOrEmpty(line.ActivityLabel) ? line.ActivityLabel : null;
             _title.text = _doing != null ? "Orders: " + subject.Label + ", " + _doing : "Orders: " + subject.Label;
 
+            // Only what this person could do: the second playtest offered a baby Mine, Hunt and Tend patient.
+            _allowed.Clear();
+            foreach (OrderableJob job in LeverCatalogue.OrderableJobsFor(_subject)) _allowed.Add(job.DefName);
+            if (_armed.HasValue && !_allowed.Contains(_buttons[_armed.Value].job.DefName)) Disarm();
+
             CitizenOrdersView state = FindOrders(LeverReads.For(snapshot), _subject);
-            _status.text = StatusOf(state);
+            _status.text = _allowed.Count == 0 ? NoOrdersText(subject.Label) : StatusOf(state);
             _cancel.SetActive(state != null && state.HasOrders);
             RenderButtons();
         }
@@ -326,10 +347,14 @@ namespace SimWorldHost.UI
             return result;
         }
 
+        /// <summary>The status line for someone the core offers no order at all (a baby, someone who cannot move).</summary>
+        public static string NoOrdersText(string label) => label + " cannot take orders now.";
+
         private void RenderButtons()
         {
             for (int i = 0; i < _buttons.Count; i++)
             {
+                _roots[i].SetActive(_subject < 0 || _allowed.Contains(_buttons[i].job.DefName));
                 bool on = _armed == i;
                 _buttons[i].fill.color = on ? UiStyle.Plank : UiStyle.Thatch;
                 _buttons[i].label.color = on ? UiStyle.Plaster : UiStyle.TimberDark;
