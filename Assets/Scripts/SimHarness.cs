@@ -63,14 +63,27 @@ namespace SimWorldHost
         /// <summary>
         /// Ticks per frame are capped so a slow tick cannot spiral. Without it, a frame that overran its
         /// budget would ask for more ticks next frame, which overruns further — the editor stops responding
-        /// and it looks like a hang rather than a game running behind.
+        /// and it looks like a hang rather than a game running behind. This is the floor of the cap; a high
+        /// speed raises it (<see cref="TickPacing.CapFor"/>), and <see cref="_frameBudgetMs"/> is what actually
+        /// holds the frame rate.
         /// </summary>
         [SerializeField] private int _maxTicksPerFrame = 8;
+
+        /// <summary>
+        /// Real milliseconds a frame may spend ticking (<see cref="TickPacing.Run"/>). When the simulation
+        /// cannot run the speed asked for inside it, the game runs slower instead of the frame rate dropping,
+        /// so the UI stays responsive. 0 turns it off.
+        /// </summary>
+        [SerializeField] private float _frameBudgetMs = 12f;
 
         [Header("Optional status readout")]
         [SerializeField] private Text _status;
 
         private float _tickCredit;
+        private readonly Stopwatch _clock = Stopwatch.StartNew();
+        private Func<double> _nowMs;
+        private Action _tick;
+        private float _achieved;
 
         /// <summary>True once a world exists and a settlement has been opened.</summary>
         public bool Running { get; private set; }
@@ -106,6 +119,17 @@ namespace SimWorldHost
             get { return _maxTicksPerFrame; }
             set { _maxTicksPerFrame = Mathf.Max(1, value); }
         }
+
+        /// <summary>Real milliseconds a frame may spend ticking; see <c>_frameBudgetMs</c>.</summary>
+        public float FrameBudgetMs
+        {
+            get { return _frameBudgetMs; }
+            set { _frameBudgetMs = Mathf.Max(0f, value); }
+        }
+
+        /// <summary>Ticks per real second actually run lately (smoothed): below <see cref="TicksPerSecond"/>
+        /// when the simulation cannot keep up. Host pacing, read for the time controls.</summary>
+        public float AchievedTicksPerSecond => _achieved;
 
         /// <summary>The new-game seed string this harness starts from.</summary>
         public string Seed => _seed;
@@ -273,22 +297,33 @@ namespace SimWorldHost
         private void Update()
         {
             if (_status != null) _status.text = Status;
-            if (!Running || _paused || _ticksPerSecond <= 0f) return;
+            float dt = Time.unscaledDeltaTime;
+            if (!Running || _paused || _ticksPerSecond <= 0f)
+            {
+                _achieved = 0f;
+                return;
+            }
 
-            _tickCredit += Time.unscaledDeltaTime * _ticksPerSecond;
-            int ticks = Mathf.Min(_maxTicksPerFrame, Mathf.FloorToInt(_tickCredit));
-            if (ticks <= 0) return;
-
-            _tickCredit -= ticks;
-
-            // Drop any credit beyond one frame's cap. Carrying it would queue up debt the loop can never
-            // pay back, which is the same spiral the cap exists to prevent, one frame later.
-            if (_tickCredit > _maxTicksPerFrame) _tickCredit = _maxTicksPerFrame;
-
+            int cap = TickPacing.CapFor(_ticksPerSecond, _maxTicksPerFrame);
+            int ticks = TickPacing.Plan(ref _tickCredit, dt, _ticksPerSecond, cap);
+            int done = 0;
             TickManager tm = Find.TickManager;
-            if (tm == null) return;
-            for (int i = 0; i < ticks; i++) tm.DoSingleTick();
+            if (ticks > 0 && tm != null)
+            {
+                _nowMs ??= () => _clock.Elapsed.TotalMilliseconds;
+                if (_tick == null || !ReferenceEquals(_tickTarget, tm))
+                {
+                    _tickTarget = tm;
+                    _tick = tm.DoSingleTick;
+                }
+                done = TickPacing.Run(ticks, _frameBudgetMs, _nowMs, _tick);
+            }
+
+            // Smoothed over about a second, so the readout says how fast the game is really going.
+            if (dt > 0f) _achieved = Mathf.Lerp(_achieved, done / dt, Mathf.Clamp01(dt * 2f));
         }
+
+        private TickManager _tickTarget;
 
         /// <summary>
         /// The calendar date and hour of a past game tick (a letter's arrival, a chronicle entry), in the form

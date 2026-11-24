@@ -23,7 +23,7 @@ namespace SimWorldHost.UI
     /// every other screen-space root canvas. Removing them from the scene is the proper fix and needs the
     /// Editor; until then this keeps the screen honest without touching the scene file.
     ///
-    /// <para/><b>The playable layer.</b> Down the left: <see cref="TimeControls"/> (Space, 1, 2, 3),
+    /// <para/><b>The playable layer.</b> Down the left: <see cref="TimeControls"/> (Space, 1-5),
     /// <see cref="GameMenu"/> (F5 save, F9 load), <see cref="StockReadout"/> while the focused settlement
     /// holds anything and, when there is a choice, <see cref="SettlementPicker"/>.
     /// Bottom left: <see cref="CellInspector"/> for the cell last clicked, which is published in
@@ -356,6 +356,8 @@ namespace SimWorldHost.UI
             if (Input.GetKeyDown(KeyCode.Alpha1) || Input.GetKeyDown(KeyCode.Keypad1)) _time.SetSpeed(0);
             if (Input.GetKeyDown(KeyCode.Alpha2) || Input.GetKeyDown(KeyCode.Keypad2)) _time.SetSpeed(1);
             if (Input.GetKeyDown(KeyCode.Alpha3) || Input.GetKeyDown(KeyCode.Keypad3)) _time.SetSpeed(2);
+            if (Input.GetKeyDown(KeyCode.Alpha4) || Input.GetKeyDown(KeyCode.Keypad4)) _time.SetSpeed(3);
+            if (Input.GetKeyDown(KeyCode.Alpha5) || Input.GetKeyDown(KeyCode.Keypad5)) _time.SetSpeed(4);
             if (Input.GetKeyDown(KeyCode.F5)) _menu.Save();
             if (Input.GetKeyDown(KeyCode.F9)) _menu.Load();
             if (Input.GetKeyDown(KeyCode.Escape)) Escape();

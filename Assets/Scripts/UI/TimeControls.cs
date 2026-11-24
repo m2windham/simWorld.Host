@@ -5,19 +5,27 @@ using UnityEngine.UI;
 namespace SimWorldHost.UI
 {
     /// <summary>
-    /// Pause and three speeds. The whole of what this touches is one <see cref="ITickPacer"/>, which
+    /// Pause and five speeds. The whole of what this touches is one <see cref="ITickPacer"/>, which
     /// <see cref="SimHarness"/> implements: whether the host asks for ticks, and how many per second.
     /// Neither is simulation state, so the lever test is passed by construction. The core's own
     /// <c>TickManager.CurTimeSpeed</c> is deliberately not used: the harness drives
     /// <c>DoSingleTick</c> itself and never reads it, so setting it would change nothing the player sees.
     ///
-    /// <para/>Speeds are multiples of the harness's own rate at bind time, in the core's own ratio
-    /// (<c>TickManager.TickRateMultiplier</c>: 1, 3, 6). Choosing a speed while paused resumes, as
-    /// RimWorld does. Keys: Space, 1, 2, 3 (handled by <see cref="UiShell"/>).
+    /// <para/>Speeds are multiples of the harness's own rate at bind time (30 ticks/s). The first three are
+    /// the core's own ratio (<c>TickManager.TickRateMultiplier</c>: 1, 3, 6), but at 30 ticks/s speed 3 is a
+    /// game day (60,000 ticks) every five and a half real minutes, far too slow for a god game. Speeds 4 and 5
+    /// aim at a day a minute and a day every 20 seconds (1,000 and 3,000 ticks/s); a 20-person map ticks
+    /// faster than that headless (see <c>TickRateProbe</c>), and when a frame cannot fit them the harness's
+    /// frame budget slows the game, not the frame rate, and the state label shows the rate really reached.
+    /// Choosing a speed while paused resumes, as RimWorld does. Keys: Space, 1-5 (handled by
+    /// <see cref="UiShell"/>).
     /// </summary>
     public sealed class TimeControls : MonoBehaviour
     {
-        public static readonly float[] SpeedMultipliers = { 1f, 3f, 6f };
+        public static readonly float[] SpeedMultipliers = { 1f, 3f, 6f, 1000f / 30f, 3000f / 30f };
+
+        /// <summary>Below this share of the asked rate the label shows what the game really runs at.</summary>
+        public const float BehindShare = 0.9f;
 
         private const float ButtonHeight = 28f;
 
@@ -37,9 +45,10 @@ namespace SimWorldHost.UI
                 if (_pacer == null) return string.Empty;
                 if (_pacer.Paused) return "Paused";
                 int speed = CurrentSpeed;
-                return speed >= 0
+                string label = speed >= 0
                     ? "Speed " + (speed + 1).ToString(CultureInfo.InvariantCulture)
                     : _pacer.TicksPerSecond.ToString("0", CultureInfo.InvariantCulture) + " ticks/s";
+                return label + BehindText(_pacer.TicksPerSecond, (_pacer as SimHarness)?.AchievedTicksPerSecond);
             }
         }
 
@@ -58,6 +67,18 @@ namespace SimWorldHost.UI
             }
         }
 
+        /// <summary>
+        /// What is added to the label when the simulation is running behind the speed asked for: the share of
+        /// the speed it reaches, " (at 74%)". Empty while it keeps up, or with no reading.
+        /// </summary>
+        public static string BehindText(float asked, float? achieved)
+        {
+            if (!achieved.HasValue || asked <= 0f || achieved.Value <= 0f) return string.Empty;
+            float share = achieved.Value / asked;
+            if (share >= BehindShare) return string.Empty;
+            return " (at " + Mathf.RoundToInt(share * 100f).ToString(CultureInfo.InvariantCulture) + "%)";
+        }
+
         /// <summary>Read-back of the drawn state label, for tests.</summary>
         public string ShownState => _state != null ? _state.text : null;
 
@@ -72,7 +93,7 @@ namespace SimWorldHost.UI
             run.padding = new RectOffset(Mathf.RoundToInt(UiStyle.Padding), Mathf.RoundToInt(UiStyle.Padding), pad, pad);
 
             Button pause = UiStyle.CreateButton("Pause", inner, UiStyle.Plank, UiStyle.Plaster, out _pauseLabel);
-            UiStyle.Size(pause.gameObject, 72f, ButtonHeight);
+            UiStyle.Size(pause.gameObject, 64f, ButtonHeight);
             UiLever.Tag(pause, Lever.Pause);
             pause.onClick.AddListener(TogglePause);
 
@@ -83,7 +104,7 @@ namespace SimWorldHost.UI
                 int speed = i; // captured per button
                 Button button = UiStyle.CreateButton("Speed" + (i + 1), inner, UiStyle.Thatch, UiStyle.TimberDark, out Text label);
                 label.text = (i + 1).ToString(CultureInfo.InvariantCulture);
-                UiStyle.Size(button.gameObject, 32f, ButtonHeight);
+                UiStyle.Size(button.gameObject, 26f, ButtonHeight);
                 UiLever.Tag(button, Lever.TickRate);
                 button.onClick.AddListener(() => SetSpeed(speed));
                 _speedFills[i] = (Image)button.targetGraphic;
@@ -92,7 +113,7 @@ namespace SimWorldHost.UI
 
             _state = UiStyle.CreateText("State", inner, UiStyle.BodySize, UiStyle.Ink, FontStyle.Bold);
             _state.horizontalOverflow = HorizontalWrapMode.Overflow;
-            UiStyle.Size(_state.gameObject, 96f, ButtonHeight);
+            UiStyle.Size(_state.gameObject, 64f, ButtonHeight);
         }
 
         /// <summary>Attaches the pacer. Its current rate becomes speed 1.</summary>
