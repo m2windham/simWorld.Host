@@ -40,6 +40,15 @@ namespace SimWorldHost.UI
         private readonly StringBuilder _text = new StringBuilder(256);
 
         private RectTransform _grid;
+        private RectTransform _pinned;
+
+        /// <summary>The names as the frozen column shows them, and how far it is slid down.</summary>
+        public IEnumerable<string> ShownPinnedNames
+        {
+            get { foreach (Line l in _lines) if (l.Pinned.gameObject.activeSelf) yield return l.Pinned.text; }
+        }
+
+        public float PinnedOffset => _pinned != null ? _pinned.anchoredPosition.y : 0f;
         private RectTransform _headerRow;
         private Text _orders;
         private Text _legend;
@@ -148,8 +157,41 @@ namespace SimWorldHost.UI
             _headerRow.gameObject.AddComponent<ContentSizeFitter>().horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
             _headerRow.sizeDelta = new Vector2(0f, HeaderHeight);
             _headerRow.anchoredPosition = new Vector2(UiStyle.Padding, 0f);
+            // Over the scrolling header, the corner above the frozen names.
+            RectTransform cornerPin = UiStyle.CreateRect("CornerPinned", headerView);
+            cornerPin.anchorMin = Vector2.zero;
+            cornerPin.anchorMax = new Vector2(0f, 1f);
+            cornerPin.pivot = new Vector2(0f, 1f);
+            cornerPin.sizeDelta = new Vector2(UiStyle.Padding + NameWidth, 0f);
+            UiStyle.AddFill(cornerPin.gameObject, UiStyle.PanelFill).raycastTarget = false;
+            Text cornerText = UiStyle.CreateText("Text", cornerPin, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Bold);
+            cornerText.text = "Citizen";
+            cornerText.alignment = TextAnchor.LowerLeft;
+            RectTransform ct = (RectTransform)cornerText.transform;
+            ct.anchorMin = Vector2.zero;
+            ct.anchorMax = Vector2.one;
+            ct.offsetMin = new Vector2(UiStyle.Padding, 0f);
+            ct.offsetMax = Vector2.zero;
 
             _grid = UiScroll.Create(transform, horizontal: true, padding: UiStyle.Padding, spacing: 1f);
+
+            // The names stay put sideways too: a column of their own over the rows' left edge, drawn after the
+            // rows so the cells pass under it, slid up and down with them (FollowScroll).
+            var view = (RectTransform)_grid.parent;
+            RectTransform pinned = UiStyle.CreateRect("NamesPinned", view);
+            pinned.anchorMin = Vector2.zero;
+            pinned.anchorMax = new Vector2(0f, 1f);
+            pinned.pivot = new Vector2(0f, 1f);
+            pinned.sizeDelta = new Vector2(UiStyle.Padding + NameWidth, 0f);
+            pinned.anchoredPosition = Vector2.zero;
+            UiStyle.AddFill(pinned.gameObject, UiStyle.PanelFill).raycastTarget = false;
+            _pinned = UiStyle.CreateRect("Names", pinned);
+            _pinned.anchorMin = new Vector2(0f, 1f);
+            _pinned.anchorMax = Vector2.one;
+            _pinned.pivot = new Vector2(0f, 1f);
+            _pinned.sizeDelta = Vector2.zero;
+            UiStyle.AddVerticalStack(_pinned.gameObject, UiStyle.Padding, 1f);
+            _pinned.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             Text corner = UiStyle.CreateText("Corner", _headerRow, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Bold);
             corner.text = "Citizen";
             corner.alignment = TextAnchor.LowerLeft;
@@ -173,6 +215,8 @@ namespace SimWorldHost.UI
             if (_headerRow == null) return;
             float x = UiStyle.Padding + _grid.anchoredPosition.x;
             if (!Mathf.Approximately(_headerRow.anchoredPosition.x, x)) _headerRow.anchoredPosition = new Vector2(x, 0f);
+            float y = _grid.anchoredPosition.y;
+            if (!Mathf.Approximately(_pinned.anchoredPosition.y, y)) _pinned.anchoredPosition = new Vector2(0f, y);
         }
 
         private void LateUpdate() => FollowScroll();
@@ -223,6 +267,7 @@ namespace SimWorldHost.UI
             {
                 Line line = _lines[r];
                 line.Root.SetActive(r < rows);
+                line.Pinned.gameObject.SetActive(r < rows);
                 if (r < rows) Apply(line, table.Rows[r], table, columns);
             }
 
@@ -235,6 +280,7 @@ namespace SimWorldHost.UI
         {
             line.ThingId = row.ThingId;
             line.Name.text = row.ManualPriorities ? row.Name : row.Name + " (on/off)";
+            line.Pinned.text = line.Name.text;
             while (line.Cells.Count < columns) line.Cells.Add(CreateCell(line));
 
             _text.Clear();
@@ -266,6 +312,11 @@ namespace SimWorldHost.UI
             line.Name = UiStyle.CreateText("Name", line.Root.transform, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Bold);
             line.Name.verticalOverflow = VerticalWrapMode.Truncate;
             UiStyle.Size(line.Name.gameObject, NameWidth, CellHeight);
+            line.Pinned = UiStyle.CreateText("Name", _pinned, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Bold);
+            line.Pinned.verticalOverflow = VerticalWrapMode.Truncate;
+            line.Pinned.alignment = line.Name.alignment;
+            line.Pinned.raycastTarget = false;
+            UiStyle.Size(line.Pinned.gameObject, NameWidth, CellHeight);
             return line;
         }
 
@@ -323,6 +374,7 @@ namespace SimWorldHost.UI
         {
             public GameObject Root;
             public Text Name;
+            public Text Pinned;
             public int ThingId;
             public readonly List<Cell> Cells = new List<Cell>();
         }
