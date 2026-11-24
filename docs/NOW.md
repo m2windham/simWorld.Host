@@ -6,6 +6,53 @@ zero, so do not plan from it. Plan from this file.
 
 _Updated 2026-10-07._
 
+## Second playtest, host side (2026-11-24, branch `host/playtest-ui`, core `f8261fd`)
+
+The second playtest's eleven host findings, one commit each (`b871764`..`68520a4`), EditMode in
+`PlaytestTwoTests`, and `FrameCostProbe -framecost-playtest2`, which captures one scene per fix in a windowed player.
+
+- **Bodies on beds** (`MapRenderer`): a rest grid per chunk gives each cell the height of the low furniture on it
+  (60% of the model's top, for models up to 0.8 tall); corpses and lying pawns (asleep, downed) lie at that height
+  instead of inside the bed's mesh. Seen: a corpse on open ground; a corpse on a bed cell, confirmed by the
+  inspector ("Bed ... Dead human"). A bed against the south wall is behind that wall from the iso camera, which may
+  be what the playtest also met: the probe now picks a back-row bed. Not fixed: a bed against
+  the south or west wall is behind that 1-high wall from the fixed 30° pitch, 45° yaw camera (a body 0.25 up, half a
+  cell in, needs the ray to climb 0.75 in 0.7 cells; it climbs 0.4). The probe's corpse at (81,88) is exactly that
+  bed, so the capture shows the inspector's "Dead human", not the body. The playtest's bed was most likely the
+  same. Fix next: walls on the camera side drawn low near the focus (a cutaway), a renderer change of its own.
+- **Top bar** (`SettlementStatusBar`): each value takes its own one-line width and all shrink together when the bar
+  is too narrow (cut, never overlapping); the time absorbs spare width. The time panel's own label drops "(at N%)".
+- **Inspector**: header is the place in words (the first heading, else the ground), never "Cell x, z · tick";
+  height capped to the room under the register buttons (it may cover the stock list) with the body scrolling; a
+  second click on the shown cell or Escape closes it.
+- **Recenter**: Home or C, handled in `UiShell` with the other keys (the `IsoCamera` check is gone), and a
+  "Back to settlement (Home / C)" button at the bottom centre, hidden while the register window is open.
+- **Save and load**: Load and F9 ask first ("Load Slot 1? The running world ends..."); Save and F5 ask before
+  writing over a slot that holds a game (straight in when empty). A second F5 or F9 is the yes; Escape or Cancel
+  takes it back. The buttons read "Save F5" and "Load F9". Window close: the title bar's X
+  (WM_CLOSE) closed a fresh pt2b player and the long pt2c run with exit 0, `Application.Quit` closed pt2 and pt2d
+  with exit 0, but pt2b's `Application.Quit` hung once: the process idle, its `UnityWndClass` window hidden, the log ending before the
+  `QuitCrashWorkaround` line, so it stopped between `Quit` and the end of `DestroyMainWindow`. Not reproduced in
+  three more tries; no debugger here to take its stack. If the X fails again, take a dump of the hung player.
+- **Work grid**: the names are a frozen column too (a pinned copy over the rows' left edge that follows vertical
+  scroll), with a pinned "Citizen" corner over the header.
+- **Research percentages**: `ProgressPercent` is a 0-1 fraction on both seam types despite its name; the research
+  panel read it as 0-100 (59% showed as "1%"). Both now format through `ResearchPanel.Percent`.
+- **New era** (`EraBanner`): a card in the middle of the screen, the era's icon from `Icons/Eras`, "A new era: X",
+  what is next, "Onward" (or Escape, or 12 s). The first read of a game is only the baseline, so loads and new games
+  do not announce.
+- **New game**: the build panel forgets its last answer and recounts zones when the map session changes.
+- **Zones**: hatch and furrows at 0.9 alpha (was 0.55), edges opaque and 0.2 wide.
+- **Jump to**: threat and visitor cards (`ThreatBig`, `ThreatSmall`, `NeutralEvent`, `PositiveEvent`) say "Jump to
+  shows where they arrived; they may have moved since." The view carries the event's place, not its pawns.
+
+Seen: windowed Release players `H:/dev/_builds/host-ui/pt2c` and `pt2d`, `-framecost-playtest2 -framecost-tick
+120000`, captures in `pt2c_out` and `pt2d_out`; `docs/baseline/2026-11-24_playtest2_*.png` (era banner, load confirm, the body-on-bed frame).
+Not seen: Jump to on a real manhunter letter (none arrived in the runs), the save confirm (only the load one was
+captured), Home and C keys (no keyboard input in a probe run).
+
+Core requests: the pawns of an event (or their current cells) on `LetterView`, so Jump to can go where they are now.
+
 ## Playtest fixes, host side (2026-11-23, branch `host/playtest-ui`, core `f8261fd`)
 
 The fresh-eyes playtest's findings, bound to the core's `playtest-view` data. One commit each, `e0f563b`..`5fbd191`.
