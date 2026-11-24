@@ -30,6 +30,18 @@ namespace SimWorldHost.UI
         private GameObject _detail;
         private Text _detailText;
         private string _expanded;
+        private int? _tile;
+        private RectTransform _culpritRun;
+        private readonly List<Button> _culprits = new List<Button>();
+        private readonly List<string> _shownCulprits = new List<string>();
+        private readonly List<int> _culpritIds = new List<int>();
+        private System.Action<int> _open;
+
+        /// <summary>Names on the culprit buttons under the open explanation.</summary>
+        public IReadOnlyList<string> ShownCulprits => _shownCulprits;
+
+        /// <summary>What a culprit button does: the shell opens that citizen's <see cref="CitizenPanel"/>.</summary>
+        public void Bind(System.Action<int> open) => _open = open;
 
         /// <summary>The chips as drawn, by label.</summary>
         public IReadOnlyList<string> ShownChips => _shown;
@@ -95,6 +107,9 @@ namespace SimWorldHost.UI
             RectTransform inner = UiStyle.DecoratePanel(detail.gameObject, UiStyle.PanelFill, fitContent: true);
             UiStyle.AddVerticalStack(inner.gameObject, UiStyle.Padding, 0f);
             _detailText = UiStyle.CreateText("Text", inner, UiStyle.SmallSize, UiStyle.Ink);
+            // Who the alert is about, each a button to their detail: "find out what is weighing on them".
+            _culpritRun = UiStyle.CreateRect("Culprits", inner);
+            UiStyle.AddHorizontalRun(_culpritRun.gameObject, 0f, UiStyle.Spacing);
             _detail = detail.gameObject;
             _detail.SetActive(false);
         }
@@ -102,6 +117,7 @@ namespace SimWorldHost.UI
         public void Render(IReadOnlyList<AlertView> alerts, int? tile)
         {
             Build();
+            _tile = tile;
             _current.Clear();
             _current.AddRange(ForSettlement(alerts, tile));
             _shown.Clear();
@@ -129,6 +145,7 @@ namespace SimWorldHost.UI
                 {
                     expandedStillUp = true;
                     _detailText.text = alert.Explanation;
+                    ShowCulprits(alert);
                 }
             }
 
@@ -164,7 +181,59 @@ namespace SimWorldHost.UI
             if (alert == null) return false;
             _expanded = _expanded == defName ? null : defName;
             _detail.SetActive(_expanded != null);
-            if (_expanded != null) _detailText.text = alert.Explanation;
+            if (_expanded != null)
+            {
+                _detailText.text = alert.Explanation;
+                ShowCulprits(alert);
+            }
+            return true;
+        }
+
+        private const int MaxCulprits = 4;
+
+        private void ShowCulprits(AlertView alert)
+        {
+            _shownCulprits.Clear();
+            SettlementRoster roster = _tile.HasValue && alert.CulpritThingIds.Count > 0 ? GodViewSnapshot.CitizensOf(_tile.Value) : null;
+            int shown = 0;
+            if (roster != null)
+            {
+                foreach (int id in alert.CulpritThingIds)
+                {
+                    if (shown >= MaxCulprits) break;
+                    CitizenLine who = null;
+                    foreach (CitizenLine c in roster.Citizens) if (c.ThingId == id) { who = c; break; }
+                    if (who == null) continue;
+                    if (_culprits.Count <= shown) _culprits.Add(CreateCulprit());
+                    Button button = _culprits[shown];
+                    button.GetComponentInChildren<Text>().text = who.Name;
+                    while (_culpritIds.Count <= shown) _culpritIds.Add(0);
+                    _culpritIds[shown] = id;
+                    _shownCulprits.Add(who.Name);
+                    shown++;
+                }
+            }
+            for (int i = 0; i < _culprits.Count; i++) _culprits[i].gameObject.SetActive(i < shown);
+            _culpritRun.gameObject.SetActive(shown > 0);
+        }
+
+        private Button CreateCulprit()
+        {
+            Button button = UiStyle.CreateButton("Culprit", _culpritRun, UiStyle.Thatch, UiStyle.TimberDark, out Text label);
+            label.fontSize = UiStyle.SmallSize;
+            UiStyle.Size(button.gameObject, 110f, 24f);
+            UiLever.Tag(button, Lever.ViewCitizen);
+            int slot = _culprits.Count; // this button's index once added
+            button.onClick.AddListener(() => _open?.Invoke(_culpritIds[slot]));
+            return button;
+        }
+
+        /// <summary>Clicks the culprit button for <paramref name="name"/>, as a player would. False when none shows it.</summary>
+        public bool ClickCulprit(string name)
+        {
+            int i = _shownCulprits.IndexOf(name);
+            if (i < 0) return false;
+            _culprits[i].onClick.Invoke();
             return true;
         }
 

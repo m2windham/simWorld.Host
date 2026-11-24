@@ -1,0 +1,420 @@
+using System.Collections.Generic;
+using System.Globalization;
+using SimWorld.God.View;
+using SimWorld.Work;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace SimWorldHost.UI
+{
+    /// <summary>How a line of the citizen panel reads at a glance: its colour.</summary>
+    public enum DetailTone
+    {
+        Neutral,
+        /// <summary>Lifts them: a positive mood reason, a need well met.</summary>
+        Good,
+        /// <summary>Weighs on them or endangers them: a negative reason, a break risk, a wound.</summary>
+        Bad,
+        /// <summary>Not a reading: "nobody is tracking this".</summary>
+        Muted,
+        /// <summary>A section title.</summary>
+        Heading,
+    }
+
+    /// <summary>One line of the citizen panel: a label, its value already in words, and its tone.</summary>
+    public readonly struct DetailLine
+    {
+        public DetailLine(string label, string value, DetailTone tone)
+        {
+            Label = label;
+            Value = value;
+            Tone = tone;
+        }
+
+        public string Label { get; }
+        public string Value { get; }
+        public DetailTone Tone { get; }
+
+        public override string ToString() => string.IsNullOrEmpty(Value) ? Label : Label + " | " + Value;
+    }
+
+    /// <summary>
+    /// One citizen in depth (<see cref="GodViewSnapshot.Citizen"/>): why their mood is where it is, how close
+    /// they are to breaking, what they need, what is wrong with them, what they are doing and what they are
+    /// good at. It answers the break-risk alert's "find out what is weighing on them", which had nowhere to
+    /// send the player.
+    ///
+    /// <para/><b>Read at a glance.</b> Mood reasons come in the core's order, worst first, each with its
+    /// offset; a burden is drawn in the refusal colour and a lift in green. The break line compares the mood
+    /// with the core's own thresholds. Health puts bleeding and "needs tending" first, then each condition,
+    /// and an illness that races immunity says who is winning.
+    ///
+    /// <para/><b>Only what the seam measured.</b> An empty thought list at a tier where nobody tracks
+    /// thoughts says so instead of reading as "nothing is wrong", and coarse or sampled values carry a tilde
+    /// (<see cref="RosterPanel.Measured"/>).
+    ///
+    /// <para/>Opened from a Citizens row, from a click on a citizen on the map, or from an alert's culprit;
+    /// read again on every shell refresh while open. A view, never a setter: it has one control, Close.
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class CitizenPanel : MonoBehaviour
+    {
+        public const float Width = 380f;
+        private const float LabelWidth = 190f;
+        private const float RowHeight = 20f;
+        private const string Minus = "−";
+
+        private readonly List<DetailLine> _lines = new List<DetailLine>();
+        private readonly List<Row> _rows = new List<Row>();
+        private Text _title;
+        private RectTransform _list;
+
+        /// <summary>The citizen shown, by thing id, or null when the panel is closed.</summary>
+        public int? CitizenId { get; private set; }
+
+        /// <summary>The lines as last drawn.</summary>
+        public IReadOnlyList<DetailLine> ShownLines => _lines;
+
+        public string ShownTitle => _title != null && gameObject.activeSelf ? _title.text : null;
+
+        // ---- the view model: core values to words, nothing re-ranked ----
+
+        /// <summary>A mood offset in points with its sign: "+5", "−3", "0". Whole points, as RimWorld shows them.</summary>
+        public static string Signed(float offset)
+        {
+            float rounded = Mathf.Round(offset * 10f) / 10f;
+            string magnitude = Mathf.Abs(rounded).ToString("0.#", CultureInfo.InvariantCulture);
+            if (rounded > 0f) return "+" + magnitude;
+            if (rounded < 0f) return Minus + magnitude;
+            return "0";
+        }
+
+        public static DetailTone ToneOf(float offset)
+        {
+            if (offset > 0.05f) return DetailTone.Good;
+            if (offset < -0.05f) return DetailTone.Bad;
+            return DetailTone.Neutral;
+        }
+
+        /// <summary>A mood reason as listed: "ate without table", "slept outside x2".</summary>
+        public static string ThoughtText(string label, int count)
+        {
+            return count > 1 ? label + " x" + count.ToString(CultureInfo.InvariantCulture) : label;
+        }
+
+        /// <summary>
+        /// The break line: where the mood stands against the core's thresholds (all 0-1). Says which break is
+        /// possible, the threshold it is under and the next one down, or how far above the first it is.
+        /// Null with no mood or no thresholds.
+        /// </summary>
+        public static string BreakRiskText(float? mood, float? minor, float? major, float? extreme, out DetailTone tone)
+        {
+            tone = DetailTone.Neutral;
+            if (!mood.HasValue || !minor.HasValue || !major.HasValue || !extreme.HasValue) return null;
+            float m = mood.Value;
+            string level = Pct(m);
+            tone = DetailTone.Bad;
+            if (m < extreme.Value) return "extreme break risk: mood " + level + " is under " + Pct(extreme.Value);
+            if (m < major.Value)
+            {
+                return "major break risk: mood " + level + " is under " + Pct(major.Value) + "; extreme under " + Pct(extreme.Value);
+            }
+            if (m < minor.Value)
+            {
+                return "minor break risk: mood " + level + " is under " + Pct(minor.Value) + "; major under " + Pct(major.Value);
+            }
+            tone = DetailTone.Good;
+            int margin = Mathf.RoundToInt((m - minor.Value) * 100f);
+            return "none: mood " + level + ", " + margin.ToString(CultureInfo.InvariantCulture) + " points above the minor break line (" + Pct(minor.Value) + ")";
+        }
+
+        /// <summary>
+        /// One condition as listed: its label with the body part, and a value that answers "is it getting
+        /// worse": an illness racing immunity says who is ahead (severity read against the lethal severity), a
+        /// wound wanting care says so, a tended one says so.
+        /// </summary>
+        public static DetailLine HediffLineText(string label, string part, float severity, float? immunity,
+            float? lethalSeverity, bool needsTendingNow, bool tended, float bleedRate, bool isBad)
+        {
+            string name = string.IsNullOrEmpty(part) ? label : label + " (" + part + ")";
+            var parts = new List<string>(3);
+            DetailTone tone = isBad ? DetailTone.Bad : DetailTone.Neutral;
+
+            if (immunity.HasValue && lethalSeverity.HasValue && lethalSeverity.Value > 0f)
+            {
+                float toward = Mathf.Clamp01(severity / lethalSeverity.Value);
+                bool winning = immunity.Value >= toward;
+                parts.Add("immunity " + Pct(immunity.Value) + " vs severity " + Pct(toward) + (winning ? ", recovering" : ", losing"));
+                tone = winning ? DetailTone.Neutral : DetailTone.Bad;
+            }
+            else if (immunity.HasValue)
+            {
+                parts.Add("immunity " + Pct(immunity.Value));
+            }
+            else if (lethalSeverity.HasValue && lethalSeverity.Value > 0f)
+            {
+                parts.Add(Pct(Mathf.Clamp01(severity / lethalSeverity.Value)) + " of the way to fatal");
+            }
+
+            if (bleedRate > 0f) parts.Add("bleeding");
+            if (needsTendingNow) parts.Add("needs tending");
+            else if (tended) parts.Add("tended");
+
+            return new DetailLine(name, string.Join(", ", parts), tone);
+        }
+
+        /// <summary>A need's level, measured, and red when it is running low.</summary>
+        public static DetailLine NeedText(string label, float level, CitizenFidelity fidelity)
+        {
+            if (fidelity == CitizenFidelity.NotTracked) return new DetailLine(label, "—", DetailTone.Muted);
+            DetailTone tone = level < 0.25f ? DetailTone.Bad : level >= 0.75f ? DetailTone.Good : DetailTone.Neutral;
+            return new DetailLine(label, RosterPanel.Measured(level, fidelity), tone);
+        }
+
+        public static string SkillText(int level, Passion passion, bool disabled)
+        {
+            if (disabled) return "incapable";
+            string text = level.ToString(CultureInfo.InvariantCulture);
+            switch (passion)
+            {
+                case Passion.Minor: return text + ", interested";
+                case Passion.Major: return text + ", passionate";
+                default: return text;
+            }
+        }
+
+        /// <summary>Blood lost per day (a fraction of all their blood) in words.</summary>
+        public static string BleedText(float perDay) => "losing " + Pct(perDay) + " of their blood a day";
+
+        private static string Pct(float fraction)
+        {
+            return Mathf.RoundToInt(fraction * 100f).ToString(CultureInfo.InvariantCulture) + "%";
+        }
+
+        /// <summary>Every line of the panel for <paramref name="c"/>, top to bottom.</summary>
+        public static List<DetailLine> Describe(CitizenView c)
+        {
+            var lines = new List<DetailLine>();
+
+            // Who and what they are doing.
+            if (c.Dead) lines.Add(new DetailLine("Dead", null, DetailTone.Bad));
+            else if (c.Downed) lines.Add(new DetailLine("Down", "cannot walk", DetailTone.Bad));
+            if (!string.IsNullOrEmpty(c.MentalStateLabel)) lines.Add(new DetailLine("Mental state", c.MentalStateLabel, DetailTone.Bad));
+            string doing = !string.IsNullOrEmpty(c.ActivityLabel) ? c.ActivityLabel : c.CurrentJobLabel;
+            if (!string.IsNullOrEmpty(doing)) lines.Add(new DetailLine("Doing", doing, DetailTone.Neutral));
+            if (!string.IsNullOrEmpty(c.CurrentJobLabel) && c.CurrentJobLabel != doing)
+            {
+                lines.Add(new DetailLine("Job", c.CurrentJobLabel, DetailTone.Neutral));
+            }
+            if (!string.IsNullOrEmpty(c.RoleLabel)) lines.Add(new DetailLine("Role", c.RoleLabel, DetailTone.Neutral));
+            if (!string.IsNullOrEmpty(c.OfficeLabel)) lines.Add(new DetailLine("Office", c.OfficeLabel, DetailTone.Neutral));
+
+            // Mood, the break line, then why.
+            lines.Add(new DetailLine("Mood", null, DetailTone.Heading));
+            lines.Add(new DetailLine("Mood", RosterPanel.MoodText(c.MoodLevel, null, c.MoodFidelity), DetailTone.Neutral));
+            string risk = BreakRiskText(c.MoodLevel, c.BreakThresholdMinor, c.BreakThresholdMajor, c.BreakThresholdExtreme, out DetailTone riskTone);
+            if (risk != null) lines.Add(new DetailLine("Break risk", risk, riskTone));
+            if (c.ThoughtsFidelity == CitizenFidelity.NotTracked)
+            {
+                lines.Add(new DetailLine("Nobody is tracking their thoughts at this tier.", null, DetailTone.Muted));
+            }
+            else if (c.Thoughts.Count == 0)
+            {
+                lines.Add(new DetailLine("Nothing in particular on their mind.", null, DetailTone.Muted));
+            }
+            else
+            {
+                foreach (ThoughtLine t in c.Thoughts)
+                {
+                    lines.Add(new DetailLine(ThoughtText(t.Label, t.Count), Signed(t.MoodOffset), ToneOf(t.MoodOffset)));
+                }
+                lines.Add(new DetailLine("All reasons together", Signed(c.ThoughtsMoodOffset), ToneOf(c.ThoughtsMoodOffset)));
+            }
+
+            // Needs.
+            lines.Add(new DetailLine("Needs", null, DetailTone.Heading));
+            if (c.NeedsFidelity == CitizenFidelity.NotTracked || c.Needs.Count == 0)
+            {
+                lines.Add(new DetailLine("Nobody is tracking their needs at this tier.", null, DetailTone.Muted));
+            }
+            else
+            {
+                foreach (NeedLine n in c.Needs) lines.Add(NeedText(n.Label, n.Level, n.Fidelity));
+            }
+
+            // Health: the urgent first.
+            lines.Add(new DetailLine("Health", null, DetailTone.Heading));
+            lines.Add(new DetailLine("Health",
+                c.HealthFraction.HasValue && c.HealthFidelity != CitizenFidelity.NotTracked
+                    ? RosterPanel.Measured(c.HealthFraction.Value, c.HealthFidelity)
+                    : "—",
+                DetailTone.Neutral));
+            if (c.BleedRateTotal > 0f) lines.Add(new DetailLine("Bleeding", BleedText(c.BleedRateTotal), DetailTone.Bad));
+            if (c.NeedsTending) lines.Add(new DetailLine("Needs tending", "a doctor should see them", DetailTone.Bad));
+            if (c.HediffFidelity == CitizenFidelity.NotTracked)
+            {
+                lines.Add(new DetailLine("Nobody is tracking their health at this tier.", null, DetailTone.Muted));
+            }
+            else
+            {
+                foreach (HediffLine h in c.Hediffs)
+                {
+                    lines.Add(HediffLineText(h.Label, h.PartLabel, h.Severity, h.Immunity, h.LethalSeverity,
+                        h.NeedsTendingNow, h.IsTended, h.BleedRate, h.IsBad));
+                }
+            }
+
+            // Traits and skills: what they are like, what they are good at.
+            if (c.Traits.Count > 0)
+            {
+                lines.Add(new DetailLine("Traits", null, DetailTone.Heading));
+                var names = new List<string>(c.Traits.Count);
+                foreach (TraitLine t in c.Traits) names.Add(t.Label);
+                lines.Add(new DetailLine(string.Join(", ", names), null, DetailTone.Neutral));
+            }
+            lines.Add(new DetailLine("Skills", null, DetailTone.Heading));
+            if (c.SkillsFidelity == CitizenFidelity.NotTracked || c.Skills.Count == 0)
+            {
+                lines.Add(new DetailLine("Nobody is tracking their skills at this tier.", null, DetailTone.Muted));
+            }
+            else
+            {
+                foreach (SkillLine s in c.Skills)
+                {
+                    lines.Add(new DetailLine(s.Label, SkillText(s.Level, s.Passion, s.TotallyDisabled),
+                        s.TotallyDisabled ? DetailTone.Muted : DetailTone.Neutral));
+                }
+            }
+            return lines;
+        }
+
+        public static Color InkFor(DetailTone tone)
+        {
+            switch (tone)
+            {
+                case DetailTone.Good: return UiStyle.GoodInk;
+                case DetailTone.Bad: return UiStyle.RefusalInk;
+                case DetailTone.Muted: return UiStyle.MutedInk;
+                case DetailTone.Heading: return UiStyle.HeaderInk;
+                default: return UiStyle.Ink;
+            }
+        }
+
+        // ---- the panel ----
+
+        public void Build()
+        {
+            if (_list != null) return;
+
+            RectTransform inner = UiStyle.DecoratePanel(gameObject, UiStyle.PanelFill, fitContent: false);
+            UiStyle.AddVerticalStack(inner.gameObject, 0f, 0f);
+
+            RectTransform header = UiStyle.CreateRect("Header", inner);
+            UiStyle.AddFill(header.gameObject, UiStyle.Trim);
+            UiStyle.AddHorizontalRun(header.gameObject, UiStyle.Padding, UiStyle.Spacing);
+            UiStyle.Size(header.gameObject, -1f, 30f);
+            _title = UiStyle.CreateText("Title", header, UiStyle.TitleSize, UiStyle.HeaderInk, FontStyle.Bold);
+            _title.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UiStyle.Size(_title.gameObject, -1f, 30f).flexibleWidth = 1f;
+            Button close = UiStyle.CreateButton("Close", header, UiStyle.Plank, UiStyle.Plaster, out Text x);
+            x.text = "x";
+            UiStyle.Size(close.gameObject, 26f, 24f);
+            UiLever.Tag(close, Lever.CloseCitizen);
+            close.onClick.AddListener(Close);
+
+            _list = UiScroll.Create(inner, horizontal: false, padding: UiStyle.Padding, spacing: 1f);
+            gameObject.SetActive(false);
+        }
+
+        /// <summary>Opens the panel on the citizen with thing id <paramref name="thingId"/> and reads them now.</summary>
+        public void Show(int thingId)
+        {
+            Build();
+            CitizenId = thingId;
+            gameObject.SetActive(true);
+            Render();
+        }
+
+        public void Close()
+        {
+            CitizenId = null;
+            if (gameObject != null) gameObject.SetActive(false);
+        }
+
+        /// <summary>Reads the open citizen again (<see cref="GodViewSnapshot.Citizen"/>); nothing when closed.</summary>
+        public void Render()
+        {
+            Build();
+            if (!CitizenId.HasValue) return;
+            Render(GodViewSnapshot.Citizen(CitizenId.Value));
+        }
+
+        public void Render(CitizenView citizen)
+        {
+            Build();
+            _lines.Clear();
+            if (citizen == null)
+            {
+                _title.text = "Citizen";
+                _lines.Add(new DetailLine("Nothing in the world holds their record any more.", null, DetailTone.Muted));
+            }
+            else
+            {
+                _title.text = string.IsNullOrEmpty(citizen.FullName) ? citizen.Name : citizen.FullName;
+                _lines.AddRange(Describe(citizen));
+            }
+
+            while (_rows.Count < _lines.Count) _rows.Add(CreateRow());
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                Row row = _rows[i];
+                bool on = i < _lines.Count;
+                row.Root.SetActive(on);
+                if (!on) continue;
+
+                DetailLine line = _lines[i];
+                bool heading = line.Tone == DetailTone.Heading;
+                row.Fill.enabled = heading;
+                row.Label.text = line.Label;
+                row.Label.fontStyle = heading ? FontStyle.Bold : FontStyle.Normal;
+                row.Value.text = line.Value ?? "";
+                row.Value.gameObject.SetActive(!string.IsNullOrEmpty(line.Value));
+                // A whole-row sentence ("Nobody is tracking ...") takes the full width.
+                row.LabelSize.preferredWidth = string.IsNullOrEmpty(line.Value) ? Width : LabelWidth;
+                row.LabelSize.flexibleWidth = string.IsNullOrEmpty(line.Value) ? 1f : 0f;
+                Color ink = InkFor(line.Tone);
+                // The label of a mood reason stays ink; its offset carries the sign's colour. A line that is
+                // bad or good as a whole (bleeding, a losing illness) colours both.
+                row.Label.color = heading || line.Tone == DetailTone.Muted || line.Tone == DetailTone.Bad ? ink : UiStyle.Ink;
+                row.Value.color = ink;
+            }
+        }
+
+        private Row CreateRow()
+        {
+            RectTransform root = UiStyle.CreateRect("Line", _list);
+            var row = new Row { Root = root.gameObject };
+            row.Fill = UiStyle.AddFill(root.gameObject, UiStyle.Plank);
+            row.Fill.raycastTarget = false;
+            HorizontalLayoutGroup run = UiStyle.AddHorizontalRun(root.gameObject, 4f, UiStyle.Spacing);
+            run.childAlignment = TextAnchor.UpperLeft;
+            row.Label = UiStyle.CreateText("Label", root, UiStyle.SmallSize, UiStyle.Ink);
+            row.Label.alignment = TextAnchor.UpperLeft;
+            row.LabelSize = UiStyle.Size(row.Label.gameObject, LabelWidth, -1f);
+            row.LabelSize.minHeight = RowHeight;
+            row.Value = UiStyle.CreateText("Value", root, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Bold);
+            row.Value.alignment = TextAnchor.UpperRight;
+            UiStyle.Size(row.Value.gameObject, -1f, -1f).flexibleWidth = 1f;
+            return row;
+        }
+
+        private sealed class Row
+        {
+            public GameObject Root;
+            public Image Fill;
+            public Text Label;
+            public LayoutElement LabelSize;
+            public Text Value;
+        }
+    }
+}

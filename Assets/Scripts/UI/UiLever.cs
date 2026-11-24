@@ -156,6 +156,13 @@ namespace SimWorldHost.UI
 
         /// <summary><see cref="MapCommands.SetSettlementInitiative"/>.</summary>
         SetSettlementInitiative,
+
+        /// <summary><see cref="GodViewSnapshot.Citizen"/>: a Citizens row, a citizen on the map or an alert's
+        /// culprit opens that citizen's detail.</summary>
+        ViewCitizen,
+
+        /// <summary><see cref="CitizenPanel.Close"/>: closes the detail. Host layout, not simulation state.</summary>
+        CloseCitizen,
     }
 
     /// <summary>
@@ -242,6 +249,8 @@ namespace SimWorldHost.UI
                 case Lever.Designate: return (typeof(MapCommands), nameof(MapCommands.Designate));
                 case Lever.RemoveDesignations: return (typeof(MapCommands), nameof(MapCommands.RemoveDesignations));
                 case Lever.SetSettlementInitiative: return (typeof(MapCommands), nameof(MapCommands.SetSettlementInitiative));
+                case Lever.ViewCitizen: return (typeof(GodViewSnapshot), nameof(GodViewSnapshot.Citizen));
+                case Lever.CloseCitizen: return (typeof(CitizenPanel), nameof(CitizenPanel.Close));
                 default: throw new ArgumentOutOfRangeException(nameof(lever), lever, "No seam call for this lever.");
             }
         }

@@ -66,6 +66,7 @@ namespace SimWorldHost.UI
         private RegisterTabs _tabs;
         private RegisterWindow _register;
         private AlertsStrip _alerts;
+        private CitizenPanel _citizen;
         private GameObject _rightColumn;
         private Camera _camera;
         private float _nextRefresh;
@@ -84,6 +85,7 @@ namespace SimWorldHost.UI
         public RegisterTabs RegisterTabs => _tabs;
         public RegisterWindow Register => _register;
         public AlertsStrip Alerts => _alerts;
+        public CitizenPanel Citizen => _citizen;
 
         /// <summary>How old the inspector's values may get while a cell stays selected.</summary>
         public float InspectorRefreshSeconds => _inspectorRefreshSeconds;
@@ -186,6 +188,27 @@ namespace SimWorldHost.UI
                 snapshot.ContentLoaded ? snapshot.FocusedSettlementTile : null);
             _tabs.ShowLetterCount(snapshot.ContentLoaded ? snapshot.Letters.Count : 0);
             _register.Render(snapshot);
+            if (_citizen.CitizenId.HasValue) _citizen.Render();
+        }
+
+        /// <summary>Opens the detail of the citizen with thing id <paramref name="thingId"/>.</summary>
+        public void ShowCitizen(int thingId) => _citizen.Show(thingId);
+
+        /// <summary>The thing id of a citizen of the open settlement standing on (<paramref name="x"/>,
+        /// <paramref name="z"/>), or null. A pawn that is not one of the settlement's people (a raider, an
+        /// animal) has no detail to open.</summary>
+        public static int? CitizenOn(MapViewSnapshot map, int x, int z)
+        {
+            if (!map.HasMap) return null;
+            SettlementRoster roster = null;
+            foreach (PawnView p in map.Pawns)
+            {
+                if (p.Position.x != x || p.Position.z != z) continue;
+                roster ??= GodViewSnapshot.CitizensOf(map.Tile);
+                if (roster == null) return null;
+                foreach (CitizenLine c in roster.Citizens) if (c.ThingId == p.ThingId) return c.ThingId;
+            }
+            return null;
         }
 
         /// <summary>A register tab changed the window: it takes the right column's room while open (build mode
@@ -223,6 +246,7 @@ namespace SimWorldHost.UI
             _mapSession = session;
 
             ClearSelection();
+            _citizen.Close();
             if (_build.Active) _build.EndMode();
             // Another game's history: the feed starts over from it.
             _register.Chronicle.Reset();
@@ -242,6 +266,9 @@ namespace SimWorldHost.UI
             {
                 UiSelection.SelectedCell = new Vector3Int(cell.x, 0, cell.y);
                 RenderInspector(map);
+                // A click on one of the settlement's people opens who they are, not only what stands there.
+                int? citizen = CitizenOn(map, cell.x, cell.y);
+                if (citizen.HasValue) ShowCitizen(citizen.Value);
                 return;
             }
 
@@ -272,6 +299,7 @@ namespace SimWorldHost.UI
         {
             if (_build.Active) _build.EndMode();
             else if (_inspector.Orders.Targeting) _inspector.Orders.Disarm();
+            else if (_citizen.CitizenId.HasValue) _citizen.Close();
             else ClearSelection();
         }
 
@@ -464,6 +492,19 @@ namespace SimWorldHost.UI
             _alerts = alerts.gameObject.AddComponent<AlertsStrip>();
             _alerts.Build();
             _alerts.gameObject.SetActive(false);
+
+            // The citizen detail: down the right under the alerts, over the right column and the register's
+            // right edge. Built last so it draws over both.
+            RectTransform citizen = UiStyle.CreateRect("CitizenPanel", canvasGo.transform);
+            citizen.anchorMin = new Vector2(1f, 0f);
+            citizen.anchorMax = new Vector2(1f, 1f);
+            citizen.pivot = new Vector2(1f, 1f);
+            citizen.offsetMin = new Vector2(-Margin - CitizenPanel.Width, Margin);
+            citizen.offsetMax = new Vector2(-Margin, -2f * Margin - SettlementStatusBar.Height);
+            _citizen = citizen.gameObject.AddComponent<CitizenPanel>();
+            _citizen.Build();
+            _register.Roster.Bind(ShowCitizen);
+            _alerts.Bind(ShowCitizen);
         }
 
         /// <summary>

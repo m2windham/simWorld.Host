@@ -54,6 +54,23 @@ namespace SimWorldHost.UI
         private readonly List<string> _shown = new List<string>();
         private RectTransform _list;
         private Text _footer;
+        private System.Action<int> _open;
+
+        /// <summary>What a click on a row does: the shell opens that citizen's <see cref="CitizenPanel"/>.</summary>
+        public void Bind(System.Action<int> open) => _open = open;
+
+        /// <summary>Clicks the row of the citizen with thing id <paramref name="thingId"/>, as a player would.
+        /// False when no row on screen is theirs.</summary>
+        public bool ClickRow(int thingId)
+        {
+            foreach (Line line in _lines)
+            {
+                if (!line.Root.activeSelf || line.ThingId != thingId) continue;
+                _open?.Invoke(thingId);
+                return true;
+            }
+            return false;
+        }
 
         /// <summary>Rows as drawn, "name | job | mood | health".</summary>
         public IReadOnlyList<string> ShownRows => _shown;
@@ -177,6 +194,7 @@ namespace SimWorldHost.UI
                     continue;
                 }
                 line.Root.SetActive(true);
+                line.ThingId = roster.Citizens[i].ThingId;
                 RosterRow row = Describe(roster.Citizens[i]);
                 line.Name.text = row.Name;
                 line.Job.text = row.Job;
@@ -196,8 +214,14 @@ namespace SimWorldHost.UI
         {
             RectTransform root = UiStyle.CreateRect("Citizen", _list);
             // Alternate rows on a faint band so a wide row is easy to follow across.
-            if (index % 2 == 1) UiStyle.AddFill(root.gameObject, new Color(UiStyle.Daub.r, UiStyle.Daub.g, UiStyle.Daub.b, 0.35f)).raycastTarget = false;
+            // The band (clear on even rows) is also what the row's button hears the click on.
+            Image band = UiStyle.AddFill(root.gameObject, new Color(UiStyle.Daub.r, UiStyle.Daub.g, UiStyle.Daub.b, index % 2 == 1 ? 0.35f : 0f));
             var line = new Line { Root = root.gameObject };
+            Button button = root.gameObject.AddComponent<Button>();
+            button.targetGraphic = band;
+            button.transition = Selectable.Transition.None;
+            UiLever.Tag(button, Lever.ViewCitizen);
+            button.onClick.AddListener(() => ClickRow(line.ThingId));
             Columns(root, UiStyle.Ink, FontStyle.Normal, out line.Name, out line.Job, out line.Mood, out line.Health);
             return line;
         }
@@ -209,6 +233,7 @@ namespace SimWorldHost.UI
             public Text Job;
             public Text Mood;
             public Text Health;
+            public int ThingId;
         }
     }
 }

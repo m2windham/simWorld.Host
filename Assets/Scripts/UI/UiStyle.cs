@@ -45,6 +45,10 @@ namespace SimWorldHost.UI
         public static Color Ink => TimberDark;
         public static Color MutedInk => Plank;
         public static Color RefusalInk => RoofTile;
+
+        /// <summary>Ink for something good: a mood reason that lifts, a need well met. A dark leaf, 5.6:1 on
+        /// plaster, so it passes AA beside <see cref="RefusalInk"/>.</summary>
+        public static readonly Color GoodInk = Hex(0x2F, 0x5E, 0x22);
         public static Color HeaderInk => Plaster;
 
         public static readonly Vector2 ReferenceResolution = new Vector2(1280f, 720f);
