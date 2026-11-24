@@ -605,7 +605,8 @@ namespace SimWorldHost
         // ---- -framecost-playtest2: one capture per fix of the second playtest ----
 
         private static readonly string[] Scenes =
-            { "topbar", "inspector", "confirm", "work", "research", "zones", "letters", "corpse", "era", "recenter" };
+            { "topbar", "inspector", "confirm", "work", "research", "zones", "letters", "corpse", "era", "recenter",
+              "recentered", "save", "baby", "zonesbefore", "newgame", "zonesafter" };
 
         private string _killed = "nobody killed";
         private readonly StringBuilder _inBeds = new StringBuilder();
@@ -691,6 +692,50 @@ namespace SimWorldHost
                 case "recenter":
                     _cam.Pivot = new Vector3(5f, 0f, 5f);
                     break;
+                case "recentered":
+                    // What Home, C and the button all call; no key can be pressed in a probe run.
+                    _cam.Pivot = new Vector3(5f, 0f, 5f);
+                    shell.Recenter();
+                    break;
+                case "save":
+                    shell.Menu.AskSave();
+                    break;
+                case "baby":
+                    SelectBaby(shell);
+                    break;
+                case "zonesbefore":
+                    shell.BuildPanel.ShowSection(UI.BuildSection.Zones);
+                    _placeBefore = shell.StatusBar.ShownPlace;
+                    break;
+                case "newgame":
+                    shell.Menu.OpenSetup();
+                    break;
+                case "zonesafter":
+                    // Start with the box as it opened: the fresh seed it offers, as a player pressing Start would.
+                    shell.Menu.NewGame();
+                    shell.BuildPanel.ShowSection(UI.BuildSection.Zones);
+                    break;
+            }
+        }
+
+        private string _placeBefore;
+        private string _babyLine = "no baby on the map";
+
+        // A baby of the settlement, its cell selected so the inspector and its Orders panel show.
+        private void SelectBaby(UI.UiShell shell)
+        {
+            foreach (SimWorld.Map.Map map in SimWorld.Sim.Find.CurrentGame.Maps)
+            {
+                foreach (SimWorld.Pawns.Pawn p in map.mapPawns.AllPawnsSpawned)
+                {
+                    if (p.Dead || !SimWorld.Pawns.PawnUtility.IsColonist(p)) continue;
+                    if (p.ageTracker?.CurLifeStage?.developmentalStage != SimWorld.Pawns.DevelopmentalStage.Baby) continue;
+                    _babyLine = $"{p.Label} at ({p.Position.x},{p.Position.z})";
+                    _cam.Pivot = new Vector3(p.Position.x + 0.5f, 0f, p.Position.z + 0.5f);
+                    UI.UiSelection.SelectedCell = new Vector3Int(p.Position.x, 0, p.Position.z);
+                    shell.RefreshInspector();
+                    return;
+                }
             }
         }
 
@@ -701,6 +746,9 @@ namespace SimWorldHost
             {
                 case "topbar":
                     _report.AppendLine("- time: " + shell.StatusBar.ShownTime);
+                    // What stands under the dark patch east of the river in these frames (screen fractions).
+                    foreach (Vector2 f in new[] { new Vector2(0.62f, 0.45f), new Vector2(0.66f, 0.55f), new Vector2(0.6f, 0.4f) })
+                        _report.AppendLine("- under " + f + ": " + WhatIsAt(Camera.main.ScreenPointToRay(new Vector3(f.x * Screen.width, f.y * Screen.height, 0f))));
                     break;
                 case "inspector":
                     _report.AppendLine("- title: '" + shell.Inspector.ShownTitle + "'; body " + shell.Inspector.ShownBodyHeight + " of max " + shell.Inspector.MaxHeight);
@@ -729,6 +777,25 @@ namespace SimWorldHost
                 case "recenter":
                     _report.AppendLine("- button: " + shell.ShownRecenter);
                     break;
+                case "recentered":
+                    _report.AppendLine("- pivot after Recenter: " + _cam.Pivot);
+                    break;
+                case "save":
+                    _report.AppendLine("- " + shell.Menu.ShownQuestion);
+                    break;
+                case "baby":
+                    _report.AppendLine("- " + _babyLine + "; orders shown: [" + string.Join(", ", shell.Inspector.Orders.ShownJobs)
+                        + "]; status: " + shell.Inspector.Orders.ShownStatus);
+                    break;
+                case "zonesbefore":
+                    _report.AppendLine("- " + _placeBefore + ": " + shell.BuildPanel.ShownMode);
+                    break;
+                case "newgame":
+                    _report.AppendLine("- seed offered: " + shell.Menu.ShownSeed + " (running: " + _harness?.Seed + ")");
+                    break;
+                case "zonesafter":
+                    _report.AppendLine("- " + shell.StatusBar.ShownPlace + ": " + shell.BuildPanel.ShownMode + "; harness: " + _harness?.Status);
+                    break;
             }
         }
 
@@ -742,6 +809,19 @@ namespace SimWorldHost
                 shell.RefreshInspector();
                 return;
             }
+        }
+
+        private static string WhatIsAt(Ray ray)
+        {
+            if (!UI.CellInspector.TryCellAt(ray, out Vector2Int cell)) return "no cell";
+            MapViewSnapshot snap = MapViewSnapshot.Capture();
+            SimWorld.Map.View.TerrainLayer t = snap.Terrain;
+            var sb = new StringBuilder($"cell ({cell.x},{cell.y}) terrain {t.Palette[t.Cells[cell.y * t.SizeX + cell.x]]}");
+            foreach (ThingView th in snap.AllThings())
+                if (th.Position.x == cell.x && th.Position.z == cell.y) sb.Append(", ").Append(th.DefName);
+            int roof = snap.Roofs.Cells[cell.y * snap.Roofs.SizeX + cell.x];
+            if (roof != SimWorld.Map.View.RoofLayer.Unroofed) sb.Append(", roof ").Append(snap.Roofs.Palette[roof].DefName);
+            return sb.ToString();
         }
 
         // Probe only: a body in a bed, as the playtest's "Death" letter found one. Someone lying in a bed if anyone
