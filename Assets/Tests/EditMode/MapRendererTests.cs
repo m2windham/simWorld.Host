@@ -392,6 +392,62 @@ namespace SimWorldHost.Tests
             }
         }
 
+        // ---------------------------------------------------------------- corpses
+
+        [TestCase("Corpse_Human", "Human")]
+        [TestCase("Corpse_Muffalo", "Muffalo")]
+        [TestCase("Corpse_", null)]
+        [TestCase("WallSandstone", null)]
+        public void ACorpseNamesItsRace(string defName, string race)
+        {
+            Assert.AreEqual(race, MapRenderer.CorpseRace(defName));
+        }
+
+        [Test]
+        public void ALyingBodyRestsOnItsBackOverItsCell()
+        {
+            // A one-unit upright box, feet at 0, facing -Z: lying, it is long along the ground and its back
+            // (z = +0.2 in model space) touches y = 0.
+            var upright = new Bounds(new Vector3(0f, 0.5f, 0f), new Vector3(0.4f, 1f, 0.4f));
+            Matrix4x4 m = MapRenderer.LyingMatrix(new Vector3(3.5f, 0f, 3.5f), 0f, 1f, 0.2f, Matrix4x4.identity);
+            Bounds lying = Through(m, upright);
+            Assert.Less(lying.size.y, lying.size.z, "Lying, not standing.");
+            Assert.AreEqual(0f, lying.min.y, 1e-4f, "Its back on the ground, not sunk and not floating.");
+            Assert.IsTrue(lying.min.z <= 3.5f && lying.max.z >= 3.5f, "It still covers its own cell.");
+        }
+
+        [Test]
+        public void ACorpseDrawsItsRacesModelLyingDownNotACube()
+        {
+            VisualRegistry.Reload();
+            if (VisualRegistry.VariantCount("Human") == 0) Assert.Ignore("No Human art yet; corpses draw as boxes");
+
+            var map = new TestMap();
+            map.Set(2, 2, "Corpse_Human", ThingCategory.Item);
+            WithRenderer(map, renderer =>
+            {
+                FieldInfo field = typeof(MapRenderer).GetField("_chunkBatches", BindingFlags.Instance | BindingFlags.NonPublic);
+                var chunks = (Dictionary<int, Dictionary<string, List<Matrix4x4>>>)field.GetValue(renderer);
+                string drawn = null;
+                Matrix4x4 matrix = Matrix4x4.identity;
+                foreach (KeyValuePair<int, Dictionary<string, List<Matrix4x4>>> chunk in chunks)
+                {
+                    foreach (KeyValuePair<string, List<Matrix4x4>> batch in chunk.Value)
+                    {
+                        if (batch.Value.Count == 0) continue;
+                        Assert.IsNull(drawn, "One corpse, one instance.");
+                        drawn = batch.Key;
+                        matrix = batch.Value[0];
+                    }
+                }
+                Assert.AreEqual("Human", VisualRegistry.BaseNameOf(drawn), "The race's own model, not the corpse's cube.");
+                Bounds body = Through(matrix, MeshOf(renderer, drawn).bounds);
+                Assert.Less(body.size.y, Mathf.Max(body.size.x, body.size.z), "Lying down.");
+                Assert.AreEqual(0f, body.min.y, 0.02f, "On the ground.");
+                Assert.IsTrue(body.Intersects(new Bounds(new Vector3(2.5f, 0.1f, 2.5f), new Vector3(1f, 0.2f, 1f))), "On its own cell.");
+            });
+        }
+
         // ---------------------------------------------------------------- mass fields
 
         /// <summary>

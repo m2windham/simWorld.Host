@@ -77,6 +77,13 @@ namespace SimWorldHost
         /// <summary>A frame of a building is its own defName, <c>Frame_&lt;X&gt;</c>; see <see cref="FrameHeightScale"/>.</summary>
         private const string FramePrefix = "Frame_";
 
+        /// <summary>A corpse's defName is its race's with this in front (<c>Corpse_Human</c>).</summary>
+        public const string CorpsePrefix = "Corpse_";
+
+        /// <summary>The body size each race was last seen at on a living pawn, for drawing its corpses at the
+        /// same size: <see cref="ThingView"/> carries no size for a corpse. 1 for a race not seen alive.</summary>
+        private readonly Dictionary<string, float> _raceBodySize = new Dictionary<string, float>();
+
         /// <summary>
         /// The batch every piece of filth draws in unless its def means something else (see
         /// <see cref="FilthKeyFor"/>). Not a defName (no def starts with a tilde), so it can never collide
@@ -1092,6 +1099,33 @@ namespace SimWorldHost
                     continue;
                 }
 
+                // A corpse is its race's body lying down, as a downed pawn is drawn, not a cube.
+                string race = CorpseRace(t.DefName);
+                if (race != null)
+                {
+                    string raceKey = ModelKeyFor(race, t.ThingId);
+                    var cell = new Vector3(t.Position.x + 0.5f, 0f, t.Position.z + 0.5f);
+                    float size = _raceBodySize.TryGetValue(race, out float known) ? known : 1f;
+                    string corpseKey = raceKey ?? BatchKeyFor(t.DefName, t.ThingId);
+                    List<Matrix4x4> bodies;
+                    if (!batches.TryGetValue(corpseKey, out bodies))
+                    {
+                        bodies = new List<Matrix4x4>();
+                        batches[corpseKey] = bodies;
+                    }
+                    if (raceKey != null)
+                    {
+                        bodies.Add(LyingMatrix(cell, CorpseYaw(t.ThingId), size, ModelBackFor(raceKey), ModelMatrixFor(raceKey)));
+                    }
+                    else
+                    {
+                        // No art for the race: a low, long box lying on its cell, never a standing cube.
+                        cell.y = 0.12f * size;
+                        bodies.Add(Matrix4x4.TRS(cell, Quaternion.Euler(0f, CorpseYaw(t.ThingId), 0f), new Vector3(0.4f * size, 0.24f * size, 0.9f * size)));
+                    }
+                    continue;
+                }
+
                 float sx = Mathf.Max(1, t.OccupiedSize.x);
                 float sz = Mathf.Max(1, t.OccupiedSize.z);
 
@@ -1275,6 +1309,7 @@ namespace SimWorldHost
                 draw.Seen = true;
                 draw.Lying = p.Lying;
                 draw.BodySize = Mathf.Max(0.2f, p.BodySize);
+                _raceBodySize[p.DefName] = draw.BodySize;
                 draw.Yaw = 90f * p.Rotation.AsInt;
                 draw.Key = PawnBatchKey(p);
             }
@@ -1359,15 +1394,38 @@ namespace SimWorldHost
             Matrix4x4 model = ModelMatrixFor(d.ModelKey);
             if (d.Lying)
             {
-                pos -= yaw * new Vector3(0f, 0f, 0.5f * s);
-                pos.y = ModelBackFor(d.ModelKey) * s;
-                list.Add(Matrix4x4.TRS(pos, yaw * Quaternion.Euler(90f, 0f, 0f), Vector3.one * s) * model);
+                list.Add(LyingMatrix(pos, d.Yaw, s, ModelBackFor(d.ModelKey), model));
             }
             else
             {
                 list.Add(Matrix4x4.TRS(pos, yaw, Vector3.one * s) * model);
             }
         }
+
+        /// <summary>
+        /// A body lying on its back on cell centre <paramref name="cellCentre"/>: tipped about the feet onto
+        /// its back, slid back half a body so it still covers its cell, lifted by <paramref name="back"/> (the
+        /// model's depth behind its origin) so it does not sink. Shared by downed pawns and corpses.
+        /// </summary>
+        public static Matrix4x4 LyingMatrix(Vector3 cellCentre, float yawDegrees, float size, float back, Matrix4x4 model)
+        {
+            Quaternion yaw = Quaternion.Euler(0f, yawDegrees, 0f);
+            Vector3 pos = cellCentre - yaw * new Vector3(0f, 0f, 0.5f * size);
+            pos.y = back * size;
+            return Matrix4x4.TRS(pos, yaw * Quaternion.Euler(90f, 0f, 0f), Vector3.one * size) * model;
+        }
+
+        /// <summary>The race a corpse's defName names (<c>Corpse_Human</c> is <c>Human</c>), or null for
+        /// anything that is not a corpse.</summary>
+        public static string CorpseRace(string defName)
+        {
+            if (defName == null || !defName.StartsWith(CorpsePrefix, System.StringComparison.Ordinal)) return null;
+            return defName.Length > CorpsePrefix.Length ? defName.Substring(CorpsePrefix.Length) : null;
+        }
+
+        /// <summary>Which way a corpse lies: one of eight, by its thing id, so a pile of the dead is not
+        /// laid out in rows and the same body lies the same way every frame.</summary>
+        public static float CorpseYaw(int thingId) => 45f * (((thingId % 8) + 8) % 8);
 
         /// <summary>
         /// The batch key a pawn's model draws under, or null when its race has no art and it stays a
