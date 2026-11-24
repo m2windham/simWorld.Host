@@ -57,6 +57,9 @@ namespace SimWorldHost
         private static void DestroyMainWindow()
         {
             // quitting runs on the main thread, which owns the player window; batchmode has none.
+            // Two of seven probe quits on 2026-11-24 hung before the line below the DestroyWindow call; these two
+            // lines say on which side of it the next one stops.
+            Debug.Log("[QuitCrashWorkaround] quitting: finding the main window.");
             IntPtr window = IntPtr.Zero;
             var name = new StringBuilder(32);
             EnumThreadWindows(GetCurrentThreadId(), (hwnd, _) =>
@@ -67,6 +70,7 @@ namespace SimWorldHost
             }, IntPtr.Zero);
             if (window == IntPtr.Zero) return;
 
+            Debug.Log("[QuitCrashWorkaround] destroying the main window.");
             s_guard = RefuseRootQueries;
             s_unityProc = SetWindowLongPtrW(window, GWLP_WNDPROC, Marshal.GetFunctionPointerForDelegate(s_guard));
             bool destroyed = DestroyWindow(window);
