@@ -606,7 +606,7 @@ namespace SimWorldHost
 
         private static readonly string[] Scenes =
             { "topbar", "inspector", "confirm", "work", "research", "zones", "letters", "corpse", "era", "recenter",
-              "recentered", "save", "baby", "zonesbefore", "newgame", "zonesafter" };
+              "recentered", "save", "baby", "zonesbefore", "newgame", "zonesafter", "raid", "raidjump" };
 
         private string _killed = "nobody killed";
         private readonly StringBuilder _inBeds = new StringBuilder();
@@ -715,11 +715,71 @@ namespace SimWorldHost
                     shell.Menu.NewGame();
                     shell.BuildPanel.ShowSection(UI.BuildSection.Zones);
                     break;
+                case "raid":
+                    // A raid on the open settlement, then time runs so the raiders walk in from the edge.
+                    SendRaid();
+                    shell.TimeControls.SetSpeed(2);
+                    if (_harness != null) _harness.Paused = false;
+                    shell.RegisterTabs.Click(UI.RegisterTab.Letters);
+                    break;
+                case "raidjump":
+                    if (_harness != null) _harness.Paused = true;
+                    shell.RegisterTabs.Click(UI.RegisterTab.Letters);
+                    JumpToRaid(shell);
+                    shell.Register.Show(UI.RegisterTab.None); // the map and the inspector, not the card
+                    break;
             }
         }
 
         private string _placeBefore;
         private string _babyLine = "no baby on the map";
+        private string _raidLine = "no raid";
+        private string _jumpLine = "no jump";
+
+        private void SendRaid()
+        {
+            int? tile = SimWorld.God.View.GodViewSnapshot.Capture().FocusedSettlementTile;
+            SimWorld.World.Settlement home = tile.HasValue ? SimWorld.God.AttentionManager.SettlementAt(tile.Value) : null;
+            if (home == null)
+            {
+                _raidLine = "no open settlement";
+                return;
+            }
+            var target = new SimWorld.Director.CivilizationTarget(SimWorld.Sim.Find.Storyteller);
+            target.SetSettlements(new[] { home });
+            target.Map = home.InteriorMap;
+            bool fired = SimWorld.Defs.DefDatabase<SimWorld.Director.IncidentDef>.GetNamed("RaidEnemy").Worker
+                .TryExecute(new SimWorld.Director.IncidentParms
+                {
+                    target = target,
+                    points = 300f,
+                    // A young game's own enemies may not raid yet; bring one, as the core's raid test does.
+                    faction = new SimWorld.Factions.Faction(
+                        SimWorld.Defs.DefDatabase<SimWorld.Factions.FactionDef>.GetNamed("RoughOutlanders"), "Rough", "F_Rough"),
+                });
+            _raidLine = fired ? "raid sent on " + home.name : "the raid was refused";
+        }
+
+        private void JumpToRaid(UI.UiShell shell)
+        {
+            SimWorld.God.View.LetterView raid = null;
+            foreach (SimWorld.God.View.LetterView l in SimWorld.God.View.GodViewSnapshot.Capture().Letters)
+            {
+                if (l.LookTargetsNow.Count > 0) raid = l;
+            }
+            if (raid == null)
+            {
+                _jumpLine = "no letter with subjects on a map";
+                return;
+            }
+            UI.JumpSpot? spot = UI.LettersPanel.JumpSpotFor(raid);
+            var cells = new StringBuilder();
+            foreach (SimWorld.God.View.LookTargetNow t in raid.LookTargetsNow) cells.Append(" (").Append(t.Cell.x).Append(',').Append(t.Cell.z).Append(')');
+            bool jumped = shell.Register.Letters.ClickJump(raid.LetterID);
+            string arrived = raid.Location != null && raid.Location.Cell.HasValue
+                ? $"({raid.Location.Cell.Value.x},{raid.Location.Cell.Value.z})" : "none";
+            _jumpLine = $"'{raid.Label}': arrived at {arrived}; now at{cells}; jump to ({spot?.X},{spot?.Z}) following={spot?.Following}; clicked={jumped}; selected={UI.UiSelection.SelectedCell}";
+        }
 
         // A baby of the settlement, its cell selected so the inspector and its Orders panel show.
         private void SelectBaby(UI.UiShell shell)
@@ -795,6 +855,15 @@ namespace SimWorldHost
                     break;
                 case "zonesafter":
                     _report.AppendLine("- " + shell.StatusBar.ShownPlace + ": " + shell.BuildPanel.ShownMode + "; harness: " + _harness?.Status);
+                    break;
+                case "raid":
+                    _report.AppendLine("- " + _raidLine);
+                    foreach (string r in shell.Register.Letters.ShownRows) _report.AppendLine("  - " + r);
+                    break;
+                case "raidjump":
+                    _report.AppendLine("- " + _jumpLine);
+                    _report.AppendLine("- inspector: " + shell.Inspector.ShownTitle);
+                    _report.AppendLine("- notice: " + shell.Notice.ShownNotice);
                     break;
             }
         }
