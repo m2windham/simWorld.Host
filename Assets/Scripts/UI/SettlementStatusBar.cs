@@ -23,7 +23,10 @@ namespace SimWorldHost.UI
     /// edict panel's options. With no settlement in focus the bar names the civilization and shows its
     /// means instead.</item>
     /// <item><b>Era</b>: what gates half the edicts. A player reading "Needs the Agrarian era." needs to
-    /// know which era they are in.</item>
+    /// know which era they are in, and what would move them to the next: the era reached, the next one and
+    /// how many of its gating projects are done (<see cref="GodViewSnapshot.Era"/>, not
+    /// <c>CivilizationSummary.EraProgress</c>, which counts every project of the era). A click lists the
+    /// missing gates, each with whether it can be started now or what it waits on.</item>
     /// <item><b>Date</b>: <see cref="GodViewSnapshot.DateTimeLabel"/> verbatim; it names the quadrum, so
     /// the season comes with it, and the hour, so the clock is seen to move within a day.</item>
     /// <item><b>Conditions</b>: a heat wave or cold snap in force, in the refusal colour, because it is the
@@ -47,6 +50,12 @@ namespace SimWorldHost.UI
         private Text _date;
         private Text _conditions;
         private Text _time;
+        private Image _eraIcon;
+        private GameObject _gates;
+        private Text _gatesTitle;
+        private Text _gatesText;
+        private EraOutlook _lastEra;
+        private readonly List<string> _shownGates = new List<string>();
 
         // Read-back of what is drawn, for a test assembly that does not reference UnityEngine.UI.
         public string ShownPlace => _place != null ? _place.text : null;
@@ -54,6 +63,35 @@ namespace SimWorldHost.UI
         public string ShownDate => _date != null ? _date.text : null;
         public string ShownConditions => _conditions != null ? _conditions.text : null;
         public string ShownTime => _time != null ? _time.text : null;
+        public string ShownEra => _era != null ? _era.text : null;
+
+        /// <summary>The missing gates as listed when the era list is open; empty when it is closed.</summary>
+        public IReadOnlyList<string> ShownGates => _shownGates;
+
+        public bool GatesOpen => _gates != null && _gates.activeSelf;
+
+        // ---- the era, in words ----
+
+        /// <summary>The era readout: the era reached, the next and how many of its gates are done.</summary>
+        public static string EraText(string reached, string frontier, int finished, int total)
+        {
+            string done = finished.ToString(CultureInfo.InvariantCulture) + "/" + total.ToString(CultureInfo.InvariantCulture);
+            if (frontier == null) return (reached ?? "No era reached") + "  ·  every era reached";
+            if (reached == null) return "Toward " + frontier + "  " + done;
+            return reached + "  ·  next " + frontier + " " + done;
+        }
+
+        /// <summary>One missing gate: its name and where it stands.</summary>
+        public static string GateText(string label, bool isCurrent, bool canStartNow, float progress, IReadOnlyList<string> lockedBehind)
+        {
+            string pct = Mathf.RoundToInt(Mathf.Clamp01(progress) * 100f).ToString(CultureInfo.InvariantCulture) + "%";
+            if (isCurrent) return label + ": being researched, " + pct;
+            string state;
+            if (canStartNow) state = "can start now";
+            else if (lockedBehind != null && lockedBehind.Count > 0) state = "needs " + string.Join(", ", lockedBehind);
+            else state = "cannot start yet";
+            return progress > 0f ? label + ": " + state + " (" + pct + " done)" : label + ": " + state;
+        }
 
         /// <summary>Builds the bar's children inside this GameObject's rect. Idempotent.</summary>
         public void Build()
@@ -65,7 +103,18 @@ namespace SimWorldHost.UI
 
             _place = UiStyle.CreateText("Place", inner, UiStyle.TitleSize, UiStyle.Ink, FontStyle.Bold);
             _needs = UiStyle.CreateText("Needs", inner, UiStyle.BodySize, UiStyle.Ink);
+            _eraIcon = UiStyle.CreateRect("EraIcon", inner).gameObject.AddComponent<Image>();
+            _eraIcon.raycastTarget = false;
+            UiStyle.Size(_eraIcon.gameObject, 24f, 24f);
+            _eraIcon.gameObject.SetActive(false);
             _era = UiStyle.CreateText("Era", inner, UiStyle.BodySize, UiStyle.MutedInk);
+            // The era is a button: it opens the list of what is still missing.
+            _era.raycastTarget = true;
+            Button eraButton = _era.gameObject.AddComponent<Button>();
+            eraButton.targetGraphic = _era;
+            eraButton.transition = Selectable.Transition.None;
+            UiLever.Tag(eraButton, Lever.ViewEra);
+            eraButton.onClick.AddListener(ToggleGates);
             _date = UiStyle.CreateText("Date", inner, UiStyle.BodySize, UiStyle.Ink);
             _conditions = UiStyle.CreateText("Conditions", inner, UiStyle.BodySize, UiStyle.RefusalInk, FontStyle.Bold);
             _time = UiStyle.CreateText("Time", inner, UiStyle.BodySize, UiStyle.Ink, FontStyle.Bold);
@@ -77,6 +126,63 @@ namespace SimWorldHost.UI
             _date.horizontalOverflow = HorizontalWrapMode.Overflow;
             _conditions.horizontalOverflow = HorizontalWrapMode.Overflow;
             _time.horizontalOverflow = HorizontalWrapMode.Overflow;
+
+            // The missing gates hang under the bar, outside its layout.
+            RectTransform gates = UiStyle.CreateRect("EraGates", transform);
+            gates.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            gates.anchorMin = new Vector2(0f, 0f);
+            gates.anchorMax = new Vector2(0f, 0f);
+            gates.pivot = new Vector2(0f, 1f);
+            gates.sizeDelta = new Vector2(460f, 0f);
+            // Its own sorting, so it hangs over the panels built after the bar (the left column, the alerts).
+            Canvas over = gates.gameObject.AddComponent<Canvas>();
+            over.overrideSorting = true;
+            over.sortingOrder = 30;
+            gates.gameObject.AddComponent<GraphicRaycaster>();
+            RectTransform box = UiStyle.DecoratePanel(gates.gameObject, UiStyle.PanelFill, fitContent: true);
+            UiStyle.AddVerticalStack(box.gameObject, UiStyle.Padding, 2f);
+            _gatesTitle = UiStyle.CreateText("Title", box, UiStyle.BodySize, UiStyle.Ink, FontStyle.Bold);
+            _gatesText = UiStyle.CreateText("Gates", box, UiStyle.SmallSize, UiStyle.Ink);
+            _gates = gates.gameObject;
+            _gates.SetActive(false);
+        }
+
+        /// <summary>Opens or closes the list of missing gates under the era.</summary>
+        public void ToggleGates()
+        {
+            Build();
+            _gates.SetActive(!_gates.activeSelf);
+            _shownGates.Clear();
+            if (_gates.activeSelf && _lastEra != null) ShowGates(_lastEra);
+        }
+
+        private void ShowGates(EraOutlook era)
+        {
+            _shownGates.Clear();
+            // Under the era text, wherever the run put it.
+            var eraRect = (RectTransform)_era.transform;
+            Vector3 left = transform.InverseTransformPoint(eraRect.TransformPoint(new Vector3(eraRect.rect.xMin, 0f, 0f)));
+            var selfRect = (RectTransform)transform;
+            ((RectTransform)_gates.transform).anchoredPosition = new Vector2(Mathf.Max(0f, left.x - selfRect.rect.xMin), -UiStyle.Spacing);
+
+            if (era.FrontierEraLabel == null)
+            {
+                _gatesTitle.text = "Every era of the ladder is reached.";
+                _gatesText.text = string.Empty;
+                return;
+            }
+            _gatesTitle.text = "To reach " + era.FrontierEraLabel + ": "
+                + era.GatesFinished.ToString(CultureInfo.InvariantCulture) + " of "
+                + era.GatesTotal.ToString(CultureInfo.InvariantCulture) + " gating projects done";
+            _builder.Clear();
+            foreach (EraGateLine g in era.MissingGates)
+            {
+                string line = GateText(g.Label, g.IsCurrent, g.CanStartNow, g.ProgressPercent, g.LockedBehind);
+                _builder.Append(line).Append('\n');
+                _shownGates.Add(line);
+            }
+            _builder.Append("Pick one in the Research register.");
+            _gatesText.text = _builder.ToString();
         }
 
         /// <summary>The host's tick pacing (<see cref="TimeControls.StateLabel"/>), beside the date it moves.
@@ -99,6 +205,10 @@ namespace SimWorldHost.UI
                 _place.color = UiStyle.RefusalInk;
                 _needs.text = string.Empty;
                 _era.text = string.Empty;
+                _eraIcon.gameObject.SetActive(false);
+                _gates.SetActive(false);
+                _shownGates.Clear();
+                _lastEra = null;
                 _date.text = string.Empty;
                 _conditions.text = string.Empty;
                 return;
@@ -107,7 +217,13 @@ namespace SimWorldHost.UI
             _place.color = UiStyle.Ink;
             _place.text = FormatPlace(snapshot);
             _needs.text = FormatNeeds(snapshot);
-            _era.text = snapshot.Civilization.EraLabel ?? "No era reached";
+            EraOutlook era = snapshot.Era;
+            _lastEra = era;
+            _era.text = EraText(era.ReachedEraLabel, era.FrontierEraLabel, era.GatesFinished, era.GatesTotal);
+            Sprite icon = UiArt.Icon(UiArt.Eras, era.ReachedEraDefName ?? era.FrontierEraDefName);
+            _eraIcon.sprite = icon;
+            _eraIcon.gameObject.SetActive(icon != null);
+            if (_gates.activeSelf) ShowGates(era);
             _date.text = snapshot.DateTimeLabel;
             _conditions.text = FormatConditions(snapshot.Conditions);
         }

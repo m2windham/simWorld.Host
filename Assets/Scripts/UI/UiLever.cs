@@ -163,6 +163,9 @@ namespace SimWorldHost.UI
 
         /// <summary><see cref="CitizenPanel.Close"/>: closes the detail. Host layout, not simulation state.</summary>
         CloseCitizen,
+
+        /// <summary><see cref="GodViewSnapshot.Era"/>: the era readout opens the missing gates.</summary>
+        ViewEra,
     }
 
     /// <summary>
@@ -251,6 +254,7 @@ namespace SimWorldHost.UI
                 case Lever.SetSettlementInitiative: return (typeof(MapCommands), nameof(MapCommands.SetSettlementInitiative));
                 case Lever.ViewCitizen: return (typeof(GodViewSnapshot), nameof(GodViewSnapshot.Citizen));
                 case Lever.CloseCitizen: return (typeof(CitizenPanel), nameof(CitizenPanel.Close));
+                case Lever.ViewEra: return (typeof(GodViewSnapshot), nameof(GodViewSnapshot.Era));
                 default: throw new ArgumentOutOfRangeException(nameof(lever), lever, "No seam call for this lever.");
             }
         }
