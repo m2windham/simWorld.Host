@@ -4,8 +4,10 @@ using UnityEngine.UI;
 namespace SimWorldHost.UI
 {
     /// <summary>
-    /// The settlement register, for the UI: flat panels, dark trim, warm accents, no gradients and no
-    /// sprites. One place for every colour and size the shell draws with, so a palette change is one edit.
+    /// The settlement register, for the UI: flat panels, dark trim, warm accents, no gradients. One place for
+    /// every colour and size the shell draws with, so a palette change is one edit. Panels and buttons take
+    /// two white 9-slice sprites from <see cref="UiArt"/> (cut corners, a bottom lip) and are coloured by
+    /// <c>Image.color</c> exactly as before; without the art they are the old flat rectangles.
     ///
     /// <para/><b>Every colour is a swatch from <c>simWorld.Model/palette/palette.toml</c></b>, settlement
     /// register only, so a panel reads as one of the built things rather than as the land. The base swatch
@@ -121,10 +123,12 @@ namespace SimWorldHost.UI
         /// </summary>
         public static RectTransform DecoratePanel(GameObject go, Color fill, bool fitContent)
         {
-            AddFill(go, Trim);
+            Slice(AddFill(go, Trim), UiArt.TintTrim);
 
             RectTransform inner = CreateRect("Fill", go.transform);
-            AddFill(inner.gameObject, fill).raycastTarget = false;
+            Image innerImage = AddFill(inner.gameObject, fill);
+            innerImage.raycastTarget = false;
+            Slice(innerImage, UiArt.TintFill);
 
             if (!fitContent)
             {
@@ -144,6 +148,18 @@ namespace SimWorldHost.UI
             fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
             return inner;
+        }
+
+        /// <summary>
+        /// Gives a fill image a white 9-slice sprite (<see cref="UiArt.TintTrim"/>, <see cref="UiArt.TintFill"/>):
+        /// cut corners and a bottom lip, while <c>Image.color</c> still sets the colour, so every panel that
+        /// recolours its fill keeps working. Without the art the image stays a flat rectangle, as before.
+        /// </summary>
+        private static void Slice(Image image, Sprite sprite)
+        {
+            if (sprite == null) return;
+            image.sprite = sprite;
+            image.type = Image.Type.Sliced;
         }
 
         /// <summary>A vertical stack: children take the full width and their own preferred height.</summary>
@@ -203,7 +219,7 @@ namespace SimWorldHost.UI
 
         /// <summary>
         /// A flat button: trim outline, solid fill, one label. Colour states are flattened to the same fill
-        /// darkened, never a gradient or a sprite swap.
+        /// darkened, never a gradient or a sprite swap (the fill's sprite is the shared tint sprite).
         /// </summary>
         public static Button CreateButton(string name, Transform parent, Color fill, Color ink, out Text label)
         {
