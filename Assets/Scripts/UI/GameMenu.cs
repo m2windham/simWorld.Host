@@ -143,8 +143,8 @@ namespace SimWorldHost.UI
             RectTransform buttons = UiStyle.CreateRect("Buttons", inner);
             UiStyle.AddHorizontalRun(buttons.gameObject, UiStyle.Padding * 0.5f, UiStyle.Spacing);
             AddButton(buttons, "New game", 96f, UiStyle.Plank, UiStyle.Plaster, Lever.SetupNewGame, OpenSetup);
-            AddButton(buttons, "Save", 64f, UiStyle.Thatch, UiStyle.TimberDark, Lever.SaveGame, Save);
-            AddButton(buttons, "Load", 64f, UiStyle.Thatch, UiStyle.TimberDark, Lever.LoadGame, Load);
+            AddButton(buttons, "Save  F5", 86f, UiStyle.Thatch, UiStyle.TimberDark, Lever.AskSaveGame, AskSave);
+            AddButton(buttons, "Load  F9", 86f, UiStyle.Thatch, UiStyle.TimberDark, Lever.AskLoadGame, AskLoad);
 
             RectTransform slots = UiStyle.CreateRect("Slots", inner);
             UiStyle.AddHorizontalRun(slots.gameObject, UiStyle.Padding * 0.5f, UiStyle.Spacing);
@@ -183,6 +183,7 @@ namespace SimWorldHost.UI
             note.gameObject.SetActive(false);
 
             BuildSetup();
+            BuildConfirm();
             ChooseSlot(0);
         }
 
@@ -285,8 +286,88 @@ namespace SimWorldHost.UI
             _slotInfo.text = SlotInfoText(SlotName(_slot), at, DateTime.Now);
         }
 
+        // ---- asking before a slot is overwritten or the running world replaced ----
+
+        private GameObject _confirm;
+        private Text _confirmText;
+        private Button _confirmSave;
+        private Button _confirmLoad;
+        private bool _askingLoad;
+
+        public bool Asking => _confirm != null && _confirm.activeSelf;
+
+        public string ShownQuestion => Asking ? _confirmText.text : null;
+
+        private void BuildConfirm()
+        {
+            RectTransform box = UiStyle.CreateRect("Confirm", transform);
+            box.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            box.anchorMin = box.anchorMax = new Vector2(1f, 1f);
+            box.pivot = new Vector2(0f, 1f);
+            box.anchoredPosition = new Vector2(UiStyle.Spacing, 0f);
+            box.sizeDelta = new Vector2(SetupWidth, 0f);
+            Canvas over = box.gameObject.AddComponent<Canvas>();
+            over.overrideSorting = true;
+            over.sortingOrder = 30;
+            box.gameObject.AddComponent<GraphicRaycaster>();
+            RectTransform inner = UiStyle.DecoratePanel(box.gameObject, UiStyle.PanelFill, fitContent: true);
+            UiStyle.AddVerticalStack(inner.gameObject, UiStyle.Padding, UiStyle.Spacing);
+            _confirmText = UiStyle.CreateText("Question", inner, UiStyle.SmallSize, UiStyle.Ink);
+            RectTransform actions = UiStyle.CreateRect("Actions", inner);
+            UiStyle.AddHorizontalRun(actions.gameObject, 0f, UiStyle.Spacing);
+            _confirmSave = AddButton(actions, "Overwrite", 96f, UiStyle.Plank, UiStyle.Plaster, Lever.SaveGame, Save);
+            _confirmLoad = AddButton(actions, "Load", 96f, UiStyle.Plank, UiStyle.Plaster, Lever.LoadGame, Load);
+            AddButton(actions, "Cancel", 80f, UiStyle.Thatch, UiStyle.TimberDark, Lever.CancelSaveOrLoad, CancelAsk);
+            _confirm = box.gameObject;
+            _confirm.SetActive(false);
+        }
+
+        /// <summary>What the box asks before a save writes over <paramref name="slotName"/>.</summary>
+        public static string SaveQuestion(string slotName, string savedInfo) =>
+            "Overwrite " + slotName + "? It holds a world " + savedInfo + ". Press F5 again or Overwrite to save over it.";
+
+        /// <summary>What the box asks before a load replaces the running world.</summary>
+        public static string LoadQuestion(string slotName) =>
+            "Load " + slotName + "? The running world ends and anything since its last save is lost. Press F9 again or Load.";
+
+        /// <summary>Save (the button, F5): straight in to an empty slot, else asks first. A second F5 while it
+        /// asks is the yes.</summary>
+        public void AskSave()
+        {
+            if (_harness == null) return;
+            if (Asking && !_askingLoad) { Save(); return; }
+            if (!File.Exists(SavePath)) { Save(); return; }
+            CancelNewGame();
+            _askingLoad = false;
+            string saved = SlotInfoText(SlotName(_slot), File.GetLastWriteTime(SavePath), DateTime.Now);
+            int dot = saved.IndexOf("saved ", StringComparison.Ordinal);
+            _confirmText.text = SaveQuestion(SlotName(_slot), dot >= 0 ? saved.Substring(dot) : "already");
+            _confirmSave.gameObject.SetActive(true);
+            _confirmLoad.gameObject.SetActive(false);
+            _confirm.SetActive(true);
+        }
+
+        /// <summary>Load (the button, F9): asks first, since it ends the running world. A second F9 is the yes.</summary>
+        public void AskLoad()
+        {
+            if (_harness == null) return;
+            if (Asking && _askingLoad) { Load(); return; }
+            CancelNewGame();
+            _askingLoad = true;
+            _confirmText.text = LoadQuestion(SlotName(_slot));
+            _confirmSave.gameObject.SetActive(false);
+            _confirmLoad.gameObject.SetActive(true);
+            _confirm.SetActive(true);
+        }
+
+        public void CancelAsk()
+        {
+            if (_confirm != null) _confirm.SetActive(false);
+        }
+
         public void Save()
         {
+            CancelAsk();
             if (_harness == null) return;
             Show(_harness.SaveGame(SavePath));
             RefreshSlotInfo();
@@ -294,6 +375,7 @@ namespace SimWorldHost.UI
 
         public void Load()
         {
+            CancelAsk();
             if (_harness == null) return;
             bool ok = _harness.LoadGame(SavePath);
             if (ok) Reframe();
@@ -306,6 +388,7 @@ namespace SimWorldHost.UI
         public void OpenSetup()
         {
             Build();
+            CancelAsk();
             if (_setup.activeSelf)
             {
                 CancelNewGame();

@@ -356,6 +356,7 @@ namespace SimWorldHost.UI
             if (_build.Active) _build.EndMode();
             else if (_inspector.Orders.Targeting) _inspector.Orders.Disarm();
             else if (_menu.SetupOpen) _menu.CancelNewGame();
+            else if (_menu.Asking) _menu.CancelAsk();
             else if (_alerts.Collapse()) { }
             else if (_citizen.CitizenId.HasValue) _citizen.Close();
             else ClearSelection();
@@ -413,8 +414,8 @@ namespace SimWorldHost.UI
             if (Input.GetKeyDown(KeyCode.Alpha3) || Input.GetKeyDown(KeyCode.Keypad3)) _time.SetSpeed(2);
             if (Input.GetKeyDown(KeyCode.Alpha4) || Input.GetKeyDown(KeyCode.Keypad4)) _time.SetSpeed(3);
             if (Input.GetKeyDown(KeyCode.Alpha5) || Input.GetKeyDown(KeyCode.Keypad5)) _time.SetSpeed(4);
-            if (Input.GetKeyDown(KeyCode.F5)) _menu.Save();
-            if (Input.GetKeyDown(KeyCode.F9)) _menu.Load();
+            if (Input.GetKeyDown(KeyCode.F5)) _menu.AskSave();
+            if (Input.GetKeyDown(KeyCode.F9)) _menu.AskLoad();
             if (Input.GetKeyDown(KeyCode.Escape)) Escape();
             if (Input.GetKeyDown(KeyCode.R)) _build.Rotate();
             if (Input.GetKeyDown(KeyCode.Home) || Input.GetKeyDown(KeyCode.C)) Recenter();

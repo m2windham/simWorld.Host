@@ -52,6 +52,15 @@ namespace SimWorldHost.UI
         /// <summary><see cref="GodCommands.SetDifficulty"/>, asked of the new world once it starts.</summary>
         ChooseNewGameDifficulty,
 
+        /// <summary><see cref="GameMenu.AskSave"/>: saves, asking first before it writes over a slot.</summary>
+        AskSaveGame,
+
+        /// <summary><see cref="GameMenu.AskLoad"/>: asks before a load ends the running world.</summary>
+        AskLoadGame,
+
+        /// <summary><see cref="GameMenu.CancelAsk"/>: closes the question, nothing saved or loaded.</summary>
+        CancelSaveOrLoad,
+
         /// <summary><see cref="IsoCamera.Recenter"/>: a host camera move.</summary>
         RecenterView,
 
@@ -283,6 +292,9 @@ namespace SimWorldHost.UI
                 case Lever.CloseCitizen: return (typeof(CitizenPanel), nameof(CitizenPanel.Close));
                 case Lever.ViewEra: return (typeof(GodViewSnapshot), nameof(GodViewSnapshot.Era));
                 case Lever.JumpToEvent: return (typeof(IsoCamera), nameof(IsoCamera.FocusCell));
+                case Lever.AskSaveGame: return (typeof(GameMenu), nameof(GameMenu.AskSave));
+                case Lever.AskLoadGame: return (typeof(GameMenu), nameof(GameMenu.AskLoad));
+                case Lever.CancelSaveOrLoad: return (typeof(GameMenu), nameof(GameMenu.CancelAsk));
                 case Lever.RecenterView: return (typeof(IsoCamera), nameof(IsoCamera.Recenter));
                 case Lever.SetupNewGame: return (typeof(GameMenu), nameof(GameMenu.OpenSetup));
                 case Lever.CancelNewGame: return (typeof(GameMenu), nameof(GameMenu.CancelNewGame));
