@@ -86,8 +86,8 @@ namespace SimWorldHost.Tests
         public void ResearchNoticeNamesUpToThreeProjects()
         {
             Assert.IsNull(ResearchNotice.NoticeText(new string[0]));
-            Assert.AreEqual("Research finished: pottery", ResearchNotice.NoticeText(new[] { "pottery" }));
-            Assert.AreEqual("Research finished: a, b, c and 2 more", ResearchNotice.NoticeText(new[] { "a", "b", "c", "d", "e" }));
+            Assert.AreEqual("Research done: pottery", ResearchNotice.NoticeText(new[] { "pottery" }));
+            Assert.AreEqual("Research done: a, b, c and 2 more", ResearchNotice.NoticeText(new[] { "a", "b", "c", "d", "e" }));
         }
 
         // ---- with a real game ----
@@ -106,10 +106,10 @@ namespace SimWorldHost.Tests
                 if (!p.IsFinished && p.CanStartNow) { next = p; break; }
             }
             Assert.IsNotNull(next, "A new game has a project it can start.");
-            Find.ResearchManager.FinishProject(DefDatabase<ResearchProjectDef>.GetNamed(next.DefName));
+            ResearchFinishedLetter.Send(DefDatabase<ResearchProjectDef>.GetNamed(next.DefName), null);
 
             shell.Refresh();
-            StringAssert.Contains(next.Label, shell.Notice.ShownNotice);
+            StringAssert.Contains(next.Label.ToLowerInvariant(), shell.Notice.ShownNotice.ToLowerInvariant());
         }
 
         [Test]

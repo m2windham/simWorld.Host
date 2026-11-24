@@ -22,6 +22,10 @@ namespace SimWorldHost.UI
     /// <see cref="JumpSpotFor(LetterView)"/>), or, with none left on a map, to where it happened
     /// (<see cref="LetterView.Location"/>). Without the art the card is
     /// a flat plaster row with a thin stripe, as before.
+    ///
+    /// <para/><b>Research.</b> A <c>ResearchFinished</c> letter comes every couple of days; it is news, not
+    /// an event, so it has no card of its own. A run of them next to each other folds into one quiet card,
+    /// "Research done: Pottery, Weaving", with no text and one Dismiss for them all (<see cref="Cards"/>).
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class LettersPanel : MonoBehaviour
@@ -76,6 +80,38 @@ namespace SimWorldHost.UI
             list.Reverse();
             return list;
         }
+
+        /// <summary>The kind of letter the core sends when research work completes a project.</summary>
+        public const string ResearchFinished = "ResearchFinished";
+
+        /// <summary>The project a <see cref="ResearchFinished"/> letter names: its label less the core's
+        /// "Research finished: ".</summary>
+        public static string ResearchName(LetterView letter)
+        {
+            const string prefix = "Research finished: ";
+            return letter.Label != null && letter.Label.StartsWith(prefix, System.StringComparison.Ordinal)
+                ? letter.Label.Substring(prefix.Length)
+                : letter.Label;
+        }
+
+        /// <summary>
+        /// The cards drawn for <paramref name="letters"/>, newest first: one letter each, except that
+        /// <see cref="ResearchFinished"/> letters next to each other share one (oldest first within it).
+        /// </summary>
+        public static List<List<LetterView>> Cards(IReadOnlyList<LetterView> letters)
+        {
+            var cards = new List<List<LetterView>>();
+            foreach (LetterView l in NewestFirst(letters))
+            {
+                List<LetterView> last = cards.Count > 0 ? cards[cards.Count - 1] : null;
+                if (l.DefName == ResearchFinished && last != null && last[0].DefName == ResearchFinished) last.Insert(0, l);
+                else cards.Add(new List<LetterView> { l });
+            }
+            return cards;
+        }
+
+        /// <summary>How many cards <paramref name="letters"/> make: the Letters tab's count.</summary>
+        public static int CardCount(IReadOnlyList<LetterView> letters) => Cards(letters).Count;
 
         /// <summary>The choices on offer for <paramref name="letterID"/>, or none.</summary>
         public static IReadOnlyList<PendingLetterChoiceView> ChoicesFor(string letterID, IReadOnlyList<PendingLetterView> pending)
@@ -206,26 +242,38 @@ namespace SimWorldHost.UI
             Build();
             _shown.Clear();
 
-            List<LetterView> ordered = NewestFirst(letters);
-            _empty.gameObject.SetActive(ordered.Count == 0);
-            while (_rows.Count < ordered.Count) _rows.Add(CreateRow());
+            List<List<LetterView>> cards = Cards(letters);
+            _empty.gameObject.SetActive(cards.Count == 0);
+            while (_rows.Count < cards.Count) _rows.Add(CreateRow());
 
             for (int i = 0; i < _rows.Count; i++)
             {
                 Row row = _rows[i];
-                row.Root.SetActive(i < ordered.Count);
-                if (i < ordered.Count) Apply(row, ordered[i], ChoicesFor(ordered[i].LetterID, pending));
+                row.Root.SetActive(i < cards.Count);
+                if (i < cards.Count) Apply(row, cards[i], ChoicesFor(cards[i][cards[i].Count - 1].LetterID, pending));
             }
         }
 
-        private void Apply(Row row, LetterView letter, IReadOnlyList<PendingLetterChoiceView> choices)
+        private void Apply(Row row, List<LetterView> card, IReadOnlyList<PendingLetterChoiceView> choices)
         {
+            LetterView letter = card[card.Count - 1];
+            bool research = letter.DefName == ResearchFinished;
             row.LetterID = letter.LetterID;
-            row.Label.text = letter.Label;
+            row.LetterIDs.Clear();
+            foreach (LetterView l in card) row.LetterIDs.Add(l.LetterID);
+            string label = letter.Label;
+            if (research)
+            {
+                var names = new List<string>(card.Count);
+                foreach (LetterView l in card) names.Add(ResearchName(l));
+                label = ResearchNotice.NoticeText(names);
+            }
+            row.Label.text = label;
             row.When.text = WhenText(letter.ArrivalTick);
-            JumpSpot? spot = JumpSpotFor(letter);
+            JumpSpot? spot = research ? null : JumpSpotFor(letter);
             string note = spot.HasValue ? JumpNote(letter.DefName, spot.Value.Following) : null;
             row.Text.text = note == null ? letter.Text : letter.Text + "\n" + note;
+            row.Text.gameObject.SetActive(!research);
             row.Stripe.color = StripeColour(letter.DefName, letter.IsChoice);
             Sprite icon = UiArt.Icon(UiArt.Letters, letter.DefName);
             row.Icon.sprite = icon;
@@ -250,7 +298,7 @@ namespace SimWorldHost.UI
                 controls += (controls.Length > 0 ? ", " : "") + choices[c].Label;
             }
             row.ChoiceRun.SetActive(count > 0);
-            _shown.Add(letter.Label + " | " + row.When.text + " | " + controls);
+            _shown.Add(label + " | " + row.When.text + " | " + controls);
         }
 
         private Row CreateRow()
@@ -310,7 +358,12 @@ namespace SimWorldHost.UI
             dismiss.fontSize = UiStyle.SmallSize;
             UiStyle.Size(row.Dismiss.gameObject, DismissWidth, ButtonHeight);
             UiLever.Tag(row.Dismiss, Lever.DismissLetter);
-            row.Dismiss.onClick.AddListener(() => Show(GodCommands.DismissLetter(row.LetterID)));
+            row.Dismiss.onClick.AddListener(() =>
+            {
+                GodCommandResult result = null;
+                foreach (string id in new List<string>(row.LetterIDs)) result = GodCommands.DismissLetter(id);
+                if (result != null) Show(result);
+            });
 
             row.Jump = UiStyle.CreateButton("JumpTo", top, UiStyle.Thatch, UiStyle.TimberDark, out Text jump);
             jump.text = "Jump to";
@@ -395,6 +448,7 @@ namespace SimWorldHost.UI
             public GameObject ChoiceRun;
             public readonly List<Choice> Choices = new List<Choice>();
             public string LetterID;
+            public readonly List<string> LetterIDs = new List<string>();
         }
 
         private sealed class Choice

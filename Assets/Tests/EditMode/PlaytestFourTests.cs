@@ -6,6 +6,8 @@ using SimWorld.Defs;
 using SimWorld.Director;
 using SimWorld.God;
 using SimWorld.God.View;
+using SimWorld.Letters;
+using SimWorld.Research;
 using SimWorld.Sim;
 using SimWorld.World;
 using SimWorldHost.UI;
@@ -98,6 +100,53 @@ namespace SimWorldHost.Tests
             Assert.AreEqual(new Vector3Int(spot.Value.X, 0, spot.Value.Z), UiSelection.SelectedCell);
             string row = shell.Register.Letters.ShownRows.First(r => r.StartsWith(raid.Label));
             StringAssert.Contains("Jump to", row);
+        }
+
+        // ---- research letters ----
+
+        private static ResearchProjectDef[] Projects(int count) =>
+            DefDatabase<ResearchProjectDef>.AllDefs.Take(count).ToArray();
+
+        [Test]
+        public void ResearchLettersSideBySideShareOneQuietCard()
+        {
+            UiShell shell = _world.StartedShell(out _);
+            shell.Refresh();
+            ResearchProjectDef[] p = Projects(3);
+            ResearchFinishedLetter.Send(p[0], null);
+            ResearchFinishedLetter.Send(p[1], null);
+            Find.LetterStack.ReceiveLetter("Visitors", "Someone came.", LetterDefOf.NeutralEvent);
+            ResearchFinishedLetter.Send(p[2], null);
+
+            GodViewSnapshot god = GodViewSnapshot.Capture();
+            List<List<LetterView>> cards = LettersPanel.Cards(god.Letters);
+            int before = god.Letters.Count(l => l.DefName != LettersPanel.ResearchFinished);
+            Assert.AreEqual(before + 2, cards.Count, "Two research cards: the pair folds, the lone one stands.");
+            Assert.AreEqual(1, cards[0].Count);
+            List<LetterView> pair = cards.First(c => c.Count == 2);
+            Assert.AreEqual(p[0].LabelCap.ToString(), LettersPanel.ResearchName(pair[0]), "Oldest first within the card.");
+
+            shell.RegisterTabs.Click(RegisterTab.Letters);
+            string row = shell.Register.Letters.ShownRows.First(r => r.StartsWith("Research done: " + LettersPanel.ResearchName(pair[0]) + ", "));
+            StringAssert.DoesNotContain("Jump to", row);
+            Assert.IsTrue(shell.Register.Letters.ClickDismiss(pair[1].LetterID), "The folded card has one Dismiss.");
+            Assert.IsFalse(GodViewSnapshot.Capture().Letters.Any(l => l.LetterID == pair[0].LetterID || l.LetterID == pair[1].LetterID),
+                "Its Dismiss dismisses every letter in it.");
+        }
+
+        [Test]
+        public void ResearchLettersShowAsANoticeThatGathersTheRun()
+        {
+            UiShell shell = _world.StartedShell(out _);
+            shell.Refresh();
+            Assert.IsNull(shell.Notice.ShownNotice);
+            ResearchProjectDef[] p = Projects(2);
+            ResearchFinishedLetter.Send(p[0], null);
+            shell.Refresh();
+            Assert.AreEqual("Research done: " + p[0].LabelCap, shell.Notice.ShownNotice);
+            ResearchFinishedLetter.Send(p[1], null);
+            shell.Refresh();
+            Assert.AreEqual("Research done: " + p[0].LabelCap + ", " + p[1].LabelCap, shell.Notice.ShownNotice);
         }
 
         // A new game's own enemies may not raid yet (FactionRaidRules.CanRaidYet); the core's test brings its own.

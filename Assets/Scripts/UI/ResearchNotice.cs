@@ -6,11 +6,11 @@ using UnityEngine.UI;
 namespace SimWorldHost.UI
 {
     /// <summary>
-    /// "Research finished: Pottery", for a few seconds, top centre. The core sends a letter when an era is
-    /// reached (<c>EraReached</c>) but none when a single project finishes, so a project that unlocked a
-    /// building passed unseen. The host compares what <see cref="GodViewSnapshot.Research"/> says is finished
-    /// with what it said last refresh; the first read of a game (a new game, a load) only sets the baseline.
-    /// A read, not a lever: there is nothing to click.
+    /// "Research done: Pottery", for a few seconds, top centre: the core's <c>ResearchFinished</c> letter
+    /// (<see cref="LettersPanel.ResearchFinished"/>), shown quietly instead of as a card that interrupts. A
+    /// letter that comes while the notice is up joins it ("Research done: Pottery, Weaving"). The first read of
+    /// a game (a new game, a load) only learns which letters are already there. A read, not a lever: there is
+    /// nothing to click; the letters stay on the Letters screen, folded into one card.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class ResearchNotice : MonoBehaviour
@@ -19,24 +19,26 @@ namespace SimWorldHost.UI
         public const float Width = 420f;
 
         private HashSet<string> _known;
+        private readonly List<string> _names = new List<string>();
         private Text _text;
         private float _hideAt;
 
         public string ShownNotice => _text != null && gameObject.activeSelf ? _text.text : null;
 
         /// <summary>
-        /// The labels of projects finished in <paramref name="projects"/> that are not in
-        /// <paramref name="known"/>, in the seam's order; <paramref name="known"/> is updated to the finished
-        /// set. A null <paramref name="known"/> is a first read: it is filled and nothing is new.
+        /// The projects named by <see cref="LettersPanel.ResearchFinished"/> letters in
+        /// <paramref name="letters"/> whose ids are not in <paramref name="known"/>, oldest first;
+        /// <paramref name="known"/> takes their ids. A null <paramref name="known"/> is a first read: it is
+        /// filled and nothing is new.
         /// </summary>
-        public static List<string> NewlyFinished(ref HashSet<string> known, IReadOnlyList<ResearchProjectOption> projects)
+        public static List<string> NewlyFinished(ref HashSet<string> known, IReadOnlyList<LetterView> letters)
         {
             var fresh = new List<string>();
             bool first = known == null;
             known ??= new HashSet<string>();
-            foreach (ResearchProjectOption p in projects)
+            foreach (LetterView l in letters)
             {
-                if (p.IsFinished && known.Add(p.DefName) && !first) fresh.Add(p.Label);
+                if (l.DefName == LettersPanel.ResearchFinished && known.Add(l.LetterID) && !first) fresh.Add(LettersPanel.ResearchName(l));
             }
             return fresh;
         }
@@ -45,8 +47,8 @@ namespace SimWorldHost.UI
         public static string NoticeText(IReadOnlyList<string> labels)
         {
             if (labels == null || labels.Count == 0) return null;
-            if (labels.Count <= 3) return "Research finished: " + string.Join(", ", labels);
-            return "Research finished: " + string.Join(", ", new List<string>(labels).GetRange(0, 3)) + " and "
+            if (labels.Count <= 3) return "Research done: " + string.Join(", ", labels);
+            return "Research done: " + string.Join(", ", new List<string>(labels).GetRange(0, 3)) + " and "
                 + (labels.Count - 3).ToString(System.Globalization.CultureInfo.InvariantCulture) + " more";
         }
 
@@ -64,21 +66,24 @@ namespace SimWorldHost.UI
         public void Forget()
         {
             _known = null;
+            _names.Clear();
             Build();
             gameObject.SetActive(false);
         }
 
-        /// <summary>Compares <paramref name="research"/> with the last read; shows any newly finished project.
-        /// <paramref name="now"/> is real seconds.</summary>
-        public void Render(ResearchOverview research, float now)
+        /// <summary>Shows any research letter in <paramref name="letters"/> not seen before, added to the
+        /// notice while it is up. <paramref name="now"/> is real seconds.</summary>
+        public void Render(IReadOnlyList<LetterView> letters, float now)
         {
             Build();
-            if (research != null)
+            if (letters != null)
             {
-                string notice = NoticeText(NewlyFinished(ref _known, research.Projects));
-                if (notice != null)
+                List<string> fresh = NewlyFinished(ref _known, letters);
+                if (fresh.Count > 0)
                 {
-                    _text.text = notice;
+                    if (!gameObject.activeSelf) _names.Clear();
+                    _names.AddRange(fresh);
+                    _text.text = NoticeText(_names);
                     _hideAt = now + ShowSeconds;
                     gameObject.SetActive(true);
                 }
