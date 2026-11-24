@@ -110,6 +110,7 @@ namespace SimWorldHost.UI
         private void Update()
         {
             HandleKeys();
+            _alerts.TrackPointer(Input.mousePosition);
             TrackHover();
             HandleMapClick();
             Tick(Time.unscaledTime);
@@ -332,6 +333,8 @@ namespace SimWorldHost.UI
         {
             if (_build.Active) _build.EndMode();
             else if (_inspector.Orders.Targeting) _inspector.Orders.Disarm();
+            else if (_menu.SetupOpen) _menu.CancelNewGame();
+            else if (_alerts.Collapse()) { }
             else if (_citizen.CitizenId.HasValue) _citizen.Close();
             else ClearSelection();
         }
@@ -352,6 +355,12 @@ namespace SimWorldHost.UI
         private void HandleKeys()
         {
             if (!Input.anyKeyDown) return;
+            // Typing a seed is not pausing the game or saving it.
+            if (TypingInUi())
+            {
+                if (Input.GetKeyDown(KeyCode.Escape)) Escape();
+                return;
+            }
 
             if (Input.GetKeyDown(KeyCode.Space)) _time.TogglePause();
             if (Input.GetKeyDown(KeyCode.Alpha1) || Input.GetKeyDown(KeyCode.Keypad1)) _time.SetSpeed(0);
@@ -366,6 +375,14 @@ namespace SimWorldHost.UI
 
             // Show a key's effect now rather than at the next refresh.
             _statusBar.ShowTime(_time.StateLabel);
+        }
+
+        /// <summary>Whether a text field has the keyboard.</summary>
+        private static bool TypingInUi()
+        {
+            EventSystem events = EventSystem.current;
+            GameObject selected = events != null ? events.currentSelectedGameObject : null;
+            return selected != null && selected.GetComponent<InputField>() != null;
         }
 
         private void TrackHover()
@@ -387,6 +404,9 @@ namespace SimWorldHost.UI
             // A click on a panel is the panel's, not the map's.
             EventSystem events = EventSystem.current;
             if (events != null && events.IsPointerOverGameObject()) return;
+            // Aimed at an alert that cleared as it was clicked: nobody's, and certainly not a map selection.
+            if (_alerts.SwallowsClick(Input.mousePosition, Time.unscaledTime)) return;
+            _alerts.Collapse();
 
             if (right)
             {

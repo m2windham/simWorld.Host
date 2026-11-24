@@ -15,6 +15,12 @@ namespace SimWorldHost.UI
     /// second click closes it. Chips that do not fit are counted in a last "+N more" chip. With no alert up
     /// the strip is not on screen at all. Each chip leads with its alert's icon
     /// (<c>Icons/Alerts/&lt;AlertView.DefName&gt;</c>) where there is one; the label alone where not.
+    ///
+    /// <para/><b>Nothing moves under the pointer.</b> While the pointer is over the strip or its open
+    /// explanation, a refresh is held back (<see cref="Holding"/>) and drawn once the pointer leaves, so a chip
+    /// cannot vanish or swap places as it is clicked. When the strip does go, a click in the place it was in
+    /// the next <see cref="ClickGraceSeconds"/> is swallowed (<see cref="SwallowsClick"/>), not passed to the map.
+    /// The explanation closes on Escape and on a click on the map (<see cref="Collapse"/>).
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class AlertsStrip : MonoBehaviour
@@ -42,6 +48,18 @@ namespace SimWorldHost.UI
         private readonly List<string> _shownCulprits = new List<string>();
         private readonly List<int> _culpritIds = new List<int>();
         private System.Action<int> _open;
+        private IReadOnlyList<AlertView> _heldAlerts;
+        private int? _heldTile;
+        private bool _hasHeld;
+        private Rect _lastScreenRect;
+        private float _hiddenAt = float.NegativeInfinity;
+
+        /// <summary>How long after the strip goes a click where it was is still the strip's.</summary>
+        public const float ClickGraceSeconds = 0.4f;
+
+        /// <summary>Whether the pointer is on the strip, so <see cref="Render"/> holds the chips where they are.
+        /// Set each frame by the shell from the pointer; a test sets it directly.</summary>
+        public bool Holding { get; set; }
 
         /// <summary>Names on the culprit buttons under the open explanation.</summary>
         public IReadOnlyList<string> ShownCulprits => _shownCulprits;
@@ -123,6 +141,15 @@ namespace SimWorldHost.UI
         public void Render(IReadOnlyList<AlertView> alerts, int? tile)
         {
             Build();
+            if (Holding && gameObject.activeSelf)
+            {
+                _heldAlerts = alerts;
+                _heldTile = tile;
+                _hasHeld = true;
+                return;
+            }
+            _hasHeld = false;
+            bool wasUp = gameObject.activeSelf;
             _tile = tile;
             _current.Clear();
             _current.AddRange(ForSettlement(alerts, tile));
@@ -170,6 +197,62 @@ namespace SimWorldHost.UI
             // An alert that has cleared takes its explanation with it.
             if (!expandedStillUp) _expanded = null;
             _detail.SetActive(_expanded != null);
+            if (wasUp && _current.Count == 0) _hiddenAt = Time.unscaledTime;
+        }
+
+        /// <summary>
+        /// Where the pointer is, in screen pixels: holds the strip while it is on
+        /// it, and draws a held refresh once it leaves. Called by the shell every frame.
+        /// </summary>
+        public void TrackPointer(Vector2 screen)
+        {
+            if (!gameObject.activeInHierarchy)
+            {
+                Holding = false;
+                return;
+            }
+            _lastScreenRect = ScreenRect((RectTransform)transform);
+            bool over = _lastScreenRect.Contains(screen)
+                || (_detail.activeSelf && ScreenRect((RectTransform)_detail.transform).Contains(screen));
+            if (Holding && !over)
+            {
+                Holding = false;
+                if (_hasHeld) Render(_heldAlerts, _heldTile);
+            }
+            Holding = over;
+        }
+
+        /// <summary>Whether a click at <paramref name="screen"/> at <paramref name="now"/> was aimed at a strip
+        /// that has just gone, and so belongs to nobody rather than the map.</summary>
+        public bool SwallowsClick(Vector2 screen, float now)
+        {
+            return !gameObject.activeSelf && now - _hiddenAt <= ClickGraceSeconds && _lastScreenRect.Contains(screen);
+        }
+
+        /// <summary>For a test: the strip's last place on screen and when it went.</summary>
+        public void SetLastPlace(Rect screenRect, float hiddenAt)
+        {
+            _lastScreenRect = screenRect;
+            _hiddenAt = hiddenAt;
+        }
+
+        /// <summary>Closes an open explanation. False when none was open.</summary>
+        public bool Collapse()
+        {
+            if (_expanded == null) return false;
+            _expanded = null;
+            _detail.SetActive(false);
+            return true;
+        }
+
+        private static readonly Vector3[] Corners = new Vector3[4];   // per-frame, so no allocation
+
+        private static Rect ScreenRect(RectTransform rect)
+        {
+            Vector3[] corners = Corners;
+            rect.GetWorldCorners(corners);
+            // A screen-space overlay canvas: world corners are screen pixels.
+            return Rect.MinMaxRect(corners[0].x, corners[0].y, corners[2].x, corners[2].y);
         }
 
         private Chip CreateChip()

@@ -157,6 +157,65 @@ namespace SimWorldHost.Tests
             }
         }
 
+        [Test]
+        public void UnderThePointerTheStripHoldsStillAndRedrawsWhenItLeaves()
+        {
+            Assert.IsNull(Find.CurrentGame, "Precondition: no world in EditMode.");
+            try
+            {
+                UiShell shell = StartedShell(out int tile);
+                List<AlertView> mine = AlertsStrip.ForSettlement(GodViewSnapshot.Capture().Alerts, tile);
+                if (mine.Count == 0) Assert.Inconclusive("No alert was up on the new settlement.");
+                var before = new List<string>(shell.Alerts.ShownChips);
+                Assert.IsTrue(shell.Alerts.Toggle(mine[0].DefName));
+
+                shell.Alerts.Holding = true;
+                shell.Alerts.Render(System.Array.Empty<AlertView>(), tile);
+                Assert.AreEqual(before, shell.Alerts.ShownChips, "Held: the chips under the pointer stay put.");
+                Assert.IsTrue(shell.Alerts.gameObject.activeSelf);
+
+                shell.Alerts.TrackPointer(new Vector2(-10000f, -10000f));
+                Assert.IsFalse(shell.Alerts.Holding);
+                Assert.IsFalse(shell.Alerts.gameObject.activeSelf, "Pointer gone: the held refresh is drawn.");
+                Assert.IsNull(shell.Alerts.ShownExplanation);
+            }
+            finally
+            {
+                Find.Reset();
+            }
+        }
+
+        [Test]
+        public void AClickWhereAStripJustWentIsSwallowedThenTheMapsAgain()
+        {
+            UiShell shell = NewShell();
+            shell.Alerts.gameObject.SetActive(false);
+            shell.Alerts.SetLastPlace(new Rect(100f, 600f, 400f, 30f), 10f);
+            Assert.IsTrue(shell.Alerts.SwallowsClick(new Vector2(200f, 615f), 10.2f));
+            Assert.IsFalse(shell.Alerts.SwallowsClick(new Vector2(200f, 615f), 10f + AlertsStrip.ClickGraceSeconds + 0.1f), "Later, the map's.");
+            Assert.IsFalse(shell.Alerts.SwallowsClick(new Vector2(200f, 300f), 10.2f), "Elsewhere, the map's.");
+        }
+
+        [Test]
+        public void EscapeClosesAnOpenExplanationFirst()
+        {
+            Assert.IsNull(Find.CurrentGame, "Precondition: no world in EditMode.");
+            try
+            {
+                UiShell shell = StartedShell(out int tile);
+                List<AlertView> mine = AlertsStrip.ForSettlement(GodViewSnapshot.Capture().Alerts, tile);
+                if (mine.Count == 0) Assert.Inconclusive("No alert was up on the new settlement.");
+                shell.Alerts.Toggle(mine[0].DefName);
+                shell.Escape();
+                Assert.IsNull(shell.Alerts.ShownExplanation);
+                Assert.IsFalse(shell.Alerts.Collapse(), "Nothing left to close.");
+            }
+            finally
+            {
+                Find.Reset();
+            }
+        }
+
         [TestCase(1280f, 720f)]
         [TestCase(1176f, 591f)]
         public void TheStripAndTheWindowSitBetweenTheColumnsUnderTheStatusBar(float screenWidth, float screenHeight)

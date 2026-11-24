@@ -131,8 +131,13 @@ namespace SimWorldHost
         /// when the simulation cannot keep up. Host pacing, read for the time controls.</summary>
         public float AchievedTicksPerSecond => _achieved;
 
-        /// <summary>The new-game seed string this harness starts from.</summary>
-        public string Seed => _seed;
+        /// <summary>The new-game seed string this harness starts from. Read only when a game starts: it is
+        /// what <c>Game.NewGame</c> is given, never a value inside a running world.</summary>
+        public string Seed
+        {
+            get { return _seed; }
+            set { _seed = value; }
+        }
 
         /// <summary>The founding band size this harness starts with.</summary>
         public int BandSize => _bandSize;

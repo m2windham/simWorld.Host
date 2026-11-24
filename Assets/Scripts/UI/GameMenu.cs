@@ -1,3 +1,5 @@
+using System;
+using System.Globalization;
 using System.IO;
 using SimWorld.God.View;
 using UnityEngine;
@@ -6,34 +8,83 @@ using UnityEngine.UI;
 namespace SimWorldHost.UI
 {
     /// <summary>
-    /// New game, save and load, one slot. Each button calls one <see cref="SimHarness"/> method, and the
-    /// harness is where the core's own machinery is reached: <c>Game.NewGame</c> for a new game, and
-    /// <c>Scribe</c> for persistence, which <c>Game.AutosaveDue</c>'s doc names as the host's job ("writing
-    /// files is the host's business, not the core's"). None of them sets a value inside a running
-    /// simulation; they replace or record the whole of one.
+    /// New game, save and load, over <see cref="SlotCount"/> save slots. Each action calls one
+    /// <see cref="SimHarness"/> method, and the harness is where the core's own machinery is reached:
+    /// <c>Game.NewGame</c> for a new game, and <c>Scribe</c> for persistence, which <c>Game.AutosaveDue</c>'s doc
+    /// names as the host's job ("writing files is the host's business, not the core's"). None of them sets a
+    /// value inside a running simulation; they replace or record the whole of one.
     ///
-    /// <para/>What the harness reports (<see cref="SimHarness.Status"/>) is shown after each call: a
-    /// loader's own problem text and a Scribe exception's own message reach the player as written.
-    /// Keys: F5 save, F9 load (handled by <see cref="UiShell"/>). New game has no key: it discards the
-    /// running world, and a stray key press should not.
+    /// <para/><b>Nothing here changes size.</b> The buttons, the slot row and the one-line report are always
+    /// laid out at the same height, so the panels stacked under the menu never move under the pointer. The
+    /// report names the slot, not the file; the full report, path included, shows on hovering it
+    /// (<see cref="FeedbackDetail"/>). A load's or save's own problem text reaches the player as written.
     ///
-    /// <para/><b>New game keeps the story's teller.</b> The storyteller and difficulty chosen on the Story
-    /// screen (<see cref="StorytellerPanel"/>) are read before the old world goes and asked for again in the
-    /// new one, through <see cref="GodCommands.SetStoryteller"/> and <see cref="GodCommands.SetDifficulty"/>;
-    /// what the core answers is shown after the harness's own report.
+    /// <para/><b>New game asks first.</b> "New game" opens a setup box beside the menu: the running world ends,
+    /// so it says so, and offers the seed (<see cref="SimHarness.Seed"/>, read by <c>Game.NewGame</c>), the
+    /// storyteller and the difficulty. Start is <see cref="NewGame"/>; Cancel closes the box. The storyteller and
+    /// difficulty are asked for in the new world through <see cref="GodCommands.SetStoryteller"/> and
+    /// <see cref="GodCommands.SetDifficulty"/>, the story's own levers, and what the core answers is shown after
+    /// the harness's report. Left unchosen they are the running story's, as before.
+    ///
+    /// <para/>Keys: F5 saves and F9 loads the chosen slot (handled by <see cref="UiShell"/>). New game has no
+    /// key: it discards the running world, and a stray key press should not.
     /// </summary>
     public sealed class GameMenu : MonoBehaviour
     {
         private const float ButtonHeight = 28f;
+        private const float RowHeight = 22f;
+        public const int SlotCount = 3;
+        public const float SetupWidth = 300f;
 
         private SimHarness _harness;
         private Text _feedback;
+        private Text _feedbackDetail;
+        private UiHover _feedbackHover;
         private IsoCamera _camera;
+        private int _slot;
+        private readonly Button[] _slotButtons = new Button[SlotCount];
+        private Text _slotInfo;
 
-        /// <summary>The one save slot, under the player's data folder.</summary>
-        public static string SavePath => Path.Combine(Application.persistentDataPath, "simworld-save.xml");
+        private GameObject _setup;
+        private InputField _seed;
+        private Text _tellerLabel;
+        private Text _levelLabel;
+        private Text _setupNote;
+        private string _teller;
+        private string _level;
 
+        /// <summary>Slot <paramref name="slot"/>'s file under the player's data folder. Slot 0 is the file the
+        /// one-slot menu wrote, so an old save still loads from it.</summary>
+        public static string SlotPath(int slot)
+        {
+            string name = slot == 0 ? "simworld-save.xml" : $"simworld-save-{slot + 1}.xml";
+            return Path.Combine(Application.persistentDataPath, name);
+        }
+
+        /// <summary>What the player calls slot <paramref name="slot"/>.</summary>
+        public static string SlotName(int slot) => "Slot " + (slot + 1).ToString(CultureInfo.InvariantCulture);
+
+        /// <summary>The chosen slot's file.</summary>
+        public string SavePath => SlotPath(_slot);
+
+        /// <summary>The chosen slot, 0-based.</summary>
+        public int Slot => _slot;
+
+        /// <summary>The report as the line shows it: the slot's name where the harness wrote the path.</summary>
         public string ShownFeedback => _feedback != null ? _feedback.text : null;
+
+        /// <summary>The report in full, as the hover shows it.</summary>
+        public string FeedbackDetail => _feedbackDetail != null ? _feedbackDetail.text : null;
+
+        public string ShownSlotInfo => _slotInfo != null ? _slotInfo.text : null;
+
+        public bool SetupOpen => _setup != null && _setup.activeSelf;
+
+        public string ShownSeed => _seed != null ? _seed.text : null;
+
+        public string ShownTeller => _tellerLabel != null ? _tellerLabel.text : null;
+
+        public string ShownDifficulty => _levelLabel != null ? _levelLabel.text : null;
 
         /// <summary>The camera New game and Load put back on the settlers. The scene's own unless one is given.</summary>
         public IsoCamera Camera
@@ -46,6 +97,42 @@ namespace SimWorldHost.UI
             set { _camera = value; }
         }
 
+        // ---- view model ----
+
+        /// <summary>The harness's report with <paramref name="path"/> put as the slot's name: the line has room
+        /// for which slot, and the hover has the rest.</summary>
+        public static string ShortReport(string status, string path, string slotName)
+        {
+            if (string.IsNullOrEmpty(status)) return "";
+            return string.IsNullOrEmpty(path) ? status : status.Replace(path, slotName);
+        }
+
+        /// <summary>What the slot row says about a slot: empty, or when it was last written.</summary>
+        public static string SlotInfoText(string slotName, DateTime? savedAt, DateTime now)
+        {
+            if (!savedAt.HasValue) return slotName + "  ·  empty";
+            DateTime at = savedAt.Value;
+            string when = at.Date == now.Date
+                ? "today " + at.ToString("HH:mm", CultureInfo.InvariantCulture)
+                : at.ToString("d MMM HH:mm", CultureInfo.InvariantCulture);
+            return slotName + "  ·  saved " + when;
+        }
+
+        /// <summary>The option after <paramref name="current"/> in <paramref name="handles"/>, wrapping; the first
+        /// when <paramref name="current"/> is not among them.</summary>
+        public static int NextIndex(string current, string[] handles)
+        {
+            if (handles.Length == 0) return -1;
+            int i = Array.IndexOf(handles, current);
+            return (i + 1) % handles.Length;
+        }
+
+        /// <summary>A fresh seed for the setup box: readable, and different each time it is asked for.</summary>
+        public static string FreshSeed(System.Random random) =>
+            "world-" + random.Next(100000, 1000000).ToString(CultureInfo.InvariantCulture);
+
+        // ---- the panel ----
+
         public void Build()
         {
             if (_feedback != null) return;
@@ -55,13 +142,118 @@ namespace SimWorldHost.UI
 
             RectTransform buttons = UiStyle.CreateRect("Buttons", inner);
             UiStyle.AddHorizontalRun(buttons.gameObject, UiStyle.Padding * 0.5f, UiStyle.Spacing);
-
-            AddButton(buttons, "New game", 96f, UiStyle.Plank, UiStyle.Plaster, Lever.NewGame, NewGame);
+            AddButton(buttons, "New game", 96f, UiStyle.Plank, UiStyle.Plaster, Lever.SetupNewGame, OpenSetup);
             AddButton(buttons, "Save", 64f, UiStyle.Thatch, UiStyle.TimberDark, Lever.SaveGame, Save);
             AddButton(buttons, "Load", 64f, UiStyle.Thatch, UiStyle.TimberDark, Lever.LoadGame, Load);
 
+            RectTransform slots = UiStyle.CreateRect("Slots", inner);
+            UiStyle.AddHorizontalRun(slots.gameObject, UiStyle.Padding * 0.5f, UiStyle.Spacing);
+            for (int i = 0; i < SlotCount; i++)
+            {
+                int slot = i;
+                _slotButtons[i] = AddButton(slots, (i + 1).ToString(CultureInfo.InvariantCulture), 26f, UiStyle.Daub,
+                    UiStyle.TimberDark, Lever.ChooseSaveSlot, () => ChooseSlot(slot), RowHeight);
+            }
+            _slotInfo = UiStyle.CreateText("SlotInfo", slots, UiStyle.SmallSize, UiStyle.MutedInk);
+            _slotInfo.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UiStyle.Size(_slotInfo.gameObject, 150f, RowHeight);
+            _slotInfo.alignment = TextAnchor.MiddleLeft;
+
+            // The report: one line, always there, so the menu keeps its height whatever it says.
             _feedback = UiStyle.CreateText("Feedback", inner, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Italic);
-            _feedback.gameObject.SetActive(false);
+            _feedback.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _feedback.verticalOverflow = VerticalWrapMode.Truncate;
+            _feedback.raycastTarget = true;
+            UiStyle.Size(_feedback.gameObject, -1f, RowHeight);
+            _feedbackHover = _feedback.gameObject.AddComponent<UiHover>();
+
+            RectTransform note = UiStyle.CreateRect("FeedbackDetail", _feedback.transform);
+            note.anchorMin = note.anchorMax = new Vector2(0f, 0f);
+            note.pivot = new Vector2(0f, 1f);
+            note.sizeDelta = new Vector2(SetupWidth, 0f);
+            Canvas over = note.gameObject.AddComponent<Canvas>();
+            over.overrideSorting = true;
+            over.sortingOrder = 30;
+            RectTransform noteBox = UiStyle.DecoratePanel(note.gameObject, UiStyle.PanelFill, fitContent: true);
+            UiStyle.AddVerticalStack(noteBox.gameObject, UiStyle.Padding * 0.5f, 0f);
+            _feedbackDetail = UiStyle.CreateText("Text", noteBox, UiStyle.SmallSize, UiStyle.Ink);
+            _feedbackDetail.raycastTarget = false;
+            _feedbackHover.Note = note.gameObject;
+            _feedbackHover.HasContent = false;
+            note.gameObject.SetActive(false);
+
+            BuildSetup();
+            ChooseSlot(0);
+        }
+
+        private void BuildSetup()
+        {
+            // Beside the menu, outside its layout and over everything, so opening it moves nothing.
+            RectTransform box = UiStyle.CreateRect("NewGameSetup", transform);
+            box.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            box.anchorMin = box.anchorMax = new Vector2(1f, 1f);
+            box.pivot = new Vector2(0f, 1f);
+            box.anchoredPosition = new Vector2(UiStyle.Spacing, 0f);
+            box.sizeDelta = new Vector2(SetupWidth, 0f);
+            Canvas over = box.gameObject.AddComponent<Canvas>();
+            over.overrideSorting = true;
+            over.sortingOrder = 30;
+            box.gameObject.AddComponent<GraphicRaycaster>();
+            RectTransform inner = UiStyle.DecoratePanel(box.gameObject, UiStyle.PanelFill, fitContent: true);
+            UiStyle.AddVerticalStack(inner.gameObject, UiStyle.Padding, UiStyle.Spacing);
+
+            Text title = UiStyle.CreateText("Title", inner, UiStyle.BodySize, UiStyle.Ink, FontStyle.Bold);
+            title.text = "Start a new world?";
+            Text warn = UiStyle.CreateText("Warning", inner, UiStyle.SmallSize, UiStyle.RefusalInk);
+            warn.text = "The running world ends. Save it first if you want it back.";
+
+            RectTransform seedRow = UiStyle.CreateRect("SeedRow", inner);
+            UiStyle.AddHorizontalRun(seedRow.gameObject, 0f, UiStyle.Spacing);
+            Text seedLabel = UiStyle.CreateText("Label", seedRow, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Bold);
+            seedLabel.text = "Seed";
+            UiStyle.Size(seedLabel.gameObject, 70f, RowHeight);
+            _seed = CreateField(seedRow, 140f);
+            AddButton(seedRow, "New", 50f, UiStyle.Daub, UiStyle.TimberDark, Lever.SetNewGameSeed, RollSeed, RowHeight);
+
+            _tellerLabel = AddChoiceRow(inner, "Teller", Lever.ChooseNewGameStoryteller, NextTeller);
+            _levelLabel = AddChoiceRow(inner, "Difficulty", Lever.ChooseNewGameDifficulty, NextDifficulty);
+            _setupNote = UiStyle.CreateText("About", inner, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Italic);
+
+            RectTransform actions = UiStyle.CreateRect("Actions", inner);
+            UiStyle.AddHorizontalRun(actions.gameObject, 0f, UiStyle.Spacing);
+            AddButton(actions, "Start", 96f, UiStyle.Plank, UiStyle.Plaster, Lever.NewGame, NewGame);
+            AddButton(actions, "Cancel", 80f, UiStyle.Thatch, UiStyle.TimberDark, Lever.CancelNewGame, CancelNewGame);
+
+            _setup = box.gameObject;
+            _setup.SetActive(false);
+        }
+
+        private Text AddChoiceRow(Transform parent, string name, Lever lever, UnityEngine.Events.UnityAction next)
+        {
+            RectTransform row = UiStyle.CreateRect(name + "Row", parent);
+            UiStyle.AddHorizontalRun(row.gameObject, 0f, UiStyle.Spacing);
+            Text label = UiStyle.CreateText("Label", row, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Bold);
+            label.text = name;
+            UiStyle.Size(label.gameObject, 70f, RowHeight);
+            Button button = AddButton(row, "", 196f, UiStyle.Daub, UiStyle.TimberDark, lever, next, RowHeight);
+            Text shown = button.GetComponentInChildren<Text>();
+            shown.fontSize = UiStyle.SmallSize;
+            return shown;
+        }
+
+        private static InputField CreateField(Transform parent, float width)
+        {
+            RectTransform rect = UiStyle.CreateRect("Field", parent);
+            UiStyle.AddFill(rect.gameObject, UiStyle.Plaster);
+            UiStyle.Size(rect.gameObject, width, RowHeight);
+            Text text = UiStyle.CreateText("Text", rect, UiStyle.SmallSize, UiStyle.Ink);
+            UiStyle.Stretch((RectTransform)text.transform, 4f);
+            text.supportRichText = false;
+            text.alignment = TextAnchor.MiddleLeft;
+            InputField field = rect.gameObject.AddComponent<InputField>();
+            field.textComponent = text;
+            field.characterLimit = 40;
+            return field;
         }
 
         /// <summary>Attaches the harness. With none in the scene there is no path, so nothing is offered.</summary>
@@ -72,34 +264,32 @@ namespace SimWorldHost.UI
             gameObject.SetActive(harness != null);
         }
 
-        public void NewGame()
+        // ---- slots ----
+
+        /// <summary>Makes <paramref name="slot"/> the one Save, Load, F5 and F9 use.</summary>
+        public void ChooseSlot(int slot)
         {
-            if (_harness == null) return;
-            StorytellerView chosen = GodViewSnapshot.Capture().Storyteller;
-            _harness.StartGame();
-            if (!_harness.Running)
+            _slot = Mathf.Clamp(slot, 0, SlotCount - 1);
+            for (int i = 0; i < SlotCount; i++)
             {
-                Show(false);
-                return;
+                if (_slotButtons[i] == null) continue;
+                ((Image)_slotButtons[i].targetGraphic).color = i == _slot ? UiStyle.Thatch : UiStyle.Daub;
             }
-            Reframe();
-            Show(true);
-            if (chosen.Current != null) Keep(GodCommands.SetStoryteller(chosen.Current.DefName));
-            if (chosen.CurrentDifficulty != null) Keep(GodCommands.SetDifficulty(chosen.CurrentDifficulty.DefName));
+            RefreshSlotInfo();
         }
 
-        /// <summary>Adds the core's answer to a carried-over choice to the feedback; "already" says nothing new.</summary>
-        private void Keep(GodCommandResult result)
+        private void RefreshSlotInfo()
         {
-            if (result.Outcome == GodCommandOutcome.NoChange) return;
-            _feedback.text += " " + result.Reason;
-            if (result.Outcome != GodCommandOutcome.Done) _feedback.color = UiStyle.RefusalInk;
+            string path = SavePath;
+            DateTime? at = File.Exists(path) ? File.GetLastWriteTime(path) : (DateTime?)null;
+            _slotInfo.text = SlotInfoText(SlotName(_slot), at, DateTime.Now);
         }
 
         public void Save()
         {
             if (_harness == null) return;
             Show(_harness.SaveGame(SavePath));
+            RefreshSlotInfo();
         }
 
         public void Load()
@@ -110,6 +300,103 @@ namespace SimWorldHost.UI
             Show(ok);
         }
 
+        // ---- new game ----
+
+        /// <summary>Opens the setup box with the running story's seed, storyteller and difficulty, or closes it.</summary>
+        public void OpenSetup()
+        {
+            Build();
+            if (_setup.activeSelf)
+            {
+                CancelNewGame();
+                return;
+            }
+            StorytellerView story = GodViewSnapshot.Capture().Storyteller;
+            _teller = story.Current?.DefName;
+            _level = story.CurrentDifficulty?.DefName;
+            _seed.text = _harness != null ? _harness.Seed : "";
+            RenderChoices(story);
+            _setup.SetActive(true);
+        }
+
+        public void CancelNewGame()
+        {
+            if (_setup != null) _setup.SetActive(false);
+        }
+
+        /// <summary>A fresh seed in the box.</summary>
+        public void RollSeed() => _seed.text = FreshSeed(new System.Random());
+
+        /// <summary>The next storyteller in the box.</summary>
+        public void NextTeller()
+        {
+            StorytellerView story = GodViewSnapshot.Capture().Storyteller;
+            var handles = new string[story.Storytellers.Count];
+            for (int i = 0; i < handles.Length; i++) handles[i] = story.Storytellers[i].DefName;
+            int next = NextIndex(_teller, handles);
+            if (next >= 0) _teller = handles[next];
+            RenderChoices(story);
+        }
+
+        /// <summary>The next difficulty in the box.</summary>
+        public void NextDifficulty()
+        {
+            StorytellerView story = GodViewSnapshot.Capture().Storyteller;
+            var handles = new string[story.Difficulties.Count];
+            for (int i = 0; i < handles.Length; i++) handles[i] = story.Difficulties[i].DefName;
+            int next = NextIndex(_level, handles);
+            if (next >= 0) _level = handles[next];
+            RenderChoices(story);
+        }
+
+        private void RenderChoices(StorytellerView story)
+        {
+            StorytellerOption teller = null;
+            foreach (StorytellerOption o in story.Storytellers) if (o.DefName == _teller) teller = o;
+            DifficultyOption level = null;
+            foreach (DifficultyOption o in story.Difficulties) if (o.DefName == _level) level = o;
+            _tellerLabel.text = teller != null ? teller.Label : "(as now)";
+            _levelLabel.text = level != null ? level.Label : "(as now)";
+            string about = teller != null ? teller.Description : "";
+            if (level != null && !string.IsNullOrEmpty(level.Description)) about += (about.Length > 0 ? " " : "") + level.Description;
+            _setupNote.text = about;
+            _setupNote.gameObject.SetActive(about.Length > 0);
+        }
+
+        /// <summary>
+        /// Starts the new world: with the setup box's seed when it was opened, then asks the new story for the
+        /// chosen storyteller and difficulty (the running one's when nothing was chosen).
+        /// </summary>
+        public void NewGame()
+        {
+            if (_harness == null) return;
+            StorytellerView story = GodViewSnapshot.Capture().Storyteller;
+            string teller = SetupOpen && _teller != null ? _teller : story.Current?.DefName;
+            string level = SetupOpen && _level != null ? _level : story.CurrentDifficulty?.DefName;
+            if (SetupOpen && !string.IsNullOrWhiteSpace(_seed.text)) _harness.Seed = _seed.text.Trim();
+            CancelNewGame();
+
+            _harness.StartGame();
+            if (!_harness.Running)
+            {
+                Show(false);
+                return;
+            }
+            Reframe();
+            Show(true);
+            if (teller != null) Keep(GodCommands.SetStoryteller(teller));
+            if (level != null) Keep(GodCommands.SetDifficulty(level));
+        }
+
+        /// <summary>Adds the core's answer to a carried-over choice to the report; "already" says nothing new.</summary>
+        private void Keep(GodCommandResult result)
+        {
+            if (result.Outcome == GodCommandOutcome.NoChange) return;
+            _feedback.text += " " + result.Reason;
+            _feedbackDetail.text += " " + result.Reason;
+            if (result.Outcome != GodCommandOutcome.Done) _feedback.color = UiStyle.RefusalInk;
+        }
+
         /// <summary>A new or loaded world is not where the camera was looking: put it back on the settlers.</summary>
         private void Reframe()
         {
@@ -117,21 +404,29 @@ namespace SimWorldHost.UI
             if (camera != null) camera.ReframeOnSettlement();
         }
 
-        private void Show(bool ok)
+        private void Show(bool ok) => ShowReport(_harness.Status, ok);
+
+        /// <summary>Puts <paramref name="status"/> on the report line, the slot's name for its file, and the
+        /// whole of it on the hover. Public so a test can report without writing a save.</summary>
+        public void ShowReport(string status, bool ok)
         {
-            _feedback.gameObject.SetActive(true);
-            _feedback.text = _harness.Status;
+            Build();
+            status = status ?? "";
+            _feedback.text = ShortReport(status, SavePath, SlotName(_slot));
             _feedback.color = ok ? UiStyle.Ink : UiStyle.RefusalInk;
+            _feedbackDetail.text = status;
+            _feedbackHover.HasContent = status.Length > 0;
         }
 
-        private static void AddButton(Transform parent, string text, float width, Color fill, Color ink, Lever lever,
-            UnityEngine.Events.UnityAction action)
+        private static Button AddButton(Transform parent, string text, float width, Color fill, Color ink, Lever lever,
+            UnityEngine.Events.UnityAction action, float height = ButtonHeight)
         {
             Button button = UiStyle.CreateButton(text, parent, fill, ink, out Text label);
             label.text = text;
-            UiStyle.Size(button.gameObject, width, ButtonHeight);
+            UiStyle.Size(button.gameObject, width, height);
             UiLever.Tag(button, lever);
             button.onClick.AddListener(action);
+            return button;
         }
     }
 }

@@ -33,6 +33,25 @@ namespace SimWorldHost.UI
         /// <summary><see cref="SimHarness.StartGame"/>, the core's own <c>Game.NewGame</c>.</summary>
         NewGame,
 
+        /// <summary><see cref="GameMenu.OpenSetup"/>: opens the new-game box, host presentation only.</summary>
+        SetupNewGame,
+
+        /// <summary><see cref="GameMenu.CancelNewGame"/>: closes the new-game box.</summary>
+        CancelNewGame,
+
+        /// <summary><see cref="GameMenu.ChooseSlot"/>: which file Save and Load use, host only.</summary>
+        ChooseSaveSlot,
+
+        /// <summary><see cref="SimHarness.Seed"/>: the seed <c>Game.NewGame</c> is given, read only when a
+        /// game starts.</summary>
+        SetNewGameSeed,
+
+        /// <summary><see cref="GodCommands.SetStoryteller"/>, asked of the new world once it starts.</summary>
+        ChooseNewGameStoryteller,
+
+        /// <summary><see cref="GodCommands.SetDifficulty"/>, asked of the new world once it starts.</summary>
+        ChooseNewGameDifficulty,
+
         /// <summary><see cref="MapCommands.PlaceBlueprint"/>.</summary>
         PlaceBlueprint,
 
@@ -261,6 +280,12 @@ namespace SimWorldHost.UI
                 case Lever.CloseCitizen: return (typeof(CitizenPanel), nameof(CitizenPanel.Close));
                 case Lever.ViewEra: return (typeof(GodViewSnapshot), nameof(GodViewSnapshot.Era));
                 case Lever.JumpToEvent: return (typeof(IsoCamera), nameof(IsoCamera.FocusCell));
+                case Lever.SetupNewGame: return (typeof(GameMenu), nameof(GameMenu.OpenSetup));
+                case Lever.CancelNewGame: return (typeof(GameMenu), nameof(GameMenu.CancelNewGame));
+                case Lever.ChooseSaveSlot: return (typeof(GameMenu), nameof(GameMenu.ChooseSlot));
+                case Lever.SetNewGameSeed: return (typeof(SimHarness), nameof(SimHarness.Seed));
+                case Lever.ChooseNewGameStoryteller: return (typeof(GodCommands), nameof(GodCommands.SetStoryteller));
+                case Lever.ChooseNewGameDifficulty: return (typeof(GodCommands), nameof(GodCommands.SetDifficulty));
                 default: throw new ArgumentOutOfRangeException(nameof(lever), lever, "No seam call for this lever.");
             }
         }
