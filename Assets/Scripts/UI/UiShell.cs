@@ -368,6 +368,17 @@ namespace SimWorldHost.UI
         }
 
         private RectTransform _leftColumn;
+        private Button _recenter;
+
+        /// <summary>The recenter button's label, which carries its keys.</summary>
+        public string ShownRecenter => _recenter != null ? _recenter.GetComponentInChildren<Text>().text : null;
+
+        /// <summary>Back to the settlement (Home or C, or the button): the framing a load gets.</summary>
+        public void Recenter()
+        {
+            if (_iso != null) _iso.Recenter();
+        }
+
         /// <summary>The room under the left column, down to the bottom margin: the most the inspector may stand.
         /// 0 (no cap) before the canvas has a size.</summary>
         public float InspectorRoom()
@@ -406,6 +417,7 @@ namespace SimWorldHost.UI
             if (Input.GetKeyDown(KeyCode.F9)) _menu.Load();
             if (Input.GetKeyDown(KeyCode.Escape)) Escape();
             if (Input.GetKeyDown(KeyCode.R)) _build.Rotate();
+            if (Input.GetKeyDown(KeyCode.Home) || Input.GetKeyDown(KeyCode.C)) Recenter();
 
             // Show a key's effect now rather than at the next refresh.
             _statusBar.ShowTime(_time.StateLabel);
@@ -595,6 +607,19 @@ namespace SimWorldHost.UI
             _citizen.Build();
             _register.Roster.Bind(ShowCitizen);
             _register.Letters.Bind(JumpTo);
+
+            // Recenter, bottom centre over the map, its keys on its face so the player need not guess them.
+            RectTransform centre = UiStyle.CreateRect("Recenter", canvasGo.transform);
+            centre.anchorMin = centre.anchorMax = new Vector2(0.5f, 0f);
+            centre.pivot = new Vector2(0.5f, 0f);
+            centre.anchoredPosition = new Vector2(0f, Margin);
+            centre.sizeDelta = new Vector2(300f, 28f);
+            _recenter = UiStyle.CreateButton("Button", centre, UiStyle.Thatch, UiStyle.TimberDark, out Text centreLabel);
+            centreLabel.text = "Back to settlement  (Home / C)";
+            centreLabel.fontSize = UiStyle.SmallSize;
+            UiStyle.Stretch((RectTransform)_recenter.transform, 0f);
+            UiLever.Tag(_recenter, Lever.RecenterView);
+            _recenter.onClick.AddListener(Recenter);
 
             // A finished project's notice, top centre under the alerts.
             RectTransform notice = UiStyle.CreateRect("ResearchNotice", canvasGo.transform);

@@ -167,7 +167,7 @@ namespace SimWorldHost
             return pivot;
         }
 
-        /// <summary>Back to the settlement (the Home key): the same framing a load gets.</summary>
+        /// <summary>Back to the settlement (Home, C or the shell's button): the same framing a load gets.</summary>
         public void Recenter()
         {
             _zoomAnchor = null;
@@ -187,7 +187,6 @@ namespace SimWorldHost
         private void LateUpdate()
         {
             AutoFrameOnce();
-            if (Input.GetKeyDown(KeyCode.Home) && !TypingInUi()) Recenter();
             HandleZoom();
             StepZoom(Time.unscaledDeltaTime);
             HandlePan();
@@ -368,13 +367,6 @@ namespace SimWorldHost
             Zoom(scroll, PointerOverUi(), anchor);
         }
 
-        /// <summary>Whether a text field has the keyboard, so Home edits text rather than moving the view.</summary>
-        private static bool TypingInUi()
-        {
-            EventSystem events = EventSystem.current;
-            GameObject selected = events != null ? events.currentSelectedGameObject : null;
-            return selected != null && selected.GetComponent<UnityEngine.UI.InputField>() != null;
-        }
 
         private void HandlePan()
         {

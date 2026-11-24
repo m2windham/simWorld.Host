@@ -52,6 +52,9 @@ namespace SimWorldHost.UI
         /// <summary><see cref="GodCommands.SetDifficulty"/>, asked of the new world once it starts.</summary>
         ChooseNewGameDifficulty,
 
+        /// <summary><see cref="IsoCamera.Recenter"/>: a host camera move.</summary>
+        RecenterView,
+
         /// <summary><see cref="MapCommands.PlaceBlueprint"/>.</summary>
         PlaceBlueprint,
 
@@ -280,6 +283,7 @@ namespace SimWorldHost.UI
                 case Lever.CloseCitizen: return (typeof(CitizenPanel), nameof(CitizenPanel.Close));
                 case Lever.ViewEra: return (typeof(GodViewSnapshot), nameof(GodViewSnapshot.Era));
                 case Lever.JumpToEvent: return (typeof(IsoCamera), nameof(IsoCamera.FocusCell));
+                case Lever.RecenterView: return (typeof(IsoCamera), nameof(IsoCamera.Recenter));
                 case Lever.SetupNewGame: return (typeof(GameMenu), nameof(GameMenu.OpenSetup));
                 case Lever.CancelNewGame: return (typeof(GameMenu), nameof(GameMenu.CancelNewGame));
                 case Lever.ChooseSaveSlot: return (typeof(GameMenu), nameof(GameMenu.ChooseSlot));
