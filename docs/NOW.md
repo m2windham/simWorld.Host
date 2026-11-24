@@ -6,6 +6,48 @@ zero, so do not plan from it. Plan from this file.
 
 _Updated 2026-10-07._
 
+## Playtest fixes, host side (2026-11-23, branch `host/playtest-ui`, core `f8261fd`)
+
+The fresh-eyes playtest's findings, bound to the core's `playtest-view` data. One commit each, `e0f563b`..`5fbd191`.
+
+- **Citizen detail** (`CitizenPanel`): opened from a roster row, an alert's culprit button or a click on a
+  citizen's cell. Activity, job, role, mood with the core's thoughts worst first and stacked ("x2"), break risk
+  against the core's thresholds, health with bleeding and tending, needs, traits, skills. While it is open the
+  register window ends left of it.
+- **Era** (`SettlementStatusBar`): "Toward Sticks and stones 4/8" from `GodViewSnapshot.Era`; clicking it drops the
+  missing gating projects with can-start-now or what each waits on.
+- **Events**: letters are cards (`LetterCard` frame, stripe by kind) with "Jump to" where the core gives a cell
+  (opens the settlement, `IsoCamera.FocusCell`, selects the cell); `EventMarkers` pulses recent events on the map
+  for 45 s; `ResearchNotice` says "Research finished: X" (the core sends no letter for that, see requests).
+- **Map overlays** (`ZoneOverlay`): stockpiles hatched, fields furrowed, edged; rebuilt only when the levers change.
+  The keep list in the inspector judges only goods of the current era (`EraAvailability`, outside the seam doors).
+- **Icons** on stock lines (`Icons/Things/<DefName>`) and alert chips (`Icons/Alerts/<DefName>`).
+- **Speeds 4 and 5**: 1,000 and 3,000 ticks/s (a day a minute, a day in 20 s); keys 4 and 5. Ticks per frame are
+  capped by count and by a 12 ms budget (`TickPacing`), so a slow sim slows the game, not the frame; the label adds
+  "(at N%)" when it falls behind. Headless Editor measured 2,892 ticks/s on a band of 20 (`TickRateProbe`), so
+  speed 5 is at the limit and will run behind on a busy frame.
+- **Corpses**: `Corpse_<race>` draws the race's model lying down (`MapRenderer.LyingMatrix`, shared with downed pawns).
+- **Picking** (`CellPicker`): every map pick (select, build, hover, orders) marches the iso ray through a heightfield
+  (structures 1, trees by growth up to 1.6, built roofs 1.3 while drawn), so a click on a wall top picks the wall.
+- **Camera**: pivot held to the map plus 8 cells, zoom keeps the ground under the cursor, Home recentres.
+- **Alerts**: the strip holds still while the pointer is on it; a click where it just vanished is swallowed, not
+  passed to the map; Escape or a map click closes an explanation.
+- **Game menu**: three save slots (slot 1 is the old file), a fixed-height report naming the slot with the full
+  report (path) on hover (`UiHover`), and "New game" opens a setup box (seed, storyteller, difficulty, Start/Cancel)
+  beside the menu that moves nothing. Keys are ignored while a text field has focus.
+- **Work grid** column names are frozen above the scrolling rows; the research and edict answers retire once what
+  they said stops being true.
+- **`FrameCostProbe`**: `-framecost-citizen` opens the first settler's detail and the era gates and captures both.
+
+Seen: Release player pt1 (`H:/dev/_builds/host-ui/pt1`), batchmode `-framecost-ui -framecost-citizen -framecost-tabs
+letters,work,research,citizens -framecost-tick 120000`, zero exceptions; captures in `H:/dev/_builds/host-ui/pt1_out`; `docs/baseline/2026-11-23_playtest_citizen_era.png` and `_work_grid.png` (taken before the register made room for the citizen panel).
+Not seen (no pointer in a probe run): hover, zoom-to-cursor, alert hold, the setup box. EditMode covers them.
+
+Core requests: a letter or view field for a finished research project; era availability of a defName through a
+view door (the host calls `SimWorld.Research.EraAvailability` directly).
+
+Left: the cell inspector, anchored bottom left, grows up over the left column when tall; named (typed) save slots.
+
 ## REQ 007 consumed, and the quest gate judges the path (2026-11-22, core `bc07a75`)
 
 The core's main tree is at integration `bc07a75`; REQ 007 landed at `97785c7` (`DwellingView`, `OutdoorTemperature`,
