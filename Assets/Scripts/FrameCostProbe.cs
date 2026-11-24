@@ -103,6 +103,9 @@ namespace SimWorldHost
         private const float HouseViewSize = 12f;
         private bool _showCitizen;   // -framecost-citizen: after the ViewSizes, open a settler's detail and the era gates, capture both
         private int _citizenStep = -1; // -1 not started, 0 opened and waiting, 1 done
+        private bool _playtest2;      // -framecost-playtest2: after the citizen, one capture per second-playtest fix (Scenes)
+        private int _sceneStep = -1;  // index into Scenes while running, -1 not started
+        private bool _sceneSet;
         private ProfilerRecorder _setPass, _tris;
         // Unity 6.5 has no single draw-call total: standard, instanced and SRP Batcher draws are separate counters.
         private readonly ProfilerRecorder[] _draws = new ProfilerRecorder[3];
@@ -165,6 +168,8 @@ namespace SimWorldHost
             probe._war = System.Array.IndexOf(args, "-framecost-war") >= 0;
             probe._inspectHouse = System.Array.IndexOf(args, "-framecost-inspect-house") >= 0;
             probe._showCitizen = System.Array.IndexOf(args, "-framecost-citizen") >= 0;
+            probe._playtest2 = System.Array.IndexOf(args, "-framecost-playtest2") >= 0;
+            if (probe._playtest2) probe._withUi = true;
             int dw = System.Array.IndexOf(args, "-framecost-dwelling");
             if (dw >= 0 && dw + 1 < args.Length) probe._dwelling = args[dw + 1];
             int tb = System.Array.IndexOf(args, "-framecost-tabs");
@@ -327,6 +332,11 @@ namespace SimWorldHost
             if (_citizenStep == 0)
             {
                 CitizenStep();
+                return;
+            }
+            if (_sceneStep >= 0)
+            {
+                SceneStep();
                 return;
             }
             if (_tabStep >= 0)
@@ -592,6 +602,198 @@ namespace SimWorldHost
             foreach (string g in shell.StatusBar.ShownGates) _report.AppendLine("- " + g);
         }
 
+        // ---- -framecost-playtest2: one capture per fix of the second playtest ----
+
+        private static readonly string[] Scenes =
+            { "topbar", "inspector", "confirm", "work", "research", "zones", "letters", "corpse", "era", "recenter" };
+
+        private string _killed = "nobody killed";
+        private readonly StringBuilder _inBeds = new StringBuilder();
+
+        private void SceneStep()
+        {
+            if (_frame % TabFrames != 0) return;
+            UI.UiShell shell = FindAnyObjectByType<UI.UiShell>();
+            string scene = Scenes[_sceneStep];
+            if (!_sceneSet)
+            {
+                SetScene(shell, scene);
+                _sceneSet = true;
+                return;
+            }
+            shell.Refresh();
+            if (scene == "work")
+            {
+                // Sideways, as the playtest scrolled it: the cells pass under the names.
+                var rows = (RectTransform)shell.Register.Work.transform.Find("RowsView/Rows");
+                if (rows != null) rows.anchoredPosition = new Vector2(-400f, rows.anchoredPosition.y);
+                shell.Register.Work.FollowScroll();
+            }
+            Capture(Path.Combine(_outDir, $"{_label}_pt2_{scene}.png"));
+            ReportScene(shell, scene);
+            _sceneSet = false;
+            if (++_sceneStep >= Scenes.Length)
+            {
+                _sceneStep = int.MinValue;
+                _frame = 0;
+                NextStep();
+            }
+        }
+
+        private void SetScene(UI.UiShell shell, string scene)
+        {
+            shell.ClearSelection();
+            shell.Menu.CancelAsk();
+            shell.Register.Show(UI.RegisterTab.None);
+            shell.RegisterTabs.ShowOpen();
+            _cam.ViewSize = HouseViewSize;
+            switch (scene)
+            {
+                case "topbar":
+                    // Fastest speed, unpaused: when it falls behind, the label grows "(at N%)".
+                    shell.TimeControls.SetSpeed(4);   // 0-based: the "5" button
+                    if (_harness != null) _harness.Paused = false;
+                    break;
+                case "inspector":
+                    if (_harness != null) _harness.Paused = true;
+                    if (!SelectHouse()) SelectSomeone(shell);
+                    break;
+                case "confirm":
+                    shell.Menu.AskLoad();
+                    break;
+                case "work":
+                    shell.RegisterTabs.Click(UI.RegisterTab.Work);
+                    break;
+                case "research":
+                    shell.RegisterTabs.Click(UI.RegisterTab.Research);
+                    if (!shell.StatusBar.GatesOpen) shell.StatusBar.ToggleGates();
+                    break;
+                case "zones":
+                    if (shell.StatusBar.GatesOpen) shell.StatusBar.ToggleGates();
+                    foreach (ZoneView z in MapViewSnapshot.CaptureLevers().Zones)
+                    {
+                        if (z.Cells.Count == 0) continue;
+                        _cam.Pivot = new Vector3(z.AnyCell.x + 0.5f, 0f, z.AnyCell.z + 0.5f);
+                        break;
+                    }
+                    break;
+                case "letters":
+                    shell.RegisterTabs.Click(UI.RegisterTab.Letters);
+                    break;
+                case "corpse":
+                    KillSomeoneInBed();
+                    shell.RefreshInspector();
+                    break;
+                case "era":
+                    if (_harness != null) _harness.Paused = true;
+                    FinishFrontierEra();
+                    break;
+                case "recenter":
+                    _cam.Pivot = new Vector3(5f, 0f, 5f);
+                    break;
+            }
+        }
+
+        private void ReportScene(UI.UiShell shell, string scene)
+        {
+            _report.AppendLine().Append("Scene ").Append(scene).AppendLine(":");
+            switch (scene)
+            {
+                case "topbar":
+                    _report.AppendLine("- time: " + shell.StatusBar.ShownTime);
+                    break;
+                case "inspector":
+                    _report.AppendLine("- title: '" + shell.Inspector.ShownTitle + "'; body " + shell.Inspector.ShownBodyHeight + " of max " + shell.Inspector.MaxHeight);
+                    break;
+                case "confirm":
+                    _report.AppendLine("- " + shell.Menu.ShownQuestion);
+                    break;
+                case "work":
+                    _report.AppendLine("- pinned names: " + string.Join(", ", shell.Register.Work.ShownPinnedNames));
+                    break;
+                case "research":
+                    foreach (string g in shell.StatusBar.ShownGates) _report.AppendLine("- gate: " + g);
+                    foreach (string r in shell.Register.Research.ShownRows) _report.AppendLine("- panel: " + r);
+                    break;
+                case "letters":
+                    foreach (string r in shell.Register.Letters.ShownRows) _report.AppendLine("- " + r);
+                    break;
+                case "corpse":
+                    _report.AppendLine("- " + _killed);
+                    _report.AppendLine("- in beds before:" + _inBeds);
+                    foreach (UI.InspectorLine line in shell.Inspector.ShownLines) _report.AppendLine("  - " + line.Text);
+                    break;
+                case "era":
+                    _report.AppendLine("- banner: " + shell.EraBanner.ShownTitle + " / " + shell.EraBanner.ShownNext);
+                    break;
+                case "recenter":
+                    _report.AppendLine("- button: " + shell.ShownRecenter);
+                    break;
+            }
+        }
+
+        // No house yet: the cell of the first pawn on the map, which has the most lines to show.
+        private void SelectSomeone(UI.UiShell shell)
+        {
+            foreach (PawnView p in MapViewSnapshot.Capture().Pawns)
+            {
+                _cam.Pivot = new Vector3(p.Position.x + 0.5f, 0f, p.Position.z + 0.5f);
+                UI.UiSelection.SelectedCell = new Vector3Int(p.Position.x, 0, p.Position.z);
+                shell.RefreshInspector();
+                return;
+            }
+        }
+
+        // Probe only: a body in a bed, as the playtest's "Death" letter found one. Someone lying in a bed if anyone
+        // is, else the first settler; the camera on the body.
+        private void KillSomeoneInBed()
+        {
+            SimWorld.Pawns.Pawn pick = null;
+            bool inBed = false;
+            foreach (SimWorld.Map.Map map in SimWorld.Sim.Find.CurrentGame.Maps)
+            {
+                foreach (SimWorld.Pawns.Pawn p in map.mapPawns.AllPawnsSpawned)
+                {
+                    if (p.Dead) continue;
+                    bool bed = SimWorld.AI.RestUtility.CurrentBed(p) != null;
+                    if (bed) _inBeds.Append($" {p.Label} ({p.Position.x},{p.Position.z}){(p.Lying ? " lying" : "")};");
+                    // In a bed, the one farthest back (highest z): the iso camera looks north, so a bed against
+                    // the south wall is behind that wall from here.
+                    bool better = pick == null || (bed && !inBed) || (bed && inBed && p.Position.z > pick.Position.z)
+                        || (!inBed && !bed && SimWorld.Pawns.PawnUtility.IsColonist(p) && !SimWorld.Pawns.PawnUtility.IsColonist(pick));
+                    if (!better) continue;
+                    pick = p;
+                    inBed = bed;
+                }
+            }
+            if (pick == null) return;
+            SimWorld.Map.IntVec3 at = pick.Position;
+            _killed = $"killed {pick.Label} at ({at.x},{at.z}), {(inBed ? "in a bed" : "not in a bed")}";
+            pick.health.Kill(null, null);
+            _cam.Pivot = new Vector3(at.x + 0.5f, 0f, at.z + 0.5f);
+            _cam.ViewSize = 6f;
+            UI.UiSelection.SelectedCell = new Vector3Int(at.x, 0, at.z);
+        }
+
+        // Probe only: finishes the frontier era's gating projects (and what they stand on), so the era is reached
+        // the way research would reach it and the banner shows on the next read.
+        private static void FinishFrontierEra()
+        {
+            SimWorld.God.View.EraOutlook era = SimWorld.God.View.GodViewSnapshot.Capture().Era;
+            if (era == null) return;
+            var todo = new Stack<SimWorld.Research.ResearchProjectDef>();
+            foreach (SimWorld.God.View.EraGateLine g in era.MissingGates)
+                todo.Push(SimWorld.Defs.DefDatabase<SimWorld.Research.ResearchProjectDef>.GetNamed(g.DefName));
+            while (todo.Count > 0)
+            {
+                SimWorld.Research.ResearchProjectDef r = todo.Pop();
+                if (r.IsFinished) continue;
+                if (r.prerequisites != null) foreach (var pre in r.prerequisites) todo.Push(pre);
+                if (r.hiddenPrerequisites != null) foreach (var pre in r.hiddenPrerequisites) todo.Push(pre);
+                SimWorld.Sim.Find.ResearchManager.FinishProject(r);
+            }
+        }
+
         private void NextStep()
         {
             _step++;
@@ -607,6 +809,13 @@ namespace SimWorldHost
                 _frame = 0;
                 if (OpenCitizen()) { _citizenStep = 0; return; }
                 _citizenStep = 1;
+            }
+            if (_playtest2 && _sceneStep == -1)
+            {
+                _frame = 0;
+                _sceneStep = 0;
+                _sceneSet = false;
+                return;
             }
             if (_tabs.Length > 0 && _tabStep < 0)
             {
@@ -630,7 +839,9 @@ namespace SimWorldHost
             _report.AppendLine();
             _report.AppendLine("Doors and beds (any stage) and built roofs, to choose a pivot: " + _placed);
             File.WriteAllText(Path.Combine(_outDir, $"{_label}_frame_cost.md"), _report.ToString());
-            Application.Quit();
+            enabled = false;
+            // -framecost-hold: stay open, so the window can be closed from outside as a player would.
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-framecost-hold") < 0) Application.Quit();
         }
 
         private static string SnowSummary(SnowLayer snow)
