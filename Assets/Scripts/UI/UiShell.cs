@@ -176,6 +176,8 @@ namespace SimWorldHost.UI
             bool settlementOpen = snapshot.FocusedSettlementTile.HasValue;
             if (!settlementOpen && _build.Active) _build.EndMode();
             _build.gameObject.SetActive(settlementOpen);
+            // Only over the map: the register window covers it, and the button would cover the window's last row.
+            _recenter.transform.parent.gameObject.SetActive(settlementOpen && _register.Open == RegisterTab.None);
 
             _time.Render();
             _statusBar.ShowTime(_time.StateLabel);
@@ -378,7 +380,7 @@ namespace SimWorldHost.UI
         private Button _recenter;
 
         /// <summary>The recenter button's label, which carries its keys.</summary>
-        public string ShownRecenter => _recenter != null ? _recenter.GetComponentInChildren<Text>().text : null;
+        public string ShownRecenter => _recenter != null ? _recenter.GetComponentInChildren<Text>(true).text : null;
 
         /// <summary>Back to the settlement (Home or C, or the button): the framing a load gets.</summary>
         public void Recenter()
