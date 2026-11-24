@@ -472,10 +472,9 @@ namespace SimWorldHost.UI
         }
 
         /// <summary>Whether <paramref name="defName"/> belongs to an era the civilization has reached or is
-        /// working through (<see cref="SimWorld.Research.EraAvailability.IsAvailableInCurrentEra(string)"/>).
+        /// working through, asked through the view's door (<see cref="EraView.IsAvailableInCurrentEra(string)"/>).
         /// With no game running there is no era to judge by, so everything is shown.</summary>
-        public static bool InCurrentEra(string defName) =>
-            SimWorld.Sim.Find.CurrentGame == null || SimWorld.Research.EraAvailability.IsAvailableInCurrentEra(defName);
+        public static bool InCurrentEra(string defName) => EraView.IsAvailableInCurrentEra(defName);
 
         /// <summary><paramref name="allowed"/> less what <paramref name="available"/> says the era cannot have
         /// yet. <see cref="ZoneView.Allowed"/> is the filter as the simulation holds it, deliberately unfiltered;
