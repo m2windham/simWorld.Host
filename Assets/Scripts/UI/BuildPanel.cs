@@ -158,12 +158,13 @@ namespace SimWorldHost.UI
             {
                 "WoodLog", "Steel", "Cloth", "Leather_Plain", "WoolAnimal", "BlocksSandstone", "BlocksGranite",
                 "BlocksLimestone", "Plasteel", "Silver", "Gold", "Copper", "Tin", "Jade", "Uranium", "Coal", "Flint", "Salt",
+                "Bronze", "Iron", "CopperOre", "IronOre",
             }),
             ("Stone chunks", new[] { "ChunkSandstone", "ChunkGranite", "ChunkLimestone" }),
             ("Medicine", new[] { "MedicineHerbal", "MedicineIndustrial", "Flake" }),
             ("Gear", new[]
             {
-                "MeleeWeapon_Knife", "MeleeWeapon_Club", "Bow_Short", "Gun_Revolver", "Gun_AssaultRifle",
+                "MeleeWeapon_Knife", "MeleeWeapon_Club", "MeleeWeapon_Spear", "MeleeWeapon_LongSword", "Bow_Short", "Gun_Revolver", "Gun_AssaultRifle",
                 "Apparel_Shirt", "Apparel_Pants", "Apparel_TribalRobe", "Apparel_Parka", "Apparel_FlakVest",
                 "Apparel_SimpleHelmet", "SimpleProstheticLeg",
             }),
