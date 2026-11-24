@@ -44,7 +44,7 @@ namespace SimWorldHost.UI
     /// by defName because the view carries no label.
     ///
     /// <para/>A cell maps to the world as the renderer draws it: cell (x, z) spans world x..x+1, z..z+1 at
-    /// y = 0. <see cref="TryCellAt"/> intersects a ray with that plane.
+    /// y = 0. <see cref="TryCellAt"/> picks against the heights of what stands there (<see cref="CellPicker"/>).
     ///
     /// <para/><b>One lever: Cancel.</b> When a Blueprint covers the cell the panel offers
     /// <see cref="MapCommands.CancelDesignation"/> and shows its reason verbatim. Only for a Blueprint: the
@@ -91,9 +91,14 @@ namespace SimWorldHost.UI
         /// <summary>The direct orders, on screen only while a citizen was picked on the cell.</summary>
         public OrdersPanel Orders => _orders;
 
-        /// <summary>The cell a ray meets on the ground plane, floor of x and z. False when the ray never
-        /// reaches it (parallel, or pointing away). Bounds are the caller's to check.</summary>
-        public static bool TryCellAt(Ray ray, out Vector2Int cell)
+        /// <summary>The cell a ray meets on the open map, against what stands there
+        /// (<see cref="CellPicker.TryCellAt"/>): a click on a wall top, a tree or a roof picks that cell, not
+        /// the ground behind it. False when the ray never comes down. Bounds are the caller's to check.</summary>
+        public static bool TryCellAt(Ray ray, out Vector2Int cell) => CellPicker.TryCellAt(ray, out cell);
+
+        /// <summary>The cell a ray meets on the flat y = 0 ground plane, floor of x and z: where a ray lands
+        /// with nothing standing in its way.</summary>
+        public static bool TryGroundCellAt(Ray ray, out Vector2Int cell)
         {
             var ground = new Plane(Vector3.up, Vector3.zero);
             if (!ground.Raycast(ray, out float distance))

@@ -278,6 +278,7 @@ namespace SimWorldHost.UI
 
             ClearSelection();
             _citizen.Close();
+            CellPicker.Invalidate();
             if (_build.Active) _build.EndMode();
             // Another game's history: the feed starts over from it, and so does what research is finished.
             _register.Chronicle.Reset();
