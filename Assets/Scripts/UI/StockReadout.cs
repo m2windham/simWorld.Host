@@ -21,22 +21,30 @@ namespace SimWorldHost.UI
     ///
     /// <para/>With no settlement in focus, or one that holds nothing, the panel is not on screen at all: an
     /// empty box would say "there is a store and it is empty" about a place that may have no store.
+    ///
+    /// <para/><b>Icons.</b> Each line leads with its item's icon (<c>Icons/Things/&lt;StockLine.DefName&gt;</c>,
+    /// <c>Nutrition</c> for food), so wood and stone are found at a glance; an item with no icon keeps its
+    /// place blank and its label says what it is.
     /// </summary>
     public sealed class StockReadout : MonoBehaviour
     {
         /// <summary>Kinds listed before the rest are summarised in one line.</summary>
         public const int MaxLines = 6;
 
-        private readonly StringBuilder _labels = new StringBuilder(128);
-        private readonly StringBuilder _counts = new StringBuilder(64);
-        private readonly List<string> _shown = new List<string>();
+        public const float IconSize = 24f;
 
-        private Text _labelColumn;
-        private Text _countColumn;
+        private readonly List<string> _shown = new List<string>();
+        private readonly List<string> _shownIcons = new List<string>();
+        private readonly List<Line> _rows = new List<Line>();
+
+        private RectTransform _linesRoot;
         private Text _rest;
 
         /// <summary>The lines on screen, top to bottom, each "label count"; empty when the panel is hidden.</summary>
         public IReadOnlyList<string> ShownLines => _shown;
+
+        /// <summary>For each line on screen, the icon's sprite name, or null where the text stands alone.</summary>
+        public IReadOnlyList<string> ShownIcons => _shownIcons;
 
         /// <summary>The line under the list that accounts for the kinds not listed, or null when all are.</summary>
         public string ShownRest => _rest != null && _rest.gameObject.activeSelf ? _rest.text : null;
@@ -44,7 +52,7 @@ namespace SimWorldHost.UI
         /// <summary>Builds the panel inside this GameObject's rect. Idempotent.</summary>
         public void Build()
         {
-            if (_labelColumn != null) return;
+            if (_linesRoot != null) return;
 
             RectTransform inner = UiStyle.DecoratePanel(gameObject, UiStyle.PanelFill, fitContent: true);
             UiStyle.AddVerticalStack(inner.gameObject, 0f, 0f);
@@ -58,15 +66,9 @@ namespace SimWorldHost.UI
             RectTransform body = UiStyle.CreateRect("Body", inner);
             UiStyle.AddVerticalStack(body.gameObject, UiStyle.Padding, 2f);
 
-            // Two columns of one Text each: names on the left, counts against the right edge.
-            RectTransform columns = UiStyle.CreateRect("Lines", body);
-            UiStyle.AddHorizontalRun(columns.gameObject, 0f, UiStyle.Padding).childAlignment = TextAnchor.UpperLeft;
-            _labelColumn = UiStyle.CreateText("Labels", columns, UiStyle.SmallSize, UiStyle.Ink);
-            _labelColumn.alignment = TextAnchor.UpperLeft;
-            UiStyle.Size(_labelColumn.gameObject, -1f, -1f).flexibleWidth = 1f;
-            _countColumn = UiStyle.CreateText("Counts", columns, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Bold);
-            _countColumn.alignment = TextAnchor.UpperRight;
-            _countColumn.horizontalOverflow = HorizontalWrapMode.Overflow;
+            // One row per line: the icon, the name, the count against the right edge.
+            _linesRoot = UiStyle.CreateRect("Lines", body);
+            UiStyle.AddVerticalStack(_linesRoot.gameObject, 0f, 1f);
 
             _rest = UiStyle.CreateText("Rest", body, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Italic);
         }
@@ -84,16 +86,13 @@ namespace SimWorldHost.UI
             }
             gameObject.SetActive(true);
 
-            _labels.Clear();
-            _counts.Clear();
-            Add("Nutrition", settlement.StoredNutrition.ToString("0.#", CultureInfo.InvariantCulture));
+            _shownIcons.Clear();
+            Add("Nutrition", "Nutrition", settlement.StoredNutrition.ToString("0.#", CultureInfo.InvariantCulture));
 
             IReadOnlyList<StockLine> stock = settlement.Stock;
             int listed = Mathf.Min(MaxLines, stock.Count);
-            for (int i = 0; i < listed; i++) Add(stock[i].Label, stock[i].Count.ToString(CultureInfo.InvariantCulture));
-
-            _labelColumn.text = _labels.ToString();
-            _countColumn.text = _counts.ToString();
+            for (int i = 0; i < listed; i++) Add(stock[i].DefName, stock[i].Label, stock[i].Count.ToString(CultureInfo.InvariantCulture));
+            for (int i = _shown.Count; i < _rows.Count; i++) _rows[i].Root.SetActive(false);
 
             int unlisted = stock.Count - listed;
             _rest.gameObject.SetActive(unlisted > 0);
@@ -105,16 +104,45 @@ namespace SimWorldHost.UI
             }
         }
 
-        private void Add(string label, string count)
+        private void Add(string defName, string label, string count)
         {
-            if (_shown.Count > 0)
-            {
-                _labels.Append('\n');
-                _counts.Append('\n');
-            }
-            _labels.Append(label);
-            _counts.Append(count);
+            int i = _shown.Count;
+            if (i >= _rows.Count) _rows.Add(CreateRow());
+            Line row = _rows[i];
+            row.Root.SetActive(true);
+            Sprite icon = UiArt.Icon(UiArt.Things, defName);
+            row.Icon.sprite = icon;
+            // A clear well where there is no icon, so the names still line up.
+            row.Icon.color = icon != null ? Color.white : Color.clear;
+            row.Label.text = label;
+            row.Count.text = count;
             _shown.Add(label + " " + count);
+            _shownIcons.Add(icon != null ? icon.name : null);
+        }
+
+        private Line CreateRow()
+        {
+            RectTransform root = UiStyle.CreateRect("Line", _linesRoot);
+            UiStyle.AddHorizontalRun(root.gameObject, 0f, UiStyle.Spacing);
+            var line = new Line { Root = root.gameObject };
+            line.Icon = UiStyle.CreateRect("Icon", root).gameObject.AddComponent<Image>();
+            line.Icon.raycastTarget = false;
+            line.Icon.preserveAspect = true;
+            UiStyle.Size(line.Icon.gameObject, IconSize, IconSize);
+            line.Label = UiStyle.CreateText("Label", root, UiStyle.SmallSize, UiStyle.Ink);
+            UiStyle.Size(line.Label.gameObject, -1f, IconSize).flexibleWidth = 1f;
+            line.Count = UiStyle.CreateText("Count", root, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Bold);
+            line.Count.alignment = TextAnchor.MiddleRight;
+            line.Count.horizontalOverflow = HorizontalWrapMode.Overflow;
+            return line;
+        }
+
+        private sealed class Line
+        {
+            public GameObject Root;
+            public Image Icon;
+            public Text Label;
+            public Text Count;
         }
     }
 }

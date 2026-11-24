@@ -13,16 +13,22 @@ namespace SimWorldHost.UI
     /// order, which is highest priority first. Critical alerts are roof-tile red, high ones copper, the rest
     /// thatch. The label is the core's; a click opens its explanation, verbatim, under the strip, and a
     /// second click closes it. Chips that do not fit are counted in a last "+N more" chip. With no alert up
-    /// the strip is not on screen at all.
+    /// the strip is not on screen at all. Each chip leads with its alert's icon
+    /// (<c>Icons/Alerts/&lt;AlertView.DefName&gt;</c>) where there is one; the label alone where not.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class AlertsStrip : MonoBehaviour
     {
         public const float Height = 30f;
         private const float ChipWidth = 170f;
+        private const float ChipIcon = 24f;
 
         private readonly List<Chip> _chips = new List<Chip>();
         private readonly List<string> _shown = new List<string>();
+        private readonly List<string> _shownIcons = new List<string>();
+
+        /// <summary>For each chip on screen, its icon's sprite name or null for a text-only chip.</summary>
+        public IReadOnlyList<string> ShownIcons => _shownIcons;
         private readonly List<AlertView> _current = new List<AlertView>();
         private RectTransform _run;
         private GameObject _morePanel;
@@ -121,6 +127,7 @@ namespace SimWorldHost.UI
             _current.Clear();
             _current.AddRange(ForSettlement(alerts, tile));
             _shown.Clear();
+            _shownIcons.Clear();
 
             gameObject.SetActive(_current.Count > 0);
             float width = ((RectTransform)transform).rect.width;
@@ -140,7 +147,13 @@ namespace SimWorldHost.UI
                 (Color fill, Color ink) = Colours(alert.Priority);
                 chip.Fill.color = fill;
                 chip.Label.color = ink;
+                Sprite icon = UiArt.Icon(UiArt.Alerts, alert.DefName);
+                chip.Icon.sprite = icon;
+                chip.Icon.gameObject.SetActive(icon != null);
+                // The label makes room for the icon only when there is one.
+                ((RectTransform)chip.Label.transform).offsetMin = new Vector2(icon != null ? ChipIcon + 6f : 0f, 0f);
                 _shown.Add(alert.Label);
+                _shownIcons.Add(icon != null ? icon.name : null);
                 if (alert.DefName == _expanded)
                 {
                     expandedStillUp = true;
@@ -168,6 +181,15 @@ namespace SimWorldHost.UI
             chip.Label.fontSize = UiStyle.SmallSize;
             chip.Label.verticalOverflow = VerticalWrapMode.Truncate;
             UiStyle.Size(button.gameObject, ChipWidth, Height);
+            RectTransform icon = UiStyle.CreateRect("Icon", chip.Label.transform.parent);
+            icon.anchorMin = icon.anchorMax = new Vector2(0f, 0.5f);
+            icon.pivot = new Vector2(0f, 0.5f);
+            icon.anchoredPosition = new Vector2(4f, 0f);
+            icon.sizeDelta = new Vector2(ChipIcon, ChipIcon);
+            chip.Icon = icon.gameObject.AddComponent<Image>();
+            chip.Icon.raycastTarget = false;
+            chip.Icon.preserveAspect = true;
+            icon.gameObject.SetActive(false);
             UiLever.Tag(button, Lever.ViewAlerts);
             button.onClick.AddListener(() => Toggle(chip.DefName));
             return chip;
@@ -241,6 +263,7 @@ namespace SimWorldHost.UI
         {
             public GameObject Root;
             public Image Fill;
+            public Image Icon;
             public Text Label;
             public string DefName;
         }
