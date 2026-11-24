@@ -137,8 +137,19 @@ namespace SimWorldHost.UI
             _feedback = _feedbackRow.GetComponent<Text>();
             _feedbackRow.SetActive(false);
 
+            // The column names stay put while the citizens scroll under them: a clipped strip of their own
+            // above the scrolling rows, slid sideways with the rows (FollowScroll) so each name keeps its column.
+            RectTransform headerView = UiStyle.CreateRect("ColumnsView", transform);
+            headerView.gameObject.AddComponent<RectMask2D>();
+            UiStyle.Size(headerView.gameObject, -1f, HeaderHeight).flexibleWidth = 1f;
+            _headerRow = Row("Columns", headerView);
+            _headerRow.anchorMin = _headerRow.anchorMax = new Vector2(0f, 1f);
+            _headerRow.pivot = new Vector2(0f, 1f);
+            _headerRow.gameObject.AddComponent<ContentSizeFitter>().horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
+            _headerRow.sizeDelta = new Vector2(0f, HeaderHeight);
+            _headerRow.anchoredPosition = new Vector2(UiStyle.Padding, 0f);
+
             _grid = UiScroll.Create(transform, horizontal: true, padding: UiStyle.Padding, spacing: 1f);
-            _headerRow = Row("Columns", _grid);
             Text corner = UiStyle.CreateText("Corner", _headerRow, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Bold);
             corner.text = "Citizen";
             corner.alignment = TextAnchor.LowerLeft;
@@ -149,6 +160,22 @@ namespace SimWorldHost.UI
             UiStyle.AddVerticalStack(bottom.gameObject, UiStyle.Padding, 0f);
             _barred = UiStyle.CreateText("Lines", bottom, UiStyle.SmallSize, UiStyle.RefusalInk);
         }
+
+        /// <summary>Whether the column names are outside the scrolling rows, so they stay on screen.</summary>
+        public bool HeadersFrozen => _headerRow != null && _grid != null && !_headerRow.IsChildOf(_grid);
+
+        /// <summary>Where the column names sit sideways: the rows' own scroll, plus the rows' padding.</summary>
+        public float HeaderOffset => _headerRow != null ? _headerRow.anchoredPosition.x : 0f;
+
+        /// <summary>Slides the column names with the rows' sideways scroll. Every frame; no allocation.</summary>
+        public void FollowScroll()
+        {
+            if (_headerRow == null) return;
+            float x = UiStyle.Padding + _grid.anchoredPosition.x;
+            if (!Mathf.Approximately(_headerRow.anchoredPosition.x, x)) _headerRow.anchoredPosition = new Vector2(x, 0f);
+        }
+
+        private void LateUpdate() => FollowScroll();
 
         private static RectTransform Row(string name, Transform parent)
         {

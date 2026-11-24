@@ -134,6 +134,9 @@ namespace SimWorldHost.UI
         {
             Build();
             _shown.Clear();
+            // The answer to the last Study stands while that study does; once it is finished or replaced it was
+            // the stale focus line the playtest found.
+            if (_feedbackRow.activeSelf && _answerProject != research.CurrentProjectDefName) _feedbackRow.SetActive(false);
 
             _current.text = CurrentText(research);
             List<ResearchProjectOption> ordered = Ordered(research.Projects);
@@ -203,12 +206,16 @@ namespace SimWorldHost.UI
             return row;
         }
 
+        private string _answerProject;
+
         private void Show(GodCommandResult result)
         {
             _feedbackRow.SetActive(true);
             _feedback.text = result.Reason;
             _feedback.color = result.Outcome == GodCommandOutcome.Done ? UiStyle.Ink : UiStyle.RefusalInk;
-            Render(GodViewSnapshot.Capture().Research);
+            ResearchOverview after = GodViewSnapshot.Capture().Research;
+            _answerProject = after.CurrentProjectDefName;
+            Render(after);
         }
 
         /// <summary>Clicks Study on <paramref name="defName"/>, as a player would. False when that project has

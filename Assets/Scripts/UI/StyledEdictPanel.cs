@@ -222,6 +222,12 @@ namespace SimWorldHost.UI
         public void Render(IReadOnlyList<EdictOption> edicts)
         {
             Build();
+            // Last command's answer, only while it is still so ("issued" under an edict that has lapsed was stale).
+            if (_feedbackRow.activeSelf && !AnswerStillTrue(_answerFor, _answerState, edicts))
+            {
+                _feedbackRow.SetActive(false);
+                _answerFor = null;
+            }
 
             while (_rows.Count < edicts.Count) _rows.Add(CreateRow(_list));
 
@@ -325,6 +331,20 @@ namespace SimWorldHost.UI
             return row;
         }
 
+        // The edict the shown answer is about, and its state just after: the answer stands while that holds.
+        private string _answerFor;
+        private EdictAvailability _answerState;
+
+        /// <summary>Whether an answer about edict <paramref name="defName"/>, given when it stood at
+        /// <paramref name="then"/>, still describes it: not once it has expired, been rescinded or become
+        /// issuable since. An edict gone from the list makes it stale too.</summary>
+        public static bool AnswerStillTrue(string defName, EdictAvailability then, IReadOnlyList<EdictOption> edicts)
+        {
+            if (defName == null) return true;
+            foreach (EdictOption e in edicts) if (e.DefName == defName) return e.Availability == then;
+            return false;
+        }
+
         private void OnClicked(Row row)
         {
             GodCommandResult result;
@@ -337,6 +357,8 @@ namespace SimWorldHost.UI
 
             ShowResult(result);
             GodViewSnapshot after = GodViewSnapshot.Capture();
+            _answerFor = row.DefName;
+            foreach (EdictOption e in after.Edicts) if (e.DefName == row.DefName) _answerState = e.Availability;
             ShowSlots(after.EdictSlotsUsed, after.EdictSlotLimit);
             Render(after.Edicts);
         }
