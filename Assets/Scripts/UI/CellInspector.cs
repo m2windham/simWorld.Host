@@ -402,11 +402,31 @@ namespace SimWorldHost.UI
             if (areas.Count > 0) into.Add(new InspectorLine("Areas", string.Join(", ", areas), nameof(SettlementLevers.Home)));
         }
 
+        /// <summary>Whether <paramref name="defName"/> belongs to an era the civilization has reached or is
+        /// working through (<see cref="SimWorld.Research.EraAvailability.IsAvailableInCurrentEra(string)"/>).
+        /// With no game running there is no era to judge by, so everything is shown.</summary>
+        public static bool InCurrentEra(string defName) =>
+            SimWorld.Sim.Find.CurrentGame == null || SimWorld.Research.EraAvailability.IsAvailableInCurrentEra(defName);
+
+        /// <summary><paramref name="allowed"/> less what <paramref name="available"/> says the era cannot have
+        /// yet. <see cref="ZoneView.Allowed"/> is the filter as the simulation holds it, deliberately unfiltered;
+        /// a Stone Age granary that "keeps" bronze and beer reads as a promise the era cannot keep.</summary>
+        public static List<DefOption> InEra(IReadOnlyList<DefOption> allowed, System.Func<string, bool> available)
+        {
+            var kept = new List<DefOption>(allowed.Count);
+            foreach (DefOption d in allowed) if (available(d.DefName)) kept.Add(d);
+            return kept;
+        }
+
         /// <summary>What a stockpile keeps, in the build panel's goods groups: a group named whole when every
         /// one of its goods is allowed, "some" of it when only part is, then anything outside the groups by label.
-        /// "Nothing" when the filter allows nothing.</summary>
-        public static string KeepsText(IReadOnlyList<DefOption> allowed)
+        /// "Nothing" when the filter allows nothing. Only goods of the current era count, in the filter and in
+        /// the groups (<see cref="InCurrentEra"/>).</summary>
+        public static string KeepsText(IReadOnlyList<DefOption> allowed) => KeepsText(allowed, InCurrentEra);
+
+        public static string KeepsText(IReadOnlyList<DefOption> allowed, System.Func<string, bool> available)
         {
+            allowed = InEra(allowed, available);
             if (allowed.Count == 0) return "Nothing";
             var names = new HashSet<string>();
             foreach (DefOption d in allowed) names.Add(d.DefName);
@@ -416,12 +436,15 @@ namespace SimWorldHost.UI
             foreach ((string group, string[] defNames) in BuildPanel.GoodsGroups)
             {
                 int kept = 0;
+                int inEra = 0;
                 foreach (string d in defNames)
                 {
                     grouped.Add(d);
+                    if (!available(d)) continue;
+                    inEra++;
                     if (names.Contains(d)) kept++;
                 }
-                if (kept == defNames.Length) parts.Add(group);
+                if (inEra > 0 && kept == inEra) parts.Add(group);
                 else if (kept > 0) parts.Add("some " + group.ToLowerInvariant());
             }
             foreach (DefOption d in allowed)
