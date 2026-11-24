@@ -6,6 +6,34 @@ zero, so do not plan from it. Plan from this file.
 
 _Updated 2026-10-07._
 
+## Third round, host side (2026-11-24, branch `host/playtest-ui`, core `669781d`)
+
+One commit per item, EditMode in `PlaytestThreeTests`, seen in windowed Release players `pt3` and `pt3b`
+(`-framecost-playtest2 -framecost-tick 120000`; captures in `H:/dev/_builds/host-ui/pt3_out`, `pt3b_out`;
+`docs/baseline/2026-11-24_round3_*.png`: the cutaway, the mountain shade, the new world).
+
+- **Orders** (`OrdersPanel`): the buttons shown are the core's `LeverCatalogue.OrderableJobsFor(citizen)`; with none,
+  the status says "<name> cannot take orders now". Seen: an adult offered the core's list. Not seen: a baby (none
+  was born by tick 120000 in either run); the core's own tests cover the baby case.
+- **"open on tile 608"** was `SimHarness.Status`, shown by the game menu: now "<Settlement> is founded and open." (the
+  tile stays in the log line only).
+- **Same settlement every new game**: the setup box opened with the running seed (`simworld-host`), so Start made
+  the same world. It now offers a fresh seed; type one to replay a world. Seen: Blackland, then Hartgate
+  (`world-457226`), Zones counts reset to 0 stockpiles, 0 fields.
+- **Wall cutaway** (`MapRenderer.CutsAway`): with a cell selected and ViewSize 24 or less, `Wall*` instances up to 3
+  cells in front of it toward the camera and within 2 cells of the line of sight draw at 15% height, in the frame's
+  instance copy only (no rebuild, no allocation). Seen: the body on the corner bed at (81,88), hidden in round 2.
+- **Black patch** east of the river: open soil under a thick natural (mountain) roof, which the roof overlay shaded
+  at 0.13 grey and 0.88 alpha. Now 0.22 at 0.6 (thin rock roof 0.30 at 0.4). Seen in `pt3b`: the probe's
+  screen points there read `Soil, roof RoofRockThick`; the patch is now a grey shade with the ground showing.
+- **Seen in the player**: the save-overwrite question ("Overwrite Slot 1? It holds a world saved today 01:07..."),
+  recenter (the method Home, C and the button call, from a far pivot back to the settlement; keys themselves not
+  pressed), the new-game Zones reset.
+- **Quit hang**: `pt3`'s `Application.Quit` hung again (2 of 6 probe quits so far; the title bar's X 2 of 2 fine),
+  again before the `QuitCrashWorkaround` result line. That class now logs before it looks for the window and before
+  `DestroyWindow`, so the next hang's log says which side it stopped on. `pt3b` quit cleanly with all three
+  lines. Next hang: read which line is last, then take a dump of the process.
+
 ## Second playtest, host side (2026-11-24, branch `host/playtest-ui`, core `f8261fd`)
 
 The second playtest's eleven host findings, one commit each (`b871764`..`68520a4`), EditMode in
