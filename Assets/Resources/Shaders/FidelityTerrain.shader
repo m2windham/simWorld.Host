@@ -54,6 +54,13 @@ Shader "SimWorld/FidelityTerrain"
         TEXTURE2D(_NoiseTex);
         SAMPLER(sampler_NoiseTex);
 
+        // Ground splotches (GroundSplotch.cs): globals, not material properties, so MapRenderer's material
+        // needs no change and the SRP Batcher's UnityPerMaterial is untouched. Unset, the strength is 0 and the
+        // ground is drawn exactly as before.
+        TEXTURE2D(_SimGroundSplotch);
+        SAMPLER(sampler_SimGroundSplotch);
+        half _SimGroundSplotchStrength;
+
         // Value noise in [0,1] from the baked tiling texture (MapRenderer.BuildNoiseTexture, 32 lattice cells
         // across): one unit of p is one lattice cell. Computed here it cost ~30 hashes a pixel, 0.6-1.1 ms.
         // .r .g .a are single octaves with different seeds, .b three octaves (the patch noise).
@@ -155,6 +162,21 @@ Shader "SimWorld/FidelityTerrain"
                     float grit = Noise(xz * 14.0).r;
                     half detail = lerp((grit - 0.5) * 0.14, (blades - 0.5) * 0.20, veg) * land;
                     albedo *= 1.0 + detail * _Detail;
+                }
+
+                // Splotches that break up the cell grid: grass clumps and dry patches on vegetated ground,
+                // pebbles and damp patches on bare ground, wind ripples where bare ground is bright (sand).
+                // One sample every 8 cells, and a breakup mask from a rotated 13.7-cell sample, so the repeat
+                // never lines up. Value only, like the noise above, so the palette still reads.
+                if (_SimGroundSplotchStrength > 0.001)
+                {
+                    half4 s = SAMPLE_TEXTURE2D(_SimGroundSplotch, sampler_SimGroundSplotch, xz * 0.125);
+                    float2 r = float2(xz.x * 0.6 - xz.y * 0.8, xz.x * 0.8 + xz.y * 0.6) * (1.0 / 13.7);
+                    half breakup = SAMPLE_TEXTURE2D(_SimGroundSplotch, sampler_SimGroundSplotch, r).a;
+                    half sandy = saturate((dot(cell.rgb, half3(0.2126, 0.7152, 0.0722)) - 0.45) * 8.0);
+                    half bare = lerp(s.g, s.b, sandy);
+                    half v = lerp(bare, s.r, veg) - 0.5;
+                    albedo *= 1.0 + v * _SimGroundSplotchStrength * saturate(0.35 + breakup * 1.3) * land;
                 }
 
                 // Shoreline: a pale band of wet sand on the land side of the seam, deeper water further out.
