@@ -20,7 +20,7 @@ namespace SimWorldHost.UI
     public sealed class ZoneOverlay : MonoBehaviour
     {
         public const float Height = 0.035f;
-        public const float EdgeWidth = 0.14f;
+        public const float EdgeWidth = 0.2f;
         public const float PollSeconds = 1f;
 
         /// <summary>World units per repeat of the hatch and furrow textures.</summary>
@@ -229,10 +229,10 @@ namespace SimWorldHost.UI
             }
             Color stock = DefColors.TryPalette("blueprint", out Color s) ? s : new Color(0.35f, 0.56f, 0.71f);
             Color field = DefColors.TryPalette("leaf_dry", out Color f) ? f : new Color(0.62f, 0.60f, 0.30f);
-            _stockMat = Make(unlit, "Zone_Hatch", stock, 0.55f, 3001);
-            _fieldMat = Make(unlit, "Field_Furrows", field, 0.55f, 3001);
-            _stockEdgeMat = Make(unlit, "Zone_Edge", stock, 0.9f, 3002);
-            _fieldEdgeMat = Make(unlit, "Zone_Edge", field, 0.9f, 3002);
+            _stockMat = Make(unlit, "Zone_Hatch", stock, 0.9f, 3001);   // playtest 2: 0.55 read as faint
+            _fieldMat = Make(unlit, "Field_Furrows", field, 0.9f, 3001);
+            _stockEdgeMat = Make(unlit, "Zone_Edge", stock, 1f, 3002);
+            _fieldEdgeMat = Make(unlit, "Zone_Edge", field, 1f, 3002);
             return true;
         }
 
