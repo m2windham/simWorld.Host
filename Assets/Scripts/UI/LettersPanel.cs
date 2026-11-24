@@ -102,6 +102,25 @@ namespace SimWorldHost.UI
         }
 
         /// <summary>The stripe colour for a letter kind: its palette swatch, or the panel's own fallbacks.</summary>
+        /// <summary>
+        /// What "Jump to" shows, said on the card where it is not the obvious: for a threat or a visitor, the
+        /// place is where they arrived, and they will have moved since (the view carries the event's place,
+        /// not its pawns). Null where the place is the event itself (a quake, a death).
+        /// </summary>
+        public static string JumpNote(string letterDefName)
+        {
+            switch (letterDefName)
+            {
+                case "ThreatBig":
+                case "ThreatSmall":
+                case "NeutralEvent":
+                case "PositiveEvent":
+                    return "Jump to shows where they arrived; they may have moved since.";
+                default:
+                    return null;
+            }
+        }
+
         public static Color StripeColour(string letterDefName, bool isChoice)
         {
             string swatch = StripeSwatch(letterDefName);
@@ -153,7 +172,8 @@ namespace SimWorldHost.UI
             row.LetterID = letter.LetterID;
             row.Label.text = letter.Label;
             row.When.text = WhenText(letter.ArrivalTick);
-            row.Text.text = letter.Text;
+            string note = CanJump(letter.Location) ? JumpNote(letter.DefName) : null;
+            row.Text.text = note == null ? letter.Text : letter.Text + "\n" + note;
             row.Stripe.color = StripeColour(letter.DefName, letter.IsChoice);
             Sprite icon = UiArt.Icon(UiArt.Letters, letter.DefName);
             row.Icon.sprite = icon;
