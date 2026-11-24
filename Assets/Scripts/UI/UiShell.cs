@@ -67,6 +67,8 @@ namespace SimWorldHost.UI
         private RegisterWindow _register;
         private AlertsStrip _alerts;
         private CitizenPanel _citizen;
+        private ResearchNotice _notice;
+        private IsoCamera _iso;
         private GameObject _rightColumn;
         private Camera _camera;
         private float _nextRefresh;
@@ -86,6 +88,7 @@ namespace SimWorldHost.UI
         public RegisterWindow Register => _register;
         public AlertsStrip Alerts => _alerts;
         public CitizenPanel Citizen => _citizen;
+        public ResearchNotice Notice => _notice;
 
         /// <summary>How old the inspector's values may get while a cell stays selected.</summary>
         public float InspectorRefreshSeconds => _inspectorRefreshSeconds;
@@ -97,8 +100,8 @@ namespace SimWorldHost.UI
             Build();
             Bind(FindAnyObjectByType<SimHarness>());
 
-            IsoCamera iso = FindAnyObjectByType<IsoCamera>();
-            _camera = iso != null ? iso.GetComponent<Camera>() : null;
+            _iso = FindAnyObjectByType<IsoCamera>();
+            _camera = _iso != null ? _iso.GetComponent<Camera>() : null;
 
             EnsureEventSystem();
             Refresh();
@@ -189,6 +192,34 @@ namespace SimWorldHost.UI
             _tabs.ShowLetterCount(snapshot.ContentLoaded ? snapshot.Letters.Count : 0);
             _register.Render(snapshot);
             if (_citizen.CitizenId.HasValue) _citizen.Render();
+            _notice.Render(snapshot.ContentLoaded ? snapshot.Research : null, Time.unscaledTime);
+        }
+
+        /// <summary>
+        /// A letter's "Jump to": opens the settlement it happened on if another is open
+        /// (<see cref="GodCommands.OpenSettlement"/>), pans the camera to its cell and selects it, so the
+        /// inspector says what stands there now. False when there is no cell or the settlement cannot be opened.
+        /// </summary>
+        public bool JumpTo(EventLocationView where)
+        {
+            if (where == null || !where.Cell.HasValue) return false;
+            GodViewSnapshot god = GodViewSnapshot.Capture();
+            if (where.Tile >= 0 && god.FocusedSettlementTile != where.Tile)
+            {
+                if (GodCommands.OpenSettlement(where.Tile).Outcome != GodCommandOutcome.Done) return false;
+            }
+            int x = where.Cell.Value.x;
+            int z = where.Cell.Value.z;
+            if (_iso != null) _iso.FocusCell(x, z);
+
+            MapViewSnapshot map = MapViewSnapshot.Capture();
+            FollowMap(map.SessionId);
+            if (map.HasMap && x >= 0 && z >= 0 && x < map.SizeX && z < map.SizeZ)
+            {
+                UiSelection.SelectedCell = new Vector3Int(x, 0, z);
+                RenderInspector(map);
+            }
+            return true;
         }
 
         /// <summary>Opens the detail of the citizen with thing id <paramref name="thingId"/>.</summary>
@@ -248,8 +279,9 @@ namespace SimWorldHost.UI
             ClearSelection();
             _citizen.Close();
             if (_build.Active) _build.EndMode();
-            // Another game's history: the feed starts over from it.
+            // Another game's history: the feed starts over from it, and so does what research is finished.
             _register.Chronicle.Reset();
+            _notice.Forget();
         }
 
         /// <summary>Selects the cell <paramref name="ray"/> meets on the focused map, or clears the selection
@@ -504,6 +536,16 @@ namespace SimWorldHost.UI
             _citizen = citizen.gameObject.AddComponent<CitizenPanel>();
             _citizen.Build();
             _register.Roster.Bind(ShowCitizen);
+            _register.Letters.Bind(JumpTo);
+
+            // A finished project's notice, top centre under the alerts.
+            RectTransform notice = UiStyle.CreateRect("ResearchNotice", canvasGo.transform);
+            notice.anchorMin = notice.anchorMax = new Vector2(0.5f, 1f);
+            notice.pivot = new Vector2(0.5f, 1f);
+            notice.anchoredPosition = new Vector2(0f, -3f * Margin - SettlementStatusBar.Height - AlertsStrip.Height);
+            notice.sizeDelta = new Vector2(ResearchNotice.Width, 0f);
+            _notice = notice.gameObject.AddComponent<ResearchNotice>();
+            _notice.Build();
             _alerts.Bind(ShowCitizen);
         }
 

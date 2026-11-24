@@ -14,6 +14,12 @@ namespace SimWorldHost.UI
     /// asks a question has no Dismiss, because the core refuses to drop a decision unmade, and offers its
     /// choices instead (<see cref="GodCommands.ResolveLetterChoice"/>, labels from
     /// <see cref="GodViewSnapshot.PendingLetters"/>). The core's answer to either is shown verbatim.
+    ///
+    /// <para/><b>Cards.</b> Each letter is drawn on the 2D lane's <c>LetterCard</c>, with its kind's stripe
+    /// (<see cref="StripeSwatch"/>) and icon (<c>Icons/Letters/&lt;LetterDef&gt;</c>) in the card's well. A
+    /// letter that happened somewhere (<see cref="LetterView.Location"/> with a cell) has "Jump to", which
+    /// pans the camera there, opening that settlement first if another is open. Without the art the card is
+    /// a flat plaster row with a thin stripe, as before.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class LettersPanel : MonoBehaviour
@@ -21,6 +27,13 @@ namespace SimWorldHost.UI
         private const float ButtonHeight = 26f;
         private const float DismissWidth = 92f;
         private const float StripeWidth = 4f;
+        private const float JumpWidth = 84f;
+
+        // The card's icon well and text start, in reference pixels from its top left (docs/2d-asset-audit §5).
+        private const float SlotX = 9f;
+        private const float SlotY = 5f;
+        private const float SlotSize = 28f;
+        private const float TextStart = 41f;
 
         private readonly List<Row> _rows = new List<Row>();
         private readonly List<string> _shown = new List<string>();
@@ -28,6 +41,10 @@ namespace SimWorldHost.UI
         private GameObject _feedbackRow;
         private Text _feedback;
         private Text _empty;
+        private System.Func<EventLocationView, bool> _jump;
+
+        /// <summary>What "Jump to" does: the shell opens the place and pans the camera to it.</summary>
+        public void Bind(System.Func<EventLocationView, bool> jump) => _jump = jump;
 
         /// <summary>Rows as drawn: "label | when | controls", controls "Dismiss" or the choice labels.</summary>
         public IReadOnlyList<string> ShownRows => _shown;
@@ -64,6 +81,37 @@ namespace SimWorldHost.UI
             foreach (PendingLetterView p in pending) if (p.LetterID == letterID) return p.Choices;
             return System.Array.Empty<PendingLetterChoiceView>();
         }
+
+        /// <summary>The palette swatch of a letter kind's stripe (docs/2d-asset-audit §5), or null for a kind
+        /// with none, which keeps the thatch stripe.</summary>
+        public static string StripeSwatch(string letterDefName)
+        {
+            switch (letterDefName)
+            {
+                case "ThreatBig":
+                case "ThreatSmall": return "roof_tile";
+                case "NegativeEvent": return "copper";
+                case "NeutralEvent": return "daub";
+                case "PositiveEvent": return "leaf";
+                case "Death": return "timber_dark";
+                case "EraReached": return "thatch";
+                case "AcceptQuest": return "blueprint";
+                case "EndlessAgeOpened": return "tunic";
+                default: return null;
+            }
+        }
+
+        /// <summary>The stripe colour for a letter kind: its palette swatch, or the panel's own fallbacks.</summary>
+        public static Color StripeColour(string letterDefName, bool isChoice)
+        {
+            string swatch = StripeSwatch(letterDefName);
+            if (swatch != null && DefColors.TryPalette(swatch, out Color c)) return c;
+            if (letterDefName == "ThreatBig" || letterDefName == "ThreatSmall") return UiStyle.RoofTile;
+            return isChoice ? UiStyle.Copper : UiStyle.Thatch;
+        }
+
+        /// <summary>Whether a letter can be jumped to: it names a cell somewhere.</summary>
+        public static bool CanJump(EventLocationView where) => where != null && where.Cell.HasValue;
 
         // ---- the screen ----
 
@@ -106,10 +154,17 @@ namespace SimWorldHost.UI
             row.Label.text = letter.Label;
             row.When.text = WhenText(letter.ArrivalTick);
             row.Text.text = letter.Text;
-            row.Stripe.color = letter.IsChoice ? UiStyle.Copper : UiStyle.Thatch;
+            row.Stripe.color = StripeColour(letter.DefName, letter.IsChoice);
+            Sprite icon = UiArt.Icon(UiArt.Letters, letter.DefName);
+            row.Icon.sprite = icon;
+            row.Icon.gameObject.SetActive(icon != null);
 
+            row.Location = letter.Location;
+            bool jump = CanJump(letter.Location);
+            row.Jump.gameObject.SetActive(jump);
             row.Dismiss.gameObject.SetActive(!letter.IsChoice);
-            string controls = letter.IsChoice ? "" : "Dismiss";
+            string controls = jump ? "Jump to" : "";
+            if (!letter.IsChoice) controls += (controls.Length > 0 ? ", " : "") + "Dismiss";
 
             int count = letter.IsChoice ? choices.Count : 0;
             while (row.Choices.Count < count) row.Choices.Add(CreateChoice(row));
@@ -130,16 +185,48 @@ namespace SimWorldHost.UI
         {
             var row = new Row();
             RectTransform root = UiStyle.CreateRect("Letter", _list);
-            UiStyle.AddVerticalStack(root.gameObject, 0f, 2f);
+            VerticalLayoutGroup stack = UiStyle.AddVerticalStack(root.gameObject, 0f, 2f);
             row.Root = root.gameObject;
+
+            // The card: the frame under everything, its kind stripe over it, the icon in the well.
+            Sprite card = UiArt.Frame("LetterCard");
+            Sprite stripeArt = UiArt.Frame("LetterCard_Stripe");
+            Image back = UiStyle.AddFill(root.gameObject, card != null ? Color.white : UiStyle.PanelFill);
+            back.raycastTarget = false;
+            RectTransform stripe = UiStyle.CreateRect("Stripe", root);
+            stripe.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            row.Stripe = UiStyle.AddFill(stripe.gameObject, UiStyle.Thatch);
+            row.Stripe.raycastTarget = false;
+            if (card != null && stripeArt != null)
+            {
+                back.sprite = card;
+                back.type = Image.Type.Sliced;
+                row.Stripe.sprite = stripeArt;
+                row.Stripe.type = Image.Type.Sliced;
+                UiStyle.Stretch(stripe, 0f);
+            }
+            else
+            {
+                stripe.anchorMin = Vector2.zero;
+                stripe.anchorMax = new Vector2(0f, 1f);
+                stripe.pivot = new Vector2(0f, 0.5f);
+                stripe.sizeDelta = new Vector2(StripeWidth, 0f);
+                stripe.anchoredPosition = Vector2.zero;
+            }
+            RectTransform slot = UiStyle.CreateRect("Icon", root);
+            slot.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            slot.anchorMin = slot.anchorMax = new Vector2(0f, 1f);
+            slot.pivot = new Vector2(0f, 1f);
+            slot.anchoredPosition = new Vector2(SlotX, -SlotY);
+            slot.sizeDelta = new Vector2(SlotSize, SlotSize);
+            row.Icon = slot.gameObject.AddComponent<Image>();
+            row.Icon.raycastTarget = false;
+            row.Icon.preserveAspect = true;
+            int pad = Mathf.RoundToInt(UiStyle.Padding);
+            stack.padding = new RectOffset(Mathf.RoundToInt(TextStart), pad, Mathf.RoundToInt(SlotY), pad);
 
             RectTransform top = UiStyle.CreateRect("Top", root);
             UiStyle.AddHorizontalRun(top.gameObject, 0f, UiStyle.Padding);
-
-            RectTransform stripe = UiStyle.CreateRect("Stripe", top);
-            row.Stripe = UiStyle.AddFill(stripe.gameObject, UiStyle.Thatch);
-            row.Stripe.raycastTarget = false;
-            UiStyle.Size(stripe.gameObject, StripeWidth, ButtonHeight);
 
             row.Label = UiStyle.CreateText("Label", top, UiStyle.BodySize, UiStyle.Ink, FontStyle.Bold);
             UiStyle.Size(row.Label.gameObject, -1f, -1f).flexibleWidth = 1f;
@@ -152,6 +239,14 @@ namespace SimWorldHost.UI
             UiStyle.Size(row.Dismiss.gameObject, DismissWidth, ButtonHeight);
             UiLever.Tag(row.Dismiss, Lever.DismissLetter);
             row.Dismiss.onClick.AddListener(() => Show(GodCommands.DismissLetter(row.LetterID)));
+
+            row.Jump = UiStyle.CreateButton("JumpTo", top, UiStyle.Thatch, UiStyle.TimberDark, out Text jump);
+            jump.text = "Jump to";
+            jump.fontSize = UiStyle.SmallSize;
+            UiStyle.Size(row.Jump.gameObject, JumpWidth, ButtonHeight);
+            UiLever.Tag(row.Jump, Lever.JumpToEvent);
+            row.Jump.onClick.AddListener(() => _jump?.Invoke(row.Location));
+            row.Jump.transform.SetSiblingIndex(row.Dismiss.transform.GetSiblingIndex());
 
             row.Text = UiStyle.CreateText("Text", root, UiStyle.SmallSize, UiStyle.Ink);
 
@@ -197,10 +292,27 @@ namespace SimWorldHost.UI
             return false;
         }
 
+        /// <summary>Clicks "Jump to" on the letter <paramref name="letterID"/>, as a player would. False when
+        /// that letter has none on screen or the jump went nowhere.</summary>
+        public bool ClickJump(string letterID)
+        {
+            foreach (Row row in _rows)
+            {
+                if (row.Root.activeSelf && row.LetterID == letterID && row.Jump.gameObject.activeSelf)
+                {
+                    return _jump != null && _jump(row.Location);
+                }
+            }
+            return false;
+        }
+
         private sealed class Row
         {
             public GameObject Root;
             public Image Stripe;
+            public Image Icon;
+            public Button Jump;
+            public EventLocationView Location;
             public Text Label;
             public Text When;
             public Text Text;

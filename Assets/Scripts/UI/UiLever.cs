@@ -166,6 +166,11 @@ namespace SimWorldHost.UI
 
         /// <summary><see cref="GodViewSnapshot.Era"/>: the era readout opens the missing gates.</summary>
         ViewEra,
+
+        /// <summary><see cref="IsoCamera.FocusCell"/>: a letter's "Jump to" pans the camera to where it
+        /// happened (opening that settlement first through <see cref="GodCommands.OpenSettlement"/>). Host
+        /// camera, not simulation state.</summary>
+        JumpToEvent,
     }
 
     /// <summary>
@@ -255,6 +260,7 @@ namespace SimWorldHost.UI
                 case Lever.ViewCitizen: return (typeof(GodViewSnapshot), nameof(GodViewSnapshot.Citizen));
                 case Lever.CloseCitizen: return (typeof(CitizenPanel), nameof(CitizenPanel.Close));
                 case Lever.ViewEra: return (typeof(GodViewSnapshot), nameof(GodViewSnapshot.Era));
+                case Lever.JumpToEvent: return (typeof(IsoCamera), nameof(IsoCamera.FocusCell));
                 default: throw new ArgumentOutOfRangeException(nameof(lever), lever, "No seam call for this lever.");
             }
         }

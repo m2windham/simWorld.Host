@@ -156,6 +156,19 @@ namespace SimWorldHost
             Apply();
         }
 
+        /// <summary>ViewSize a jump to an event zooms in to, when the view is wider: close enough to see what
+        /// happened, wide enough to see around it.</summary>
+        public const float FocusViewSize = 18f;
+
+        /// <summary>Centres on cell (<paramref name="x"/>, <paramref name="z"/>) and eases in to
+        /// <see cref="FocusViewSize"/> if the view is wider. A host camera move, nothing more.</summary>
+        public void FocusCell(int x, int z)
+        {
+            _pivot = new Vector3(x + 0.5f, 0f, z + 0.5f);
+            if (_targetViewSize > FocusViewSize) _targetViewSize = Mathf.Clamp(FocusViewSize, _minViewSize, _maxViewSize);
+            Apply();
+        }
+
         /// <summary>Centre on a map of this size and zoom out far enough to hold all of it.</summary>
         public void Frame(int sizeX, int sizeZ)
         {
