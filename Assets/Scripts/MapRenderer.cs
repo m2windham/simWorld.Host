@@ -919,6 +919,80 @@ namespace SimWorldHost
             int cells = sizeX * sizeZ;
             if (_massGrid == null || _massGrid.Length != cells) _massGrid = new int[cells];
             else System.Array.Clear(_massGrid, 0, cells);
+            if (_restGrid == null || _restGrid.Length != cells) _restGrid = new float[cells];
+            else System.Array.Clear(_restGrid, 0, cells);
+        }
+
+        /// <summary>How high above the ground a body lying on each cell rests: the bed (or other low
+        /// furniture) it lies on, else 0. Without it a body in a bed lay on the floor inside the bed's model and
+        /// was not seen at all. Written per chunk in <see cref="EmitChunk"/>.</summary>
+        private float[] _restGrid;
+
+        /// <summary>A lying body on low furniture rests this share of the way up its model: the mattress, not
+        /// the posts or the headboard that stand above it.</summary>
+        public const float RestShareOfTop = 0.6f;
+
+        /// <summary>Furniture whose model stands taller than this is not lain on (walls, doors, trees).</summary>
+        public const float RestMaxTop = 0.8f;
+
+        /// <summary>What a body lying on a piece of furniture of model height <paramref name="top"/> rests on;
+        /// 0 for anything too tall to be lain on.</summary>
+        public static float RestHeightFor(float top) => top > 0f && top <= RestMaxTop ? top * RestShareOfTop : 0f;
+
+        /// <summary>The rest height on cell (<paramref name="x"/>, <paramref name="z"/>); 0 off the map.</summary>
+        public float RestAt(int x, int z)
+        {
+            if (_restGrid == null || x < 0 || z < 0 || x >= _sizeX || z >= _sizeZ) return 0f;
+            return _restGrid[z * _sizeX + x];
+        }
+
+        private void WriteRestGrid(MapViewChunk chunk)
+        {
+            if (_restGrid == null) return;
+            for (int z = chunk.MinZ; z < chunk.MinZ + chunk.Height && z < _sizeZ; z++)
+                for (int x = chunk.MinX; x < chunk.MinX + chunk.Width && x < _sizeX; x++)
+                    _restGrid[z * _sizeX + x] = 0f;
+
+            IReadOnlyList<ThingView> things = chunk.Things;
+            for (int i = 0; i < things.Count; i++)
+            {
+                ThingView t = things[i];
+                if (t.Category != ThingCategory.Building) continue;
+                string key = BatchKeyFor(t.DefName, t.ThingId);
+                if (!_prefabByBatchKey.ContainsKey(key)) continue;
+                float rest = RestHeightFor(ModelTopFor(key));
+                if (rest <= 0f) continue;
+                int sx = Mathf.Max(1, t.OccupiedSize.x), sz = Mathf.Max(1, t.OccupiedSize.z);
+                for (int z = t.OccupiedMin.z; z < t.OccupiedMin.z + sz; z++)
+                    for (int x = t.OccupiedMin.x; x < t.OccupiedMin.x + sx; x++)
+                        if (x >= 0 && z >= 0 && x < _sizeX && z < _sizeZ && rest > _restGrid[z * _sizeX + x]) _restGrid[z * _sizeX + x] = rest;
+            }
+        }
+
+        private readonly Dictionary<string, float> _modelTopByBatchKey = new Dictionary<string, float>();
+
+        /// <summary>How tall a model stands, in cells: the top of its mesh's box through its child transform.</summary>
+        private float ModelTopFor(string batchKey)
+        {
+            float top;
+            if (_modelTopByBatchKey.TryGetValue(batchKey, out top)) return top;
+            Mesh mesh = MeshFor(batchKey);
+            top = 0f;
+            if (mesh != null)
+            {
+                Bounds box = mesh.bounds;
+                Matrix4x4 model = ModelMatrixFor(batchKey);
+                for (int corner = 0; corner < 8; corner++)
+                {
+                    Vector3 p = model.MultiplyPoint3x4(new Vector3(
+                        (corner & 1) != 0 ? box.max.x : box.min.x,
+                        (corner & 2) != 0 ? box.max.y : box.min.y,
+                        (corner & 4) != 0 ? box.max.z : box.min.z));
+                    if (p.y > top) top = p.y;
+                }
+            }
+            _modelTopByBatchKey[batchKey] = top;
+            return top;
         }
 
         /// <summary>
@@ -1062,6 +1136,7 @@ namespace SimWorldHost
 
         private void EmitChunk(MapViewChunk chunk)
         {
+            WriteRestGrid(chunk);
             // Replace this chunk's contribution wholesale. A multi-cell thing is emitted once, in the chunk
             // that owns its Position, even where OccupiedSize spills into the neighbour — so rebuilding the
             // neighbour alone can never clear geometry this chunk placed.
@@ -1104,7 +1179,8 @@ namespace SimWorldHost
                 if (race != null)
                 {
                     string raceKey = ModelKeyFor(race, t.ThingId);
-                    var cell = new Vector3(t.Position.x + 0.5f, 0f, t.Position.z + 0.5f);
+                    // On the bed it lies in, if any, not on the floor inside the bed.
+                    var cell = new Vector3(t.Position.x + 0.5f, RestAt(t.Position.x, t.Position.z), t.Position.z + 0.5f);
                     float size = _raceBodySize.TryGetValue(race, out float known) ? known : 1f;
                     string corpseKey = raceKey ?? BatchKeyFor(t.DefName, t.ThingId);
                     List<Matrix4x4> bodies;
@@ -1120,7 +1196,7 @@ namespace SimWorldHost
                     else
                     {
                         // No art for the race: a low, long box lying on its cell, never a standing cube.
-                        cell.y = 0.12f * size;
+                        cell.y += 0.12f * size;
                         bodies.Add(Matrix4x4.TRS(cell, Quaternion.Euler(0f, CorpseYaw(t.ThingId), 0f), new Vector3(0.4f * size, 0.24f * size, 0.9f * size)));
                     }
                     continue;
@@ -1362,7 +1438,7 @@ namespace SimWorldHost
 
                 if (d.Lying)
                 {
-                    pos.y = r;
+                    pos.y = r + RestAt(Mathf.FloorToInt(d.To.x), Mathf.FloorToInt(d.To.z));
                     list.Add(Matrix4x4.TRS(pos, Quaternion.Euler(90f, 0f, 0f), new Vector3(r * 2f, half, r * 2f)));
                 }
                 else
@@ -1394,6 +1470,7 @@ namespace SimWorldHost
             Matrix4x4 model = ModelMatrixFor(d.ModelKey);
             if (d.Lying)
             {
+                pos.y = RestAt(Mathf.FloorToInt(d.To.x), Mathf.FloorToInt(d.To.z));
                 list.Add(LyingMatrix(pos, d.Yaw, s, ModelBackFor(d.ModelKey), model));
             }
             else
@@ -1403,7 +1480,8 @@ namespace SimWorldHost
         }
 
         /// <summary>
-        /// A body lying on its back on cell centre <paramref name="cellCentre"/>: tipped about the feet onto
+        /// A body lying on its back on cell centre <paramref name="cellCentre"/> (its y the height of what it
+        /// lies on, 0 for the ground): tipped about the feet onto
         /// its back, slid back half a body so it still covers its cell, lifted by <paramref name="back"/> (the
         /// model's depth behind its origin) so it does not sink. Shared by downed pawns and corpses.
         /// </summary>
@@ -1411,7 +1489,7 @@ namespace SimWorldHost
         {
             Quaternion yaw = Quaternion.Euler(0f, yawDegrees, 0f);
             Vector3 pos = cellCentre - yaw * new Vector3(0f, 0f, 0.5f * size);
-            pos.y = back * size;
+            pos.y = cellCentre.y + back * size;
             return Matrix4x4.TRS(pos, yaw * Quaternion.Euler(90f, 0f, 0f), Vector3.one * size) * model;
         }
 
