@@ -5,6 +5,7 @@ using SimWorld.Map.View;
 using SimWorld.Sim;
 using SimWorld.Work;
 using SimWorldHost.UI;
+using UnityEngine;
 
 namespace SimWorldHost.Tests
 {
@@ -171,6 +172,23 @@ namespace SimWorldHost.Tests
             int? found = UiShell.CitizenOn(map, citizen.Position.x, citizen.Position.z);
             Assert.IsTrue(found.HasValue && ids.Contains(found.Value));
             Assert.IsNull(UiShell.CitizenOn(map, -5, -5), "Nobody stands off the map.");
+        }
+
+        [Test]
+        public void WhileACitizenIsOpenTheRegisterEndsLeftOfThem()
+        {
+            UiShell shell = _world.StartedShell(out int tile);
+            shell.RegisterTabs.Click(RegisterTab.Work);
+            var register = (RectTransform)shell.Register.transform;
+            float wide = register.offsetMax.x;
+
+            shell.ShowCitizen(GodViewSnapshot.CitizensOf(tile).Citizens[0].ThingId);
+            shell.MakeRoomForCitizen();
+            Assert.LessOrEqual(register.offsetMax.x, -CitizenPanel.Width, "The grid is not under the citizen.");
+
+            shell.Citizen.Close();
+            shell.MakeRoomForCitizen();
+            Assert.AreEqual(wide, register.offsetMax.x, 1e-3f, "Closed: the register has the width back.");
         }
     }
 }

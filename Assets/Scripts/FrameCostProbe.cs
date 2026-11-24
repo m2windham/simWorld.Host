@@ -101,6 +101,8 @@ namespace SimWorldHost
         private int _houseStep = -1; // -1 not started, 0 selected and waiting, 1 done
         private bool _houseCaptured;
         private const float HouseViewSize = 12f;
+        private bool _showCitizen;   // -framecost-citizen: after the ViewSizes, open a settler's detail and the era gates, capture both
+        private int _citizenStep = -1; // -1 not started, 0 opened and waiting, 1 done
         private ProfilerRecorder _setPass, _tris;
         // Unity 6.5 has no single draw-call total: standard, instanced and SRP Batcher draws are separate counters.
         private readonly ProfilerRecorder[] _draws = new ProfilerRecorder[3];
@@ -162,6 +164,7 @@ namespace SimWorldHost
             probe._caravan = System.Array.IndexOf(args, "-framecost-caravan") >= 0;
             probe._war = System.Array.IndexOf(args, "-framecost-war") >= 0;
             probe._inspectHouse = System.Array.IndexOf(args, "-framecost-inspect-house") >= 0;
+            probe._showCitizen = System.Array.IndexOf(args, "-framecost-citizen") >= 0;
             int dw = System.Array.IndexOf(args, "-framecost-dwelling");
             if (dw >= 0 && dw + 1 < args.Length) probe._dwelling = args[dw + 1];
             int tb = System.Array.IndexOf(args, "-framecost-tabs");
@@ -319,6 +322,11 @@ namespace SimWorldHost
             if (_houseStep == 0)
             {
                 HouseStep();
+                return;
+            }
+            if (_citizenStep == 0)
+            {
+                CitizenStep();
                 return;
             }
             if (_tabStep >= 0)
@@ -542,6 +550,48 @@ namespace SimWorldHost
             _houseCaptured = true;
         }
 
+        // After the ViewSizes: the camera on the first settler, their detail open as a click on them would, and
+        // the era gates dropped down, captured TabFrames later with the panel's lines in the report.
+        private bool OpenCitizen()
+        {
+            UI.UiShell shell = FindAnyObjectByType<UI.UiShell>();
+            int? tile = SimWorld.God.View.GodViewSnapshot.Capture().FocusedSettlementTile;
+            if (shell == null || !tile.HasValue) return false;
+            SimWorld.God.View.SettlementRoster roster = SimWorld.God.View.GodViewSnapshot.CitizensOf(tile.Value);
+            if (roster == null || roster.Citizens.Count == 0) return false;
+            int id = roster.Citizens[0].ThingId;
+            foreach (PawnView p in MapViewSnapshot.Capture().Pawns)
+            {
+                if (p.ThingId != id) continue;
+                _cam.Pivot = new Vector3(p.Position.x + 0.5f, 0f, p.Position.z + 0.5f);
+                UI.UiSelection.SelectedCell = new Vector3Int(p.Position.x, 0, p.Position.z);
+            }
+            _cam.ViewSize = HouseViewSize;
+            shell.ShowCitizen(id);
+            if (!shell.StatusBar.GatesOpen) shell.StatusBar.ToggleGates();
+            return true;
+        }
+
+        private void CitizenStep()
+        {
+            if (_frame % TabFrames != 0) return;
+            if (_citizenStep == 0 && _frame > TabFrames)
+            {
+                _citizenStep = 1;
+                _frame = 0;
+                FindAnyObjectByType<UI.UiShell>().StatusBar.ToggleGates();
+                NextStep();
+                return;
+            }
+            UI.UiShell shell = FindAnyObjectByType<UI.UiShell>();
+            shell.Refresh();
+            Capture(Path.Combine(_outDir, $"{_label}_citizen.png"));
+            _report.AppendLine().AppendLine("Citizen: " + shell.Citizen.ShownTitle);
+            foreach (UI.DetailLine line in shell.Citizen.ShownLines) _report.AppendLine("- " + line);
+            _report.AppendLine().AppendLine("Era: " + shell.StatusBar.ShownEra);
+            foreach (string g in shell.StatusBar.ShownGates) _report.AppendLine("- " + g);
+        }
+
         private void NextStep()
         {
             _step++;
@@ -551,6 +601,12 @@ namespace SimWorldHost
                 _frame = 0;
                 if (SelectHouse()) { _houseStep = 0; return; }
                 _houseStep = 1;
+            }
+            if (_showCitizen && _citizenStep < 0)
+            {
+                _frame = 0;
+                if (OpenCitizen()) { _citizenStep = 0; return; }
+                _citizenStep = 1;
             }
             if (_tabs.Length > 0 && _tabStep < 0)
             {

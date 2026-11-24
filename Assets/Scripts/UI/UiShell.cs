@@ -111,6 +111,7 @@ namespace SimWorldHost.UI
         {
             HandleKeys();
             _alerts.TrackPointer(Input.mousePosition);
+            MakeRoomForCitizen();
             TrackHover();
             HandleMapClick();
             Tick(Time.unscaledTime);
@@ -246,6 +247,21 @@ namespace SimWorldHost.UI
         /// <summary>A register tab changed the window: it takes the right column's room while open (build mode
         /// is left, as its panel goes with that column), and its screen is drawn now rather than at the next
         /// refresh.</summary>
+        private bool _roomForCitizen;
+
+        /// <summary>
+        /// The citizen detail stands down the right edge; while it is open the register window ends left of it,
+        /// so it never covers the grid or the list the player is reading. Cheap: acts only when it changes.
+        /// </summary>
+        public void MakeRoomForCitizen()
+        {
+            bool open = _citizen.CitizenId.HasValue && _citizen.gameObject.activeSelf;
+            if (open == _roomForCitizen) return;
+            _roomForCitizen = open;
+            var rect = (RectTransform)_register.transform;
+            rect.offsetMax = new Vector2(open ? -2f * Margin - CitizenPanel.Width : -Margin, rect.offsetMax.y);
+        }
+
         private void RegisterChanged()
         {
             bool open = _register.Open != RegisterTab.None;
