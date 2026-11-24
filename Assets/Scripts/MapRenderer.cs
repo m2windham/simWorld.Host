@@ -192,6 +192,44 @@ namespace SimWorldHost
 
         // ---- motion (AGENTS.md section 3): plants sway in their own material, water glints in one overlay ----
         private readonly HashSet<string> _plantKeys = new HashSet<string>();
+
+        // ---- wall cutaway: walls between the camera and the selected cell drawn low ----
+
+        /// <summary>Batch keys drawn from a wall def (<c>Wall*</c>), the only things the cutaway lowers.</summary>
+        private readonly HashSet<string> _wallKeys = new HashSet<string>();
+
+        /// <summary>How far in front of the selected cell, toward the camera, walls are cut (cells along the view).</summary>
+        public const float CutawayDepth = 3f;
+
+        /// <summary>How far to either side of the line from the camera to the selected cell walls are cut.</summary>
+        public const float CutawayHalfWidth = 2f;
+
+        /// <summary>A cut wall keeps this share of its height: a stub that still shows where the wall runs.</summary>
+        public const float CutawayHeight = 0.15f;
+
+        /// <summary>No cutaway beyond this zoom: there a room is a few pixels and its roof is drawn anyway.</summary>
+        public const float CutawayMaxViewSize = 24f;
+
+        private static readonly Matrix4x4 CutawaySquash = Matrix4x4.Scale(new Vector3(1f, CutawayHeight, 1f));
+
+        /// <summary>
+        /// Whether a wall standing at <paramref name="wall"/> (its position, y ignored) is between the iso camera
+        /// and the centre of <paramref name="focus"/>, the selected cell: in front of it by up to
+        /// <see cref="CutawayDepth"/> along the view, and within <see cref="CutawayHalfWidth"/> of the line of
+        /// sight. The camera looks along +x+z (<see cref="IsoCamera.Yaw"/> 45), so a wall on the cell's south or
+        /// west side, which hid a body on a bed against it at the 30° pitch, is cut; one behind it is not.
+        /// </summary>
+        public static bool CutsAway(Vector3 wall, Vector2Int focus)
+        {
+            float dx = focus.x + 0.5f - wall.x, dz = focus.y + 0.5f - wall.z;
+            const float inv = 0.70710678f;
+            float along = (dx + dz) * inv;
+            float side = (dx - dz) * inv;
+            return along > 0f && along <= CutawayDepth && side >= -CutawayHalfWidth && side <= CutawayHalfWidth;
+        }
+
+        private bool _cutting;
+        private Vector2Int _cutFocus;
         private Material _swayMat;
         private readonly Dictionary<Material, Material> _fidelitySwayByMaterial = new Dictionary<Material, Material>();
         private Texture2D _waterTex;
@@ -1212,6 +1250,7 @@ namespace SimWorldHost
                 int quarterTurns = isMass ? t.Rotation.AsInt + MassTurn(t.ThingId) : t.Rotation.AsInt;
                 string key = BatchKeyFor(family, t.ThingId);
                 if (t.Category == ThingCategory.Plant) _plantKeys.Add(key);
+                else if (t.Category == ThingCategory.Building && t.DefName.StartsWith("Wall", System.StringComparison.Ordinal)) _wallKeys.Add(key);
                 List<Matrix4x4> list;
                 if (!batches.TryGetValue(key, out list))
                 {
@@ -1590,6 +1629,10 @@ namespace SimWorldHost
                 }
             }
 
+            Vector3Int? selected = SimWorldHost.UI.UiSelection.SelectedCell;
+            _cutting = selected.HasValue && viewSize <= CutawayMaxViewSize;
+            if (_cutting) _cutFocus = new Vector2Int(selected.Value.x, selected.Value.z);
+
             if (_drawThings)
             {
                 MergeVisibleThingBatches(cam);
@@ -1763,10 +1806,19 @@ namespace SimWorldHost
                     lightProbeUsage = LightProbeUsage.Off,
                 };
 
+                bool cut = _cutting && _wallKeys.Contains(kv.Key);
                 for (int start = 0; start < list.Count; start += MaxInstancesPerBatch)
                 {
                     int n = Mathf.Min(MaxInstancesPerBatch, list.Count - start);
                     list.CopyTo(start, Scratch, 0, n);
+                    if (cut)
+                    {
+                        // Squashed about the ground (walls stand on y 0), only in the copy drawn this frame.
+                        for (int i = 0; i < n; i++)
+                        {
+                            if (CutsAway(Scratch[i].GetColumn(3), _cutFocus)) Scratch[i] = CutawaySquash * Scratch[i];
+                        }
+                    }
                     Graphics.RenderMeshInstanced(rp, mesh, 0, Scratch, n);
                 }
             }
