@@ -302,6 +302,7 @@ namespace SimWorldHost.UI
             _register.Chronicle.Reset();
             _notice.Forget();
             _eraBanner.Forget();
+            _build.Forget();
         }
 
         /// <summary>Selects the cell <paramref name="ray"/> meets on the focused map, or clears the selection

@@ -553,6 +553,15 @@ namespace SimWorldHost.UI
 
         private void Publish() => UiSelection.Pending = (_hover, _rot, _defName);
 
+        /// <summary>Another game or map: the last command's answer and the counts belonged to the old one.</summary>
+        public void Forget()
+        {
+            if (_feedback == null) return;
+            _feedback.gameObject.SetActive(false);
+            LeverReads.Invalidate();
+            Render();
+        }
+
         private void Render()
         {
             if (_mode == null) return;
