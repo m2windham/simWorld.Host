@@ -261,6 +261,7 @@ Varyings LitPassVertex(Attributes input)
 #if defined(UNITY_INSTANCING_ENABLED)
 UNITY_INSTANCING_BUFFER_START(SimWorldPawn)
     UNITY_DEFINE_INSTANCED_PROP(float4, _TunicTint)
+    UNITY_DEFINE_INSTANCED_PROP(float4, _StuffTint)
 UNITY_INSTANCING_BUFFER_END(SimWorldPawn)
 
 void ApplyTunicTint(inout half3 albedo)
@@ -274,6 +275,19 @@ void ApplyTunicTint(inout half3 albedo)
     #endif
     half3 d = albedo - swatch;
     if (tint.a > 0.5 && dot(d, d) < 0.002) albedo = colour;
+}
+
+// SimWorld: the stuff a wall or door is built of, per instance (MapRenderer.StuffTintFor, graphics plan E2).
+// Applied after the vertex colour, so the model's painted shading survives: the surface keeps its own
+// brightness and takes the stuff's hue. RGB arrives linear and already divided by the luminance of the
+// model's own material (the plank swatch), so a wall of plank-bright stone comes out the stone's swatch;
+// A blends it in. Alpha 0 (unset: every draw but a stuff-built wall's or door's) leaves the albedo alone.
+void ApplyStuffTint(inout half3 albedo)
+{
+    float4 tint = UNITY_ACCESS_INSTANCED_PROP(SimWorldPawn, _StuffTint);
+    if (tint.a <= 0.0) return;
+    half luminance = dot(albedo, half3(0.2126, 0.7152, 0.0722));
+    albedo = lerp(albedo, (half3)tint.rgb * luminance, (half)tint.a);
 }
 #endif
 
@@ -307,6 +321,9 @@ void LitPassFragment(
 #if defined(_VERTEX_COLOR)
     surfaceData.albedo *= input.color.rgb;          // SimWorld: painted gradient, baked shading
     surfaceData.occlusion *= input.color.a;         // SimWorld: baked AO, indirect light only
+#endif
+#if defined(UNITY_INSTANCING_ENABLED)
+    ApplyStuffTint(surfaceData.albedo);
 #endif
 
 #ifdef LOD_FADE_CROSSFADE

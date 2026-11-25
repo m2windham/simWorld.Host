@@ -293,6 +293,23 @@ namespace SimWorldHost
         private static readonly Vector4[] TintScratch = new Vector4[MaxInstancesPerBatch];
         private static readonly int TunicTintId = Shader.PropertyToID("_TunicTint");
         private MaterialPropertyBlock _tintBlock;
+
+        // ---- stuff: what a wall or door is built of (graphics plan E2) ----
+        // Per chunk and merged, parallel to the batch lists of the same key, one tint per matrix; only keys a
+        // stuff-built thing drew in carry one (a key with none draws as it always did).
+        private readonly Dictionary<int, Dictionary<string, List<Vector4>>> _chunkStuffTints =
+            new Dictionary<int, Dictionary<string, List<Vector4>>>();
+        private readonly Dictionary<string, List<Vector4>> _thingStuffTints = new Dictionary<string, List<Vector4>>();
+        private static readonly int StuffTintId = Shader.PropertyToID("_StuffTint");
+        private MaterialPropertyBlock _stuffBlock;
+
+        // ---- fire (graphics plan X1): flames per chunk, merged for the chunks on screen ----
+        private readonly Dictionary<int, List<Vector3>> _chunkFires = new Dictionary<int, List<Vector3>>();
+        private readonly List<Vector3> _fires = new List<Vector3>();
+        private readonly Matrix4x4[] _flameScratch = new Matrix4x4[MaxInstancesPerBatch];
+        private Mesh _flameMesh;
+        private Material _flameOuterMat;
+        private Material _flameInnerMat;
         private readonly List<int> _retired = new List<int>();
         // One list and one unlit material per PawnMark (index 0, None, stays empty): four draws at most.
         private readonly List<Matrix4x4>[] _markBatches =
@@ -376,6 +393,7 @@ namespace SimWorldHost
             _groundQuad = BuildUnitQuadDoubleSided();
             _capsule = BuiltinMesh(PrimitiveType.Capsule);
             _markMesh = BuiltinMesh(PrimitiveType.Cube);
+            _flameMesh = BuildFlameMesh();
         }
 
         private void Update()
@@ -455,6 +473,10 @@ namespace SimWorldHost
             _sizeX = 0;
             _sizeZ = 0;
             _chunkBatches.Clear();
+            _chunkStuffTints.Clear();
+            _thingStuffTints.Clear();
+            _chunkFires.Clear();
+            _fires.Clear();
             _chunkBounds.Clear();
             _chunkSignatures.Clear();
             _chunkViews.Clear();
@@ -1223,6 +1245,26 @@ namespace SimWorldHost
             {
                 foreach (KeyValuePair<string, List<Matrix4x4>> kv in batches) kv.Value.Clear();
             }
+            Dictionary<string, List<Vector4>> stuffTints;
+            if (!_chunkStuffTints.TryGetValue(chunk.Index, out stuffTints))
+            {
+                stuffTints = new Dictionary<string, List<Vector4>>();
+                _chunkStuffTints[chunk.Index] = stuffTints;
+            }
+            else
+            {
+                foreach (KeyValuePair<string, List<Vector4>> kv in stuffTints) kv.Value.Clear();
+            }
+            List<Vector3> fires;
+            if (!_chunkFires.TryGetValue(chunk.Index, out fires))
+            {
+                fires = new List<Vector3>();
+                _chunkFires[chunk.Index] = fires;
+            }
+            else
+            {
+                fires.Clear();
+            }
 
             Bounds cull = ChunkBounds(chunk.MinX, chunk.MinZ, chunk.Width, chunk.Height);
 
@@ -1230,6 +1272,12 @@ namespace SimWorldHost
             for (int i = 0; i < things.Count; i++)
             {
                 ThingView t = things[i];
+                // A fire is the one ethereal thing drawn: flames on its cell (DrawFires), never a cube.
+                if (t.DefName == FireDefName)
+                {
+                    fires.Add(new Vector3(t.Position.x + 0.5f, 0f, t.Position.z + 0.5f));
+                    continue;
+                }
                 if (t.Category == ThingCategory.Mote || t.Category == ThingCategory.Ethereal) continue;
 
                 // Filth is a mark on the ground, never a thing standing on it: by the seam's own category,
@@ -1283,6 +1331,11 @@ namespace SimWorldHost
                 bool isMass = false;
                 string family = sx > 1f || sz > 1f ? t.DefName : FamilyFor(t.DefName, t.Position.x, t.Position.z, out isMass);
                 int quarterTurns = isMass ? t.Rotation.AsInt + MassTurn(t.ThingId) : t.Rotation.AsInt;
+                // A wall of stone blocks wears the stone wall's own model; any other stuff-built wall or door
+                // keeps its model and takes the stuff's colour (StuffTintFor).
+                string stuffArt = StuffModelFor(family, t.StuffDefName);
+                if (stuffArt != null && VisualRegistry.Resolve(stuffArt, t.ThingId) != null) family = stuffArt;
+                else stuffArt = null;
                 string key = BatchKeyFor(family, t.ThingId);
                 if (t.Category == ThingCategory.Plant) _plantKeys.Add(key);
                 else if (t.Category == ThingCategory.Building && t.DefName.StartsWith("Wall", System.StringComparison.Ordinal)) _wallKeys.Add(key);
@@ -1291,6 +1344,20 @@ namespace SimWorldHost
                 {
                     list = new List<Matrix4x4>();
                     batches[key] = list;
+                }
+                // The tint goes in before the matrix, at the matrix's index; a key that has carried a tint
+                // keeps one per matrix (zero for none) so the two lists stay parallel.
+                Vector4 stuffTint = stuffArt == null && IsStuffBuilt(t.DefName) ? StuffTintFor(t.StuffDefName) : Vector4.zero;
+                List<Vector4> tints;
+                if (stuffTint.w > 0f && !stuffTints.TryGetValue(key, out tints))
+                {
+                    tints = new List<Vector4>();
+                    stuffTints[key] = tints;
+                }
+                if (stuffTints.TryGetValue(key, out tints))
+                {
+                    while (tints.Count < list.Count) tints.Add(Vector4.zero);
+                    tints.Add(stuffTint);
                 }
 
                 // A thing is emitted by the chunk holding its Position, so a footprint that spills into the
@@ -1394,6 +1461,8 @@ namespace SimWorldHost
         private void MergeVisibleThingBatches(Camera cam)
         {
             foreach (KeyValuePair<string, List<Matrix4x4>> kv in _thingBatches) kv.Value.Clear();
+            foreach (KeyValuePair<string, List<Vector4>> kv in _thingStuffTints) kv.Value.Clear();
+            _fires.Clear();
 
             // No camera (a test, a scene mid-load) is not a reason to draw nothing; skip the culling instead.
             if (cam != null) GeometryUtility.CalculateFrustumPlanes(cam, _frustum);
@@ -1404,6 +1473,8 @@ namespace SimWorldHost
                 if (cam != null && !GeometryUtility.TestPlanesAABB(_frustum, _chunkBounds[chunk.Key])) continue;
                 _visibleChunks++;
 
+                Dictionary<string, List<Vector4>> chunkTints;
+                _chunkStuffTints.TryGetValue(chunk.Key, out chunkTints);
                 foreach (KeyValuePair<string, List<Matrix4x4>> kv in chunk.Value)
                 {
                     if (kv.Value.Count == 0) continue;
@@ -1413,8 +1484,23 @@ namespace SimWorldHost
                         merged = new List<Matrix4x4>();
                         _thingBatches[kv.Key] = merged;
                     }
+                    List<Vector4> tints;
+                    if (chunkTints != null && chunkTints.TryGetValue(kv.Key, out tints) && tints.Count > 0)
+                    {
+                        List<Vector4> mergedTints;
+                        if (!_thingStuffTints.TryGetValue(kv.Key, out mergedTints))
+                        {
+                            mergedTints = new List<Vector4>();
+                            _thingStuffTints[kv.Key] = mergedTints;
+                        }
+                        while (mergedTints.Count < merged.Count) mergedTints.Add(Vector4.zero);
+                        mergedTints.AddRange(tints);
+                    }
                     merged.AddRange(kv.Value);
                 }
+
+                List<Vector3> fires;
+                if (_chunkFires.TryGetValue(chunk.Key, out fires)) _fires.AddRange(fires);
             }
         }
 
@@ -1755,6 +1841,7 @@ namespace SimWorldHost
             {
                 MergeVisibleThingBatches(cam);
                 DrawBatches(_thingBatches, bounds, null, far);
+                DrawFires(cam, bounds);
             }
 
             if (_drawPawns)
@@ -1926,10 +2013,26 @@ namespace SimWorldHost
                 };
 
                 bool cut = _cutting && _wallKeys.Contains(kv.Key);
+                List<Vector4> tints = null;
+                if (forced == null && _thingStuffTints.TryGetValue(kv.Key, out tints) && tints.Count > 0)
+                {
+                    while (tints.Count < list.Count) tints.Add(Vector4.zero);
+                    if (_stuffBlock == null) _stuffBlock = new MaterialPropertyBlock();
+                }
+                else
+                {
+                    tints = null;
+                }
                 for (int start = 0; start < list.Count; start += MaxInstancesPerBatch)
                 {
                     int n = Mathf.Min(MaxInstancesPerBatch, list.Count - start);
                     list.CopyTo(start, Scratch, 0, n);
+                    if (tints != null)
+                    {
+                        tints.CopyTo(start, TintScratch, 0, n);
+                        _stuffBlock.SetVectorArray(StuffTintId, TintScratch);
+                        rp.matProps = _stuffBlock;
+                    }
                     if (cut)
                     {
                         // Squashed about the ground (walls stand on y 0), only in the copy drawn this frame.
@@ -2203,6 +2306,174 @@ namespace SimWorldHost
                 float val = 0.42f + ((h >> 21) % 47u) / 100f;   // 0.42 .. 0.88
                 return DefColors.Family(key, hue, sat, val);
             }
+        }
+
+        // ------------------------------------------------------------------ stuff (graphics plan E2)
+
+        /// <summary>The defNames built from a stuff (<c>stuffCategories</c> in the core), whose stuff shows.</summary>
+        public static bool IsStuffBuilt(string defName) => defName == "Wall" || defName == "Door";
+
+        /// <summary>
+        /// The model a stuff-built thing wears for its stuff, where a model of that stuff exists as its own def:
+        /// a <c>Wall</c> of granite, limestone or sandstone blocks is drawn as <c>WallGranite</c>,
+        /// <c>WallLimestone</c> or <c>WallSandstone</c>, the stone walls the build menu also offers. Null for
+        /// anything else (the thing keeps its own model and takes <see cref="StuffTintFor"/>).
+        /// </summary>
+        public static string StuffModelFor(string defName, string stuffDefName)
+        {
+            if (defName != "Wall") return null;
+            switch (stuffDefName)
+            {
+                case "BlocksGranite": return "WallGranite";
+                case "BlocksLimestone": return "WallLimestone";
+                case "BlocksSandstone": return "WallSandstone";
+                default: return null;
+            }
+        }
+
+        /// <summary>The palette swatch a stuff colours a wall or door in, or null for wood (the models are
+        /// plank already) and any stuff with no swatch.</summary>
+        public static string StuffSwatchFor(string stuffDefName)
+        {
+            switch (stuffDefName)
+            {
+                case "BlocksGranite": return "granite";
+                case "BlocksLimestone": return "limestone";
+                case "BlocksSandstone": return "sandstone";
+                case "Steel": return "ore_steel";
+                case "Iron": return "iron";
+                case "Bronze": return "copper";
+                case "Copper": return "copper";
+                case "Tin": return "ore_silver";
+                default: return null;
+            }
+        }
+
+        /// <summary>
+        /// The per-instance <c>_StuffTint</c> for a stuff (FidelityLit's <c>ApplyStuffTint</c>): the swatch's
+        /// colour, linear, divided by the luminance of the plank the models are painted in, so the shaded
+        /// surface keeps its brightness and takes the stuff's hue; W is the blend, 0 for no tint.
+        /// </summary>
+        public static Vector4 StuffTintFor(string stuffDefName)
+        {
+            string swatch = StuffSwatchFor(stuffDefName);
+            if (swatch == null || !DefColors.TryPalette(swatch, out Color colour)) return Vector4.zero;
+            Color plank = DefColors.TryPalette("plank", out Color p) ? p.linear : new Color(0.3f, 0.2f, 0.1f);
+            float reference = Mathf.Max(0.02f, 0.2126f * plank.r + 0.7152f * plank.g + 0.0722f * plank.b);
+            Color c = colour.linear;
+            return new Vector4(c.r / reference, c.g / reference, c.b / reference, 1f);
+        }
+
+        // ------------------------------------------------------------------ fire (graphics plan X1)
+
+        /// <summary>The seam's defName for a fire: an ethereal thing on a burning cell.</summary>
+        public const string FireDefName = "Fire";
+
+        /// <summary>How tall a flame stands at full height, in cells. The seam carries no fire size yet.</summary>
+        public const float FlameHeight = 0.9f;
+
+        private static readonly Color FlameOuterColour = new Color(1f, 0.42f, 0.08f, 0.85f);
+        private static readonly Color FlameInnerColour = new Color(1f, 0.85f, 0.35f, 0.9f);
+
+        /// <summary>
+        /// A flame's height scale at <paramref name="time"/> seconds, 0.7 to 1.15: two waves at rates and phases
+        /// from the cell, so neighbouring flames never move together and one flame never repeats its rhythm
+        /// exactly. A pure function of time and cell, so nothing is held per fire.
+        /// </summary>
+        public static float FlameFlicker(float time, int x, int z)
+        {
+            int h = (x * 73856093) ^ (z * 19349663);
+            float phase = (h & 1023) / 1023f * 6.2831853f;
+            float rate = 7f + ((h >> 10) & 7);
+            float wave = 0.6f * Mathf.Sin(time * rate + phase) + 0.4f * Mathf.Sin(time * rate * 2.3f + phase * 1.7f);
+            return 0.925f + 0.225f * wave;
+        }
+
+        /// <summary>
+        /// A flame: a pointed tongue one unit tall and half a unit wide in the XY plane, base at the origin,
+        /// drawn with culling off (<see cref="BuildFlameMaterial"/>) and turned to face the camera.
+        /// </summary>
+        public static Mesh BuildFlameMesh()
+        {
+            var vertices = new[]
+            {
+                new Vector3(0f, 0f, 0f),
+                new Vector3(-0.25f, 0.3f, 0f),
+                new Vector3(-0.12f, 0.68f, 0f),
+                new Vector3(0f, 1f, 0f),
+                new Vector3(0.14f, 0.62f, 0f),
+                new Vector3(0.25f, 0.28f, 0f),
+            };
+            var triangles = new List<int>();
+            for (int i = 1; i < vertices.Length - 1; i++)
+            {
+                triangles.Add(0);
+                triangles.Add(i + 1);
+                triangles.Add(i);
+            }
+            var mesh = new Mesh { name = "SimWorld/Flame" };
+            mesh.vertices = vertices;
+            mesh.triangles = triangles.ToArray();
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        /// <summary>
+        /// The flames on screen: an outer and an inner tongue per fire, additive and unlit so they glow by day
+        /// and by night, turned to the camera and flickering (<see cref="FlameFlicker"/>). Two instanced draws
+        /// for any number of fires; the matrices are written into a held array, so nothing allocates.
+        /// </summary>
+        private void DrawFires(Camera cam, Bounds bounds)
+        {
+            if (_fires.Count == 0 || _flameMesh == null) return;
+            if (_flameOuterMat == null)
+            {
+                _flameOuterMat = BuildFlameMaterial(FlameOuterColour);
+                _flameInnerMat = BuildFlameMaterial(FlameInnerColour);
+            }
+            Quaternion face = cam != null ? Quaternion.Euler(0f, cam.transform.eulerAngles.y, 0f) : Quaternion.identity;
+            float time = Time.time;
+            int n = Mathf.Min(_fires.Count, MaxInstancesPerBatch);
+            for (int pass = 0; pass < 2; pass++)
+            {
+                float size = pass == 0 ? 1f : 0.55f;
+                for (int i = 0; i < n; i++)
+                {
+                    Vector3 at = _fires[i];
+                    float flicker = FlameFlicker(time + pass * 0.37f, (int)at.x, (int)at.z);
+                    float h = FlameHeight * size * flicker;
+                    _flameScratch[i] = Matrix4x4.TRS(at, face, new Vector3(size * (1.6f - 0.6f * flicker), h, 1f));
+                }
+                var rp = new RenderParams(pass == 0 ? _flameOuterMat : _flameInnerMat)
+                {
+                    worldBounds = bounds,
+                    shadowCastingMode = ShadowCastingMode.Off,
+                    receiveShadows = false,
+                    lightProbeUsage = LightProbeUsage.Off,
+                };
+                Graphics.RenderMeshInstanced(rp, _flameMesh, 0, _flameScratch, n);
+            }
+        }
+
+        /// <summary>A flame's material: unlit, instanced and additive, so it brightens what is behind it.</summary>
+        private static Material BuildFlameMaterial(Color color)
+        {
+            var mat = new Material(RequireShader("Universal Render Pipeline/Unlit")) { name = "SimWorld/FlameMat", enableInstancing = true };
+            if (mat.HasProperty("_Surface"))
+            {
+                mat.SetFloat("_Surface", 1.0f); // Transparent
+                mat.SetFloat("_Blend", 2.0f);   // Additive
+                mat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                mat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.One);
+                mat.SetFloat("_ZWrite", 0.0f);
+                mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+                mat.SetOverrideTag("RenderType", "Transparent");
+                mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            }
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
+            if (mat.HasProperty("_Cull")) mat.SetFloat("_Cull", 0f);
+            return mat;
         }
 
         /// <summary>
