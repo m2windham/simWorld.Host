@@ -1,0 +1,20 @@
+{
+  "model": "MeleeWeapon_LongSword_b",
+  "space": "model",
+  "socket": "hand_r",
+  "grip": [
+    0.26696,
+    0.022,
+    -0.18151
+  ],
+  "forward": [
+    -0.81915,
+    0.0,
+    0.57358
+  ],
+  "up": [
+    -0.57358,
+    0.0,
+    -0.81915
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "model": "Apparel_SimpleHelmet_b",
+  "space": "model",
+  "socket": "head",
+  "offset": [
+    0.0,
+    -0.057,
+    0.0
+  ]
+}

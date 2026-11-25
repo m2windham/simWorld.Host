@@ -1,0 +1,10 @@
+{
+  "model": "Apparel_ChainShirt_b",
+  "space": "model",
+  "socket": "torso",
+  "offset": [
+    0.0,
+    -0.27,
+    0.0
+  ]
+}

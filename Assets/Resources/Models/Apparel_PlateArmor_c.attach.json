@@ -1,0 +1,10 @@
+{
+  "model": "Apparel_PlateArmor_c",
+  "space": "model",
+  "socket": "torso",
+  "offset": [
+    0.0,
+    -0.212,
+    0.0
+  ]
+}
