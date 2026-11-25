@@ -74,6 +74,7 @@ namespace SimWorldHost.UI
         private RectTransform _otherList;
         private GameObject _view;
         private GameObject _feedbackRow;
+        private ScrollRect _scroll;
         private Text _feedback;
         private Text _title;
         private Text _newsText;
@@ -351,6 +352,7 @@ namespace SimWorldHost.UI
             _otherList.gameObject.SetActive(false);
 
             ScrollRect scroll = view.gameObject.AddComponent<ScrollRect>();
+            _scroll = scroll;
             scroll.content = _list;
             scroll.horizontal = false;
             scroll.movementType = ScrollRect.MovementType.Clamped; // flat and angular: no elastic overshoot
@@ -707,7 +709,33 @@ namespace SimWorldHost.UI
             }
             ShowSlots(after.EdictSlotsUsed, after.EdictSlotLimit);
             Render(after.Edicts);
+            ScrollToAnswered();
         }
+
+        /// <summary>
+        /// Brings the edict just acted on to the top of the rows, under its answer. The answer's line opening above
+        /// the rows used to leave them where they were, so the row above's last line ("Ready to issue.") showed cut
+        /// in half under the answer (playtest 4, shot 068).
+        /// </summary>
+        private void ScrollToAnswered()
+        {
+            Row answered = RowFor(_answerFor);
+            if (answered == null || !_open) return;
+
+            LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)transform);
+            var corners = new Vector3[4];
+            ((RectTransform)answered.Root.transform).GetWorldCorners(corners);
+            float rowTop = -_list.InverseTransformPoint(corners[1]).y;
+            float viewHeight = ((RectTransform)_view.transform).rect.height;
+            _scroll.StopMovement();
+            _list.anchoredPosition = new Vector2(_list.anchoredPosition.x, ScrollTo(rowTop, _list.rect.height, viewHeight, UiStyle.Padding));
+        }
+
+        /// <summary>How far down to scroll rows <paramref name="contentHeight"/> tall in a view
+        /// <paramref name="viewHeight"/> tall so the row whose top is <paramref name="rowTop"/> below the first sits
+        /// <paramref name="pad"/> under the view's top: clamped, so the rows never scroll past either end.</summary>
+        public static float ScrollTo(float rowTop, float contentHeight, float viewHeight, float pad) =>
+            Mathf.Clamp(rowTop - pad, 0f, Mathf.Max(0f, contentHeight - viewHeight));
 
         private void ShowResult(GodCommandResult result)
         {
