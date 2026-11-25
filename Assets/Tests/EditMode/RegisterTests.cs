@@ -276,7 +276,7 @@ namespace SimWorldHost.Tests
             UiShell shell = NewShell();
             shell.RegisterTabs.Click(RegisterTab.Work);
             Assert.AreEqual(WorkPrioritiesPanel.Legend, shell.Register.Work.ShownLegend);
-            StringAssert.Contains("(on/off): this citizen's work is only switched on and off, not ranked 1-4", WorkPrioritiesPanel.Legend);
+            StringAssert.Contains("Grey numbers: this citizen's work is only switched on and off, not ranked 1-4", WorkPrioritiesPanel.Legend);
         }
 
         [Test]

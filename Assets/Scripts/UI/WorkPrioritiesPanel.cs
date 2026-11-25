@@ -74,7 +74,7 @@ namespace SimWorldHost.UI
 
         /// <summary>The grid's key, in the core's words for <see cref="WorkPriorityRow.ManualPriorities"/>.</summary>
         public const string Legend =
-            "1 is done first, blank is never. (on/off): this citizen's work is only switched on and off, not ranked 1-4; setting a number ranks it.";
+            "1 is done first, blank is never. Grey numbers: this citizen's work is only switched on and off, not ranked 1-4; setting a number ranks it.";
 
         public string ShownFeedback => _feedbackRow != null && _feedbackRow.activeSelf ? _feedback.text : null;
 
@@ -282,7 +282,8 @@ namespace SimWorldHost.UI
         private void Apply(Line line, WorkPriorityRow row, WorkPriorityTable table, int columns)
         {
             line.ThingId = row.ThingId;
-            line.Name.text = row.ManualPriorities ? row.Name : row.Name + " (on/off)";
+            // The name alone: an on/off citizen's numbers are grey, which the legend explains (playtest 3).
+            line.Name.text = row.Name;
             line.Pinned.text = line.Name.text;
             while (line.Cells.Count < columns) line.Cells.Add(CreateCell(line));
 

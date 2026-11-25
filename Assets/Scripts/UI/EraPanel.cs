@@ -57,6 +57,33 @@ namespace SimWorldHost.UI
         // ---- in words: pure, so a test can pin them without a game ----
 
         /// <summary>A whole percentage of a 0-1 share.</summary>
+        /// <summary>What to do about the missing gates: pick one only when one can start and none is being
+        /// studied; null when one is under way.</summary>
+        public static string ResearchNextText(IReadOnlyList<EraGateLine> gates)
+        {
+            bool startable = false;
+            for (int i = 0; i < gates.Count; i++)
+            {
+                if (gates[i].IsCurrent) return null;
+                startable |= gates[i].CanStartNow;
+            }
+            return startable ? "Pick one in the Research register." : "None can start yet: each waits on other research.";
+        }
+
+        /// <summary>The research line once every gate is done (8 of 8): nothing is left to pick, so it says what
+        /// is left instead.</summary>
+        public static string ResearchDoneText(bool conditionsMet) =>
+            conditionsMet ? "The research is done." : "The research is done; what is left is below.";
+
+        private static bool AllMet(IReadOnlyList<EraConditionLine> conditions)
+        {
+            for (int i = 0; i < conditions.Count; i++)
+            {
+                if (!conditions[i].IsMet) return false;
+            }
+            return true;
+        }
+
         public static string Percent(float fraction) =>
             Mathf.RoundToInt(Mathf.Clamp01(fraction) * 100f).ToString(CultureInfo.InvariantCulture) + "%";
 
@@ -195,11 +222,12 @@ namespace SimWorldHost.UI
                 {
                     _builder.Append("\n  and ").Append((era.MissingGates.Count - MaxGateLines).ToString(CultureInfo.InvariantCulture)).Append(" more");
                 }
-                _builder.Append("\nPick one in the Research register.");
+                string next = ResearchNextText(era.MissingGates);
+                if (next != null) _builder.Append('\n').Append(next);
             }
             else if (era.NextEraLabel != null)
             {
-                _builder.Append("The research is done.");
+                _builder.Append(ResearchDoneText(AllMet(era.Conditions)));
             }
             SetText(_research, _builder.ToString());
 
