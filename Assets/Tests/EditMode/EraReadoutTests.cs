@@ -3,12 +3,14 @@ using NUnit.Framework;
 using SimWorld.God.View;
 using SimWorld.Sim;
 using SimWorldHost.UI;
+using UnityEngine;
 
 namespace SimWorldHost.Tests
 {
     /// <summary>
-    /// The era beside the status bar's place: the era reached, the next and its gates done
-    /// (<see cref="GodViewSnapshot.Era"/>), and on a click the missing gates with whether each can start now.
+    /// The era beside the status bar's place: the era the civilization is in, the next and how far toward it
+    /// (<see cref="EraOutlook.Progress"/>), and on a click the era panel with the missing gates (whether each
+    /// can start now), the conditions, what the era opened, renewal and rivals.
     /// </summary>
     public sealed class EraReadoutTests
     {
@@ -24,12 +26,13 @@ namespace SimWorldHost.Tests
         [TearDown]
         public void TearDown() => _world.Dispose();
 
-        [TestCase("Sticks and stones", "Agrarian", 3, 7, "Sticks and stones  ·  next Agrarian 3/7")]
-        [TestCase(null, "Sticks and stones", 1, 4, "Toward Sticks and stones  1/4")]
-        [TestCase("Information", null, 0, 0, "Information  ·  every era reached")]
-        public void TheEraSaysWhatIsReachedAndWhatIsNext(string reached, string frontier, int done, int total, string expected)
+        [TestCase("Sticks and stones", "Agrarian", 0.43f, "Sticks and stones  ·  toward Agrarian 43%")]
+        [TestCase(null, "Sticks and stones", 0.25f, "Toward Sticks and stones  25%")]
+        [TestCase("Exotic", null, 1f, "Exotic  ·  the last era")]
+        [TestCase(null, null, 0f, "No era yet")]
+        public void TheEraSaysWhereTheCivilizationIsAndHowFarToTheNext(string current, string next, float progress, string expected)
         {
-            Assert.AreEqual(expected, SettlementStatusBar.EraText(reached, frontier, done, total));
+            Assert.AreEqual(expected, SettlementStatusBar.EraText(current, next, progress));
         }
 
         [Test]
@@ -49,9 +52,9 @@ namespace SimWorldHost.Tests
             UiShell shell = _world.StartedShell(out _);
             EraOutlook era = GodViewSnapshot.Capture().Era;
 
-            Assert.AreEqual(SettlementStatusBar.EraText(era.ReachedEraLabel, era.FrontierEraLabel, era.GatesFinished, era.GatesTotal),
+            Assert.AreEqual(SettlementStatusBar.EraText(era.CurrentEraLabel, era.NextEraLabel, era.Progress),
                 shell.StatusBar.ShownEra);
-            Assert.IsNotNull(era.FrontierEraLabel, "A new game has an era to work toward.");
+            Assert.IsNotNull(era.NextEraLabel, "A new game has an era to work toward.");
             Assert.Greater(era.MissingGates.Count, 0, "A new game has gates still to research.");
 
             Assert.IsFalse(shell.StatusBar.GatesOpen);
@@ -64,8 +67,21 @@ namespace SimWorldHost.Tests
             }
             CollectionAssert.AreEqual(expected, shell.StatusBar.ShownGates);
 
+            // The rest of the panel is the seam's era, as the core wrote it.
+            EraPanel panel = shell.StatusBar.EraPanel;
+            Assert.AreEqual(EraPanel.TitleText(era.CurrentEraLabel), panel.ShownTitle);
+            Assert.AreEqual(Mathf.Clamp01(era.Progress), panel.ShownBar, 1e-4f);
+            Assert.AreEqual(era.Conditions.Count, panel.ShownConditions.Count);
+            for (int i = 0; i < era.Conditions.Count; i++)
+            {
+                EraConditionLine c = era.Conditions[i];
+                Assert.AreEqual(EraPanel.ConditionText(c.Label, c.Current, c.Target, c.IsMet), panel.ShownConditions[i]);
+            }
+            StringAssert.StartsWith("Rebuilt in recent forms: ", panel.ShownRenewal);
+
             shell.StatusBar.ToggleGates();
             Assert.IsFalse(shell.StatusBar.GatesOpen);
+            CollectionAssert.IsEmpty(shell.StatusBar.ShownGates);
         }
     }
 }
