@@ -99,13 +99,26 @@ namespace SimWorldHost.UI
             return Dash;
         }
 
+        /// <summary>How close to breaking a mood band is, in the game's own words; shared by the roster and the
+        /// citizen panel so the two never disagree.</summary>
+        public static string BreakBandText(MentalBreakIntensity band)
+        {
+            switch (band)
+            {
+                case MentalBreakIntensity.Minor: return "low spirits";
+                case MentalBreakIntensity.Major: return "near breaking";
+                case MentalBreakIntensity.Extreme: return "at breaking point";
+                default: return "steady";
+            }
+        }
+
         public static string MoodText(float? level, MentalBreakIntensity? band, CitizenFidelity fidelity)
         {
             if (!level.HasValue || fidelity == CitizenFidelity.NotTracked) return Dash;
             string text = Measured(level.Value, fidelity);
             if (band.HasValue && band.Value != MentalBreakIntensity.None)
             {
-                text += ", " + band.Value.ToString().ToLowerInvariant() + " break risk";
+                text += ", " + BreakBandText(band.Value);
             }
             return text;
         }

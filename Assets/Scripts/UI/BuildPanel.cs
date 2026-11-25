@@ -661,7 +661,7 @@ namespace SimWorldHost.UI
                         + ". Pick a zone's cell to see what it keeps or sows.";
                 case BuildSection.Areas:
                     if (!levers.HasMap) return "Paint or unpaint an area by two corners.";
-                    return "Home area: " + Count(levers.Home.TrueCount, "cell") + ". Snow clearing: "
+                    return "Town bounds: " + Count(levers.Home.TrueCount, "cell") + ". Snow shovelling: "
                         + Count(levers.SnowClear.TrueCount, "cell") + ".";
                 case BuildSection.Care:
                     if (!levers.HasMap) return "How the wounded are tended, and what the settlement does unasked.";
@@ -707,8 +707,8 @@ namespace SimWorldHost.UI
             {
                 case BuildMode.Stockpile: return "Stockpile";
                 case BuildMode.UnmarkZone: return "Unmark zone";
-                case BuildMode.HomeArea: return defName == AreaAdd ? "Add to home area" : "Remove from home area";
-                case BuildMode.SnowClearArea: return defName == AreaAdd ? "Clear snow here" : "Stop clearing snow here";
+                case BuildMode.HomeArea: return defName == AreaAdd ? "Add to town bounds" : "Remove from town bounds";
+                case BuildMode.SnowClearArea: return defName == AreaAdd ? "Shovel snow here" : "Stop shovelling snow here";
                 case BuildMode.Designate: return "Mark: " + MarkLabel(defName);
                 case BuildMode.Undesignate: return "Cancel marks";
                 default: return "Field of " + LabelFor(defName);

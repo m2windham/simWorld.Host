@@ -92,7 +92,7 @@ namespace SimWorldHost.Tests
                 Assert.Greater(homeAfter, homeBefore - 1);
                 panel.EndMode();
                 panel.ShowSection(BuildSection.Areas);
-                StringAssert.StartsWith("Home area: " + homeAfter + " cell", panel.ShownMode, "The count, read back from the core.");
+                StringAssert.StartsWith("Town bounds: " + homeAfter + " cell", panel.ShownMode, "The count, read back from the core.");
 
                 panel.BeginHomeArea(false);
                 panel.ClickCell(b);
@@ -106,7 +106,7 @@ namespace SimWorldHost.Tests
                 Assert.AreEqual(MapCommandOutcome.Done, snow.Outcome, snow.Reason);
                 Assert.AreEqual(snow.Reason, panel.ShownFeedback);
                 Assert.IsTrue(map.areaManager.SnowClear[inside]);
-                Assert.IsFalse(map.areaManager.Home[inside], "Snow clearing paints its own area, not the home area.");
+                Assert.IsFalse(map.areaManager.Home[inside], "Snow shovelling paints its own area, not the town bounds.");
 
                 panel.BeginSnowClearArea(false);
                 panel.ClickCell(a);

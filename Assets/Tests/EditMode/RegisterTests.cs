@@ -43,8 +43,8 @@ namespace SimWorldHost.Tests
         }
 
         [TestCase(0.5f, MentalBreakIntensity.None, CitizenFidelity.Tracked, "50%")]
-        [TestCase(0.2f, MentalBreakIntensity.Minor, CitizenFidelity.Tracked, "20%, minor break risk")]
-        [TestCase(0.1f, MentalBreakIntensity.Extreme, CitizenFidelity.Coarse, "~10%, extreme break risk")]
+        [TestCase(0.2f, MentalBreakIntensity.Minor, CitizenFidelity.Tracked, "20%, low spirits")]
+        [TestCase(0.1f, MentalBreakIntensity.Extreme, CitizenFidelity.Coarse, "~10%, at breaking point")]
         [TestCase(0.5f, MentalBreakIntensity.None, CitizenFidelity.NotTracked, "—")]
         public void MoodIsTheLevelAndTheBreakRiskTheCoreReports(float level, MentalBreakIntensity band, CitizenFidelity fidelity, string expected)
         {
