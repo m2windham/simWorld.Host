@@ -60,7 +60,7 @@ namespace SimWorldHost.UI
         // ---- the view model ----
 
         /// <summary>When <paramref name="tick"/> (a TicksGame value) was, in the status bar's calendar form,
-        /// "Day 1 of Aprimay, 5500, 9h" (<see cref="SimHarness.DateTimeLabelAt"/>); with no game to date it
+        /// "Day 1 of Seedtide, 5500, 9h" (<see cref="SimHarness.DateTimeLabelAt"/>); with no game to date it
         /// against, <see cref="DayText"/>.</summary>
         public static string WhenText(int tick) => SimHarness.DateTimeLabelAt(tick) ?? DayText(tick);
 

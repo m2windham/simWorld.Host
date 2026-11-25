@@ -71,7 +71,7 @@ namespace SimWorldHost.UI
             return c.Defeated ? "defeated; " + text : text;
         }
 
-        /// <summary>"Trade pact until Day 3 of Aprimay, 5500, 9h; Old pact (lapsed)", or "no treaty".</summary>
+        /// <summary>"Trade pact until Day 3 of Seedtide, 5500, 9h; Old pact (lapsed)", or "no treaty".</summary>
         public static string TreatiesText(IReadOnlyList<TreatyView> treaties)
         {
             if (treaties.Count == 0) return "no treaty";

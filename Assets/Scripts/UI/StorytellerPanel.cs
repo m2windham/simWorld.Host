@@ -41,7 +41,7 @@ namespace SimWorldHost.UI
 
         // ---- the view model ----
 
-        /// <summary>"Cassandra Classic tells this story, on Medium." in the core's labels.</summary>
+        /// <summary>"The Annalist tells this story, on Medium." in the core's labels.</summary>
         public static string CurrentText(StorytellerView view)
         {
             string teller = view.Current != null ? view.Current.Label + " tells this story" : "No storyteller is telling this story";
