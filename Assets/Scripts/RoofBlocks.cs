@@ -245,14 +245,9 @@ namespace SimWorldHost
                 bool earthen = b.PaletteIndex < earthenByPalette.Count && earthenByPalette[b.PaletteIndex];
                 int style = earthen || !b.IsRectangle ? 0 : StyleOver(b, plots);
                 List<int> into = tris[SubmeshFor(b.PaletteIndex, style, paletteCount)];
-                if (!b.IsRectangle) AddSlab(b, sizeX, EaveFor(earthen), verts, normals, into);
-                else if (style > 0)
-                {
-                    RoofStyle rs = Styles[style];
-                    float span = Mathf.Min(b.Width, b.Depth) + 2f * Overhang;
-                    AddPitched(b, EaveHeight, rs.Rise(span), rs.Shape == RoofShape.Hip, verts, normals, into);
-                }
-                else AddPitched(b, earthen, verts, normals, into);
+                Form f = FormOf(b, earthen, plots);
+                if (f.Slab) AddSlab(b, sizeX, f.Eave, verts, normals, into);
+                else AddPitched(b, f.Eave, f.Rise, f.Hip, verts, normals, into);
                 if (!earthen || !b.IsRectangle || plots == null) continue;
                 for (int i = 0; i < plots.Count; i++)
                 {
@@ -286,12 +281,69 @@ namespace SimWorldHost
             return 0;
         }
 
-        private static void AddPitched(Block b, bool earthen, List<Vector3> v, List<Vector3> n, List<int> t)
+        /// <summary>The form a block's roof is drawn in: a slab at the eaves, or a pitched roof of a rise over them.</summary>
+        public readonly struct Form
         {
-            // The roof def's own look: a gable, or a low hip for earth.
+            public Form(bool slab, float eave, float rise, bool hip)
+            {
+                Slab = slab;
+                Eave = eave;
+                Rise = rise;
+                Hip = hip;
+            }
+
+            /// <summary>A ragged block's flat slab, cell by cell; otherwise a pitched roof over the rectangle.</summary>
+            public bool Slab { get; }
+            public float Eave { get; }
+            /// <summary>The ridge's height above <see cref="Eave"/>; 0 for a slab or a flat style.</summary>
+            public float Rise { get; }
+            public bool Hip { get; }
+        }
+
+        /// <summary>
+        /// The form <see cref="BuildMesh"/> draws block <paramref name="b"/> in: a slab when it is not a rectangle; the
+        /// style of a house plot over it (constructed roofs only); else the roof def's own look, a gable or, for earth,
+        /// a low hip. One answer for the mesh and the cell picker, so a click meets the roof that is drawn.
+        /// </summary>
+        public static Form FormOf(Block b, bool earthen, IReadOnlyList<Plot> plots)
+        {
+            if (!b.IsRectangle) return new Form(true, EaveFor(earthen), 0f, false);
+            int style = earthen ? 0 : StyleOver(b, plots);
+            if (style > 0)
+            {
+                RoofStyle rs = Styles[style];
+                float span = Mathf.Min(b.Width, b.Depth) + 2f * Overhang;
+                return new Form(false, EaveHeight, rs.Rise(span), rs.Shape == RoofShape.Hip);
+            }
             bool alongX = b.Width >= b.Depth;
-            float span = (alongX ? b.Depth : b.Width) + 2f * Overhang;
-            AddPitched(b, EaveFor(earthen), Rise(span, earthen), earthen, v, n, t);
+            float ownSpan = (alongX ? b.Depth : b.Width) + 2f * Overhang;
+            return new Form(false, EaveFor(earthen), Rise(ownSpan, earthen), earthen);
+        }
+
+        /// <summary>
+        /// The height of the top of block <paramref name="b"/>'s roof, drawn in form <paramref name="f"/>, over the
+        /// point (<paramref name="x"/>, <paramref name="z"/>): the slab's top, or the pitched surface (the eaves at the
+        /// overhang's edge, the ridge along the middle, a hip's ends falling at the same pitch); 0 off the roof.
+        /// </summary>
+        public static float TopAt(Block b, Form f, float x, float z)
+        {
+            if (f.Slab) return f.Eave + EaveThickness;
+            bool alongX = b.Width >= b.Depth;
+            float u0 = (alongX ? b.MinX : b.MinZ) - Overhang;
+            float u1 = (alongX ? b.MaxX : b.MaxZ) + 1 + Overhang;
+            float v0 = (alongX ? b.MinZ : b.MinX) - Overhang;
+            float v1 = (alongX ? b.MaxZ : b.MaxX) + 1 + Overhang;
+            float u = alongX ? x : z;
+            float v = alongX ? z : x;
+            if (u < u0 || u > u1 || v < v0 || v > v1) return 0f;
+            float half = (v1 - v0) * 0.5f;
+            float up = 1f - Mathf.Abs(v - (v0 + v1) * 0.5f) / half;
+            if (f.Hip)
+            {
+                float inset = Mathf.Min(half, (u1 - u0) * 0.5f);
+                up = Mathf.Min(up, Mathf.Min(u - u0, u1 - u) / inset);
+            }
+            return f.Eave + f.Rise * Mathf.Clamp01(up);
         }
 
         private static void AddPitched(Block b, float e, float rise, bool hip, List<Vector3> v, List<Vector3> n, List<int> t)

@@ -973,13 +973,14 @@ namespace SimWorldHost
         private void SetPlots(IReadOnlyList<DwellingView> dwellings)
         {
             _plots.Clear();
-            for (int i = 0; i < dwellings.Count; i++)
-            {
-                DwellingView d = dwellings[i];
-                _plots.Add(new RoofBlocks.Plot(d.OccupiedMin.x, d.OccupiedMin.z, d.OccupiedSize.x, d.OccupiedSize.z,
-                    frontNorth: d.Rotation == Rot4.South, style: ProbeRoofStyle ?? RoofBlocks.StyleFor(d.DefName)));
-            }
+            for (int i = 0; i < dwellings.Count; i++) _plots.Add(PlotFor(dwellings[i]));
         }
+
+        /// <summary>A dwelling as the roof mesh reads it: its plot, its facing and its roof style. Shared with
+        /// <see cref="SimWorldHost.UI.CellPicker"/>, which must meet the roof as it is drawn.</summary>
+        public static RoofBlocks.Plot PlotFor(DwellingView d) =>
+            new RoofBlocks.Plot(d.OccupiedMin.x, d.OccupiedMin.z, d.OccupiedSize.x, d.OccupiedSize.z,
+                frontNorth: d.Rotation == Rot4.South, style: ProbeRoofStyle ?? RoofBlocks.StyleFor(d.DefName));
 
         /// <summary>A built roof in 3D, on top of its walls (<see cref="RoofBlocks"/>): what makes a house read as
         /// a house at the play zoom. Rebuilt only when the roof version moves, as the overlay is.</summary>

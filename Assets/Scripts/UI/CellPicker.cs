@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using SimWorld.Defs;
 using SimWorld.Map;
 using SimWorld.Things;
@@ -17,9 +18,13 @@ namespace SimWorldHost.UI
     ///
     /// <para/><b>The heightfield</b> is built from a <see cref="MapViewSnapshot"/>: a standing building
     /// (walls, rock, a frame) is <see cref="StructureHeight"/>, a tree its grown share of
-    /// <see cref="TreeHeight"/>, a built roof <see cref="RoofHeight"/> while roofs are drawn (they lift off
-    /// below <see cref="MapRenderer.RoofHideViewSize"/>), everything else the ground. It is an approximation
-    /// of the models' tops, close enough to put a click on the thing under the cursor. Every
+    /// <see cref="TreeHeight"/>, everything else the ground. While roofs are drawn (they lift off below
+    /// <see cref="MapRenderer.RoofHideViewSize"/>) a roofed cell is the height of the roof drawn over its centre
+    /// (<see cref="RoofBlocks.FormOf"/>, <see cref="RoofBlocks.TopAt"/>): a gable's ridge stands up to 1.8 over its
+    /// eaves and a stone town house's up to 2.4, so a flat 1.3 put a click on a roof two to four cells behind the
+    /// house, a neighbour's cell or house when zoomed out. The selected house's roof is lifted off
+    /// (<see cref="MapRenderer.RoofCutAt"/>), so its cells pick at their walls. It is an approximation of the
+    /// models' tops, close enough to put a click on the thing under the cursor. Every
     /// <see cref="RebuildSeconds"/> it asks the core what changed (<see cref="MapViewSnapshot.CaptureChanges"/>,
     /// cheap in the steady state) and refills the same array from a whole-map read only when a chunk or the
     /// roofs moved; at once when the map or the roof visibility changes.
@@ -31,11 +36,15 @@ namespace SimWorldHost.UI
     {
         public const float StructureHeight = 1f;
         public const float TreeHeight = 1.6f;
-        public const float RoofHeight = 1.3f;
+        /// <summary>The top of the tallest column but a roof; a roof's own top raises it (<see cref="Pick(Ray, int, int, Func{int, int, float}, float, out Vector2Int)"/>).</summary>
         public const float MaxHeight = 2f;
         public const float RebuildSeconds = 2f;
 
-        private static float[] _heights;
+        private static float[] _heights;   // with the roofs, when they are drawn
+        private static float[] _bare;      // without them, for the selected house's lifted roof
+        private static int[] _blockOf;     // the roof block over each cell, -1 for none
+        private static float _top = MaxHeight;
+        private static int _cutBlock = -1;
         private static int _sizeX;
         private static int _sizeZ;
         private static long _session = long.MinValue;
@@ -53,14 +62,19 @@ namespace SimWorldHost.UI
         /// ground is flat, so a ray that clears every column lands where the flat-plane pick would, which may
         /// be off the map (bounds are the caller's to check). False only for a ray that never comes down.
         /// </summary>
-        public static bool Pick(Ray ray, int sizeX, int sizeZ, Func<int, int, float> heightAt, out Vector2Int cell)
+        public static bool Pick(Ray ray, int sizeX, int sizeZ, Func<int, int, float> heightAt, out Vector2Int cell) =>
+            Pick(ray, sizeX, sizeZ, heightAt, MaxHeight, out cell);
+
+        /// <summary><see cref="Pick(Ray, int, int, Func{int, int, float}, out Vector2Int)"/> with no column taller
+        /// than <paramref name="top"/>: the march starts where the ray comes down to it.</summary>
+        public static bool Pick(Ray ray, int sizeX, int sizeZ, Func<int, int, float> heightAt, float top, out Vector2Int cell)
         {
             cell = default;
             Vector3 dir = ray.direction;
             if (dir.y >= -1e-6f) return false;
 
             // The segment from where the ray comes down to the tallest column's height, to the ground.
-            float tTop = ray.origin.y > MaxHeight ? (MaxHeight - ray.origin.y) / dir.y : 0f;
+            float tTop = ray.origin.y > top ? (top - ray.origin.y) / dir.y : 0f;
             float tGround = -ray.origin.y / dir.y;
             if (tGround < 0f) return false;
             Vector3 p0 = ray.GetPoint(tTop);
@@ -111,6 +125,14 @@ namespace SimWorldHost.UI
         /// right length, so a re-read of the same map allocates no new array.</summary>
         public static float[] HeightsOf(MapViewSnapshot s, bool roofsShown, float[] reuse)
         {
+            float[] heights = BareHeightsOf(s, reuse);
+            if (heights != null && roofsShown) AddRoofs(s, heights, null);
+            return heights;
+        }
+
+        /// <summary>The column heights with no roof on any cell, into <paramref name="reuse"/> when it fits.</summary>
+        private static float[] BareHeightsOf(MapViewSnapshot s, float[] reuse)
+        {
             if (!s.HasMap) return null;
             float[] heights = reuse != null && reuse.Length == s.SizeX * s.SizeZ ? reuse : new float[s.SizeX * s.SizeZ];
             if (heights == reuse) Array.Clear(heights, 0, heights.Length);
@@ -130,16 +152,45 @@ namespace SimWorldHost.UI
                     }
                 }
             }
+            return heights;
+        }
+
+        /// <summary>
+        /// Raises every cell under a built roof to the top of the roof drawn over its centre, read into blocks and
+        /// forms exactly as <see cref="MapRenderer"/> reads them (<see cref="RoofBlocks.Find"/>,
+        /// <see cref="MapRenderer.PlotFor"/>, <see cref="RoofBlocks.FormOf"/>). <paramref name="blockOf"/>, when
+        /// given, receives each cell's block index (-1 for none). Returns the highest roof top, 0 for none.
+        /// </summary>
+        public static float AddRoofs(MapViewSnapshot s, float[] heights, int[] blockOf)
+        {
+            if (blockOf != null) Array.Fill(blockOf, -1);
             RoofLayer roofs = s.Roofs;
-            if (roofsShown && roofs != null && roofs.SizeX == s.SizeX && roofs.SizeZ == s.SizeZ)
+            if (roofs == null || roofs.SizeX != s.SizeX || roofs.SizeZ != s.SizeZ) return 0f;
+            var natural = new bool[roofs.Palette.Count];
+            var earthen = new bool[roofs.Palette.Count];
+            for (int i = 0; i < natural.Length; i++)
             {
-                for (int i = 0; i < heights.Length; i++)
+                natural[i] = roofs.Palette[i].IsNatural;
+                earthen[i] = roofs.Palette[i].IsEarthen;
+            }
+            var plots = new List<RoofBlocks.Plot>(s.Dwellings.Count);
+            for (int i = 0; i < s.Dwellings.Count; i++) plots.Add(MapRenderer.PlotFor(s.Dwellings[i]));
+
+            float highest = 0f;
+            List<RoofBlocks.Block> blocks = RoofBlocks.Find(roofs.SizeX, roofs.SizeZ, roofs.Cells, natural);
+            for (int k = 0; k < blocks.Count; k++)
+            {
+                RoofBlocks.Block b = blocks[k];
+                RoofBlocks.Form form = RoofBlocks.FormOf(b, earthen[b.PaletteIndex], plots);
+                foreach (int c in b.Cells)
                 {
-                    int r = roofs.Cells[i];
-                    if (r != RoofLayer.Unroofed && !roofs.Palette[r].IsNatural && heights[i] < RoofHeight) heights[i] = RoofHeight;
+                    float h = RoofBlocks.TopAt(b, form, c % s.SizeX + 0.5f, c / s.SizeX + 0.5f);
+                    if (h > heights[c]) heights[c] = h;
+                    if (h > highest) highest = h;
+                    if (blockOf != null) blockOf[c] = k;
                 }
             }
-            return heights;
+            return highest;
         }
 
         /// <summary>How tall a thing's column stands for picking.</summary>
@@ -191,7 +242,17 @@ namespace SimWorldHost.UI
                 MapViewSnapshot s = MapViewSnapshot.Capture();
                 float[] was = _heights;
                 int wasX = _sizeX;
-                _heights = HeightsOf(s, roofsShown, _heights);
+                _bare = BareHeightsOf(s, _bare);
+                _top = MaxHeight;
+                if (_bare == null) _heights = null;
+                else
+                {
+                    if (_heights == null || _heights.Length != _bare.Length) _heights = new float[_bare.Length];
+                    if (_blockOf == null || _blockOf.Length != _bare.Length) _blockOf = new int[_bare.Length];
+                    Array.Copy(_bare, _heights, _bare.Length);
+                    if (roofsShown) _top = Mathf.Max(MaxHeight, AddRoofs(s, _heights, _blockOf));
+                    else Array.Fill(_blockOf, -1);
+                }
                 _versions = s.Versions;
                 _sizeX = s.HasMap ? s.SizeX : 0;
                 _sizeZ = s.HasMap ? s.SizeZ : 0;
@@ -202,12 +263,23 @@ namespace SimWorldHost.UI
                 // One delegate per new array, not per read or pick: hover picks every frame.
                 if (_heights != was || _sizeX != wasX)
                 {
-                    float[] heights = _heights;
+                    float[] heights = _heights, bare = _bare;
+                    int[] blockOf = _blockOf;
                     int sizeX = _sizeX;
-                    _heightAt = heights == null ? Flat : (x, z) => heights[z * sizeX + x];
+                    _heightAt = heights == null ? Flat : (x, z) =>
+                    {
+                        int i = z * sizeX + x;
+                        return _cutBlock >= 0 && blockOf[i] == _cutBlock ? bare[i] : heights[i];
+                    };
                 }
             }
-            return Pick(ray, _sizeX, _sizeZ, _heightAt, out cell);
+            // The selected house's roof is lifted off where it is drawn (MapRenderer.RoofCutAt): pick at its walls.
+            Vector3Int? sel = UiSelection.SelectedCell;
+            _cutBlock = roofsShown && _blockOf != null && sel.HasValue && sel.Value.x >= 0 && sel.Value.z >= 0
+                && sel.Value.x < _sizeX && sel.Value.z < _sizeZ
+                ? _blockOf[sel.Value.z * _sizeX + sel.Value.x]
+                : -1;
+            return Pick(ray, _sizeX, _sizeZ, _heightAt, _top, out cell);
         }
 
         /// <summary>The map-view session the heightfield was read from, for a caller that changed maps.</summary>
