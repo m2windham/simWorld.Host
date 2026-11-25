@@ -15,9 +15,10 @@ namespace SimWorldHost.UI
     /// <para/><b>Printed, not derived.</b> The lines are <see cref="SettlementSummary.Stock"/> in the core's
     /// own order (most important first), each its <see cref="StockLine.Label"/> and
     /// <see cref="StockLine.Count"/>, and the food figure is <see cref="SettlementSummary.StoredNutrition"/>
-    /// as a number. The host adds nothing up and ranks nothing. Only the first <see cref="MaxLines"/> kinds
-    /// are listed, so a rich settlement does not grow the panel down over the map; how many kinds are left
-    /// out is said, with <see cref="SettlementSummary.StoredUnits"/> as the total across all of them.
+    /// as a number, labelled <see cref="FoodLabel"/> (playtest 4: "Nutrition" read as jargon). The host adds
+    /// nothing up and ranks nothing. Only the first <see cref="MaxLines"/> kinds are listed, so a rich
+    /// settlement does not grow the panel down over the map; how many kinds are left out is said, as
+    /// "+N more" (<see cref="RestText"/>; the units-in-all total read as noise in playtest 4).
     ///
     /// <para/>With no settlement in focus, or one that holds nothing, the panel is not on screen at all: an
     /// empty box would say "there is a store and it is empty" about a place that may have no store.
@@ -32,6 +33,9 @@ namespace SimWorldHost.UI
         public const int MaxLines = 6;
 
         public const float IconSize = 24f;
+
+        /// <summary>The food line's label: the stored nutrition, said plainly.</summary>
+        public const string FoodLabel = "Food in store";
 
         private readonly List<string> _shown = new List<string>();
         private readonly List<string> _shownIcons = new List<string>();
@@ -88,7 +92,7 @@ namespace SimWorldHost.UI
 
             _shownIcons.Clear();
             // Whole units: a tenth of a meal is noise at a glance ("2302.8", playtest 3).
-            Add("Nutrition", "Nutrition", NutritionText(settlement.StoredNutrition));
+            Add("Nutrition", FoodLabel, NutritionText(settlement.StoredNutrition));
 
             IReadOnlyList<StockLine> stock = settlement.Stock;
             int listed = Mathf.Min(MaxLines, stock.Count);
@@ -97,13 +101,11 @@ namespace SimWorldHost.UI
 
             int unlisted = stock.Count - listed;
             _rest.gameObject.SetActive(unlisted > 0);
-            if (unlisted > 0)
-            {
-                _rest.text = "and " + unlisted.ToString(CultureInfo.InvariantCulture)
-                    + (unlisted == 1 ? " more kind; " : " more kinds; ")
-                    + settlement.StoredUnits.ToString(CultureInfo.InvariantCulture) + " units in all";
-            }
+            if (unlisted > 0) _rest.text = RestText(unlisted);
         }
+
+        /// <summary>The line for the <paramref name="unlisted"/> kinds not listed: "+2 more".</summary>
+        public static string RestText(int unlisted) => "+" + unlisted.ToString(CultureInfo.InvariantCulture) + " more";
 
         /// <summary>Stored nutrition as the readout shows it: whole units, rounded.</summary>
         public static string NutritionText(float nutrition) =>

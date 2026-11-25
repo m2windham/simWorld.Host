@@ -638,13 +638,13 @@ namespace SimWorldHost.Tests
                 Assert.Greater(town.Stock.Count, 0, "The founders brought nothing, so this test proved nothing about stock.");
                 Assert.IsTrue(shell.Stock.gameObject.activeSelf);
 
-                var expected = new List<string> { "Nutrition " + StockReadout.NutritionText(town.StoredNutrition) };
+                var expected = new List<string> { StockReadout.FoodLabel + " " + StockReadout.NutritionText(town.StoredNutrition) };
                 int listed = Mathf.Min(StockReadout.MaxLines, town.Stock.Count);
                 for (int i = 0; i < listed; i++) expected.Add(town.Stock[i].Label + " " + town.Stock[i].Count.ToString(culture));
                 CollectionAssert.AreEqual(expected, shell.Stock.ShownLines, "The seam's lines, in the seam's order.");
 
                 if (town.Stock.Count > listed)
-                    StringAssert.Contains(town.StoredUnits.ToString(culture) + " units in all", shell.Stock.ShownRest);
+                    Assert.AreEqual(StockReadout.RestText(town.Stock.Count - listed), shell.Stock.ShownRest);
                 else
                     Assert.IsNull(shell.Stock.ShownRest);
             }
