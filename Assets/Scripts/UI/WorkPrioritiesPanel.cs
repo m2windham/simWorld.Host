@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Globalization;
 using System.Text;
 using SimWorld.God.View;
 using UnityEngine;
@@ -74,19 +73,29 @@ namespace SimWorldHost.UI
 
         /// <summary>The grid's key, in the core's words for <see cref="WorkPriorityRow.ManualPriorities"/>.</summary>
         public const string Legend =
-            "1 is done first, blank is never. Grey numbers: this citizen's work is only switched on and off, not ranked 1-4; setting a number ranks it.";
+            "First is taken up before Soon, Soon before Later, Later before Last; an empty cell is work they leave alone. "
+            + "Grey: this citizen's work is only switched on or off, not put in order; choosing an order for one puts it in order.";
 
         public string ShownFeedback => _feedbackRow != null && _feedbackRow.activeSelf ? _feedback.text : null;
 
         // ---- the view model ----
 
-        /// <summary>What a click asks for next: 1, 2, 3, 4, then 0 (never), then 1 again.</summary>
+        /// <summary>What a click asks for next: 1, 2, 3, 4, then 0 (left alone), then 1 again.</summary>
         public static int NextPriority(int priority) => priority >= WorkPriorityTable.LowestPriority ? 0 : priority + 1;
 
         public static string CellText(WorkPriorityCell cell)
         {
             if (cell.Disabled) return Dash;
-            return cell.Priority == 0 ? "" : cell.Priority.ToString(CultureInfo.InvariantCulture);
+            return PriorityText(cell.Priority);
+        }
+
+        /// <summary>A priority in the core's words (<see cref="WorkPriorityTable.PriorityWord"/>), capitalised:
+        /// "First" for 1 through "Last" for 4, and empty for 0, the work left alone.</summary>
+        public static string PriorityText(int priority)
+        {
+            if (priority <= 0) return "";
+            string word = WorkPriorityTable.PriorityWord(priority);
+            return char.ToUpperInvariant(word[0]) + word.Substring(1);
         }
 
         /// <summary>"Name cannot do A, B: reason" — one line per citizen and reason, in column order.</summary>

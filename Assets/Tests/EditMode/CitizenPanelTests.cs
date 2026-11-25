@@ -54,10 +54,12 @@ namespace SimWorldHost.Tests
             Assert.AreEqual("ate without table", CitizenPanel.ThoughtText("ate without table", 1));
         }
 
-        [TestCase(0.62f, "none: mood 62%, 27 points above the minor break line (35%)", DetailTone.Good)]
-        [TestCase(0.30f, "low spirits: mood 30% is under 35%; near breaking under 20%", DetailTone.Bad)]
-        [TestCase(0.15f, "near breaking: mood 15% is under 20%; at breaking point under 10%", DetailTone.Bad)]
-        [TestCase(0.05f, "at breaking point: mood 5% is under 10%", DetailTone.Bad)]
+        [TestCase(0.62f, "comfortably above breaking", DetailTone.Good)]
+        [TestCase(0.50f, "steady, a fair way above breaking", DetailTone.Good)]
+        [TestCase(0.40f, "holding, but close to low spirits", DetailTone.Neutral)]
+        [TestCase(0.30f, "low spirits: an outburst could come", DetailTone.Bad)]
+        [TestCase(0.15f, "near breaking: a bad breakdown could come", DetailTone.Bad)]
+        [TestCase(0.05f, "at breaking point: anything could set them off", DetailTone.Bad)]
         public void BreakRiskIsReadAgainstTheCoresThresholds(float mood, string expected, DetailTone tone)
         {
             Assert.AreEqual(expected, CitizenPanel.BreakRiskText(mood, 0.35f, 0.20f, 0.10f, out DetailTone got));
@@ -102,12 +104,35 @@ namespace SimWorldHost.Tests
             Assert.AreEqual(tone, line.Tone);
         }
 
-        [TestCase(7, Passion.Major, false, "7, passionate")]
+        [TestCase(7, Passion.Major, false, "7, devoted")]
+        [TestCase(5, Passion.Minor, false, "5, keen")]
         [TestCase(3, Passion.None, false, "3")]
-        [TestCase(0, Passion.None, true, "incapable")]
+        [TestCase(0, Passion.None, true, "unable")]
         public void ASkillIsItsLevelAndPassion(int level, Passion passion, bool disabled, string expected)
         {
             Assert.AreEqual(expected, CitizenPanel.SkillText(level, passion, disabled));
+        }
+
+        [Test]
+        public void ASkillInItsGroupReadsAsItsNameAndLevel()
+        {
+            Assert.AreEqual("close fighting 7, keen", CitizenPanel.SkillEntry("close fighting", 7, Passion.Minor, false));
+            Assert.AreEqual("artistry (unable)", CitizenPanel.SkillEntry("artistry", 0, Passion.Major, true));
+        }
+
+        [Test]
+        public void EverySkillHasOneGroup()
+        {
+            var seen = new HashSet<string>();
+            foreach ((string _, string[] skills) in CitizenPanel.SkillGroups)
+            {
+                foreach (string skill in skills) Assert.IsTrue(seen.Add(skill), skill + " is in two groups.");
+            }
+            foreach (SimWorld.Work.SkillDef def in SimWorld.Defs.DefDatabase<SimWorld.Work.SkillDef>.AllDefs)
+            {
+                Assert.IsTrue(seen.Contains(def.defName), def.defName + " is in no group, so it would fall under Other.");
+            }
+            Assert.AreEqual(seen.Count, SimWorld.Defs.DefDatabase<SimWorld.Work.SkillDef>.DefCount, "Every grouped skill is shipped.");
         }
 
         // ---- with a real game ----
@@ -148,7 +173,17 @@ namespace SimWorldHost.Tests
             }
             if (view.MoodLevel.HasValue && view.BreakThresholdMinor.HasValue)
             {
-                Assert.IsTrue(shown.Exists(s => s.StartsWith("Breaking point | ")), "The break line is drawn.");
+                Assert.IsTrue(shown.Exists(s => s.StartsWith(CitizenPanel.SpiritsLabel + " | ")), "Their spirits are drawn.");
+            }
+
+            // Know-how: the skills in their groups, each skill once, never as the source game's twelve rows.
+            int knowHow = shown.IndexOf(CitizenPanel.KnowHowHeading);
+            Assert.GreaterOrEqual(knowHow, 0, "There is a know-how section.");
+            string skillText = string.Join("\n", shown.GetRange(knowHow + 1, shown.Count - knowHow - 1));
+            foreach (SkillLine skill in view.Skills)
+            {
+                Assert.IsFalse(shown.Exists(s => s.StartsWith(skill.Label + " | ")), skill.Label + " has a row of its own.");
+                StringAssert.Contains(CitizenPanel.SkillEntry(skill.Label, skill.Level, skill.Passion, skill.TotallyDisabled), skillText);
             }
 
             shell.Escape();

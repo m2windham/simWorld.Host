@@ -35,7 +35,7 @@ namespace SimWorldHost.UI
     ///
     /// <para/><b>Layout, in priority order</b>: settlement and population, food, mood and health, the era, the
     /// date, the speed. Each value is drawn whole, at its own width, left to right. When the line is longer
-    /// than the bar (a long name, a speed falling behind, "(at 61%)"), it tightens in steps
+    /// than the bar (a long name, a speed falling behind, "(slowed to 61%)"), it tightens in steps
     /// (<see cref="Tightness"/>): first the smaller type for all but the name, then the era without
     /// "toward". Only if that is still too long are the speed and then the date cut at the bar's edge; the
     /// name, the means and the era never are.

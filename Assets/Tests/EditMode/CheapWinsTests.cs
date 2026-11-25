@@ -241,7 +241,7 @@ namespace SimWorldHost.Tests
         [Test]
         public void AStudyButtonSaysWhenItGatesTheNextEra()
         {
-            Assert.AreEqual("Study Fire (next era)", ResearchNotice.PickText(new ResearchPick("Fire", "Fire", true)));
+            Assert.AreEqual("Study Fire, toward the next era", ResearchNotice.PickText(new ResearchPick("Fire", "Fire", true)));
             Assert.AreEqual("Study Slings", ResearchNotice.PickText(new ResearchPick("Slings", "Slings", false)));
         }
 

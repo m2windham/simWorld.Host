@@ -88,7 +88,7 @@ namespace SimWorldHost.UI
 
             _shownIcons.Clear();
             // Whole units: a tenth of a meal is noise at a glance ("2302.8", playtest 3).
-            Add("Nutrition", "Nutrition", NutritionText(settlement.StoredNutrition));
+            Add("Nutrition", FoodLabel, NutritionText(settlement.StoredNutrition));
 
             IReadOnlyList<StockLine> stock = settlement.Stock;
             int listed = Mathf.Min(MaxLines, stock.Count);
@@ -101,9 +101,12 @@ namespace SimWorldHost.UI
             {
                 _rest.text = "and " + unlisted.ToString(CultureInfo.InvariantCulture)
                     + (unlisted == 1 ? " more kind; " : " more kinds; ")
-                    + settlement.StoredUnits.ToString(CultureInfo.InvariantCulture) + " units in all";
+                    + settlement.StoredUnits.ToString(CultureInfo.InvariantCulture) + " things stored";
             }
         }
+
+        /// <summary>The food line's label: the stores read as food, not the source game's "nutrition".</summary>
+        public const string FoodLabel = "Food";
 
         /// <summary>Stored nutrition as the readout shows it: whole units, rounded.</summary>
         public static string NutritionText(float nutrition) =>

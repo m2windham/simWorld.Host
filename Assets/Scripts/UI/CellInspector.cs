@@ -375,7 +375,7 @@ namespace SimWorldHost.UI
 
             into.Add(new InspectorLine("Ground", DefLabels.LabelOf(s.Terrain.TerrainAt(x, z)), nameof(MapViewSnapshot.Terrain)));
             string roof = s.Roofs.RoofAt(x, z);
-            if (roof != null) into.Add(new InspectorLine("Roof", DefLabels.LabelOf(roof), nameof(MapViewSnapshot.Roofs)));
+            if (roof != null) into.Add(new InspectorLine("Overhead", DefLabels.LabelOf(roof), nameof(MapViewSnapshot.Roofs)));
             DwellingView house = DwellingAt(s, x, z);
             if (house != null)
             {
@@ -730,11 +730,27 @@ namespace SimWorldHost.UI
             }
         }
 
+        /// <summary>What sort of thing it is, in plain words rather than the core's category enum (a playtest read
+        /// "Category: Building" as developer text); null for a category a player has no use for.</summary>
+        public static string KindText(ThingCategory category)
+        {
+            switch (category)
+            {
+                case ThingCategory.Building: return "a structure";
+                case ThingCategory.Plant: return "something growing";
+                case ThingCategory.Item: return "loose goods";
+                case ThingCategory.Filth: return "mess to clean";
+                case ThingCategory.Blueprint: return "planned, not yet started";
+                case ThingCategory.Frame: return "going up";
+                default: return null;
+            }
+        }
+
         public static void DescribeThing(in ThingView t, List<InspectorLine> into)
         {
             into.Add(new InspectorLine(null, DefLabels.LabelOf(t.DefName), nameof(ThingView.DefName), heading: true));
             AddIfAny(into, "Made of", DefLabels.LabelOf(t.StuffDefName), nameof(ThingView.StuffDefName));
-            into.Add(new InspectorLine("Category", t.Category.ToString(), nameof(ThingView.Category)));
+            AddIfAny(into, "Kind", KindText(t.Category), nameof(ThingView.Category));
             if (t.StackCount > 1)
             {
                 into.Add(new InspectorLine("Stack", t.StackCount.ToString(CultureInfo.InvariantCulture), nameof(ThingView.StackCount)));

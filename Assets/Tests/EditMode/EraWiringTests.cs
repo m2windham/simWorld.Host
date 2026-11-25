@@ -139,23 +139,26 @@ namespace SimWorldHost.Tests
         [Test]
         public void TheProgressLineSaysWhatTheShareIsMadeOf()
         {
-            Assert.AreEqual("Toward Agrarian: 43%  (research 3 of 7, conditions 0 of 1)",
+            Assert.AreEqual("Toward Agrarian: 43%  (3 of 7 studies done, its one goal still to meet)",
                 EraPanel.ProgressText("Agrarian", 0.434f, 3, 7, 0, 1));
-            Assert.AreEqual("Toward Bronze: 10%  (research 1 of 9)", EraPanel.ProgressText("Bronze", 0.1f, 1, 9, 0, 0));
+            Assert.AreEqual("Toward Agrarian: 100%  (7 of 7 studies done, its one goal met)",
+                EraPanel.ProgressText("Agrarian", 1f, 7, 7, 1, 1));
+            Assert.AreEqual("Toward Iron: 50%  (4 of 8 studies done, 1 of 3 goals met)", EraPanel.ProgressText("Iron", 0.5f, 4, 8, 1, 3));
+            Assert.AreEqual("Toward Bronze: 10%  (1 of 9 studies done)", EraPanel.ProgressText("Bronze", 0.1f, 1, 9, 0, 0));
             StringAssert.StartsWith("The last era", EraPanel.ProgressText(null, 1f, 0, 0, 0, 0));
         }
 
         [Test]
         public void AConditionSaysWhereItStandsInItsOwnUnits()
         {
-            Assert.AreEqual("Not yet: 50% of the people sleep under their own roof (32% of 50%)",
+            Assert.AreEqual("Not yet: 50% of the people sleep under their own roof (32% now, 50% needed)",
                 EraPanel.ConditionText("50% of the people sleep under their own roof", 0.32f, 0.5f, false));
-            Assert.AreEqual("Not yet: Food in store for 10 days (8.5 of 10)",
+            Assert.AreEqual("Not yet: Food in store for 10 days (8.5 now, 10 needed)",
                 EraPanel.ConditionText("Food in store for 10 days", 8.5f, 10f, false));
-            Assert.AreEqual("Done: 25 people (31 of 25)", EraPanel.ConditionText("25 people", 31f, 25f, true));
-            Assert.AreEqual("Not yet: a smithy (0 of 1)", EraPanel.ConditionText("a smithy", 0f, 1f, false),
+            Assert.AreEqual("Done: 25 people (31 now, 25 needed)", EraPanel.ConditionText("25 people", 31f, 25f, true));
+            Assert.AreEqual("Not yet: a smithy (0 now, 1 needed)", EraPanel.ConditionText("a smithy", 0f, 1f, false),
                 "A count of one building is a count, not 0%.");
-            Assert.AreEqual("Not yet: Everyone sleeps under their own roof (80% of 100%)",
+            Assert.AreEqual("Not yet: Everyone sleeps under their own roof (80% now, 100% needed)",
                 EraPanel.ConditionText("Everyone sleeps under their own roof", 0.8f, 1f, false));
         }
 
@@ -164,7 +167,7 @@ namespace SimWorldHost.Tests
         {
             Assert.AreEqual("Homes: 3 of 8 in a recent form, 2 being rebuilt", EraPanel.RenewalLine("Homes", 8, 3, 2));
             Assert.AreEqual("Walls: 40 of 40 in a recent form", EraPanel.RenewalLine("Walls", 40, 40, 0));
-            Assert.AreEqual("Rivals are in the Bronze age era, 1 era ahead. Their raiders carry Agrarian arms.",
+            Assert.AreEqual("Rivals are in the Bronze age era, 1 era ahead. Their raiders are armed as in the Agrarian era.",
                 EraPanel.RivalText("Bronze age", 1, "Agrarian"));
             Assert.AreEqual("Rivals are in the Agrarian era, level with you.", EraPanel.RivalText("Agrarian", 0, null));
             Assert.AreEqual("Rivals are in the Sticks and stones era, 2 eras behind.", EraPanel.RivalText("Sticks and stones", -2, null));

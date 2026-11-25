@@ -104,31 +104,28 @@ namespace SimWorldHost.UI
         }
 
         /// <summary>
-        /// The break line: where the mood stands against the core's thresholds (all 0-1). Says which break is
-        /// possible, the threshold it is under and the next one down, or how far above the first it is.
-        /// Null with no mood or no thresholds.
+        /// Their spirits: where the mood stands against the core's break thresholds (all 0-1), in plain words
+        /// rather than points against a line. Under a threshold it names the band and what it could lead to;
+        /// above them all it says how much give is left. Null with no mood or no thresholds.
         /// </summary>
         public static string BreakRiskText(float? mood, float? minor, float? major, float? extreme, out DetailTone tone)
         {
             tone = DetailTone.Neutral;
             if (!mood.HasValue || !minor.HasValue || !major.HasValue || !extreme.HasValue) return null;
             float m = mood.Value;
-            string level = Pct(m);
             tone = DetailTone.Bad;
-            if (m < extreme.Value) return RosterPanel.BreakBandText(MentalBreakIntensity.Extreme) + ": mood " + level + " is under " + Pct(extreme.Value);
-            if (m < major.Value)
+            if (m < extreme.Value) return RosterPanel.BreakBandText(MentalBreakIntensity.Extreme) + ": anything could set them off";
+            if (m < major.Value) return RosterPanel.BreakBandText(MentalBreakIntensity.Major) + ": a bad breakdown could come";
+            if (m < minor.Value) return RosterPanel.BreakBandText(MentalBreakIntensity.Minor) + ": an outburst could come";
+            // Above every threshold: how much give there is before low spirits, in words, not points against a line.
+            float margin = m - minor.Value;
+            if (margin < 0.10f)
             {
-                return RosterPanel.BreakBandText(MentalBreakIntensity.Major) + ": mood " + level + " is under " + Pct(major.Value)
-                    + "; " + RosterPanel.BreakBandText(MentalBreakIntensity.Extreme) + " under " + Pct(extreme.Value);
-            }
-            if (m < minor.Value)
-            {
-                return RosterPanel.BreakBandText(MentalBreakIntensity.Minor) + ": mood " + level + " is under " + Pct(minor.Value)
-                    + "; " + RosterPanel.BreakBandText(MentalBreakIntensity.Major) + " under " + Pct(major.Value);
+                tone = DetailTone.Neutral;
+                return "holding, but close to low spirits";
             }
             tone = DetailTone.Good;
-            int margin = Mathf.RoundToInt((m - minor.Value) * 100f);
-            return "none: mood " + level + ", " + margin.ToString(CultureInfo.InvariantCulture) + " points above the minor break line (" + Pct(minor.Value) + ")";
+            return margin < 0.25f ? "steady, a fair way above breaking" : "comfortably above breaking";
         }
 
         /// <summary>
@@ -174,16 +171,76 @@ namespace SimWorldHost.UI
             return new DetailLine(label, RosterPanel.Measured(level, fidelity), tone);
         }
 
+        /// <summary>The label of the line that reads the mood against the break thresholds.</summary>
+        public const string SpiritsLabel = "Spirits";
+
+        /// <summary>The heading over the skills.</summary>
+        public const string KnowHowHeading = "Know-how";
+
+        /// <summary>A skill's level and how drawn to it they are: "7", "7, keen", "7, devoted", or "unable".</summary>
         public static string SkillText(int level, Passion passion, bool disabled)
         {
-            if (disabled) return "incapable";
+            if (disabled) return "unable";
             string text = level.ToString(CultureInfo.InvariantCulture);
             switch (passion)
             {
-                case Passion.Minor: return text + ", interested";
-                case Passion.Major: return text + ", passionate";
+                case Passion.Minor: return text + ", keen";
+                case Passion.Major: return text + ", devoted";
                 default: return text;
             }
+        }
+
+        /// <summary>
+        /// The skills shown as this game's own know-how: four groups by the part of life they serve, each a
+        /// line whose value lists its skills, rather than the source game's twelve rows (player-names3). Keyed
+        /// by skill defName; a skill no group names goes under <see cref="OtherSkills"/>.
+        /// </summary>
+        public static readonly (string Group, string[] Skills)[] SkillGroups =
+        {
+            ("Arms", new[] { "Shooting", "Melee" }),
+            ("Land and beasts", new[] { "Mining", "Plants", "Animals" }),
+            ("Handiwork", new[] { "Construction", "Cooking", "Crafting", "Artistic" }),
+            ("Care and wits", new[] { "Medicine", "Social", "Intellectual" }),
+        };
+
+        public const string OtherSkills = "Other";
+
+        /// <summary>One skill inside its group's line: "close fighting 7, keen", or "artistry (unable)".</summary>
+        public static string SkillEntry(string label, int level, Passion passion, bool disabled) =>
+            disabled ? label + " (unable)" : label + " " + SkillText(level, passion, false);
+
+        /// <summary>The know-how lines: one per group that holds a skill, in <see cref="SkillGroups"/> order, each
+        /// skill on its own line of the value. Muted when every skill in the group is barred.</summary>
+        public static List<DetailLine> SkillLines(IReadOnlyList<SkillLine> skills)
+        {
+            var lines = new List<DetailLine>();
+            var placed = new HashSet<string>();
+            foreach ((string group, string[] members) in SkillGroups)
+            {
+                var entries = new List<string>();
+                bool anyAble = false;
+                foreach (string member in members)
+                {
+                    foreach (SkillLine s in skills)
+                    {
+                        if (s.DefName != member) continue;
+                        entries.Add(SkillEntry(s.Label, s.Level, s.Passion, s.TotallyDisabled));
+                        anyAble |= !s.TotallyDisabled;
+                        placed.Add(s.DefName);
+                    }
+                }
+                if (entries.Count > 0) lines.Add(new DetailLine(group, string.Join("\n", entries), anyAble ? DetailTone.Neutral : DetailTone.Muted));
+            }
+            var rest = new List<string>();
+            bool restAble = false;
+            foreach (SkillLine s in skills)
+            {
+                if (placed.Contains(s.DefName)) continue;
+                rest.Add(SkillEntry(s.Label, s.Level, s.Passion, s.TotallyDisabled));
+                restAble |= !s.TotallyDisabled;
+            }
+            if (rest.Count > 0) lines.Add(new DetailLine(OtherSkills, string.Join("\n", rest), restAble ? DetailTone.Neutral : DetailTone.Muted));
+            return lines;
         }
 
         /// <summary>Blood lost per day (a fraction of all their blood) in words.</summary>
@@ -216,7 +273,7 @@ namespace SimWorldHost.UI
             lines.Add(new DetailLine("Mood", null, DetailTone.Heading));
             lines.Add(new DetailLine("Mood", RosterPanel.MoodText(c.MoodLevel, null, c.MoodFidelity), DetailTone.Neutral));
             string risk = BreakRiskText(c.MoodLevel, c.BreakThresholdMinor, c.BreakThresholdMajor, c.BreakThresholdExtreme, out DetailTone riskTone);
-            if (risk != null) lines.Add(new DetailLine("Breaking point", risk, riskTone));
+            if (risk != null) lines.Add(new DetailLine(SpiritsLabel, risk, riskTone));
             if (c.ThoughtsFidelity == CitizenFidelity.NotTracked)
             {
                 lines.Add(new DetailLine("Nobody is tracking their thoughts at this tier.", null, DetailTone.Muted));
@@ -275,18 +332,14 @@ namespace SimWorldHost.UI
                 foreach (TraitLine t in c.Traits) names.Add(t.Label);
                 lines.Add(new DetailLine(string.Join(", ", names), null, DetailTone.Neutral));
             }
-            lines.Add(new DetailLine("Skills", null, DetailTone.Heading));
+            lines.Add(new DetailLine(KnowHowHeading, null, DetailTone.Heading));
             if (c.SkillsFidelity == CitizenFidelity.NotTracked || c.Skills.Count == 0)
             {
                 lines.Add(new DetailLine("Nobody is tracking their skills at this tier.", null, DetailTone.Muted));
             }
             else
             {
-                foreach (SkillLine s in c.Skills)
-                {
-                    lines.Add(new DetailLine(s.Label, SkillText(s.Level, s.Passion, s.TotallyDisabled),
-                        s.TotallyDisabled ? DetailTone.Muted : DetailTone.Neutral));
-                }
+                lines.AddRange(SkillLines(c.Skills));
             }
             return lines;
         }

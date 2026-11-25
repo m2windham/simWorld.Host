@@ -24,7 +24,7 @@ namespace SimWorldHost.Tests
         private const string LongPlace = "Blackthornwood  ·  Population 148";
         private const string LongNeeds = "Food 100%   Mood 100%   Health 100%";
         private const string LongDate = "Day 15 of Frosttide, 5501, 23h";
-        private const string LongTime = "Speed 5 (at 61%)";
+        private const string LongTime = "Speed 5 (slowed to 61%)";
         private static readonly string LongEra = SettlementStatusBar.EraText("Sticks and stones", "Agrarian", 1f);
         private static readonly string LongShortEra = SettlementStatusBar.ShortEraText("Sticks and stones", "Agrarian", 1f);
 
