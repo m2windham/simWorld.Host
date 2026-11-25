@@ -41,7 +41,9 @@ namespace SimWorldHost.UI
     /// mood, skills or names for things here, because <see cref="PawnView"/> and <see cref="ThingView"/> do
     /// not carry them (<see cref="PawnView"/>'s own doc: "what is missing is the point"); asking for a
     /// named citizen's inner life is a request to the core, not a field to make up here. Things are shown
-    /// by defName because the view carries no label.
+    /// by defName because the view carries no label. The one exception is a citizen's gear: what they hold and
+    /// wear comes from <see cref="CitizenView.Gear"/> (label, era, condition), read for the person on the
+    /// selected cell only.
     ///
     /// <para/>A cell maps to the world as the renderer draws it: cell (x, z) spans world x..x+1, z..z+1 at
     /// y = 0. <see cref="TryCellAt"/> picks against the heights of what stands there (<see cref="CellPicker"/>).
@@ -302,8 +304,9 @@ namespace SimWorldHost.UI
             _lines.Clear();
             bool inBounds = snapshot.HasMap && x >= 0 && z >= 0 && x < snapshot.SizeX && z < snapshot.SizeZ;
             CellTemperatureView temperature = inBounds ? MapViewSnapshot.TemperatureAt(snapshot.Tile, new IntVec3(x, 0, z)) : null;
-            Describe(snapshot, x, z, _lines, temperature);
-            if (snapshot.HasMap) DescribeHouseholds(snapshot, GodViewSnapshot.CitizensOf(snapshot.Tile), x, z, _lines);
+            SettlementRoster roster = snapshot.HasMap ? GodViewSnapshot.CitizensOf(snapshot.Tile) : null;
+            Describe(snapshot, x, z, _lines, temperature, id => GearOf(roster, id));
+            if (snapshot.HasMap) DescribeHouseholds(snapshot, roster, x, z, _lines);
             if (snapshot.HasMap)
             {
                 DescribeLevers(LeverReads.For(snapshot), x, z, _lines);
@@ -363,8 +366,11 @@ namespace SimWorldHost.UI
         /// <summary>Every line for one cell: the absence reason verbatim when there is no map; otherwise the
         /// ground, the roof, the house whose plot holds the cell (or else the roofed block and, indoors, the room's
         /// air), each pawn on the cell, then each Thing whose footprint covers it. <paramref name="temperature"/> is
-        /// the click-time read for the cell (<see cref="MapViewSnapshot.TemperatureAt(int, IntVec3)"/>), or null.</summary>
-        public static void Describe(MapViewSnapshot s, int x, int z, List<InspectorLine> into, CellTemperatureView temperature = null)
+        /// the click-time read for the cell (<see cref="MapViewSnapshot.TemperatureAt(int, IntVec3)"/>), or null.
+        /// <paramref name="gearOf"/> gives a pawn's gear by thing id when it is a citizen (<see cref="CitizenView.Gear"/>),
+        /// else null, and the pawn is described from the map view's defNames.</summary>
+        public static void Describe(MapViewSnapshot s, int x, int z, List<InspectorLine> into, CellTemperatureView temperature = null,
+            System.Func<int, IReadOnlyList<GearView>> gearOf = null)
         {
             if (!s.HasMap)
             {
@@ -395,7 +401,7 @@ namespace SimWorldHost.UI
             IReadOnlyList<PawnView> pawns = s.Pawns;
             for (int i = 0; i < pawns.Count; i++)
             {
-                if (pawns[i].Position.x == x && pawns[i].Position.z == z) DescribePawn(pawns[i], into);
+                if (pawns[i].Position.x == x && pawns[i].Position.z == z) DescribePawn(pawns[i], into, gearOf?.Invoke(pawns[i].ThingId));
             }
 
             foreach (ThingView t in s.AllThings())
@@ -732,7 +738,32 @@ namespace SimWorldHost.UI
         private static bool InArea(AreaMask area, int x, int z) =>
             x >= 0 && z >= 0 && x < area.SizeX && z < area.SizeZ && area.Contains(x, z);
 
-        public static void DescribePawn(PawnView p, List<InspectorLine> into)
+        /// <summary>A citizen's gear (<see cref="GodViewSnapshot.Citizen"/>, read for the one person on the selected
+        /// cell, never looped over the roster); null for anyone who is not a citizen of <paramref name="roster"/>.</summary>
+        public static IReadOnlyList<GearView> GearOf(SettlementRoster roster, int thingId)
+        {
+            if (roster == null) return null;
+            foreach (CitizenLine c in roster.Citizens)
+            {
+                if (c.ThingId == thingId) return GodViewSnapshot.Citizen(thingId)?.Gear;
+            }
+            return null;
+        }
+
+        /// <summary>A citizen's gear as the inspector's two running lines, "Holding" and "Wearing", each piece with its
+        /// era and, when it is not whole, its condition (<see cref="GearText.Compact"/>); one line when they have none.</summary>
+        public static void DescribeGear(IReadOnlyList<GearView> gear, List<InspectorLine> into)
+        {
+            string held = GearText.HeldLine(gear);
+            string worn = GearText.WornLine(gear);
+            if (held != null) into.Add(new InspectorLine("Holding", held, nameof(CitizenView.Gear)));
+            if (worn != null) into.Add(new InspectorLine("Wearing", worn, nameof(CitizenView.Gear)));
+            if (held == null && worn == null) into.Add(new InspectorLine(null, GearText.Nothing, nameof(CitizenView.Gear)));
+        }
+
+        /// <summary>One pawn on the cell. With <paramref name="gear"/> (a citizen's, from <see cref="CitizenView.Gear"/>)
+        /// what they hold and wear is the core's own words with era and wear; without it, the map view's defNames.</summary>
+        public static void DescribePawn(PawnView p, List<InspectorLine> into, IReadOnlyList<GearView> gear = null)
         {
             into.Add(new InspectorLine(null, p.Label, nameof(PawnView.Label), heading: true));
             into.Add(new InspectorLine("Race", DefLabels.LabelOf(p.DefName), nameof(PawnView.DefName)));
@@ -751,6 +782,11 @@ namespace SimWorldHost.UI
                     nameof(PawnView.Destination)));
             }
             AddIfAny(into, "State of mind", DefLabels.LabelOf(p.MentalStateDefName), nameof(PawnView.MentalStateDefName));
+            if (gear != null)
+            {
+                DescribeGear(gear, into);
+                return;
+            }
             AddIfAny(into, "Holding", DefLabels.LabelOf(p.PrimaryEquipmentDefName), nameof(PawnView.PrimaryEquipmentDefName));
             if (p.ApparelDefNames != null && p.ApparelDefNames.Count > 0)
             {

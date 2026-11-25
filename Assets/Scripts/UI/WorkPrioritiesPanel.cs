@@ -26,7 +26,8 @@ namespace SimWorldHost.UI
     public sealed class WorkPrioritiesPanel : MonoBehaviour
     {
         private const float NameWidth = 140f;
-        private const float CellWidth = 42f;
+        // Wide enough for the longest order word, "Later", in the bold small type (naming round 3 replaced 1-4).
+        private const float CellWidth = 50f;
         private const float CellHeight = 24f;
         private const float HeaderHeight = 40f;
         private const string Dash = "—";
@@ -343,6 +344,7 @@ namespace SimWorldHost.UI
             cell.Button = UiStyle.CreateButton("Set", root, UiStyle.Thatch, UiStyle.TimberDark, out cell.Label);
             UiStyle.Stretch((RectTransform)cell.Button.transform, 0f);
             cell.Label.fontSize = UiStyle.SmallSize;
+            cell.Label.horizontalOverflow = HorizontalWrapMode.Overflow; // a word never breaks across two lines
             cell.Fill = (Image)cell.Button.targetGraphic;
             UiLever.Tag(cell.Button, Lever.SetWorkPriority);
             // One listener for the cell's lifetime; it reads whatever citizen and work the cell holds now.
