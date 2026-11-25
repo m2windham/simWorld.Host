@@ -6,6 +6,32 @@ zero, so do not plan from it. Plan from this file.
 
 _Updated 2026-10-07._
 
+## Fifth UX round, playtest 4 fixes (2026-11-25, branch `host/ux5`, core `52f0459`)
+
+- **Settings (lane 0, recorded here)**: `ProjectSettings.asset` `resizableWindow: 0 -> 1`, the one line. The windowed
+  player had no thick frame and no maximise box (style 0x14CA0000); the tester maximised anyway and the player died
+  about 90 s later in `D3D12SwapChain::ReinitializeBackbuffer` (E_INVALIDARG, from `ScreenManagerWin::HandleWindowResize`;
+  symbolised from the crash dump). No host script holds a screen-sized resource (the tilt-shift's textures come from
+  the render graph). Not reproduced in about 3,600 forced resizes of the playtest-4 build.
+- **Autosave**: still called once a game day by the core, now written no sooner than `SimHarness.AutosaveMinRealSeconds`
+  (300 s) after the last; the call waits rather than being dropped. A save of the 23-pop Bronze town is 6.9 MB and
+  ~100 ms, nearly all serialization.
+- **Speed 5**: `TickPacing.BudgetFor` gives speeds 4-5 a 24 ms tick budget (was 12); `MapRenderer` reads the map at
+  most 15 times a second while a read finds >= 12 ticks gone by, and rebuilds changed chunks under a 1 ms budget a
+  frame (newest view each, oldest first). Profiler markers `MapRenderer.*` split the per-frame work.
+  `tools/unity/SpeedProbe.cs` and `tools/unity/ProfileTop.cs` measure it in play. Editor, playtest-4 Bronze save
+  (pop 23), VS 18: speed 5 went from 1595 ticks/s (53%, frame 21.6 ms, ticks 12.7 ms of it) to 2038 (68%, frame
+  32.1 ms, ticks 24.5 ms); `MapRenderer.Update` 5.5 -> 3.5 ms a frame. Speed 4 89%, speed 3 100%. The rest is the
+  core: 0.37 ms a tick in play in the Editor, so 3000 ticks/s cannot fit in any frame there.
+- **Roofs** lift below ViewSize 20 (`RoofHideViewSize`, was 13). A roofed block that is no house titles its click
+  ("Sleeping hall" with beds, else "Roofed building") ahead of whatever stands on the cell.
+- **Inspector**: no `Category` line; no `Ground` inside solid rock (natural roof over a stuff-less building).
+- **Panels**: stock "Food in store" and "+N more"; the answered edict scrolls to the top of the drawer; the research
+  notice sits over the game menu while a register screen is open; research letters have an icon (open book,
+  `tools/art2d/icons.py`); a far-map marker legend; tilt-shift capped at 0.35; far-zoom nights lifted
+  (`TimeOfDay.FarLifted`); a dismissible "First steps" card (edicts, research, the era panel; `HostOptions.FirstStepsDone`).
+- EditMode in `UxFiveTests`.
+
 ## Storage forms, metal walls, roof clicks (2026-11-25, branch `host/storage-forms`, core `b8c1117`)
 
 - **The seven era stores have art**: `Granary`, `Storehouse`, `Horreum`, `TitheBarn`, `Warehouse`,
