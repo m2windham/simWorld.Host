@@ -11,7 +11,7 @@ namespace SimWorldHost.Tests
 {
     /// <summary>
     /// The citizen detail (<see cref="CitizenPanel"/>): its view model turns <see cref="CitizenView"/> into
-    /// lines without re-ranking the core's reasons, colours by sign, reads break risk against the core's own
+    /// lines without re-ranking the core's reasons, colours by sign, reads how near breaking a citizen is against the core's own
     /// thresholds, and with a real game shows exactly <see cref="CitizenPanel.Describe"/> of the seam's view,
     /// opened from a Citizens row or a click on the citizen's cell.
     /// </summary>
@@ -55,9 +55,9 @@ namespace SimWorldHost.Tests
         }
 
         [TestCase(0.62f, "none: mood 62%, 27 points above the minor break line (35%)", DetailTone.Good)]
-        [TestCase(0.30f, "minor break risk: mood 30% is under 35%; major under 20%", DetailTone.Bad)]
-        [TestCase(0.15f, "major break risk: mood 15% is under 20%; extreme under 10%", DetailTone.Bad)]
-        [TestCase(0.05f, "extreme break risk: mood 5% is under 10%", DetailTone.Bad)]
+        [TestCase(0.30f, "low spirits: mood 30% is under 35%; near breaking under 20%", DetailTone.Bad)]
+        [TestCase(0.15f, "near breaking: mood 15% is under 20%; at breaking point under 10%", DetailTone.Bad)]
+        [TestCase(0.05f, "at breaking point: mood 5% is under 10%", DetailTone.Bad)]
         public void BreakRiskIsReadAgainstTheCoresThresholds(float mood, string expected, DetailTone tone)
         {
             Assert.AreEqual(expected, CitizenPanel.BreakRiskText(mood, 0.35f, 0.20f, 0.10f, out DetailTone got));
@@ -148,7 +148,7 @@ namespace SimWorldHost.Tests
             }
             if (view.MoodLevel.HasValue && view.BreakThresholdMinor.HasValue)
             {
-                Assert.IsTrue(shown.Exists(s => s.StartsWith("Break risk | ")), "The break line is drawn.");
+                Assert.IsTrue(shown.Exists(s => s.StartsWith("Breaking point | ")), "The break line is drawn.");
             }
 
             shell.Escape();

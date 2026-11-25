@@ -600,8 +600,8 @@ namespace SimWorldHost.UI
             }
 
             var areas = new List<string>(2);
-            if (InArea(levers.Home, x, z)) areas.Add("Home");
-            if (InArea(levers.SnowClear, x, z)) areas.Add("Snow clearing");
+            if (InArea(levers.Home, x, z)) areas.Add("Town bounds");
+            if (InArea(levers.SnowClear, x, z)) areas.Add("Snow shovelling");
             if (areas.Count > 0) into.Add(new InspectorLine("Areas", string.Join(", ", areas), nameof(SettlementLevers.Home)));
         }
 
@@ -720,7 +720,7 @@ namespace SimWorldHost.UI
                     p.Destination.x.ToString(CultureInfo.InvariantCulture) + ", " + p.Destination.z.ToString(CultureInfo.InvariantCulture),
                     nameof(PawnView.Destination)));
             }
-            AddIfAny(into, "Mental state", DefLabels.LabelOf(p.MentalStateDefName), nameof(PawnView.MentalStateDefName));
+            AddIfAny(into, "State of mind", DefLabels.LabelOf(p.MentalStateDefName), nameof(PawnView.MentalStateDefName));
             AddIfAny(into, "Holding", DefLabels.LabelOf(p.PrimaryEquipmentDefName), nameof(PawnView.PrimaryEquipmentDefName));
             if (p.ApparelDefNames != null && p.ApparelDefNames.Count > 0)
             {

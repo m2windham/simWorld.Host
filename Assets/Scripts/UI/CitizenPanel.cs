@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using SimWorld.God.View;
+using SimWorld.MindState;
 using SimWorld.Work;
 using UnityEngine;
 using UnityEngine.UI;
@@ -114,14 +115,16 @@ namespace SimWorldHost.UI
             float m = mood.Value;
             string level = Pct(m);
             tone = DetailTone.Bad;
-            if (m < extreme.Value) return "extreme break risk: mood " + level + " is under " + Pct(extreme.Value);
+            if (m < extreme.Value) return RosterPanel.BreakBandText(MentalBreakIntensity.Extreme) + ": mood " + level + " is under " + Pct(extreme.Value);
             if (m < major.Value)
             {
-                return "major break risk: mood " + level + " is under " + Pct(major.Value) + "; extreme under " + Pct(extreme.Value);
+                return RosterPanel.BreakBandText(MentalBreakIntensity.Major) + ": mood " + level + " is under " + Pct(major.Value)
+                    + "; " + RosterPanel.BreakBandText(MentalBreakIntensity.Extreme) + " under " + Pct(extreme.Value);
             }
             if (m < minor.Value)
             {
-                return "minor break risk: mood " + level + " is under " + Pct(minor.Value) + "; major under " + Pct(major.Value);
+                return RosterPanel.BreakBandText(MentalBreakIntensity.Minor) + ": mood " + level + " is under " + Pct(minor.Value)
+                    + "; " + RosterPanel.BreakBandText(MentalBreakIntensity.Major) + " under " + Pct(major.Value);
             }
             tone = DetailTone.Good;
             int margin = Mathf.RoundToInt((m - minor.Value) * 100f);
@@ -199,7 +202,7 @@ namespace SimWorldHost.UI
             // Who and what they are doing.
             if (c.Dead) lines.Add(new DetailLine("Dead", null, DetailTone.Bad));
             else if (c.Downed) lines.Add(new DetailLine("Down", "cannot walk", DetailTone.Bad));
-            if (!string.IsNullOrEmpty(c.MentalStateLabel)) lines.Add(new DetailLine("Mental state", c.MentalStateLabel, DetailTone.Bad));
+            if (!string.IsNullOrEmpty(c.MentalStateLabel)) lines.Add(new DetailLine("State of mind", c.MentalStateLabel, DetailTone.Bad));
             string doing = !string.IsNullOrEmpty(c.ActivityLabel) ? c.ActivityLabel : c.CurrentJobLabel;
             if (!string.IsNullOrEmpty(doing)) lines.Add(new DetailLine("Doing", doing, DetailTone.Neutral));
             if (!string.IsNullOrEmpty(c.CurrentJobLabel) && c.CurrentJobLabel != doing)
@@ -213,7 +216,7 @@ namespace SimWorldHost.UI
             lines.Add(new DetailLine("Mood", null, DetailTone.Heading));
             lines.Add(new DetailLine("Mood", RosterPanel.MoodText(c.MoodLevel, null, c.MoodFidelity), DetailTone.Neutral));
             string risk = BreakRiskText(c.MoodLevel, c.BreakThresholdMinor, c.BreakThresholdMajor, c.BreakThresholdExtreme, out DetailTone riskTone);
-            if (risk != null) lines.Add(new DetailLine("Break risk", risk, riskTone));
+            if (risk != null) lines.Add(new DetailLine("Breaking point", risk, riskTone));
             if (c.ThoughtsFidelity == CitizenFidelity.NotTracked)
             {
                 lines.Add(new DetailLine("Nobody is tracking their thoughts at this tier.", null, DetailTone.Muted));

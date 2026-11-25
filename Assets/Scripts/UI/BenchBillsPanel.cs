@@ -91,7 +91,7 @@ namespace SimWorldHost.UI
 
             RectTransform queue = UiStyle.CreateRect("Queue", transform);
             UiStyle.AddVerticalStack(queue.gameObject, 0f, 2f);
-            UiStyle.CreateText("QueueHeader", queue, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Italic).text = "Queue a bill:";
+            UiStyle.CreateText("QueueHeader", queue, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Italic).text = "Queue a work order:";
             foreach (BenchRecipes bench in LeverCatalogue.BillGivers())
             {
                 foreach (DefOption recipe in bench.Recipes)
@@ -111,7 +111,7 @@ namespace SimWorldHost.UI
             _bills = UiStyle.CreateRect("BillRows", transform);
             UiStyle.AddVerticalStack(_bills.gameObject, 0f, 2f);
             _noBills = UiStyle.CreateText("NoBills", _bills, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Italic);
-            _noBills.text = "No bills on this bench.";
+            _noBills.text = "No work orders on this bench.";
 
             _feedback = UiStyle.CreateText("Feedback", transform, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Italic);
             _feedback.gameObject.SetActive(false);
@@ -152,7 +152,7 @@ namespace SimWorldHost.UI
             if (_bench == null || bench.ThingId != _bench.ThingId) _feedback.gameObject.SetActive(false);
             _bench = bench;
             gameObject.SetActive(true);
-            _title.text = "Bills: " + bench.Label;
+            _title.text = "Work orders: " + bench.Label;
 
             foreach (Button b in _recipeButtons.Values) b.gameObject.SetActive(false);
             foreach (RecipeOption r in bench.Recipes)
