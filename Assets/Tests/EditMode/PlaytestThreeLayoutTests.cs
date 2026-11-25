@@ -134,6 +134,9 @@ namespace SimWorldHost.Tests
         public void RoofsLiftAtThePlayZoomAndOnTheKey()
         {
             Assert.Greater(MapRenderer.RoofHideViewSize, 12f, "The play zoom (the first camera band, 12) shows inside the houses.");
+            Assert.IsFalse(MapRenderer.RoofsDrawnAt(13f), "Playtest 4: the middle zoom (12-13) still hid the houses' insides.");
+            Assert.IsFalse(MapRenderer.RoofsDrawnAt(18f));
+            Assert.IsTrue(MapRenderer.RoofsDrawnAt(MapRenderer.FarLodViewSize), "Back on where the village is the view.");
             Assert.IsTrue(MapRenderer.RoofsDrawnAt(30f));
             bool before = MapRenderer.RoofsHidden;
             try

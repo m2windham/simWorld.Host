@@ -131,8 +131,10 @@ namespace SimWorldHost
 
         /// <summary>ViewSize below which built roofs are not drawn: zoomed in this far the player is looking at a
         /// household, not at the village, and the flat roof overlay still marks which floor is covered. Above the
-        /// play zoom (12) since playtest 3: at 12 a roof hid everyone indoors, worst at night.</summary>
-        public const float RoofHideViewSize = 13f;
+        /// play zoom (12) since playtest 3: at 12 a roof hid everyone indoors, worst at night. At 20 since playtest 4,
+        /// where the middle zoom (12-13) still hid them: roofs come back where the far models and the citizen marks
+        /// take over (<see cref="FarLodViewSize"/>), the zoom at which the village, not a household, is the view.</summary>
+        public const float RoofHideViewSize = 20f;
 
         /// <summary>The player's roof toggle (the R key when nothing is being placed): every built roof lifted off
         /// at every zoom. The house under the selection is lifted whatever this says (<see cref="RoofCutAt"/>).</summary>
