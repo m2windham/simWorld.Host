@@ -6,6 +6,26 @@ zero, so do not plan from it. Plan from this file.
 
 _Updated 2026-10-07._
 
+## Gear, the core's goal lines, naming round 3 (2026-11-25, branch `host/gear-view`, core `2aa37aa`)
+
+- **Gear** (`CitizenView.Gear`): the citizen panel has a "Gear" section (heading key "era · condition"), one row per
+  piece: "recurve bow (in hand) | Bronze age · 100%", worn below 50% in the bad tone. The inspector's Holding/Wearing
+  lines on a citizen come from the same view, compact: "parka, shirt (40%), pants, hide coat (Agrarian)" (era only when
+  the view gives one, condition only when not whole). Wording in `GearText`. Non-citizen pawns keep the defName lines.
+  No roster column: `CitizenLine` carries no gear and `Citizen(id)` is not to be looped (core request below).
+- **Era panel**: each goal is `EraConditionLine.Text` whole, marked "Done: " / "Not yet: " from `IsMet`; the host's
+  own composition (`IsShare`, `Amount`) is gone.
+- **Fit fixes from naming round 3**: know-how entries no longer break mid-entry (the list rows' label column is 130,
+  and its min width follows); work cells 50 wide and unwrapped so "Later" is whole; the time panel's state is small
+  type on one line ("Speed 5" and "Paused" had lost their last letters).
+- **Checked, unchanged**: edict drawer with the field-work sentence, quest offer (reward, risk, how long; Reject
+  works), earthquake letter, "Clear growth"/"Carry first", "Overhead: Cave ceiling", "Speed 5 (behind)", all at
+  1280x720 and 1920x1080. `tools/unity/StageGearView.cs` stages every scene from a loaded save.
+- **Core requests**: gear (or a weapon line) on `CitizenLine`; the earthquake letter to name who was hurt or killed;
+  apparel and weapons in the playtest-4 Bronze save are all at 100% (does wear ever fall?); the Break-the-sod reason
+  is a bare "In force." straight after a load until the sim ticks; "Reward: nothing." on a tribute demand.
+- Captures `docs/baseline/2026-11-25_gear_*.png`. EditMode in `GearViewTests` (21), suite 768 -> 772.
+
 ## Fifth UX round, playtest 4 fixes (2026-11-25, branch `host/ux5`, core `52f0459`)
 
 - **Settings (lane 0, recorded here)**: `ProjectSettings.asset` `resizableWindow: 0 -> 1`, the one line. The windowed
