@@ -217,6 +217,15 @@ namespace SimWorldHost.UI
 
         /// <summary><see cref="GameMenu.ChooseAutosave"/>: which autosave Load uses, host only.</summary>
         ChooseAutosave,
+
+        /// <summary><see cref="StyledEdictPanel.ToggleOpen"/>: opens or closes the edict drawer. Host layout.</summary>
+        ShowEdicts,
+
+        /// <summary><see cref="StyledEdictPanel.ToggleOtherEras"/>: unfolds the edicts of other eras. Host layout.</summary>
+        ShowOtherEraEdicts,
+
+        /// <summary><see cref="GodCommands.SetHeritage"/>.</summary>
+        SetHeritage,
     }
 
     /// <summary>
@@ -322,6 +331,9 @@ namespace SimWorldHost.UI
                 case Lever.SetPauseOnDecisions: return (typeof(HostOptions), nameof(HostOptions.PauseOnDecisions));
                 case Lever.SetDayNight: return (typeof(HostOptions), nameof(HostOptions.DayNight));
                 case Lever.ChooseAutosave: return (typeof(GameMenu), nameof(GameMenu.ChooseAutosave));
+                case Lever.ShowEdicts: return (typeof(StyledEdictPanel), nameof(StyledEdictPanel.ToggleOpen));
+                case Lever.ShowOtherEraEdicts: return (typeof(StyledEdictPanel), nameof(StyledEdictPanel.ToggleOtherEras));
+                case Lever.SetHeritage: return (typeof(GodCommands), nameof(GodCommands.SetHeritage));
                 default: throw new ArgumentOutOfRangeException(nameof(lever), lever, "No seam call for this lever.");
             }
         }

@@ -169,6 +169,13 @@ namespace SimWorldHost.UI
             LatestSnapshot = snapshot;
             _statusBar.Render(snapshot);
 
+            // Which map is under the UI, by the seam's own account. Asked as changes since the last
+            // refresh, so it costs what changed rather than the whole map. Before the edicts: a new game or a
+            // load is not news about them.
+            MapViewDelta map = MapViewSnapshot.CaptureChanges(_mapVersions);
+            _mapVersions = map.Versions;
+            FollowMap(map.SessionId);
+
             // With no content there are no edicts to explain; the status bar already says why.
             _edicts.gameObject.SetActive(snapshot.ContentLoaded);
             if (snapshot.ContentLoaded)
@@ -192,12 +199,6 @@ namespace SimWorldHost.UI
 
             _time.Render();
             _statusBar.ShowTime(_time.StateLabel);
-
-            // Which map is under the UI, by the seam's own account. Asked as changes since the last
-            // refresh, so it costs what changed rather than the whole map.
-            MapViewDelta map = MapViewSnapshot.CaptureChanges(_mapVersions);
-            _mapVersions = map.Versions;
-            FollowMap(map.SessionId);
 
             // Decisions: a new one pauses (when the player has that on) and opens its screen; the chip lists
             // whatever still waits. Only with a settlement open, which is to say with a game.
@@ -361,6 +362,7 @@ namespace SimWorldHost.UI
             _notice.Forget();
             _decisions.Forget();
             _eraBanner.Forget();
+            _edicts.Forget();
             _build.Forget();
         }
 
@@ -601,6 +603,10 @@ namespace SimWorldHost.UI
             UiStyle.Size(panel.gameObject, -1f, -1f).flexibleHeight = 1f;
             _edicts = panel.gameObject.AddComponent<StyledEdictPanel>();
             _edicts.Build();
+
+            // While the edict drawer is closed this takes the room it gave up, so its header stays at the top.
+            RectTransform spacer = UiStyle.CreateRect("EdictSpacer", right);
+            _edicts.BindSpacer(UiStyle.Size(spacer.gameObject, -1f, 0f));
 
             RectTransform build = UiStyle.CreateRect("BuildPanel", right);
             build.sizeDelta = new Vector2(BuildPanel.Width, 0f);

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 using SimWorld.God.View;
 using UnityEngine;
 using UnityEngine.UI;
@@ -19,40 +20,40 @@ namespace SimWorldHost.UI
     }
 
     /// <summary>
-    /// The edict list in the settlement register. Same data path as <see cref="EdictPanel"/>: it reads
+    /// The edicts, as a drawer down the right edge. Same data path as <see cref="EdictPanel"/>: it reads
     /// <see cref="GodViewSnapshot.Edicts"/> and writes nothing but <see cref="GodCommands.IssueEdict"/> and
     /// <see cref="GodCommands.RescindEdict"/>, each with a defName.
     ///
+    /// <para/><b>A drawer, not a column</b> (UX plan 2.3). Closed, it is one header, "Edicts 1/3", and the map has
+    /// the room the column took. It opens on a click, and by itself on news: an edict an era has just opened, one
+    /// whose rest is over, one that lapsed or that the core retired. What counts as news is
+    /// <see cref="IsNews"/>; the player's own Issue and Rescind are not news.
+    ///
     /// <para/><b>The lever test, row by row.</b> An option the simulation would refuse gets no control at
     /// all, not a greyed-out one: its row shows <see cref="EdictOption.Reason"/> verbatim in the refusal
-    /// colour, and that is the whole row. A disabled button invites a click and a guess at why it failed;
-    /// the reason is the answer, so it takes the button's place. <see cref="ControlFor"/> maps availability
-    /// to a control and is the only place that decision is made.
+    /// colour. <see cref="ControlFor"/> maps availability to a control and is the only place that decision is made.
     ///
-    /// <para/><b>Why Rescind is offered when <see cref="EdictPanel"/> did not.</b> The core's own refusal for
-    /// a full set of slots reads "No room — rescind another edict first." A panel that says that and offers no
-    /// way to rescind leaves the player stuck on a sentence. <see cref="GodCommands.RescindEdict"/> is the
-    /// simulation's own command for it, so it passes the lever test.
-    ///
-    /// <para/><b>Descriptions only where there is a decision.</b> An option the player can act on shows what
-    /// it does; a refused one shows only why it is refused. Twelve full descriptions would push the list off
-    /// the screen to explain options nobody can take yet.
-    ///
-    /// <para/><b>The panel fills the rect it is given; the rows scroll inside it.</b> The header and the
-    /// last command's answer stay put, and the rows take what height is left. So a long list never grows
-    /// the panel over whatever <see cref="UiShell"/> stacks beneath it; it scrolls (wheel or drag) instead.
+    /// <para/><b>What an edict does and how long it runs.</b> An edict of this era shows the core's
+    /// <see cref="EdictOption.Effects"/> line by line, and a bar for the time it has: the days left in force
+    /// (<see cref="EdictOption.DaysRemaining"/> of <see cref="EdictOption.DurationDays"/>) or the rest still to run
+    /// (<see cref="EdictOption.CooldownDaysLeft"/> of <see cref="EdictOption.CooldownDays"/>). Edicts of another era
+    /// (not reached yet, or left behind) fold under one line, each with only its reason: twelve descriptions of
+    /// options nobody can take yet pushed the list off the screen.
     ///
     /// <para/>A command's result is shown under the header with <see cref="GodCommandResult.Reason"/>
-    /// verbatim, then the panel re-reads the snapshot at once so the row reflects the new state without
-    /// waiting for the shell's next refresh.
+    /// verbatim, then the panel re-reads the snapshot at once so the row reflects the new state.
     /// </summary>
     public sealed class StyledEdictPanel : MonoBehaviour
     {
         public const float Width = 380f;
 
+        /// <summary>The header's height: all the drawer stands when closed.</summary>
+        public const float HeaderHeight = 30f;
+
         private const float ButtonWidth = 92f;
         private const float ButtonHeight = 28f;
         private const float StripeWidth = 4f;
+        private const float BarHeight = 4f;
 
         /// <summary>Reference pixels the rows move per wheel notch: about one refused row.</summary>
         private const float WheelStep = 48f;
@@ -62,11 +63,29 @@ namespace SimWorldHost.UI
         private const float ScrollbarGap = 4f;
 
         private readonly List<Row> _rows = new List<Row>();
+        private readonly List<Row> _otherRows = new List<Row>();
+        private readonly List<EdictOption> _current = new List<EdictOption>();
+        private readonly List<EdictOption> _other = new List<EdictOption>();
+        private readonly Dictionary<string, EdictAvailability> _lastSeen = new Dictionary<string, EdictAvailability>();
+        private readonly HashSet<string> _news = new HashSet<string>();
 
         private RectTransform _list;
+        private RectTransform _currentList;
+        private RectTransform _otherList;
+        private GameObject _view;
         private GameObject _feedbackRow;
         private Text _feedback;
         private Text _title;
+        private Text _newsText;
+        private Text _toggleText;
+        private Button _foldButton;
+        private Text _foldText;
+        private LayoutElement _size;
+        private LayoutElement _spacer;
+        private bool _open;
+        private bool _otherOpen;
+        private bool _hasAnswer;
+        private bool _baselined;
 
         // ---- read-back: what is on screen right now, read off the components themselves. These let a test
         // (whose assembly does not reference UnityEngine.UI) check the drawn state rather than the inputs.
@@ -74,14 +93,57 @@ namespace SimWorldHost.UI
         /// <summary>The header as shown: "Edicts", with slots used of the limit once <see cref="ShowSlots"/> has them.</summary>
         public string ShownTitle => _title != null ? _title.text : null;
 
-        /// <summary>The last command's <see cref="GodCommandResult.Reason"/> as shown, or null when none is.</summary>
-        public string ShownFeedback => _feedbackRow != null && _feedbackRow.activeSelf ? _feedback.text : null;
+        /// <summary>The header's news mark ("2 new"), or null when there is none.</summary>
+        public string ShownNews => _newsText != null && _newsText.gameObject.activeSelf ? _newsText.text : null;
+
+        /// <summary>The last command's <see cref="GodCommandResult.Reason"/>, or null when none stands.</summary>
+        public string ShownFeedback => _hasAnswer ? _feedback.text : null;
+
+        /// <summary>Whether the drawer is open (its rows on screen).</summary>
+        public bool IsOpen => _open;
+
+        /// <summary>Whether the edicts of other eras are unfolded.</summary>
+        public bool OtherErasShown => _otherOpen;
+
+        /// <summary>The fold line's text ("Later eras (4)"), or null when there is nothing to fold.</summary>
+        public string ShownFold => _foldButton != null && _foldButton.gameObject.activeSelf ? _foldText.text : null;
 
         /// <summary>The reason text shown on the row for <paramref name="defName"/>, or null with no such row.</summary>
         public string ShownReason(string defName)
         {
             Row row = RowFor(defName);
             return row == null ? null : row.Reason.text;
+        }
+
+        /// <summary>The effect lines on the row for <paramref name="defName"/>, as drawn; empty when it shows none.</summary>
+        public string ShownEffects(string defName)
+        {
+            Row row = RowFor(defName);
+            return row == null || !row.Effects.gameObject.activeSelf ? string.Empty : row.Effects.text;
+        }
+
+        /// <summary>The time line on the row ("6.5 days left in force"), or null when it shows none.</summary>
+        public string ShownTime(string defName)
+        {
+            Row row = RowFor(defName);
+            return row == null || !row.Time.gameObject.activeSelf ? null : row.Time.text;
+        }
+
+        /// <summary>The share of the row's time bar that is filled, or -1 when it shows none.</summary>
+        public float ShownBar(string defName)
+        {
+            Row row = RowFor(defName);
+            return row == null || !row.Bar.activeSelf ? -1f : row.BarFill.anchorMax.x;
+        }
+
+        /// <summary>Whether the row for <paramref name="defName"/> sits under the fold (another era's).</summary>
+        public bool IsFolded(string defName)
+        {
+            for (int i = 0; i < _otherRows.Count; i++)
+            {
+                if (_otherRows[i].Root.activeSelf && _otherRows[i].DefName == defName) return true;
+            }
+            return false;
         }
 
         /// <summary>The label of the clickable control on that row, or null when the row offers none.</summary>
@@ -92,7 +154,8 @@ namespace SimWorldHost.UI
             return row.Action.GetComponent<Button>().interactable ? row.ActionLabel.text : null;
         }
 
-        /// <summary>Clicks that row's control exactly as the EventSystem would. False when there is none.</summary>
+        /// <summary>Clicks that row's control exactly as the EventSystem would. False when there is none on
+        /// screen (the drawer closed, or the row refused).</summary>
         public bool Click(string defName)
         {
             Row row = RowFor(defName);
@@ -106,6 +169,10 @@ namespace SimWorldHost.UI
             for (int i = 0; i < _rows.Count; i++)
             {
                 if (_rows[i].Root.activeSelf && _rows[i].DefName == defName) return _rows[i];
+            }
+            for (int i = 0; i < _otherRows.Count; i++)
+            {
+                if (_otherRows[i].Root.activeSelf && _otherRows[i].DefName == defName) return _otherRows[i];
             }
             return null;
         }
@@ -122,8 +189,98 @@ namespace SimWorldHost.UI
                 case EdictAvailability.Active: return EdictControl.Rescind;
                 // Issued and holding its slot though out of force; rescinding frees the slot.
                 case EdictAvailability.Suspended: return EdictControl.Rescind;
+                // Resting after it ran: the reason carries the days, and nothing can be done but wait.
+                case EdictAvailability.Cooldown: return EdictControl.None;
                 default: return EdictControl.None;
             }
+        }
+
+        /// <summary>Whether an edict in <paramref name="availability"/> belongs to the era the civilization is
+        /// in. One that needs a later era, or that an era has left behind, folds away.</summary>
+        public static bool IsOfThisEra(EdictAvailability availability) =>
+            availability != EdictAvailability.RequiresLaterEra && availability != EdictAvailability.Obsolete;
+
+        /// <summary>
+        /// Whether a change from <paramref name="before"/> to <paramref name="now"/> is worth opening the drawer
+        /// for: an era opened it (it needed a later era and now does not), its rest ran out, or it stopped being in
+        /// force by itself (it lapsed, or the core retired it). Anything else, the slot count moving included, is
+        /// either the player's own doing or no decision.
+        /// </summary>
+        public static bool IsNews(EdictAvailability before, EdictAvailability now)
+        {
+            if (before == now) return false;
+            if (before == EdictAvailability.RequiresLaterEra && IsOfThisEra(now)) return true;
+            if (before == EdictAvailability.Cooldown && now == EdictAvailability.Available) return true;
+            bool wasIssued = before == EdictAvailability.Active || before == EdictAvailability.Suspended;
+            bool isIssued = now == EdictAvailability.Active || now == EdictAvailability.Suspended;
+            return wasIssued && !isIssued;
+        }
+
+        /// <summary>The fold line for <paramref name="later"/> edicts of eras not reached and
+        /// <paramref name="past"/> of eras left behind; null with none.</summary>
+        public static string FoldText(int later, int past, bool open)
+        {
+            int n = later + past;
+            if (n == 0) return null;
+            string what = past == 0 ? "Later eras" : later == 0 ? "Left behind" : "Other eras";
+            return what + " (" + n.ToString(CultureInfo.InvariantCulture) + ")" + (open ? "  - hide" : "  - show");
+        }
+
+        /// <summary>"1 day", "4.5 days": the core's own way of writing days (<c>EdictOption.Days</c>), rounded
+        /// up to a tenth so a countdown never reads 0 before it ends.</summary>
+        public static string Days(float days)
+        {
+            float d = Mathf.Ceil(days * 10f - 1e-4f) / 10f;
+            return d == 1f ? "1 day" : d.ToString("0.#", CultureInfo.InvariantCulture) + " days";
+        }
+
+        /// <summary>
+        /// The row's time line: the days an issued edict has left in force, or the days of rest still to run;
+        /// null when neither applies (an edict that stands until rescinded, or one not issued and not resting).
+        /// The rest is also in the core's reason ("Can be issued again in ..."), so the line only adds the
+        /// length of the whole rest it is counting down.
+        /// </summary>
+        public static string TimeText(EdictOption e)
+        {
+            if ((e.Availability == EdictAvailability.Active || e.Availability == EdictAvailability.Suspended)
+                && e.DaysRemaining.HasValue)
+            {
+                return Days(e.DaysRemaining.Value) + " left in force, of " + Days(e.DurationDays);
+            }
+            if (e.Availability == EdictAvailability.Cooldown && e.CooldownDaysLeft > 0f)
+            {
+                return "Resting: " + Days(e.CooldownDaysLeft) + " of " + Days(e.CooldownDays) + " to go";
+            }
+            return null;
+        }
+
+        /// <summary>The share of the row's bar to fill: time left in force over the whole term, or rest left over
+        /// the whole rest; -1 for no bar.</summary>
+        public static float TimeFraction(EdictOption e)
+        {
+            if ((e.Availability == EdictAvailability.Active || e.Availability == EdictAvailability.Suspended)
+                && e.DaysRemaining.HasValue && e.DurationDays > 0f)
+            {
+                return Mathf.Clamp01(e.DaysRemaining.Value / e.DurationDays);
+            }
+            if (e.Availability == EdictAvailability.Cooldown && e.CooldownDays > 0f)
+            {
+                return Mathf.Clamp01(e.CooldownDaysLeft / e.CooldownDays);
+            }
+            return -1f;
+        }
+
+        /// <summary>The core's effect lines, one per line, each marked as a point.</summary>
+        public static string EffectsText(IReadOnlyList<string> effects)
+        {
+            if (effects == null || effects.Count == 0) return string.Empty;
+            var b = new System.Text.StringBuilder(effects.Count * 48);
+            for (int i = 0; i < effects.Count; i++)
+            {
+                if (i > 0) b.Append('\n');
+                b.Append("- ").Append(effects[i]);
+            }
+            return b.ToString();
         }
 
         /// <summary>Builds the panel's frame inside this GameObject's rect. Idempotent.</summary>
@@ -133,13 +290,25 @@ namespace SimWorldHost.UI
 
             RectTransform inner = UiStyle.DecoratePanel(gameObject, UiStyle.PanelFill, fitContent: false);
             UiStyle.AddVerticalStack(inner.gameObject, 0f, 0f);
+            _size = UiStyle.Size(gameObject, -1f, -1f);
 
+            // The header is the drawer's handle: a click opens or closes it.
             RectTransform header = UiStyle.CreateRect("Header", inner);
-            UiStyle.AddFill(header.gameObject, UiStyle.Trim);
-            UiStyle.AddHorizontalRun(header.gameObject, UiStyle.Padding, 0f);
-            UiStyle.Size(header.gameObject, -1f, 30f);
+            Image headerFill = UiStyle.AddFill(header.gameObject, UiStyle.Trim);
+            HorizontalLayoutGroup run = UiStyle.AddHorizontalRun(header.gameObject, UiStyle.Padding, UiStyle.Padding);
+            run.childForceExpandWidth = false;
+            UiStyle.Size(header.gameObject, -1f, HeaderHeight);
             _title = UiStyle.CreateText("Title", header, UiStyle.TitleSize, UiStyle.HeaderInk, FontStyle.Bold);
             _title.text = "Edicts";
+            UiStyle.Size(_title.gameObject, -1f, -1f).flexibleWidth = 1f;
+            _newsText = UiStyle.CreateText("News", header, UiStyle.SmallSize, UiStyle.Thatch, FontStyle.Bold);
+            _newsText.gameObject.SetActive(false);
+            _toggleText = UiStyle.CreateText("Toggle", header, UiStyle.SmallSize, UiStyle.HeaderInk);
+            Button toggle = header.gameObject.AddComponent<Button>();
+            toggle.targetGraphic = headerFill;
+            toggle.transition = Selectable.Transition.None;
+            UiLever.Tag(toggle, Lever.ShowEdicts);
+            toggle.onClick.AddListener(ToggleOpen);
 
             // The last command's answer. Hidden until there is one; padded by its own holder because the stack
             // it sits in is unpadded (the header band runs edge to edge).
@@ -152,6 +321,7 @@ namespace SimWorldHost.UI
             // its own fill because a ScrollRect only hears the wheel and a drag over a raycast target, and the
             // panel's fill is not one.
             RectTransform view = UiStyle.CreateRect("RowsView", inner);
+            _view = view.gameObject;
             UiStyle.AddFill(view.gameObject, UiStyle.PanelFill);
             view.gameObject.AddComponent<RectMask2D>();
             UiStyle.Size(view.gameObject, -1f, -1f).flexibleHeight = 1f;
@@ -166,6 +336,20 @@ namespace SimWorldHost.UI
             UiStyle.AddVerticalStack(_list.gameObject, UiStyle.Padding, UiStyle.Spacing * 2f);
             _list.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
+            _currentList = UiStyle.CreateRect("ThisEra", _list);
+            UiStyle.AddVerticalStack(_currentList.gameObject, 0f, UiStyle.Spacing * 2f);
+
+            _foldButton = UiStyle.CreateButton("Fold", _list, UiStyle.Daub, UiStyle.Ink, out _foldText);
+            _foldText.fontSize = UiStyle.SmallSize;
+            UiStyle.Size(_foldButton.gameObject, -1f, 24f);
+            UiLever.Tag(_foldButton, Lever.ShowOtherEraEdicts);
+            _foldButton.onClick.AddListener(ToggleOtherEras);
+            _foldButton.gameObject.SetActive(false);
+
+            _otherList = UiStyle.CreateRect("OtherEras", _list);
+            UiStyle.AddVerticalStack(_otherList.gameObject, 0f, UiStyle.Spacing * 2f);
+            _otherList.gameObject.SetActive(false);
+
             ScrollRect scroll = view.gameObject.AddComponent<ScrollRect>();
             scroll.content = _list;
             scroll.horizontal = false;
@@ -173,6 +357,8 @@ namespace SimWorldHost.UI
             scroll.scrollSensitivity = WheelStep;
             scroll.verticalScrollbar = CreateScrollbar(view);
             scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+
+            ApplyOpen();
         }
 
         /// <summary>
@@ -203,6 +389,58 @@ namespace SimWorldHost.UI
             return bar;
         }
 
+        /// <summary>A layout element that takes the room the drawer gives up when closed, so the closed header
+        /// stays at the top of its column (<see cref="UiShell"/> puts one between the drawer and Build).</summary>
+        public void BindSpacer(LayoutElement spacer)
+        {
+            _spacer = spacer;
+            ApplyOpen();
+        }
+
+        /// <summary>Opens or closes the drawer (its header, or a test).</summary>
+        public void ToggleOpen() => SetOpen(!_open);
+
+        public void SetOpen(bool open)
+        {
+            Build();
+            if (open == _open) return;
+            _open = open;
+            // Opened: the player has seen what was new.
+            if (open) _news.Clear();
+            ApplyOpen();
+        }
+
+        /// <summary>Unfolds or folds the edicts of other eras.</summary>
+        public void ToggleOtherEras() => ShowOtherEras(!_otherOpen);
+
+        public void ShowOtherEras(bool show)
+        {
+            Build();
+            _otherOpen = show;
+            _otherList.gameObject.SetActive(show);
+            RefreshFold();
+        }
+
+        private void ApplyOpen()
+        {
+            _view.SetActive(_open);
+            _feedbackRow.SetActive(_open && _hasAnswer);
+            _toggleText.text = _open ? "Close" : "Open";
+            // Open, the drawer takes the column's height; closed, its header alone, and the spacer the rest.
+            _size.flexibleHeight = _open ? 1f : 0f;
+            _size.preferredHeight = _open ? -1f : HeaderHeight + 2f * UiStyle.TrimWidth;
+            _size.minHeight = _open ? -1f : HeaderHeight + 2f * UiStyle.TrimWidth;
+            if (_spacer != null) _spacer.flexibleHeight = _open ? 0f : 1f;
+            ShowNews();
+        }
+
+        private void ShowNews()
+        {
+            bool any = _news.Count > 0;
+            _newsText.gameObject.SetActive(any);
+            if (any) _newsText.text = _news.Count.ToString(CultureInfo.InvariantCulture) + " new";
+        }
+
         /// <summary>
         /// Puts the slots in the header, "Edicts 1/3": <see cref="GodViewSnapshot.EdictSlotsUsed"/> of
         /// <see cref="GodViewSnapshot.EdictSlotLimit"/>, so the cap is on screen before the player meets it as
@@ -211,41 +449,111 @@ namespace SimWorldHost.UI
         public void ShowSlots(int used, int limit)
         {
             Build();
-            _title.text = "Edicts " + used.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                + "/" + limit.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            _title.text = "Edicts " + used.ToString(CultureInfo.InvariantCulture)
+                + "/" + limit.ToString(CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>A new game or a load: the next read sets the baseline again, so nothing in it is news.</summary>
+        public void Forget()
+        {
+            _baselined = false;
+            _lastSeen.Clear();
+            _news.Clear();
+            if (_newsText != null) ShowNews();
         }
 
         /// <summary>
         /// Shows <paramref name="edicts"/>. Rows are built once and reused by index; a refresh only rewrites
-        /// text and colours, so the shell's periodic refresh does not churn GameObjects.
+        /// text and colours, so the shell's periodic refresh does not churn GameObjects. News since the last read
+        /// opens the drawer.
         /// </summary>
         public void Render(IReadOnlyList<EdictOption> edicts)
         {
             Build();
             // Last command's answer, only while it is still so ("issued" under an edict that has lapsed was stale).
-            if (_feedbackRow.activeSelf && !AnswerStillTrue(_answerFor, _answerState, edicts))
+            if (_hasAnswer && !AnswerStillTrue(_answerFor, _answerState, edicts))
             {
+                _hasAnswer = false;
                 _feedbackRow.SetActive(false);
                 _answerFor = null;
             }
 
-            while (_rows.Count < edicts.Count) _rows.Add(CreateRow(_list));
-
-            for (int i = 0; i < _rows.Count; i++)
+            if (Watch(edicts))
             {
-                Row row = _rows[i];
+                bool wasOpen = _open;
+                SetOpen(true);
+                // Opened by the news: keep the marks until the player has had the drawer once.
+                if (!wasOpen) _pendingNews.UnionWith(_freshNews);
+            }
+            _news.UnionWith(_pendingNews);
+            _pendingNews.Clear();
+            ShowNews();
+
+            _current.Clear();
+            _other.Clear();
+            int later = 0, past = 0;
+            for (int i = 0; i < edicts.Count; i++)
+            {
+                EdictOption e = edicts[i];
+                if (IsOfThisEra(e.Availability)) { _current.Add(e); continue; }
+                _other.Add(e);
+                if (e.Availability == EdictAvailability.Obsolete) past++;
+                else later++;
+            }
+            Fill(_rows, _currentList, _current, folded: false);
+            Fill(_otherRows, _otherList, _other, folded: true);
+            _later = later;
+            _past = past;
+            RefreshFold();
+        }
+
+        private readonly HashSet<string> _freshNews = new HashSet<string>();
+        private readonly HashSet<string> _pendingNews = new HashSet<string>();
+        private int _later;
+        private int _past;
+
+        /// <summary>Compares this read with the last; true when any edict changed in a way <see cref="IsNews"/>
+        /// calls news. The first read of a game is only the baseline.</summary>
+        private bool Watch(IReadOnlyList<EdictOption> edicts)
+        {
+            _freshNews.Clear();
+            for (int i = 0; i < edicts.Count; i++)
+            {
+                EdictOption e = edicts[i];
+                if (_baselined && _lastSeen.TryGetValue(e.DefName, out EdictAvailability before) && IsNews(before, e.Availability))
+                {
+                    _freshNews.Add(e.DefName);
+                }
+                _lastSeen[e.DefName] = e.Availability;
+            }
+            _baselined = true;
+            return _freshNews.Count > 0;
+        }
+
+        private void RefreshFold()
+        {
+            string fold = FoldText(_later, _past, _otherOpen);
+            _foldButton.gameObject.SetActive(fold != null);
+            if (fold != null) _foldText.text = fold;
+        }
+
+        private void Fill(List<Row> rows, RectTransform parent, List<EdictOption> edicts, bool folded)
+        {
+            while (rows.Count < edicts.Count) rows.Add(CreateRow(parent));
+            for (int i = 0; i < rows.Count; i++)
+            {
+                Row row = rows[i];
                 if (i >= edicts.Count)
                 {
                     row.Root.SetActive(false);
                     continue;
                 }
-
                 row.Root.SetActive(true);
-                Apply(row, edicts[i]);
+                Apply(row, edicts[i], folded, _news.Contains(edicts[i].DefName));
             }
         }
 
-        private static void Apply(Row row, EdictOption edict)
+        private static void Apply(Row row, EdictOption edict, bool folded, bool isNew)
         {
             EdictControl control = ControlFor(edict.Availability);
 
@@ -256,7 +564,7 @@ namespace SimWorldHost.UI
             }
             row.Control = control;
 
-            row.Label.text = edict.Label;
+            row.Label.text = isNew ? edict.Label + "  (new)" : edict.Label;
             row.Label.color = control == EdictControl.None ? UiStyle.MutedInk : UiStyle.Ink;
 
             // Verbatim. The core composes this sentence and pins it to what IssueEdict would answer; any
@@ -268,10 +576,27 @@ namespace SimWorldHost.UI
             row.Description.gameObject.SetActive(describe);
             if (describe) row.Description.text = edict.Description;
 
+            // What it does: for every edict of this era, the ones that cannot be issued yet included, so the
+            // player knows what a rest or a vacant seat is keeping from them. Not under the fold.
+            string effects = folded ? string.Empty : EffectsText(edict.Effects);
+            row.Effects.gameObject.SetActive(effects.Length > 0);
+            if (effects.Length > 0) row.Effects.text = effects;
+
+            string time = folded ? null : TimeText(edict);
+            row.Time.gameObject.SetActive(time != null);
+            if (time != null) row.Time.text = time;
+            float fraction = folded ? -1f : TimeFraction(edict);
+            row.Bar.SetActive(fraction >= 0f);
+            if (fraction >= 0f)
+            {
+                row.BarFill.anchorMax = new Vector2(fraction, 1f);
+                row.BarFillImage.color = edict.Availability == EdictAvailability.Cooldown ? UiStyle.Daub : UiStyle.Copper;
+            }
+
             switch (control)
             {
                 case EdictControl.Issue:
-                    row.Stripe.color = UiStyle.Thatch;
+                    row.Stripe.color = isNew ? UiStyle.Copper : UiStyle.Thatch;
                     row.Action.SetActive(true);
                     row.ActionFill.color = UiStyle.Thatch;
                     row.ActionLabel.color = UiStyle.TimberDark;
@@ -287,7 +612,7 @@ namespace SimWorldHost.UI
                     UiLever.Tag(row.Button, Lever.RescindEdict);
                     break;
                 default:
-                    row.Stripe.color = UiStyle.Daub;
+                    row.Stripe.color = isNew ? UiStyle.Copper : UiStyle.Daub;
                     row.Action.SetActive(false);
                     break;
             }
@@ -326,7 +651,23 @@ namespace SimWorldHost.UI
             button.onClick.AddListener(() => OnClicked(row));
 
             row.Description = UiStyle.CreateText("Description", root, UiStyle.SmallSize, UiStyle.MutedInk);
+            row.Effects = UiStyle.CreateText("Effects", root, UiStyle.SmallSize, UiStyle.Ink);
             row.Reason = UiStyle.CreateText("Reason", root, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Bold);
+            row.Time = UiStyle.CreateText("Time", root, UiStyle.SmallSize, UiStyle.MutedInk);
+
+            // The time bar: a daub track, filled from the left by what is left.
+            RectTransform bar = UiStyle.CreateRect("TimeBar", root);
+            UiStyle.AddFill(bar.gameObject, UiStyle.Plaster).raycastTarget = false;
+            UiStyle.Size(bar.gameObject, -1f, BarHeight);
+            RectTransform fill = UiStyle.CreateRect("Left", bar);
+            fill.anchorMin = Vector2.zero;
+            fill.anchorMax = Vector2.one;
+            fill.offsetMin = Vector2.zero;
+            fill.offsetMax = Vector2.zero;
+            row.BarFillImage = UiStyle.AddFill(fill.gameObject, UiStyle.Copper);
+            row.BarFillImage.raycastTarget = false;
+            row.Bar = bar.gameObject;
+            row.BarFill = fill;
 
             return row;
         }
@@ -358,14 +699,20 @@ namespace SimWorldHost.UI
             ShowResult(result);
             GodViewSnapshot after = GodViewSnapshot.Capture();
             _answerFor = row.DefName;
-            foreach (EdictOption e in after.Edicts) if (e.DefName == row.DefName) _answerState = e.Availability;
+            // The player's own change is not news: take the new state as the baseline before rendering it.
+            foreach (EdictOption e in after.Edicts)
+            {
+                if (e.DefName == row.DefName) _answerState = e.Availability;
+                _lastSeen[e.DefName] = e.Availability;
+            }
             ShowSlots(after.EdictSlotsUsed, after.EdictSlotLimit);
             Render(after.Edicts);
         }
 
         private void ShowResult(GodCommandResult result)
         {
-            _feedbackRow.SetActive(true);
+            _hasAnswer = true;
+            _feedbackRow.SetActive(_open);
             _feedback.text = result.Reason;
             _feedback.color = result.Outcome == GodCommandOutcome.Done ? UiStyle.Ink : UiStyle.RefusalInk;
         }
@@ -376,7 +723,12 @@ namespace SimWorldHost.UI
             public Image Stripe;
             public Text Label;
             public Text Description;
+            public Text Effects;
             public Text Reason;
+            public Text Time;
+            public GameObject Bar;
+            public RectTransform BarFill;
+            public Image BarFillImage;
             public GameObject Action;
             public Button Button;
             public Image ActionFill;

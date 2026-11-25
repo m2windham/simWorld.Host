@@ -44,6 +44,7 @@ namespace SimWorldHost.Tests
         [TestCase(EdictAvailability.NoSlotFree, EdictControl.None)]
         [TestCase(EdictAvailability.NeedsSeatedOffice, EdictControl.None)]
         [TestCase(EdictAvailability.Suspended, EdictControl.Rescind)]
+        [TestCase(EdictAvailability.Cooldown, EdictControl.None)]
         public void OnlyAcceptableOptionsGetAControl(EdictAvailability availability, EdictControl expected)
         {
             Assert.AreEqual(expected, StyledEdictPanel.ControlFor(availability));
@@ -54,7 +55,7 @@ namespace SimWorldHost.Tests
         {
             // A new EdictAvailability added in the core must land in one of the cases above on purpose.
             // This fails if the enum grows, so the mapping is reviewed rather than defaulted.
-            Assert.AreEqual(7, System.Enum.GetValues(typeof(EdictAvailability)).Length,
+            Assert.AreEqual(8, System.Enum.GetValues(typeof(EdictAvailability)).Length,
                 "EdictAvailability changed in the core: review StyledEdictPanel.ControlFor and the cases above.");
         }
 
@@ -64,6 +65,7 @@ namespace SimWorldHost.Tests
             IReadOnlyList<EdictOption> edicts = GodViewSnapshot.Capture().Edicts;
             StyledEdictPanel panel = NewEdictPanel();
             panel.Render(edicts);
+            panel.SetOpen(true);   // a drawer: its controls are on screen once it is open
 
             int refused = 0;
             foreach (EdictOption option in edicts)
@@ -102,6 +104,7 @@ namespace SimWorldHost.Tests
         {
             StyledEdictPanel panel = NewEdictPanel();
             panel.Render(GodViewSnapshot.Capture().Edicts);
+            panel.SetOpen(true);   // a drawer: its controls are on screen once it is open
 
             EdictOption option = FindAvailable(GodViewSnapshot.Capture());
             Assert.IsNull(panel.ShownFeedback, "Nothing has been issued yet, so no result should be shown.");
