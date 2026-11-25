@@ -381,7 +381,7 @@ namespace SimWorldHost.Verify
                         string def = line.IncidentDefName ?? "unknown";
                         Bump(_incidents, def);
                         if (def.IndexOf("Raid", StringComparison.OrdinalIgnoreCase) >= 0) _raids++;
-                        if (def.IndexOf("Raid", StringComparison.OrdinalIgnoreCase) >= 0 || def.IndexOf("Manhunter", StringComparison.OrdinalIgnoreCase) >= 0) _threats++;
+                        if (def.IndexOf("Raid", StringComparison.OrdinalIgnoreCase) >= 0 || def.IndexOf("ManhunterPack", StringComparison.OrdinalIgnoreCase) >= 0) _threats++;
                         break;
                     case ChronicleKind.Death:
                         _deaths++;
@@ -775,7 +775,7 @@ namespace SimWorldHost.Verify
                 .Set("injuryHediffsAdded", injuries).Set("pawnsDowned", _downed.Count).Set("injuryDeaths", _injuryDeaths)
                 .Set("combatEvidence", attacks + injuries + _injuryDeaths)
                 .Gate("hostileIncidents", 1).Gate("combatEvidence", 1)
-                .Note = "hostileIncidents = raids + manhunter packs from the chronicle. combatEvidence = attack jobs ended + injury hediffs "
+                .Note = "hostileIncidents = raids + maddened-beast packs from the chronicle. combatEvidence = attack jobs ended + injury hediffs "
                     + "added to citizens + deaths by injury. A raid needs a hostile faction, which a solo start does not have.";
 
             if (_raids == 0)
