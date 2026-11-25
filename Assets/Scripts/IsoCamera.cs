@@ -16,6 +16,11 @@ namespace SimWorldHost
     /// so <see cref="AutoFrameOnce"/> and <see cref="ReframeOnSettlement"/> centre on the settlers at the
     /// Region band instead of fitting the whole map, which on a 200x200 map is a tiny diamond in a brown
     /// plane. Only when there are no settlers does it fall back to the old whole-map fit.
+    ///
+    /// <para/><b>The view stays on the map.</b> With a map, the zoom stops where the whole map fits
+    /// (<see cref="FitViewSize"/>), and the pivot is held so the middle of each screen edge stays over the map
+    /// (<see cref="ClampPivotToView"/>): at most a corner wedge past the edge shows, never half a screen of
+    /// nothing. What does show past the edge is a dark earth (<see cref="VoidColour"/>), not the sky.
     /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(Camera))]
@@ -65,9 +70,70 @@ namespace SimWorldHost
         private bool _dragging;
         private Vector3? _zoomAnchor;
 
-        /// <summary>How far past the map's edge, in cells, the pivot may go: enough to bring an edge cell to
-        /// the middle of the screen, never so far the map leaves it.</summary>
-        public const float EdgeMargin = 8f;
+        /// <summary>Room left round the map at the widest zoom, as a share of the fit.</summary>
+        public const float FitMargin = 0.05f;
+
+        /// <summary>What the camera clears to past the map's edge: the palette's dark timber, a dark earth that
+        /// sits with the vignette, where the sky's grey horizon read as a hole in the world.</summary>
+        public static Color VoidColour => DefColors.TryPalette("timber_dark", out Color c) ? c : new Color(0.243f, 0.165f, 0.102f);
+
+        /// <summary>The widest the view may go: where the whole map fits, or the inspector's limit with no map.</summary>
+        public float MaxViewSize
+        {
+            get
+            {
+                if (_renderer == null || !_renderer.HasScene || _renderer.SizeX <= 0) return _maxViewSize;
+                return Mathf.Max(_minViewSize, Mathf.Min(_maxViewSize, FitViewSize(_renderer.SizeX, _renderer.SizeZ, Aspect)));
+            }
+        }
+
+        private float Aspect => _camera != null && _camera.aspect > 0f ? _camera.aspect : 16f / 9f;
+
+        /// <summary>
+        /// The ViewSize at which a map of <paramref name="sizeX"/> by <paramref name="sizeZ"/> cells just fits a
+        /// screen of <paramref name="aspect"/> (width over height) under the fixed pitch and yaw, plus
+        /// <see cref="FitMargin"/>. Exact for the ground plane: the map's four corners are put in camera space.
+        /// </summary>
+        public static float FitViewSize(int sizeX, int sizeZ, float aspect)
+        {
+            Quaternion toCamera = Quaternion.Inverse(Quaternion.Euler(Pitch, Yaw, 0f));
+            var centre = new Vector3(sizeX * 0.5f, 0f, sizeZ * 0.5f);
+            float halfX = 0f, halfY = 0f;
+            for (int i = 0; i < 4; i++)
+            {
+                var corner = new Vector3((i & 1) == 0 ? 0f : sizeX, 0f, (i & 2) == 0 ? 0f : sizeZ);
+                Vector3 c = toCamera * (corner - centre);
+                halfX = Mathf.Max(halfX, Mathf.Abs(c.x));
+                halfY = Mathf.Max(halfY, Mathf.Abs(c.y));
+            }
+            return Mathf.Max(halfY, halfX / Mathf.Max(0.01f, aspect)) * (1f + FitMargin);
+        }
+
+        /// <summary>
+        /// The pivot held so the ground under the middle of each screen edge stays on the map
+        /// (<paramref name="sizeX"/> by <paramref name="sizeZ"/>) at <paramref name="viewSize"/> and
+        /// <paramref name="aspect"/>. Under the 45 degree yaw those four points sit along the map's diagonals,
+        /// so each axis is held by the farther of them; a view wider than the map on an axis centres on it.
+        /// With no map there is no limit.
+        /// </summary>
+        public static Vector3 ClampPivotToView(Vector3 pivot, int sizeX, int sizeZ, float viewSize, float aspect)
+        {
+            if (sizeX <= 0 || sizeZ <= 0) return pivot;
+            Quaternion rotation = Quaternion.Euler(Pitch, Yaw, 0f);
+            Vector3 right = rotation * Vector3.right;
+            Vector3 ahead = Vector3.ProjectOnPlane(rotation * Vector3.forward, Vector3.up).normalized;
+            // The screen's half height lies on the ground stretched by the pitch: ViewSize / sin(pitch).
+            Vector3 side = right * (viewSize * aspect);
+            Vector3 up = ahead * (viewSize / Mathf.Sin(Pitch * Mathf.Deg2Rad));
+            float reachX = Mathf.Max(Mathf.Abs(side.x), Mathf.Abs(up.x));
+            float reachZ = Mathf.Max(Mathf.Abs(side.z), Mathf.Abs(up.z));
+            pivot.x = HoldAxis(pivot.x, reachX, sizeX);
+            pivot.z = HoldAxis(pivot.z, reachZ, sizeZ);
+            return pivot;
+        }
+
+        private static float HoldAxis(float value, float reach, float size) =>
+            reach * 2f >= size ? size * 0.5f : Mathf.Clamp(value, reach, size - reach);
 
         /// <summary>The ground point the camera is centred on.</summary>
         public Vector3 Pivot
@@ -83,7 +149,7 @@ namespace SimWorldHost
             set
             {
                 // A direct set is a snap: it cancels any easing in flight.
-                _viewSize = _targetViewSize = Mathf.Clamp(value, _minViewSize, _maxViewSize);
+                _viewSize = _targetViewSize = Mathf.Clamp(value, _minViewSize, MaxViewSize);
                 Apply();
             }
         }
@@ -130,7 +196,7 @@ namespace SimWorldHost
         public void SnapToBand(int index, bool immediate = false)
         {
             index = Mathf.Clamp(index, 0, BandViewSizes.Length - 1);
-            _targetViewSize = Mathf.Clamp(BandViewSizes[index], _minViewSize, _maxViewSize);
+            _targetViewSize = Mathf.Clamp(BandViewSizes[index], _minViewSize, MaxViewSize);
             if (immediate) { _viewSize = _targetViewSize; Apply(); }
         }
 
@@ -157,16 +223,6 @@ namespace SimWorldHost
             return p;
         }
 
-        /// <summary>The pivot held to the map (<paramref name="sizeX"/> by <paramref name="sizeZ"/>) plus
-        /// <see cref="EdgeMargin"/>, so the view can never be panned off into empty space.</summary>
-        public static Vector3 ClampPivot(Vector3 pivot, int sizeX, int sizeZ)
-        {
-            if (sizeX <= 0 || sizeZ <= 0) return pivot;
-            pivot.x = Mathf.Clamp(pivot.x, -EdgeMargin, sizeX + EdgeMargin);
-            pivot.z = Mathf.Clamp(pivot.z, -EdgeMargin, sizeZ + EdgeMargin);
-            return pivot;
-        }
-
         /// <summary>Back to the settlement (Home, C or the shell's button): the same framing a load gets.</summary>
         public void Recenter()
         {
@@ -181,6 +237,8 @@ namespace SimWorldHost
             _camera.orthographic = true;
             _camera.nearClipPlane = 0.1f;
             _camera.farClipPlane = 2000f;
+            _camera.clearFlags = CameraClearFlags.SolidColor;
+            _camera.backgroundColor = VoidColour;
             Apply();
         }
 
@@ -203,7 +261,7 @@ namespace SimWorldHost
         {
             _zoomAnchor = null;
             _pivot = new Vector3(x + 0.5f, 0f, z + 0.5f);
-            if (_targetViewSize > FocusViewSize) _targetViewSize = Mathf.Clamp(FocusViewSize, _minViewSize, _maxViewSize);
+            if (_targetViewSize > FocusViewSize) _targetViewSize = Mathf.Clamp(FocusViewSize, _minViewSize, MaxViewSize);
             Apply();
         }
 
@@ -214,7 +272,7 @@ namespace SimWorldHost
 
             // The map's diagonal is what spans the screen under a 45 degree yaw, not its edge.
             float diagonal = Mathf.Sqrt(sizeX * (float)sizeX + sizeZ * (float)sizeZ);
-            _viewSize = _targetViewSize = Mathf.Clamp(diagonal * 0.6f, _minViewSize, _maxViewSize);
+            _viewSize = _targetViewSize = Mathf.Clamp(diagonal * 0.6f, _minViewSize, MaxViewSize);
             Apply();
         }
 
@@ -232,7 +290,7 @@ namespace SimWorldHost
             FramingFor(positions, _renderer.SizeX, _renderer.SizeZ, out Vector3 pivot, out float viewSize);
             _pivot = pivot;
             if (positions.Count > 0) SnapToBand(ZoomBand.Region, true);
-            else _viewSize = _targetViewSize = Mathf.Clamp(viewSize, _minViewSize, _maxViewSize);
+            else _viewSize = _targetViewSize = Mathf.Clamp(viewSize, _minViewSize, MaxViewSize);
             Apply();
         }
 
@@ -323,7 +381,7 @@ namespace SimWorldHost
 
             // Multiplicative, so a step feels the same close in as far out.
             // Scroll moves the target; StepZoom eases the view toward it.
-            _targetViewSize = Mathf.Clamp(_targetViewSize * Mathf.Exp(-scroll * _zoomStep), _minViewSize, _maxViewSize);
+            _targetViewSize = Mathf.Clamp(_targetViewSize * Mathf.Exp(-scroll * _zoomStep), _minViewSize, MaxViewSize);
         }
 
         /// <summary>
@@ -394,7 +452,14 @@ namespace SimWorldHost
         {
             if (_camera == null) _camera = GetComponent<Camera>();
 
-            if (_renderer != null && _renderer.HasScene) _pivot = ClampPivot(_pivot, _renderer.SizeX, _renderer.SizeZ);
+            if (_renderer != null && _renderer.HasScene)
+            {
+                // A map smaller than the last one (a load) can leave the view wider than it now fits.
+                float max = MaxViewSize;
+                if (_viewSize > max) _viewSize = max;
+                if (_targetViewSize > max) _targetViewSize = max;
+                _pivot = ClampPivotToView(_pivot, _renderer.SizeX, _renderer.SizeZ, _viewSize, Aspect);
+            }
 
             // The one place rotation is ever written.
             transform.rotation = Quaternion.Euler(Pitch, Yaw, 0f);

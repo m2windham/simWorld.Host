@@ -207,12 +207,52 @@ namespace SimWorldHost.Tests
         }
 
         [Test]
-        public void ThePivotIsHeldToTheMapAndItsMargin()
+        public void ThePivotIsHeldSoTheViewStaysOnTheMap()
         {
-            Assert.AreEqual(new Vector3(-IsoCamera.EdgeMargin, 0f, 200f + IsoCamera.EdgeMargin),
-                IsoCamera.ClampPivot(new Vector3(-500f, 0f, 900f), 200, 200));
-            Assert.AreEqual(new Vector3(10f, 0f, 20f), IsoCamera.ClampPivot(new Vector3(10f, 0f, 20f), 200, 200));
-            Assert.AreEqual(new Vector3(-500f, 0f, 0f), IsoCamera.ClampPivot(new Vector3(-500f, 0f, 0f), 0, 0), "No map, no limit.");
+            const float aspect = 16f / 9f;
+            Vector3 corner = IsoCamera.ClampPivotToView(new Vector3(-500f, 0f, 900f), 200, 200, 30f, aspect);
+            Assert.Greater(corner.x, 0f, "Not just the pivot: the view's edge is held to the map.");
+            Assert.Less(corner.z, 200f);
+            AssertEdgeMiddlesOnMap(corner, 200, 200, 30f, aspect);
+            Assert.AreEqual(new Vector3(100f, 0f, 100f), IsoCamera.ClampPivotToView(new Vector3(100f, 0f, 100f), 200, 200, 30f, aspect),
+                "The middle is free.");
+            Assert.AreEqual(new Vector3(-500f, 0f, 0f), IsoCamera.ClampPivotToView(new Vector3(-500f, 0f, 0f), 0, 0, 30f, aspect), "No map, no limit.");
+            Vector3 wide = IsoCamera.ClampPivotToView(new Vector3(3f, 0f, 190f), 200, 200, IsoCamera.FitViewSize(200, 200, aspect), aspect);
+            Assert.AreEqual(new Vector3(100f, 0f, 100f), wide, "Zoomed out to the whole map, the map is centred.");
+        }
+
+        [TestCase(200, 200, 16f / 9f)]
+        [TestCase(250, 150, 16f / 9f)]
+        [TestCase(200, 200, 4f / 3f)]
+        public void TheWidestZoomJustHoldsTheWholeMap(int sizeX, int sizeZ, float aspect)
+        {
+            float fit = IsoCamera.FitViewSize(sizeX, sizeZ, aspect);
+            var rotation = Quaternion.Inverse(Quaternion.Euler(IsoCamera.Pitch, IsoCamera.Yaw, 0f));
+            var centre = new Vector3(sizeX * 0.5f, 0f, sizeZ * 0.5f);
+            float tightest = 0f;
+            for (int i = 0; i < 4; i++)
+            {
+                Vector3 c = rotation * (new Vector3((i & 1) == 0 ? 0f : sizeX, 0f, (i & 2) == 0 ? 0f : sizeZ) - centre);
+                Assert.LessOrEqual(Mathf.Abs(c.y), fit, "Every corner is on screen vertically.");
+                Assert.LessOrEqual(Mathf.Abs(c.x), fit * aspect, "And sideways.");
+                tightest = Mathf.Max(tightest, Mathf.Abs(c.y) / fit, Mathf.Abs(c.x) / (fit * aspect));
+            }
+            Assert.AreEqual(1f / (1f + IsoCamera.FitMargin), tightest, 1e-3f, "With only the margin to spare.");
+            Assert.Less(IsoCamera.FitViewSize(200, 200, 16f / 9f), 90f, "A 200-cell map fits well inside the old 260.");
+        }
+
+        private static void AssertEdgeMiddlesOnMap(Vector3 pivot, int sizeX, int sizeZ, float viewSize, float aspect)
+        {
+            Quaternion rotation = Quaternion.Euler(IsoCamera.Pitch, IsoCamera.Yaw, 0f);
+            Vector3 right = rotation * Vector3.right;
+            Vector3 ahead = Vector3.ProjectOnPlane(rotation * Vector3.forward, Vector3.up).normalized;
+            Vector3 side = right * viewSize * aspect;
+            Vector3 up = ahead * viewSize / Mathf.Sin(IsoCamera.Pitch * Mathf.Deg2Rad);
+            foreach (Vector3 p in new[] { pivot + side, pivot - side, pivot + up, pivot - up })
+            {
+                Assert.That(p.x, Is.InRange(-1e-3f, sizeX + 1e-3f), $"{p}");
+                Assert.That(p.z, Is.InRange(-1e-3f, sizeZ + 1e-3f), $"{p}");
+            }
         }
     }
 }
