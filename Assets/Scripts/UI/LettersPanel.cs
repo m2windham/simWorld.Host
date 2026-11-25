@@ -26,6 +26,11 @@ namespace SimWorldHost.UI
     /// <para/><b>Research.</b> A <c>ResearchFinished</c> letter comes every couple of days; it is news, not
     /// an event, so it has no card of its own. A run of them next to each other folds into one quiet card,
     /// "Research done: Pottery, Weaving", with no text and one Dismiss for them all (<see cref="Cards"/>).
+    ///
+    /// <para/><b>Repeats.</b> The same letter again (its kind and its label: "Maddened beasts") within
+    /// <see cref="FoldWindowTicks"/> of the last one joins its card, "Maddened beasts ×6", with the newest one's
+    /// text and place and one Dismiss for them all. Playtest 3 ended with 151 unread letters, most of them the
+    /// same beasts. A letter that asks for a choice never folds.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class LettersPanel : MonoBehaviour
@@ -101,14 +106,42 @@ namespace SimWorldHost.UI
         public static List<List<LetterView>> Cards(IReadOnlyList<LetterView> letters)
         {
             var cards = new List<List<LetterView>>();
+            // The open card of each repeatable letter, by kind and label: where an older repeat goes.
+            var open = new Dictionary<(string, string), List<LetterView>>();
             foreach (LetterView l in NewestFirst(letters))
             {
                 List<LetterView> last = cards.Count > 0 ? cards[cards.Count - 1] : null;
-                if (l.DefName == ResearchFinished && last != null && last[0].DefName == ResearchFinished) last.Insert(0, l);
-                else cards.Add(new List<LetterView> { l });
+                if (l.DefName == ResearchFinished)
+                {
+                    if (last != null && last[0].DefName == ResearchFinished) last.Insert(0, l);
+                    else cards.Add(new List<LetterView> { l });
+                    continue;
+                }
+                if (l.IsChoice)
+                {
+                    cards.Add(new List<LetterView> { l });
+                    continue;
+                }
+                var key = (l.DefName, l.Label);
+                // card[0] is the oldest so far: a run keeps folding while each repeat follows within the window.
+                if (open.TryGetValue(key, out List<LetterView> card) && card[0].ArrivalTick - l.ArrivalTick <= FoldWindowTicks)
+                {
+                    card.Insert(0, l);
+                    continue;
+                }
+                card = new List<LetterView> { l };
+                open[key] = card;
+                cards.Add(card);
             }
             return cards;
         }
+
+        /// <summary>How close, in ticks, a repeat must follow the one before it to join its card: two days.</summary>
+        public const int FoldWindowTicks = 2 * 60000;
+
+        /// <summary>A card's label: the letter's own, with "×N" for a folded run of repeats.</summary>
+        public static string FoldedLabel(string label, int count) =>
+            count > 1 ? label + " ×" + count.ToString(System.Globalization.CultureInfo.InvariantCulture) : label;
 
         /// <summary>How many cards <paramref name="letters"/> make: the Letters tab's count.</summary>
         public static int CardCount(IReadOnlyList<LetterView> letters) => Cards(letters).Count;
@@ -268,6 +301,7 @@ namespace SimWorldHost.UI
                 foreach (LetterView l in card) names.Add(ResearchName(l));
                 label = ResearchNotice.NoticeText(names);
             }
+            else label = FoldedLabel(label, card.Count);
             row.Label.text = label;
             row.When.text = WhenText(letter.ArrivalTick);
             JumpSpot? spot = research ? null : JumpSpotFor(letter);
