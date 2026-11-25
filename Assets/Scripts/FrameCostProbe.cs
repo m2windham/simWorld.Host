@@ -104,6 +104,7 @@ namespace SimWorldHost
         private bool _showCitizen;   // -framecost-citizen: after the ViewSizes, open a settler's detail and the era gates, capture both
         private int _citizenStep = -1; // -1 not started, 0 opened and waiting, 1 done
         private bool _playtest2;      // -framecost-playtest2: after the citizen, one capture per second-playtest fix (Scenes)
+        private bool _wiring;         // -framecost-wiring: the same scene runner over WiringScenes (era wiring, 2026-11-25)
         private int _sceneStep = -1;  // index into Scenes while running, -1 not started
         private bool _sceneSet;
         private ProfilerRecorder _setPass, _tris;
@@ -169,6 +170,8 @@ namespace SimWorldHost
             probe._inspectHouse = System.Array.IndexOf(args, "-framecost-inspect-house") >= 0;
             probe._showCitizen = System.Array.IndexOf(args, "-framecost-citizen") >= 0;
             probe._playtest2 = System.Array.IndexOf(args, "-framecost-playtest2") >= 0;
+            probe._wiring = System.Array.IndexOf(args, "-framecost-wiring") >= 0;
+            if (probe._wiring) probe._playtest2 = true;
             if (probe._playtest2) probe._withUi = true;
             int dw = System.Array.IndexOf(args, "-framecost-dwelling");
             if (dw >= 0 && dw + 1 < args.Length) probe._dwelling = args[dw + 1];
@@ -615,10 +618,12 @@ namespace SimWorldHost
         {
             if (_frame % TabFrames != 0) return;
             UI.UiShell shell = FindAnyObjectByType<UI.UiShell>();
-            string scene = Scenes[_sceneStep];
+            string[] scenes = _wiring ? WiringScenes : Scenes;
+            string scene = scenes[_sceneStep];
             if (!_sceneSet)
             {
-                SetScene(shell, scene);
+                if (_wiring) SetWiringScene(shell, scene);
+                else SetScene(shell, scene);
                 _sceneSet = true;
                 return;
             }
@@ -632,10 +637,11 @@ namespace SimWorldHost
                 if (scroll != null) scroll.horizontalNormalizedPosition = 1f;
                 shell.Register.Work.FollowScroll();
             }
-            Capture(Path.Combine(_outDir, $"{_label}_pt2_{scene}.png"));
-            ReportScene(shell, scene);
+            Capture(Path.Combine(_outDir, $"{_label}_{(_wiring ? "wiring" : "pt2")}_{scene}.png"));
+            if (_wiring) ReportWiringScene(shell, scene);
+            else ReportScene(shell, scene);
             _sceneSet = false;
-            if (++_sceneStep >= Scenes.Length)
+            if (++_sceneStep >= scenes.Length)
             {
                 _sceneStep = int.MinValue;
                 _frame = 0;
@@ -731,6 +737,323 @@ namespace SimWorldHost
                     shell.Register.Show(UI.RegisterTab.None); // the map and the inspector, not the card
                     break;
             }
+        }
+
+        // ---- -framecost-wiring: one capture per era-wiring item (edicts, era, houses, roofs, stuff, fire, gear) ----
+
+        private static readonly string[] WiringScenes =
+        {
+            "topbar", "edicts", "erapanel", "house", "heritage", "stuff", "fire", "gear", "gearclose",
+            "roof1", "roof2", "roof3", "roof4", "roof5", "roof6", "roof7", "roofs30", "roofcut", "roofselected",
+            "notice", "letters", "work", "eracard", "eratop",
+        };
+
+        private Vector2Int _anchor = new Vector2Int(100, 100);   // a spot by the house, where the stuff and fire go
+        private Vector3 _gearAt;
+        private readonly StringBuilder _wiringNotes = new StringBuilder();
+
+        private void SetWiringScene(UI.UiShell shell, string scene)
+        {
+            shell.ClearSelection();
+            shell.Menu.CancelAsk();
+            shell.Register.Show(UI.RegisterTab.None);
+            shell.RegisterTabs.ShowOpen();
+            if (shell.StatusBar.GatesOpen && scene != "erapanel") shell.StatusBar.ToggleGates();
+            if (_harness != null && scene != "topbar") _harness.Paused = true;
+            _cam.ViewSize = HouseViewSize;
+            _wiringNotes.Clear();
+            MapRenderer.ProbeRoofStyle = null;
+            // The finished-research notice of the run's first days would cover the middle of every capture.
+            if (scene != "notice") shell.Notice.gameObject.SetActive(false);
+            switch (scene)
+            {
+                case "topbar":
+                    // The longest the bar gets: two conditions up, the fastest speed falling behind.
+                    StartConditions("Drought", "HeatWave");
+                    shell.TimeControls.SetSpeed(4);
+                    if (_harness != null) _harness.Paused = false;
+                    break;
+                case "edicts":
+                    shell.Edicts.SetOpen(true);
+                    shell.Edicts.ShowOtherEras(true);
+                    break;
+                case "erapanel":
+                    if (!shell.StatusBar.GatesOpen) shell.StatusBar.ToggleGates();
+                    break;
+                case "house":
+                    shell.Edicts.SetOpen(false);
+                    if (SelectHouse())
+                    {
+                        Vector3Int c = UI.UiSelection.SelectedCell.Value;
+                        _anchor = ClearPatchNear(c.x, c.z, 10, 6);
+                        _wiringNotes.Append("clear patch at ").Append(_anchor);
+                    }
+                    break;
+                case "heritage":
+                    SelectHouse();
+                    shell.RefreshInspector();
+                    SimWorld.God.View.GodCommandResult r = shell.Inspector.ToggleHeritage();
+                    _wiringNotes.Append("heritage: ").Append(r == null ? "no house" : r.Outcome + " '" + r.Reason + "'");
+                    break;
+                case "stuff":
+                    SpawnStuffRow();
+                    _cam.Pivot = new Vector3(_anchor.x + 5f, 0f, _anchor.y + 1f);
+                    _cam.ViewSize = 7f;
+                    break;
+                case "fire":
+                    SpawnFires();
+                    _cam.Pivot = new Vector3(_anchor.x + 5f, 0f, _anchor.y + 1f);
+                    _cam.ViewSize = 7f;
+                    break;
+                case "gear":
+                    _gearAt = ArmSettlers();
+                    _cam.Pivot = _gearAt;
+                    _cam.ViewSize = 8f;
+                    break;
+                case "gearclose":
+                    _cam.Pivot = _gearAt;
+                    _cam.ViewSize = 6f;
+                    break;
+                case "roof1": case "roof2": case "roof3": case "roof4": case "roof5": case "roof6": case "roof7":
+                    // Probe only: every house on the map in one rung's roof style, to see each style in place.
+                    MapRenderer.ProbeRoofStyle = scene[4] - '0';
+                    _renderer.RebuildRoofsNow();
+                    SelectHouse();
+                    shell.ClearSelection();
+                    _cam.ViewSize = 14f;
+                    _wiringNotes.Append("style ").Append(RoofBlocks.Styles[scene[4] - '0'].Dwelling);
+                    break;
+                case "roofs30":
+                    MapRenderer.ProbeRoofStyle = RoofBlocks.StyleFor("House_Medieval");
+                    _renderer.RebuildRoofsNow();
+                    SelectHouse();
+                    shell.ClearSelection();
+                    _cam.ViewSize = 30f;
+                    break;
+                case "roofcut":
+                    // The play zoom with nothing selected: the roofs cut away at and below MapRenderer.RoofHideViewSize.
+                    _renderer.RebuildRoofsNow();
+                    SelectHouse();
+                    shell.ClearSelection();
+                    _cam.ViewSize = 12f;
+                    break;
+                case "roofselected":
+                    // Pulled back, the selected house's own roof is lifted and its neighbours' stay.
+                    SelectHouse();
+                    _cam.ViewSize = 20f;
+                    break;
+                case "notice":
+                    // A register screen open as a project finishes: the notice goes to the foot of the left column.
+                    shell.RegisterTabs.Click(UI.RegisterTab.Citizens);
+                    foreach (var project in SimWorld.Defs.DefDatabase<SimWorld.Research.ResearchProjectDef>.AllDefs)
+                    {
+                        SimWorld.Research.ResearchFinishedLetter.Send(project, null);
+                        _wiringNotes.Append("sent ").Append(project.defName);
+                        break;
+                    }
+                    break;
+                case "letters":
+                    for (int i = 0; i < 6; i++)
+                        SimWorld.Sim.Find.LetterStack.ReceiveLetter("Maddened beasts", "A beast has gone mad and attacks anyone near.", SimWorld.Letters.LetterDefOf.NegativeEvent);
+                    shell.RegisterTabs.Click(UI.RegisterTab.Letters);
+                    break;
+                case "work":
+                    shell.RegisterTabs.Click(UI.RegisterTab.Work);
+                    break;
+                case "eracard":
+                    FinishFrontierEra();
+                    break;
+                case "eratop":
+                    if (!shell.StatusBar.GatesOpen) shell.StatusBar.ToggleGates();
+                    break;
+            }
+            if (!scene.StartsWith("roof", System.StringComparison.Ordinal)) _renderer.RebuildRoofsNow();
+        }
+
+        private void ReportWiringScene(UI.UiShell shell, string scene)
+        {
+            _report.AppendLine().Append("Scene ").Append(scene).AppendLine(":");
+            if (_wiringNotes.Length > 0) _report.AppendLine("- " + _wiringNotes);
+            switch (scene)
+            {
+                case "topbar":
+                    _report.AppendLine("- place: " + shell.StatusBar.ShownPlace);
+                    _report.AppendLine("- needs: " + shell.StatusBar.ShownNeeds);
+                    _report.AppendLine("- era: " + shell.StatusBar.ShownEra);
+                    _report.AppendLine("- date: " + shell.StatusBar.ShownDate);
+                    _report.AppendLine("- time: " + shell.StatusBar.ShownTime);
+                    _report.AppendLine("- tightness: " + shell.StatusBar.Tightness);
+                    _report.AppendLine("- strip: " + string.Join(" | ", shell.Alerts.ShownChips));
+                    break;
+                case "edicts":
+                    _report.AppendLine("- " + shell.Edicts.ShownTitle + " news " + shell.Edicts.ShownNews + " fold " + shell.Edicts.ShownFold);
+                    foreach (SimWorld.God.View.EdictOption e in SimWorld.God.View.GodViewSnapshot.Capture().Edicts)
+                        _report.AppendLine($"  - {e.DefName} {e.Availability}: reason '{shell.Edicts.ShownReason(e.DefName)}' time '{shell.Edicts.ShownTime(e.DefName)}' effects '{shell.Edicts.ShownEffects(e.DefName)?.Replace('\n', '|')}'");
+                    break;
+                case "erapanel":
+                case "eratop":
+                    _report.AppendLine("- bar: " + shell.StatusBar.ShownEra);
+                    _report.AppendLine("- panel: " + shell.StatusBar.EraPanel.ShownTitle + " / " + shell.StatusBar.EraPanel.ShownProgress);
+                    foreach (string c in shell.StatusBar.EraPanel.ShownConditions) _report.AppendLine("  - " + c);
+                    _report.AppendLine("- opened: " + shell.StatusBar.EraPanel.ShownOpened?.Replace('\n', '|'));
+                    _report.AppendLine("- renewal: " + shell.StatusBar.EraPanel.ShownRenewal?.Replace('\n', '|'));
+                    _report.AppendLine("- rivals: " + shell.StatusBar.EraPanel.ShownRivals);
+                    break;
+                case "house":
+                case "heritage":
+                    _report.AppendLine("- title: " + shell.Inspector.ShownTitle + "; heritage control: " + shell.Inspector.ShownHeritage);
+                    foreach (UI.InspectorLine line in shell.Inspector.ShownLines) _report.AppendLine("  - " + line.Text);
+                    break;
+                case "letters":
+                    foreach (string row in shell.Register.Letters.ShownRows) _report.AppendLine("  - " + row);
+                    break;
+                case "notice":
+                    _report.AppendLine("- notice: " + shell.Notice.ShownNotice);
+                    break;
+                case "eracard":
+                    _report.AppendLine("- card: " + shell.EraBanner.ShownTitle + " / " + shell.EraBanner.ShownOpens?.Replace('\n', '|') + " / " + shell.EraBanner.ShownNext);
+                    _report.AppendLine("- bar: " + shell.StatusBar.ShownEra);
+                    break;
+            }
+        }
+
+        // Probe only: the nearest corner (x, z - 2) of a w-by-h patch with nothing but plants on it, so the stuff
+        // row and the fires stand in the open rather than through a house.
+        private static Vector2Int ClearPatchNear(int cx, int cz, int w, int h)
+        {
+            SimWorld.Map.Map map = OpenMap();
+            if (map == null) return new Vector2Int(cx, cz);
+            for (int r = 4; r < 40; r++)
+            {
+                for (int dx = -r; dx <= r; dx++)
+                {
+                    for (int dz = -r; dz <= r; dz++)
+                    {
+                        if (Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dz)) != r) continue;
+                        if (IsClear(map, cx + dx, cz + dz - 2, w, h)) return new Vector2Int(cx + dx, cz + dz);
+                    }
+                }
+            }
+            return new Vector2Int(cx, cz);
+        }
+
+        private static bool IsClear(SimWorld.Map.Map map, int x0, int z0, int w, int h)
+        {
+            for (int x = x0; x < x0 + w; x++)
+            {
+                for (int z = z0; z < z0 + h; z++)
+                {
+                    var c = new SimWorld.Map.IntVec3(x, 0, z);
+                    if (!SimWorld.Map.GenGrid.InBounds(c, map)) return false;
+                    foreach (SimWorld.Things.Thing t in map.thingGrid.ThingsListAt(c))
+                    {
+                        if (t.def.category != SimWorld.Defs.ThingCategory.Plant) return false;
+                    }
+                }
+            }
+            return true;
+        }
+
+        private static SimWorld.Map.Map OpenMap() => SimWorld.Sim.Find.God.Attention.FocusedSettlement?.InteriorMap;
+
+        // Probe only: conditions started on the open map as the incidents would start them.
+        private void StartConditions(params string[] defNames)
+        {
+            SimWorld.World.World world = SimWorld.Sim.Find.World;
+            if (world == null) return;
+            foreach (string d in defNames)
+            {
+                var def = SimWorld.Defs.DefDatabase<SimWorld.Conditions.GameConditionDef>.GetNamedSilentFail(d);
+                if (def == null) { _wiringNotes.Append("no condition ").Append(d).Append("; "); continue; }
+                world.gameConditionManager.RegisterCondition(SimWorld.Conditions.GameConditionMaker.MakeConditionForDays(def, 12.6f));
+            }
+        }
+
+        // Probe only: a wall of each stuff and a door of three, in a row south of the house, to see them side by side.
+        private void SpawnStuffRow()
+        {
+            SimWorld.Map.Map map = OpenMap();
+            if (map == null) return;
+            string[] stuffs = { "WoodLog", "BlocksGranite", "BlocksLimestone", "BlocksSandstone", "Steel", "Iron", "Bronze", "Copper", "Tin" };
+            var wall = SimWorld.Defs.DefDatabase<SimWorld.Defs.ThingDef>.GetNamed("Wall");
+            var door = SimWorld.Defs.DefDatabase<SimWorld.Defs.ThingDef>.GetNamed("Door");
+            for (int i = 0; i < stuffs.Length; i++)
+            {
+                var stuff = SimWorld.Defs.DefDatabase<SimWorld.Defs.ThingDef>.GetNamedSilentFail(stuffs[i]);
+                if (stuff == null) { _wiringNotes.Append("no stuff ").Append(stuffs[i]).Append("; "); continue; }
+                Spawn(map, wall, stuff, _anchor.x + i, _anchor.y + 2);
+                if (i == 0 || i == 1 || i == 4) Spawn(map, door, stuff, _anchor.x + i, _anchor.y);
+            }
+        }
+
+        private void Spawn(SimWorld.Map.Map map, SimWorld.Defs.ThingDef def, SimWorld.Defs.ThingDef stuff, int x, int z)
+        {
+            try
+            {
+                SimWorld.Things.GenSpawn.Spawn(SimWorld.Things.ThingMaker.MakeThing(def, stuff), new SimWorld.Map.IntVec3(x, 0, z), map);
+            }
+            catch (System.Exception e)
+            {
+                _wiringNotes.Append($"{def.defName}/{stuff.defName} at ({x},{z}) refused: {e.Message}; ");
+            }
+        }
+
+        // Probe only: four fires on bare cells beside the stuff row.
+        private void SpawnFires()
+        {
+            SimWorld.Map.Map map = OpenMap();
+            if (map == null) return;
+            int lit = 0;
+            var def = SimWorld.Defs.DefDatabase<SimWorld.Defs.ThingDef>.GetNamed("Fire");
+            for (int i = 0; i < 4; i++)
+            {
+                // Spawned outright: TryStartFireIn refuses a cell with nothing to burn, and this is about the look.
+                var fire = (SimWorld.Things.Fire)SimWorld.Things.ThingMaker.MakeThing(def);
+                fire.fireSize = 0.4f + 0.3f * i;
+                SimWorld.Things.GenSpawn.Spawn(fire, new SimWorld.Map.IntVec3(_anchor.x + 2 * i, 0, _anchor.y - 2), map);
+                lit++;
+            }
+            _wiringNotes.Append(lit).Append(" fires lit");
+        }
+
+        // Probe only: settlers given each held weapon and each armour shell, so every gear model is on someone.
+        private Vector3 ArmSettlers()
+        {
+            SimWorld.Map.Map map = OpenMap();
+            if (map == null) return _cam.Pivot;
+            string[] weapons = { "Gun_Musket", "Bow_Recurve", "MeleeWeapon_LongSword", "Crossbow", "Gun_BoltActionRifle", "MeleeWeapon_Spear", "Bow_Great", "MeleeWeapon_Knife" };
+            string[] armour = { "Apparel_PlateArmor", "Apparel_ChainShirt", "Apparel_HideArmor", "Apparel_FlakVest" };
+            int n = 0;
+            Vector3 first = _cam.Pivot;
+            var standing = new List<SimWorld.Pawns.Pawn>();
+            foreach (SimWorld.Pawns.Pawn pawn in map.mapPawns.AllPawnsSpawned)
+                if (!pawn.Dead && SimWorld.Pawns.PawnUtility.IsColonist(pawn)) standing.Add(pawn);
+            // The settlers nearest the house, so one frame shows most of them (the probe cannot move a pawn).
+            standing.Sort((a, b) => (Mathf.Abs(a.Position.x - _anchor.x) + Mathf.Abs(a.Position.z - _anchor.y))
+                .CompareTo(Mathf.Abs(b.Position.x - _anchor.x) + Mathf.Abs(b.Position.z - _anchor.y)));
+            foreach (SimWorld.Pawns.Pawn pawn in standing)
+            {
+                if (n >= weapons.Length) break;
+                var weapon = SimWorld.Defs.DefDatabase<SimWorld.Defs.ThingDef>.GetNamedSilentFail(weapons[n]);
+                var shell = SimWorld.Defs.DefDatabase<SimWorld.Defs.ThingDef>.GetNamedSilentFail(armour[n % armour.Length]);
+                var helmet = SimWorld.Defs.DefDatabase<SimWorld.Defs.ThingDef>.GetNamedSilentFail("Apparel_SimpleHelmet");
+                try
+                {
+                    foreach (SimWorld.Things.ThingWithComps held in new List<SimWorld.Things.ThingWithComps>(pawn.equipment.AllEquipmentListForReading))
+                        pawn.equipment.RemoveEquipment(held);
+                    if (weapon != null) pawn.equipment.AddEquipment((SimWorld.Things.ThingWithComps)SimWorld.Things.ThingMaker.MakeThing(weapon, weapon.MadeFromStuff ? SimWorld.Crafting.GenStuff.DefaultStuffFor(weapon) : null));
+                    if (shell != null) pawn.apparel.Wear((SimWorld.Things.ThingWithComps)SimWorld.Things.ThingMaker.MakeThing(shell, shell.MadeFromStuff ? SimWorld.Crafting.GenStuff.DefaultStuffFor(shell) : null));
+                    if (helmet != null && n % 2 == 0) pawn.apparel.Wear((SimWorld.Things.ThingWithComps)SimWorld.Things.ThingMaker.MakeThing(helmet, helmet.MadeFromStuff ? SimWorld.Crafting.GenStuff.DefaultStuffFor(helmet) : null));
+                    _wiringNotes.Append(pawn.Label).Append(": ").Append(weapons[n]).Append(" + ").Append(armour[n % armour.Length]).Append("; ");
+                }
+                catch (System.Exception e)
+                {
+                    _wiringNotes.Append(pawn.Label).Append(" refused: ").Append(e.Message).Append("; ");
+                }
+                if (n == 0) first = new Vector3(pawn.Position.x + 0.5f, 0f, pawn.Position.z + 0.5f);
+                n++;
+            }
+            return first;
         }
 
         private string _placeBefore;
