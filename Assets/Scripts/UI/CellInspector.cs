@@ -68,6 +68,10 @@ namespace SimWorldHost.UI
         private Text _title;
         private RectTransform _body;
         private GameObject _cancel;
+        private GameObject _heritage;
+        private Text _heritageLabel;
+        private int? _heritageThing;
+        private bool _heritageKeep;
         private Text _feedback;
         private BenchBillsPanel _bills;
         private OrdersPanel _orders;
@@ -100,6 +104,10 @@ namespace SimWorldHost.UI
 
         /// <summary>True when the Cancel control is on screen.</summary>
         public bool OffersCancel => _cancel != null && _cancel.activeSelf;
+
+        /// <summary>The heritage control's label ("Keep as heritage" or "Let it be rebuilt"), or null when the cell
+        /// holds no house to keep.</summary>
+        public string ShownHeritage => _heritage != null && _heritage.activeSelf ? _heritageLabel.text : null;
 
         /// <summary>The last Cancel's reason as shown, or null when none is.</summary>
         public string ShownFeedback => _feedback != null && _feedback.gameObject.activeSelf ? _feedback.text : null;
@@ -178,6 +186,12 @@ namespace SimWorldHost.UI
             cancel.onClick.AddListener(() => CancelHere());
             _cancel = cancel.gameObject;
             _cancel.SetActive(false);
+            Button heritage = UiStyle.CreateButton("Heritage", actions, UiStyle.Thatch, UiStyle.TimberDark, out _heritageLabel);
+            UiStyle.Size(heritage.gameObject, -1f, 28f);
+            UiLever.Tag(heritage, Lever.SetHeritage);
+            heritage.onClick.AddListener(() => ToggleHeritage());
+            _heritage = heritage.gameObject;
+            _heritage.SetActive(false);
             _feedback = UiStyle.CreateText("Feedback", actions, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Italic);
             _feedback.gameObject.SetActive(false);
 
@@ -211,6 +225,45 @@ namespace SimWorldHost.UI
             return result;
         }
 
+        /// <summary>
+        /// <see cref="GodCommands.SetHeritage"/> for the house shown: keep it as it is, or let renewal rebuild it.
+        /// The core keeps or frees the whole house from any wall, door or bed of it; its reason is shown verbatim
+        /// (it refuses a house already being replaced, and a town that keeps too much already). Null when the cell
+        /// holds no house to act on.
+        /// </summary>
+        public GodCommandResult ToggleHeritage()
+        {
+            if (!_heritageThing.HasValue) return null;
+            GodCommandResult result = GodCommands.SetHeritage(_heritageThing.Value, _heritageKeep);
+            Render(MapViewSnapshot.Capture(), _x, _z);
+            _feedback.gameObject.SetActive(true);
+            _feedback.text = result.Reason;
+            _feedback.color = result.Outcome == GodCommandOutcome.Refused ? UiStyle.RefusalInk : UiStyle.Ink;
+            return result;
+        }
+
+        /// <summary>The thing id <see cref="GodCommands.SetHeritage"/> is handed for <paramref name="house"/>: a
+        /// finished wall, door or bed standing on its plot (any of them keeps the whole house), or null when none
+        /// stands yet.</summary>
+        public static int? HouseThingId(MapViewSnapshot s, DwellingView house)
+        {
+            if (house == null || !s.HasMap) return null;
+            foreach (ThingView t in s.AllThings())
+            {
+                if (t.Category != ThingCategory.Building || t.BuildProgress < 1f) continue;
+                if (t.Position.x < house.OccupiedMin.x || t.Position.x >= house.OccupiedMin.x + house.OccupiedSize.x
+                    || t.Position.z < house.OccupiedMin.z || t.Position.z >= house.OccupiedMin.z + house.OccupiedSize.z)
+                {
+                    continue;
+                }
+                if (t.DefName == "Bed" || t.DefName == "Door" || t.DefName.StartsWith("Wall", System.StringComparison.Ordinal)) return t.ThingId;
+            }
+            return null;
+        }
+
+        /// <summary>The heritage control's label for a house that is (<paramref name="isHeritage"/>) or is not kept.</summary>
+        public static string HeritageLabel(bool isHeritage) => isHeritage ? "Let it be rebuilt" : "Keep as heritage";
+
         /// <summary>True when a Blueprint's footprint covers (<paramref name="x"/>, <paramref name="z"/>).</summary>
         public static bool BlueprintAt(MapViewSnapshot s, int x, int z)
         {
@@ -236,6 +289,14 @@ namespace SimWorldHost.UI
             _x = x;
             _z = z;
             _cancel.SetActive(BlueprintAt(snapshot, x, z));
+            DwellingView house = snapshot.HasMap ? DwellingAt(snapshot, x, z) : null;
+            _heritageThing = HouseThingId(snapshot, house);
+            _heritage.SetActive(_heritageThing.HasValue);
+            if (_heritageThing.HasValue)
+            {
+                _heritageKeep = !house.IsHeritage;
+                _heritageLabel.text = HeritageLabel(house.IsHeritage);
+            }
             _bills.Render(snapshot, x, z);
             _orders.Render(snapshot, x, z);
             _lines.Clear();
@@ -318,7 +379,7 @@ namespace SimWorldHost.UI
             DwellingView house = DwellingAt(s, x, z);
             if (house != null)
             {
-                DescribeDwelling(house, s.OutdoorTemperature, into);
+                DescribeDwelling(house, s.OutdoorTemperature, into, s.Dwellings);
             }
             else
             {
@@ -366,7 +427,8 @@ namespace SimWorldHost.UI
         /// the outdoors (a door or a roof cell missing), which is worth seeing too. A house still going up has
         /// no air of its own yet and gets no temperature line.
         /// </summary>
-        public static void DescribeDwelling(DwellingView d, float outdoorTemperature, List<InspectorLine> into)
+        public static void DescribeDwelling(DwellingView d, float outdoorTemperature, List<InspectorLine> into,
+            IReadOnlyList<DwellingView> all = null)
         {
             into.Add(new InspectorLine(null, Capitalised(d.Label), nameof(DwellingView.Label), heading: true));
             into.Add(new InspectorLine("Household", d.HouseholdName ?? "vacant", nameof(DwellingView.HouseholdName)));
@@ -381,6 +443,74 @@ namespace SimWorldHost.UI
             {
                 into.Add(new InspectorLine("Air", "open to the outdoors, " + Degrees(outdoorTemperature), nameof(DwellingView.IndoorTemperature)));
             }
+            DescribeRenewal(d, all, into);
+        }
+
+        /// <summary>
+        /// Where a house stands in the town's renewal (era-progression 7.8): the era of its form, its age and the
+        /// state of its walls, whether it is behind the era (so renewal will rebuild it in time) or kept as heritage,
+        /// and what renewal is doing to it now, with the house that replaces it or that it replaces. Each answers the
+        /// question the heritage control is the decision for: is this old house going to go, and when.
+        /// </summary>
+        public static void DescribeRenewal(DwellingView d, IReadOnlyList<DwellingView> all, List<InspectorLine> into)
+        {
+            if (!string.IsNullOrEmpty(d.EraDefName))
+            {
+                into.Add(new InspectorLine("Era", DefLabels.LabelOf(d.EraDefName), nameof(DwellingView.EraDefName)));
+            }
+            if (d.BuiltTick >= 0)
+            {
+                into.Add(new InspectorLine("Age", AgeText(d.AgeYears), nameof(DwellingView.AgeYears)));
+                into.Add(new InspectorLine("Walls", Percent(d.Condition), nameof(DwellingView.Condition)));
+            }
+            if (d.IsHeritage)
+            {
+                into.Add(new InspectorLine(null, "Kept as heritage: repaired as it is, never rebuilt", nameof(DwellingView.IsHeritage)));
+            }
+            else if (d.IsObsolete)
+            {
+                into.Add(new InspectorLine(null, "An older form: the town will rebuild it in time", nameof(DwellingView.IsObsolete)));
+            }
+
+            string stage = RenewalText(d.Renewal, LabelOfDwelling(all, d.ReplacedByDwellingId));
+            if (stage != null) into.Add(new InspectorLine("Renewal", stage, nameof(DwellingView.Renewal)));
+            if (d.ReplacesDwellingId.HasValue)
+            {
+                string old = LabelOfDwelling(all, d.ReplacesDwellingId);
+                into.Add(new InspectorLine("Replaces", old != null ? "the old " + old : "an older house", nameof(DwellingView.ReplacesDwellingId)));
+            }
+        }
+
+        /// <summary>"under a year", "1 year", "3 years" (whole years, rounded down: a house is as old as its
+        /// last birthday).</summary>
+        public static string AgeText(float years)
+        {
+            int whole = Mathf.FloorToInt(Mathf.Max(0f, years));
+            if (whole == 0) return "under a year";
+            return whole == 1 ? "1 year" : whole.ToString(CultureInfo.InvariantCulture) + " years";
+        }
+
+        /// <summary>The renewal stage in words, naming the replacement where it is known; null for <c>None</c>.</summary>
+        public static string RenewalText(string stage, string replacementLabel)
+        {
+            string by = replacementLabel != null ? "a " + replacementLabel : "a new house";
+            switch (stage)
+            {
+                case "Planned": return by + " is planned to replace it";
+                case "Underway": return by + " is going up to replace it; the household stays until it is done";
+                case "Replaced": return "replaced by " + by + "; it is coming down";
+                default: return null;
+            }
+        }
+
+        private static string LabelOfDwelling(IReadOnlyList<DwellingView> all, int? id)
+        {
+            if (all == null || !id.HasValue) return null;
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (all[i].DwellingId == id.Value) return all[i].Label;
+            }
+            return null;
         }
 
         /// <summary>Indoors but in no house (a dormitory, a workshop): the room's air against the outdoor air. Under

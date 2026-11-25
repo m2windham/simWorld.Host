@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.Serialization;
 using NUnit.Framework;
@@ -128,11 +129,17 @@ namespace SimWorldHost.Tests
         /// <summary>A <see cref="DwellingView"/> as the core would hand it; its constructor is internal.</summary>
         private static DwellingView House(string label, bool complete, int bedsStanding, int bedsPlanned, string household,
             float? indoor) =>
+            House(label, complete, bedsStanding, bedsPlanned, household, indoor, 1, null, -1, 0f, 1f, false, false, "None", null, null);
+
+        private static DwellingView House(string label, bool complete, int bedsStanding, int bedsPlanned, string household,
+            float? indoor, int id, string era, int builtTick, float ageYears, float condition, bool obsolete, bool heritage,
+            string renewal, int? replacedBy, int? replaces) =>
             (DwellingView)Activator.CreateInstance(typeof(DwellingView), BindingFlags.NonPublic | BindingFlags.Instance, null,
                 new object[]
                 {
                     "House_Meso", label, 1, new IntVec3(10, 0, 20), new IntVec2(5, 4), Rot4.North, complete, bedsStanding,
                     bedsPlanned, household == null ? (int?)null : 7, household, indoor, "RoofEarth",
+                    id, era, builtTick, ageYears, condition, obsolete, heritage, renewal, replacedBy, replaces,
                 }, CultureInfo.InvariantCulture);
 
         private static ThingView Thing(string defName, bool? switchedOn, float fuel) =>
@@ -174,6 +181,78 @@ namespace SimWorldHost.Tests
             var lines = new List<InspectorLine>();
             CellInspector.DescribeDwelling(House("longhouse", true, 6, 6, "Birch household", null), -3.6f, lines);
             Assert.AreEqual("Air: open to the outdoors, -4 \u00B0C", lines[lines.Count - 1].Text);
+        }
+
+        [Test]
+        public void AnOldHouseSaysItsEraAgeWallsAndWhatIsReplacingIt()
+        {
+            DwellingView old = House("pit house", true, 3, 3, "Ash household", 18f, 4, "SticksAndStones", 1200, 2.7f, 0.634f,
+                obsolete: true, heritage: false, renewal: "Underway", replacedBy: 9, replaces: null);
+            DwellingView next = House("longhouse", false, 0, 6, null, null, 9, "Agrarian", -1, 0f, 1f,
+                obsolete: false, heritage: false, renewal: "None", replacedBy: null, replaces: 4);
+            var all = new List<DwellingView> { old, next };
+
+            var lines = new List<InspectorLine>();
+            CellInspector.DescribeRenewal(old, all, lines);
+            CollectionAssert.AreEqual(
+                new[]
+                {
+                    "Era: " + DefLabels.LabelOf("SticksAndStones"),
+                    "Age: 2 years",
+                    "Walls: 63%",
+                    "An older form: the town will rebuild it in time",
+                    "Renewal: a longhouse is going up to replace it; the household stays until it is done",
+                },
+                lines.ConvertAll(l => l.Text));
+            AssertSourcedFrom(typeof(DwellingView), lines);
+
+            lines.Clear();
+            CellInspector.DescribeRenewal(next, all, lines);
+            CollectionAssert.AreEqual(
+                new[] { "Era: " + DefLabels.LabelOf("Agrarian"), "Replaces: the old pit house" },
+                lines.ConvertAll(l => l.Text),
+                "A house going up has no age or walls yet.");
+        }
+
+        [Test]
+        public void AHeritageHouseSaysItIsKeptNotThatItIsOld()
+        {
+            DwellingView kept = House("pit house", true, 3, 3, "Ash household", 18f, 4, "SticksAndStones", 1200, 1.2f, 0.9f,
+                obsolete: true, heritage: true, renewal: "None", replacedBy: null, replaces: null);
+            var lines = new List<InspectorLine>();
+            CellInspector.DescribeRenewal(kept, null, lines);
+            CollectionAssert.Contains(lines.ConvertAll(l => l.Text), "Kept as heritage: repaired as it is, never rebuilt");
+            CollectionAssert.DoesNotContain(lines.ConvertAll(l => l.Text), "An older form: the town will rebuild it in time");
+            Assert.AreEqual("Let it be rebuilt", CellInspector.HeritageLabel(true));
+            Assert.AreEqual("Keep as heritage", CellInspector.HeritageLabel(false));
+        }
+
+        [TestCase(0f, "under a year")]
+        [TestCase(0.99f, "under a year")]
+        [TestCase(1.5f, "1 year")]
+        [TestCase(7.2f, "7 years")]
+        public void AHousesAgeIsInWholeYears(float years, string expected)
+        {
+            Assert.AreEqual(expected, CellInspector.AgeText(years));
+        }
+
+        [TestCase("None", "longhouse", null)]
+        [TestCase("Planned", "longhouse", "a longhouse is planned to replace it")]
+        [TestCase("Underway", null, "a new house is going up to replace it; the household stays until it is done")]
+        [TestCase("Replaced", "town house", "replaced by a town house; it is coming down")]
+        public void TheRenewalStageIsSaidInWords(string stage, string replacement, string expected)
+        {
+            Assert.AreEqual(expected, CellInspector.RenewalText(stage, replacement));
+        }
+
+        [Test]
+        public void TheHeritageControlNeedsAHouseToAct()
+        {
+            Assert.IsNull(CellInspector.HouseThingId(MapViewSnapshot.Capture(), null));
+            var shell = NewShell();
+            Assert.IsTrue(shell.Inspector.GetComponentsInChildren<UiLever>(true).Any(l => l.Lever == Lever.SetHeritage),
+                "The heritage control is tagged with its lever.");
+            Assert.IsNull(shell.Inspector.ShownHeritage, "No house selected, no heritage control.");
         }
 
         [Test]
@@ -313,6 +392,9 @@ namespace SimWorldHost.Tests
 
             // As in play with a settlement open: both panels shown, the edicts the content's own list.
             shell.Edicts.Render(GodViewSnapshot.Capture().Edicts);
+            // The drawer open, every era's edicts listed: the panel at its tallest.
+            shell.Edicts.SetOpen(true);
+            shell.Edicts.ShowOtherEras(true);
             Assert.IsTrue(shell.Edicts.gameObject.activeInHierarchy && shell.BuildPanel.gameObject.activeInHierarchy,
                 "Precondition: both panels are on screen.");
             AssertRightColumn(shell, canvas);
