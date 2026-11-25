@@ -920,6 +920,25 @@ def _l_quest(cv):
     cv.line([(54, 16), (42, 28)], RED, 5)
 
 
+@icon("Letters/ResearchFinished")
+def _l_research(cv):
+    # An open book with a spark over it: something learned.
+    page = WHITE
+    cv.poly([(4, 22), (30, 28), (30, 58), (4, 52)], page)
+    cv.poly([(60, 22), (34, 28), (34, 58), (60, 52)], shade(page, 0.9))
+    cv.poly([(30, 28), (34, 28), (34, 58), (30, 58)], P["daub"])
+    for k in (0, 1, 2):
+        y = 34 + 7 * k
+        cv.line([(9, y - 4), (25, y)], P["plank"], 2.5)
+        cv.line([(39, y), (55, y - 4)], P["plank"], 2.5)
+    pts = []
+    for i in range(8):
+        r = 11 if i % 2 == 0 else 4
+        a = math.radians(-90 + i * 45)
+        pts.append((32 + r * math.cos(a), 12 + r * math.sin(a)))
+    cv.poly(pts, P["ore_gold"])
+
+
 @icon("Letters/EndlessAgeOpened")
 def _l_endless(cv):
     col = P["blueprint"]
