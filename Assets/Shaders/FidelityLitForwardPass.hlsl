@@ -254,6 +254,29 @@ Varyings LitPassVertex(Attributes input)
     return output;
 }
 
+// SimWorld: a pawn's tunic colour, per instance (PawnMarks.TunicTint, set by MapRenderer). Only in the
+// instanced variant, so the SRP Batcher's UnityPerMaterial layout is untouched; alpha 0 (unset, which is
+// every draw but a pawn's) leaves the albedo alone. The swatch is palette.toml's tunic, #4F6E8C
+// (PawnMarks.TunicSwatchHex); both colours arrive sRGB and are linearised as the vertex colour is.
+#if defined(UNITY_INSTANCING_ENABLED)
+UNITY_INSTANCING_BUFFER_START(SimWorldPawn)
+    UNITY_DEFINE_INSTANCED_PROP(float4, _TunicTint)
+UNITY_INSTANCING_BUFFER_END(SimWorldPawn)
+
+void ApplyTunicTint(inout half3 albedo)
+{
+    float4 tint = UNITY_ACCESS_INSTANCED_PROP(SimWorldPawn, _TunicTint);
+    half3 swatch = half3(79.0, 110.0, 140.0) / 255.0;
+    half3 colour = tint.rgb;
+    #if !defined(UNITY_COLORSPACE_GAMMA)
+    swatch = SRGBToLinear(swatch);
+    colour = SRGBToLinear(colour);
+    #endif
+    half3 d = albedo - swatch;
+    if (tint.a > 0.5 && dot(d, d) < 0.002) albedo = colour;
+}
+#endif
+
 // Used in Standard (Physically Based) shader
 void LitPassFragment(
     Varyings input
@@ -278,6 +301,9 @@ void LitPassFragment(
 
     SurfaceData surfaceData;
     InitializeStandardLitSurfaceData(input.uv, surfaceData);
+#if defined(UNITY_INSTANCING_ENABLED)
+    ApplyTunicTint(surfaceData.albedo);
+#endif
 #if defined(_VERTEX_COLOR)
     surfaceData.albedo *= input.color.rgb;          // SimWorld: painted gradient, baked shading
     surfaceData.occlusion *= input.color.a;         // SimWorld: baked AO, indirect light only

@@ -346,6 +346,49 @@ namespace SimWorldHost.Tests
             }
         }
 
+        // ---- 7. tunic tint
+
+        [TestCase(new[] { "Apparel_Pants", "Apparel_TribalRobe" }, "hide", 1f)]
+        [TestCase(new[] { "Apparel_TribalRobe", "Apparel_Parka" }, "wattle", 1f)]
+        [TestCase(new[] { "Apparel_HideArmor", "Apparel_Parka" }, "hide", 0.75f)]
+        [TestCase(new[] { "Apparel_Parka", "Apparel_ChainShirt" }, "ore_silver", 1f)]
+        [TestCase(new[] { "Apparel_ChainShirt", "Apparel_PlateArmor" }, "ore_steel", 1f)]
+        [TestCase(new[] { "Apparel_FlakVest" }, "leaf_dry", 1f)]
+        [TestCase(new[] { "Apparel_Shirt", "Apparel_Pants" }, null, 1f)]
+        [TestCase(new string[0], null, 1f)]
+        public void OurOwnTunicsTakeTheColourOfTheOutermostApparel(string[] apparel, string swatch, float shade)
+        {
+            Assert.AreEqual(swatch, PawnMarks.TunicSwatch(PawnMarks.PlayerFaction, apparel, out float got));
+            Assert.AreEqual(shade, got);
+        }
+
+        [Test]
+        public void AnotherCivilizationsPeopleWearItsColourWhateverTheyWear()
+        {
+            var armour = new[] { "Apparel_PlateArmor" };
+            Assert.AreEqual("copper", PawnMarks.TunicSwatch("TribalCivilization", armour, out _));
+            Assert.AreEqual("roof_tile", PawnMarks.TunicSwatch("RoughOutlanders", null, out _));
+            string other = PawnMarks.TunicSwatch("SomeNewFaction", null, out _);
+            Assert.IsNotNull(other);
+            Assert.AreEqual(other, PawnMarks.TunicSwatch("SomeNewFaction", armour, out _), "Stable per faction.");
+            Assert.IsNull(PawnMarks.TunicSwatch(null, null, out _), "A wild animal keeps its own colours.");
+        }
+
+        [Test]
+        public void TheTintIsThePaletteSwatchAndThePaletteStillHasTheTunicTheShaderLooksFor()
+        {
+            Assert.IsTrue(DefColors.TryPalette("tunic", out Color tunic));
+            Assert.IsTrue(ColorUtility.TryParseHtmlString(PawnMarks.TunicSwatchHex, out Color expected));
+            Assert.AreEqual((Color32)expected, (Color32)tunic, "FidelityLitForwardPass.hlsl hard-codes this swatch.");
+
+            Assert.IsTrue(DefColors.TryPalette("ore_steel", out Color steel));
+            Vector4 tint = PawnMarks.TunicTint(PawnMarks.PlayerFaction, new[] { "Apparel_PlateArmor" });
+            Assert.AreEqual(new Vector4(steel.r, steel.g, steel.b, 1f), tint);
+            Assert.AreEqual(Vector4.zero, PawnMarks.TunicTint(PawnMarks.PlayerFaction, new[] { "Apparel_Shirt" }), "Alpha 0: untinted.");
+            Assert.IsTrue(DefColors.TryPalette("hide", out Color hide));
+            Assert.AreEqual(hide.r * 0.75f, PawnMarks.TunicTint(PawnMarks.PlayerFaction, new[] { "Apparel_HideArmor" }).x, 1e-5f);
+        }
+
         private static void GodCommandsResolve(SimWorld.Letters.ChoiceLetter letter)
         {
             SimWorld.God.View.PendingLetterView pending = SimWorld.God.View.GodViewSnapshot.Capture().PendingLetters.Single(p => p.Label == letter.label);

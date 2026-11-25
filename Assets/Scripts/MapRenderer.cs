@@ -287,6 +287,12 @@ namespace SimWorldHost
             new Dictionary<string, List<Matrix4x4>>();
         private readonly Dictionary<string, List<Matrix4x4>> _pawnModelBatches =
             new Dictionary<string, List<Matrix4x4>>();
+        // Parallel to _pawnModelBatches, one tunic tint per matrix: the colours ride the same instanced draw.
+        private readonly Dictionary<string, List<Vector4>> _pawnModelTints =
+            new Dictionary<string, List<Vector4>>();
+        private static readonly Vector4[] TintScratch = new Vector4[MaxInstancesPerBatch];
+        private static readonly int TunicTintId = Shader.PropertyToID("_TunicTint");
+        private MaterialPropertyBlock _tintBlock;
         private readonly List<int> _retired = new List<int>();
         // One list and one unlit material per PawnMark (index 0, None, stays empty): four draws at most.
         private readonly List<Matrix4x4>[] _markBatches =
@@ -459,6 +465,7 @@ namespace SimWorldHost
             _pawns.Clear();
             _pawnBatches.Clear();
             _pawnModelBatches.Clear();
+            _pawnModelTints.Clear();
             _visibleChunks = 0;
             _lastTicksGame = int.MinValue;
             if (_terrainTex != null) { Destroy(_terrainTex); _terrainTex = null; }
@@ -1436,6 +1443,7 @@ namespace SimWorldHost
                 draw.Yaw = 90f * p.Rotation.AsInt;
                 draw.Key = PawnBatchKey(p);
                 draw.Mark = PawnMarks.MarkFor(p.Dead, p.Downed, p.MentalStateDefName, p.FactionDefName);
+                draw.Tint = PawnMarks.TunicTint(p.FactionDefName, p.ApparelDefNames);
             }
 
             // A pawn absent from Pawns has left the map or died. Retire what we drew for it — do not let a
@@ -1460,6 +1468,7 @@ namespace SimWorldHost
         {
             foreach (KeyValuePair<string, List<Matrix4x4>> kv in _pawnBatches) kv.Value.Clear();
             foreach (KeyValuePair<string, List<Matrix4x4>> kv in _pawnModelBatches) kv.Value.Clear();
+            foreach (KeyValuePair<string, List<Vector4>> kv in _pawnModelTints) kv.Value.Clear();
             for (int i = 0; i < _markBatches.Length; i++) _markBatches[i].Clear();
 
             float t = Mathf.Clamp01((Time.unscaledTime - _lastTickRealTime) / _tickPeriod);
@@ -1522,7 +1531,9 @@ namespace SimWorldHost
             {
                 list = new List<Matrix4x4>();
                 _pawnModelBatches[d.ModelKey] = list;
+                _pawnModelTints[d.ModelKey] = new List<Vector4>();
             }
+            _pawnModelTints[d.ModelKey].Add(d.Tint);
 
             // The model's own child transform goes on last, as it does for a thing (ModelMatrixFor), and the
             // depth a lying pawn lifts by is measured in the same space, so an swm-built race draws at size.
@@ -1589,6 +1600,44 @@ namespace SimWorldHost
             public string Key = "\0wild";
             public string ModelKey;
             public PawnMark Mark;
+            public Vector4 Tint;
+        }
+
+        /// <summary>
+        /// Pawn models, as <see cref="DrawBatches"/> draws things, with each body's tunic tint
+        /// (<see cref="PawnMarks.TunicTint"/>) passed per instance in a property block: one draw per model
+        /// and slice of instances whatever the colours, never one per colour.
+        /// </summary>
+        private void DrawPawnModels(Bounds bounds, bool far)
+        {
+            _tintBlock ??= new MaterialPropertyBlock();
+            foreach (KeyValuePair<string, List<Matrix4x4>> kv in _pawnModelBatches)
+            {
+                List<Matrix4x4> list = kv.Value;
+                if (list.Count == 0) continue;
+
+                Mesh mesh = far ? FarMeshFor(kv.Key) : null;
+                if (mesh == null) mesh = MeshFor(kv.Key);
+                if (mesh == null) continue;
+
+                List<Vector4> tints = _pawnModelTints[kv.Key];
+                var rp = new RenderParams(MaterialFor(kv.Key))
+                {
+                    worldBounds = bounds,
+                    shadowCastingMode = ShadowCastingMode.On,
+                    receiveShadows = true,
+                    lightProbeUsage = LightProbeUsage.Off,
+                    matProps = _tintBlock,
+                };
+                for (int start = 0; start < list.Count; start += MaxInstancesPerBatch)
+                {
+                    int n = Mathf.Min(MaxInstancesPerBatch, list.Count - start);
+                    list.CopyTo(start, Scratch, 0, n);
+                    tints.CopyTo(start, TintScratch, 0, n);
+                    _tintBlock.SetVectorArray(TunicTintId, TintScratch);
+                    Graphics.RenderMeshInstanced(rp, mesh, 0, Scratch, n);
+                }
+            }
         }
 
         /// <summary>A marker is a cube stood on its corner: a diamond from the iso camera.</summary>
@@ -1691,7 +1740,7 @@ namespace SimWorldHost
             {
                 RebuildPawnBatches(viewSize);
                 DrawBatches(_pawnBatches, bounds, _capsule, false);
-                DrawBatches(_pawnModelBatches, bounds, null, far);
+                DrawPawnModels(bounds, far);
                 DrawMarks(bounds);
             }
 

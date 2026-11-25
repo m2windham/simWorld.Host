@@ -15,7 +15,7 @@ namespace SimWorldHost
     }
 
     /// <summary>
-    /// How a pawn reads from far off (graphics plan, pawn visibility): how much bigger it is
+    /// How a pawn reads from far off (graphics plan, pawn visibility and tunic tint): how much bigger it is
     /// drawn as the camera pulls back and which marker floats over it. Pure
     /// functions of what the seam hands over, so the renderer and the tests ask the same thing.
     ///
@@ -43,6 +43,33 @@ namespace SimWorldHost
         public const float MarkShare = 0.022f;
 
         private static readonly HashSet<string> Hostile = new HashSet<string>();
+
+        /// <summary>The palette's tunic swatch (palette.toml <c>tunic</c>), which FidelityLitForwardPass.hlsl
+        /// recolours per instance. The shader holds the same value; a test keeps the two and the palette agreed.</summary>
+        public const string TunicSwatchHex = "#4F6E8C";
+
+        // Top apparel first: the outermost torso layer is the one seen. Armour over coats over robes.
+        private static readonly (string defName, string swatch, float shade)[] ApparelTints =
+        {
+            ("Apparel_PlateArmor", "ore_steel", 1f),
+            ("Apparel_ChainShirt", "ore_silver", 1f),
+            ("Apparel_FlakVest", "leaf_dry", 1f),
+            ("Apparel_HideArmor", "hide", 0.75f),
+            ("Apparel_Parka", "wattle", 1f),
+            ("Apparel_TribalRobe", "hide", 1f),
+        };
+
+        // Another civilization's people wear its colour, so a raid reads as one band.
+        private static readonly (string faction, string swatch)[] FactionTints =
+        {
+            ("TribalCivilization", "copper"),
+            ("OutlanderCivilization", "cloth"),
+            ("RoughOutlanders", "roof_tile"),
+        };
+
+        private static readonly string[] OtherFactionSwatches = { "berry", "moss", "bark" };
+
+        private static readonly Dictionary<(string, float), Vector4> TintCache = new Dictionary<(string, float), Vector4>();
 
         /// <summary>Takes the civilizations at war with or hostile to the player as the hostile factions.</summary>
         public static void SetHostile(IReadOnlyList<FactionRelationView> civilizations)
@@ -82,6 +109,53 @@ namespace SimWorldHost
         /// linearly to <see cref="FarScale"/> at <see cref="FarViewSize"/>.</summary>
         public static float ZoomScale(float viewSize) =>
             1f + (FarScale - 1f) * Mathf.Clamp01((viewSize - NearViewSize) / (FarViewSize - NearViewSize));
+
+        /// <summary>
+        /// The swatch a pawn's tunic is tinted to, or null to keep the tunic as modelled: another faction's
+        /// colour for anyone not the player's, else the outermost of the player's own apparel that has one.
+        /// </summary>
+        public static string TunicSwatch(string faction, IReadOnlyList<string> apparel, out float shade)
+        {
+            shade = 1f;
+            if (faction != null && faction != PlayerFaction)
+            {
+                foreach ((string f, string swatch) in FactionTints) if (f == faction) return swatch;
+                return OtherFactionSwatches[(int)(StableHash(faction) % (uint)OtherFactionSwatches.Length)];
+            }
+            if (apparel == null) return null;
+            foreach ((string def, string swatch, float s) in ApparelTints)
+            {
+                for (int i = 0; i < apparel.Count; i++)
+                {
+                    if (apparel[i] != def) continue;
+                    shade = s;
+                    return swatch;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// The per-instance tint the pawn shader reads (<c>_TunicTint</c>): sRGB, alpha 1 to recolour the
+        /// tunic and 0 to leave it. Cached per swatch and shade, so asking every tick allocates nothing.
+        /// </summary>
+        public static Vector4 TunicTint(string faction, IReadOnlyList<string> apparel)
+        {
+            string swatch = TunicSwatch(faction, apparel, out float shade);
+            if (swatch == null) return Vector4.zero;
+            if (TintCache.TryGetValue((swatch, shade), out Vector4 cached)) return cached;
+            Vector4 tint = DefColors.TryPalette(swatch, out Color c) ? new Vector4(c.r * shade, c.g * shade, c.b * shade, 1f) : Vector4.zero;
+            TintCache[(swatch, shade)] = tint;
+            return tint;
+        }
+
+        // FNV-1a: string.GetHashCode is randomised per process, and a faction must keep its colour.
+        private static uint StableHash(string s)
+        {
+            uint h = 2166136261;
+            foreach (char ch in s) h = (h ^ ch) * 16777619;
+            return h;
+        }
 
         private static Color Swatch(string name, Color fallback) => DefColors.TryPalette(name, out Color c) ? c : fallback;
     }
