@@ -241,12 +241,26 @@ namespace SimWorldHost
         /// <summary>How many rotating autosave files there are, beside the menu's own slots.</summary>
         public const int AutosaveCount = 2;
 
-        /// <summary>How often the core is asked to call for an autosave: one game day, which is 20 real seconds
-        /// at the fastest speed. A host setting (<see cref="Game.AutosaveIntervalTicks"/> is not saved).</summary>
+        /// <summary>How often the core is asked to call for an autosave: one game day. A host setting
+        /// (<see cref="Game.AutosaveIntervalTicks"/> is not saved).</summary>
         public const int AutosaveIntervalTicks = GenDate.TicksPerDay;
+
+        /// <summary>
+        /// The least real time between two autosaves. A game day is 20 real seconds at the fastest speed, and a save
+        /// of a grown town is about 7 MB and a tenth of a second of the main thread, so a call that comes sooner
+        /// waits until this much has passed since the last write (or the game's start or load). Playtest 4 saw 119
+        /// autosaves in 72 minutes.
+        /// </summary>
+        public const float AutosaveMinRealSeconds = 300f;
 
         private Game _autosaveHooked;
         private bool _autosaveDue;
+        private float _lastAutosaveAt;
+
+        /// <summary>Whether a pending autosave call is written now: the core has called for one and
+        /// <see cref="AutosaveMinRealSeconds"/> have passed since the last write.</summary>
+        public static bool AutosaveReady(bool due, float now, float lastWrite) =>
+            due && now - lastWrite >= AutosaveMinRealSeconds;
 
         /// <summary>Whether <see cref="Game.AutosaveDue"/> writes an autosave. Off for the verify and frame-cost
         /// runs, whose timings and disk must not include one.</summary>
@@ -292,6 +306,7 @@ namespace SimWorldHost
             if (_autosaveHooked != null) _autosaveHooked.AutosaveDue -= OnAutosaveDue;
             _autosaveHooked = game;
             _autosaveDue = false;
+            _lastAutosaveAt = Time.unscaledTime;
             if (game == null) return;
             game.AutosaveIntervalTicks = AutosaveIntervalTicks;
             game.AutosaveDue += OnAutosaveDue;
@@ -418,9 +433,10 @@ namespace SimWorldHost
                 }
                 done = TickPacing.Run(ticks, _frameBudgetMs, _nowMs, _tick);
             }
-            if (_autosaveDue)
+            if (AutosaveReady(_autosaveDue, Time.unscaledTime, _lastAutosaveAt))
             {
                 _autosaveDue = false;
+                _lastAutosaveAt = Time.unscaledTime;
                 WriteAutosave();
             }
 
