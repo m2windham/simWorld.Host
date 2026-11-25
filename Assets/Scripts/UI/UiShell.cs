@@ -199,6 +199,7 @@ namespace SimWorldHost.UI
             if (snapshot.ContentLoaded && settlementOpen)
             {
                 DecisionWatch.Collect(snapshot, _decisionsNow);
+                PawnMarks.SetHostile(snapshot.Civilizations);
                 _decisions.Read(_decisionsNow, _decisionsArrived);
                 if (_decisionsArrived.Count > 0)
                 {

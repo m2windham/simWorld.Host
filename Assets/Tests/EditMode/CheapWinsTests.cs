@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using SimWorld.Sim;
+using SimWorldHost;
 using SimWorldHost.UI;
 using UnityEngine;
 using UnityEngine.UI;
@@ -305,6 +306,43 @@ namespace SimWorldHost.Tests
             finally
             {
                 System.IO.Directory.Delete(folder, true);
+            }
+        }
+
+        // ---- 6. pawn visibility
+
+        [TestCase(6f, 1f)]
+        [TestCase(12f, 1f)]
+        [TestCase(36f, 1.4f)]
+        [TestCase(60f, 1.8f)]
+        [TestCase(260f, 1.8f)]
+        public void PawnsGrowAsTheCameraPullsBack(float viewSize, float scale)
+        {
+            Assert.AreEqual(scale, PawnMarks.ZoomScale(viewSize), 1e-4f);
+        }
+
+        [TestCase(true, true, "Berserk", PawnMarks.PlayerFaction, PawnMark.Dead)]
+        [TestCase(false, true, "Berserk", PawnMarks.PlayerFaction, PawnMark.Downed)]
+        [TestCase(false, false, "Berserk", PawnMarks.PlayerFaction, PawnMark.Hostile)]
+        [TestCase(false, false, null, PawnMarks.PlayerFaction, PawnMark.Citizen)]
+        [TestCase(false, false, null, "TribalCivilization", PawnMark.None)]
+        [TestCase(false, false, null, null, PawnMark.None)]
+        [TestCase(false, false, "Manhunter", null, PawnMark.Hostile)]
+        public void APawnsMarkerSaysWhoseItIsAndWhetherItIsDown(bool dead, bool downed, string mental, string faction, PawnMark mark)
+        {
+            PawnMarks.SetHostile(null);
+            Assert.AreEqual(mark, PawnMarks.MarkFor(dead, downed, mental, faction));
+        }
+
+        [Test]
+        public void EveryMarkerHasItsOwnColour()
+        {
+            var seen = new HashSet<Color>();
+            foreach (PawnMark m in new[] { PawnMark.Citizen, PawnMark.Hostile, PawnMark.Downed, PawnMark.Dead })
+            {
+                Color c = PawnMarks.MarkColour(m);
+                Assert.AreEqual(1f, c.a, $"{m} is opaque");
+                Assert.IsTrue(seen.Add(c), $"{m} has a colour of its own");
             }
         }
 

@@ -288,7 +288,12 @@ namespace SimWorldHost
         private readonly Dictionary<string, List<Matrix4x4>> _pawnModelBatches =
             new Dictionary<string, List<Matrix4x4>>();
         private readonly List<int> _retired = new List<int>();
+        // One list and one unlit material per PawnMark (index 0, None, stays empty): four draws at most.
+        private readonly List<Matrix4x4>[] _markBatches =
+            { new List<Matrix4x4>(), new List<Matrix4x4>(), new List<Matrix4x4>(), new List<Matrix4x4>(), new List<Matrix4x4>() };
+        private readonly Material[] _markMats = new Material[5];
         private Mesh _capsule;
+        private Mesh _markMesh;
         private Mesh _smudgeMesh;
         private int _lastTicksGame = int.MinValue;
         private float _lastTickRealTime;
@@ -364,6 +369,7 @@ namespace SimWorldHost
             VisualRegistry.EnsureLoaded();
             _groundQuad = BuildUnitQuadDoubleSided();
             _capsule = BuiltinMesh(PrimitiveType.Capsule);
+            _markMesh = BuiltinMesh(PrimitiveType.Cube);
         }
 
         private void Update()
@@ -1429,6 +1435,7 @@ namespace SimWorldHost
                 _raceBodySize[p.DefName] = draw.BodySize;
                 draw.Yaw = 90f * p.Rotation.AsInt;
                 draw.Key = PawnBatchKey(p);
+                draw.Mark = PawnMarks.MarkFor(p.Dead, p.Downed, p.MentalStateDefName, p.FactionDefName);
             }
 
             // A pawn absent from Pawns has left the map or died. Retire what we drew for it — do not let a
@@ -1449,20 +1456,33 @@ namespace SimWorldHost
             return p.FactionDefName ?? "\0wild";
         }
 
-        private void RebuildPawnBatches()
+        private void RebuildPawnBatches(float viewSize)
         {
             foreach (KeyValuePair<string, List<Matrix4x4>> kv in _pawnBatches) kv.Value.Clear();
             foreach (KeyValuePair<string, List<Matrix4x4>> kv in _pawnModelBatches) kv.Value.Clear();
+            for (int i = 0; i < _markBatches.Length; i++) _markBatches[i].Clear();
 
             float t = Mathf.Clamp01((Time.unscaledTime - _lastTickRealTime) / _tickPeriod);
+            // Pulled back, a body is drawn bigger so it still reads as someone (PawnMarks.ZoomScale), and a
+            // marker floats over it in a colour that says whose it is.
+            float zoom = PawnMarks.ZoomScale(viewSize);
+            bool marks = viewSize > PawnMarks.MarkViewSize;
+            float markSize = viewSize * PawnMarks.MarkShare;
 
             foreach (KeyValuePair<int, PawnDraw> kv in _pawns)
             {
                 PawnDraw d = kv.Value;
 
+                if (marks && d.Mark != PawnMark.None)
+                {
+                    Vector3 over = Vector3.Lerp(d.From, d.To, t);
+                    over.y = (d.Lying ? 0.6f : 1.4f) * d.BodySize * zoom + markSize;
+                    _markBatches[(int)d.Mark].Add(Matrix4x4.TRS(over, MarkTurn, Vector3.one * markSize));
+                }
+
                 if (d.ModelKey != null)
                 {
-                    AddPawnModel(d, Vector3.Lerp(d.From, d.To, t));
+                    AddPawnModel(d, Vector3.Lerp(d.From, d.To, t), zoom);
                     continue;
                 }
 
@@ -1474,8 +1494,8 @@ namespace SimWorldHost
                 }
 
                 Vector3 pos = Vector3.Lerp(d.From, d.To, t);
-                float r = 0.3f * d.BodySize;
-                float half = 0.45f * d.BodySize;   // the built-in capsule is 2 units tall
+                float r = 0.3f * d.BodySize * zoom;
+                float half = 0.45f * d.BodySize * zoom;   // the built-in capsule is 2 units tall
 
                 if (d.Lying)
                 {
@@ -1495,7 +1515,7 @@ namespace SimWorldHost
         /// 1.0 body stands one cell tall. Lying, it tips onto its back about the feet, slides back half a
         /// body so it still covers its own cell, and lifts by its own depth so the back does not sink.
         /// </summary>
-        private void AddPawnModel(PawnDraw d, Vector3 pos)
+        private void AddPawnModel(PawnDraw d, Vector3 pos, float zoom)
         {
             List<Matrix4x4> list;
             if (!_pawnModelBatches.TryGetValue(d.ModelKey, out list))
@@ -1506,7 +1526,7 @@ namespace SimWorldHost
 
             // The model's own child transform goes on last, as it does for a thing (ModelMatrixFor), and the
             // depth a lying pawn lifts by is measured in the same space, so an swm-built race draws at size.
-            float s = d.BodySize;
+            float s = d.BodySize * zoom;
             Quaternion yaw = Quaternion.Euler(0f, d.Yaw, 0f);
             Matrix4x4 model = ModelMatrixFor(d.ModelKey);
             if (d.Lying)
@@ -1568,6 +1588,32 @@ namespace SimWorldHost
             public float Yaw;
             public string Key = "\0wild";
             public string ModelKey;
+            public PawnMark Mark;
+        }
+
+        /// <summary>A marker is a cube stood on its corner: a diamond from the iso camera.</summary>
+        private static readonly Quaternion MarkTurn = Quaternion.Euler(45f, 0f, 45f);
+
+        /// <summary>The far-zoom markers, unlit so they read the same by day and night, casting nothing.</summary>
+        private void DrawMarks(Bounds bounds)
+        {
+            for (int m = 1; m < _markBatches.Length; m++)
+            {
+                List<Matrix4x4> list = _markBatches[m];
+                if (list.Count == 0) continue;
+                if (_markMats[m] == null)
+                {
+                    _markMats[m] = new Material(RequireShader("Universal Render Pipeline/Unlit")) { name = "SimWorld/PawnMark", enableInstancing = true };
+                    _markMats[m].SetColor("_BaseColor", PawnMarks.MarkColour((PawnMark)m));
+                }
+                var rp = new RenderParams(_markMats[m]) { worldBounds = bounds, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false };
+                for (int start = 0; start < list.Count; start += MaxInstancesPerBatch)
+                {
+                    int n = Mathf.Min(MaxInstancesPerBatch, list.Count - start);
+                    list.CopyTo(start, Scratch, 0, n);
+                    Graphics.RenderMeshInstanced(rp, _markMesh, 0, Scratch, n);
+                }
+            }
         }
 
         // ------------------------------------------------------------------ drawing
@@ -1643,9 +1689,10 @@ namespace SimWorldHost
 
             if (_drawPawns)
             {
-                RebuildPawnBatches();
+                RebuildPawnBatches(viewSize);
                 DrawBatches(_pawnBatches, bounds, _capsule, false);
                 DrawBatches(_pawnModelBatches, bounds, null, far);
+                DrawMarks(bounds);
             }
 
             DrawSelection(bounds);
