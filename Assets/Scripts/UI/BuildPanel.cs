@@ -164,9 +164,10 @@ namespace SimWorldHost.UI
             ("Medicine", new[] { "MedicineHerbal", "MedicineIndustrial", "Flake" }),
             ("Gear", new[]
             {
-                "MeleeWeapon_Knife", "MeleeWeapon_Club", "MeleeWeapon_Spear", "MeleeWeapon_LongSword", "Bow_Short", "Gun_Revolver", "Gun_AssaultRifle",
-                "Apparel_Shirt", "Apparel_Pants", "Apparel_TribalRobe", "Apparel_Parka", "Apparel_FlakVest",
-                "Apparel_SimpleHelmet", "SimpleProstheticLeg",
+                "MeleeWeapon_Knife", "MeleeWeapon_Club", "MeleeWeapon_Spear", "MeleeWeapon_LongSword", "Bow_Short", "Bow_Recurve", "Bow_Great",
+                "Crossbow", "Gun_Musket", "Gun_BoltActionRifle", "Gun_Revolver", "Gun_AssaultRifle",
+                "Apparel_Shirt", "Apparel_Pants", "Apparel_TribalRobe", "Apparel_Parka", "Apparel_HideArmor", "Apparel_ChainShirt",
+                "Apparel_PlateArmor", "Apparel_FlakVest", "Apparel_SimpleHelmet", "SimpleProstheticLeg",
             }),
         };
 
