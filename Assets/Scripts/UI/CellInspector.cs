@@ -373,7 +373,12 @@ namespace SimWorldHost.UI
             }
             if (x < 0 || z < 0 || x >= s.SizeX || z >= s.SizeZ) return;
 
-            into.Add(new InspectorLine("Ground", DefLabels.LabelOf(s.Terrain.TerrainAt(x, z)), nameof(MapViewSnapshot.Terrain)));
+            // Inside solid rock the terrain the core keeps under it means nothing ("shallow water" under a
+            // cliff, playtest 4), so the ground is not said there.
+            if (!IsSolidRock(s, x, z))
+            {
+                into.Add(new InspectorLine("Ground", DefLabels.LabelOf(s.Terrain.TerrainAt(x, z)), nameof(MapViewSnapshot.Terrain)));
+            }
             string roof = s.Roofs.RoofAt(x, z);
             if (roof != null) into.Add(new InspectorLine("Roof", DefLabels.LabelOf(roof), nameof(MapViewSnapshot.Roofs)));
             DwellingView house = DwellingAt(s, x, z);
@@ -401,6 +406,25 @@ namespace SimWorldHost.UI
                     DescribeThing(t, into);
                 }
             }
+        }
+
+        /// <summary>
+        /// True when (<paramref name="x"/>, <paramref name="z"/>) is inside solid rock: a natural roof over a finished
+        /// building made of no stuff (a rock face is the one such thing; a wall or a bed has its stuff). The seam
+        /// carries no rock flag on a thing, so this is read from what it does carry.
+        /// </summary>
+        public static bool IsSolidRock(MapViewSnapshot s, int x, int z)
+        {
+            RoofLayer roofs = s.Roofs;
+            if (roofs.SizeX == 0 || !roofs.IsRoofed(x, z)) return false;
+            if (!roofs.Palette[roofs.Cells[z * roofs.SizeX + x]].IsNatural) return false;
+            foreach (ThingView t in s.AllThings())
+            {
+                if (t.Category != ThingCategory.Building || !string.IsNullOrEmpty(t.StuffDefName) || t.BuildProgress < 1f) continue;
+                if (x >= t.OccupiedMin.x && x < t.OccupiedMin.x + t.OccupiedSize.x
+                    && z >= t.OccupiedMin.z && z < t.OccupiedMin.z + t.OccupiedSize.z) return true;
+            }
+            return false;
         }
 
         /// <summary>The house whose plot holds (<paramref name="x"/>, <paramref name="z"/>), or null.</summary>
@@ -552,10 +576,16 @@ namespace SimWorldHost.UI
                 }
                 string text = b.Width.ToString(CultureInfo.InvariantCulture) + " x " + b.Depth.ToString(CultureInfo.InvariantCulture)
                     + " cells, " + Count(beds, "bed") + ", " + Count(doors, "door");
+                // The building is named first, so a click on its roof is titled by the building and not by
+                // whatever stands on the cell under it (playtest 4: a hall's roof read "Woolly ox").
+                into.Add(new InspectorLine(null, RoofedBlockName(beds), nameof(MapViewSnapshot.Roofs), heading: true));
                 into.Add(new InspectorLine("Under this roof", text, nameof(MapViewSnapshot.Roofs)));
                 return;
             }
         }
+
+        /// <summary>What a roofed building that is no house is called: a sleeping hall when it has beds.</summary>
+        public static string RoofedBlockName(int beds) => beds > 0 ? "Sleeping hall" : "Roofed building";
 
         /// <summary>Each citizen standing on the cell's household, from the settlement roster
         /// (<see cref="CitizenLine.HouseholdName"/>).</summary>
@@ -734,7 +764,6 @@ namespace SimWorldHost.UI
         {
             into.Add(new InspectorLine(null, DefLabels.LabelOf(t.DefName), nameof(ThingView.DefName), heading: true));
             AddIfAny(into, "Made of", DefLabels.LabelOf(t.StuffDefName), nameof(ThingView.StuffDefName));
-            into.Add(new InspectorLine("Category", t.Category.ToString(), nameof(ThingView.Category)));
             if (t.StackCount > 1)
             {
                 into.Add(new InspectorLine("Stack", t.StackCount.ToString(CultureInfo.InvariantCulture), nameof(ThingView.StackCount)));
