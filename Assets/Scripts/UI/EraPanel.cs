@@ -108,26 +108,11 @@ namespace SimWorldHost.UI
         }
 
         /// <summary>
-        /// Whether a condition reads as a share of the people (shown as percentages) rather than a count (days of
-        /// food, people, buildings). The seam's line carries no unit, so this is read off the numbers: a target
-        /// under 1 is a share, and a target of 1 is one when the reading is a fraction ("everyone housed" at 0.8);
-        /// a count of one building reads 0 of 1. A unit on the line would settle it (core request).
+        /// One goal of the era as the core words it (<see cref="EraConditionLine.Text"/>: "Food in store for 10 days:
+        /// 95 days' worth held"), marked done or not from <see cref="EraConditionLine.IsMet"/>. The reading, the
+        /// target and the unit are never recomposed here; the fourth playtest's "(95 of 10)" came from doing that.
         /// </summary>
-        public static bool IsShare(float current, float target) =>
-            target > 0f && (target < 1f || (target <= 1f && current != Mathf.Round(current)));
-
-        /// <summary>A reading as a percentage when it is a share, else as a number.</summary>
-        public static string Amount(float value, bool share) =>
-            share
-                ? Percent(value)
-                : value.ToString(value >= 10f || value == Mathf.Round(value) ? "0" : "0.#", CultureInfo.InvariantCulture);
-
-        /// <summary>One condition of the era: what it asks, where it stands, and whether it holds.</summary>
-        public static string ConditionText(string label, float current, float target, bool met)
-        {
-            bool share = IsShare(current, target);
-            return (met ? "Done: " : "Not yet: ") + label + " (" + Amount(current, share) + " now, " + Amount(target, share) + " needed)";
-        }
+        public static string ConditionText(string coreText, bool met) => (met ? "Done: " : "Not yet: ") + coreText;
 
         /// <summary>One kind of structure in the renewal: how many stand in this era's form or the last, of all of
         /// them, and how many are being rebuilt now.</summary>
@@ -237,7 +222,7 @@ namespace SimWorldHost.UI
             for (int i = 0; i < era.Conditions.Count; i++)
             {
                 EraConditionLine c = era.Conditions[i];
-                string line = ConditionText(c.Label, c.Current, c.Target, c.IsMet);
+                string line = ConditionText(c.Text, c.IsMet);
                 _shownConditions.Add(line);
                 if (i > 0) _builder.Append('\n');
                 _builder.Append(line);

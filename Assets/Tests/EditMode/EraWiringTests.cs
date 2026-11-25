@@ -149,17 +149,13 @@ namespace SimWorldHost.Tests
         }
 
         [Test]
-        public void AConditionSaysWhereItStandsInItsOwnUnits()
+        public void AConditionIsTheCoresLineMarkedDoneOrNot()
         {
-            Assert.AreEqual("Not yet: 50% of the people sleep under their own roof (32% now, 50% needed)",
-                EraPanel.ConditionText("50% of the people sleep under their own roof", 0.32f, 0.5f, false));
-            Assert.AreEqual("Not yet: Food in store for 10 days (8.5 now, 10 needed)",
-                EraPanel.ConditionText("Food in store for 10 days", 8.5f, 10f, false));
-            Assert.AreEqual("Done: 25 people (31 now, 25 needed)", EraPanel.ConditionText("25 people", 31f, 25f, true));
-            Assert.AreEqual("Not yet: a smithy (0 now, 1 needed)", EraPanel.ConditionText("a smithy", 0f, 1f, false),
-                "A count of one building is a count, not 0%.");
-            Assert.AreEqual("Not yet: Everyone sleeps under their own roof (80% now, 100% needed)",
-                EraPanel.ConditionText("Everyone sleeps under their own roof", 0.8f, 1f, false));
+            Assert.AreEqual("Not yet: Food in store for 10 days: 8.5 days' worth held",
+                EraPanel.ConditionText("Food in store for 10 days: 8.5 days' worth held", false));
+            Assert.AreEqual("Done: Food in store for 10 days: 95 days' worth held",
+                EraPanel.ConditionText("Food in store for 10 days: 95 days' worth held", true),
+                "A reading past its target is said as it is, never as \"(95 of 10)\".");
         }
 
         [Test]
