@@ -127,6 +127,17 @@ namespace SimWorldHost.UI
             Render();
         }
 
+        /// <summary>Whether the pacer is paused; false with none.</summary>
+        public bool Paused => _pacer != null && _pacer.Paused;
+
+        /// <summary>Pauses a running game (a decision arrived); does nothing when already paused.</summary>
+        public void Pause()
+        {
+            if (_pacer == null || _pacer.Paused) return;
+            _pacer.Paused = true;
+            Render();
+        }
+
         public void TogglePause()
         {
             if (_pacer == null) return;

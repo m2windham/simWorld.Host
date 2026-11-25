@@ -68,6 +68,10 @@ namespace SimWorldHost.UI
         private AlertsStrip _alerts;
         private CitizenPanel _citizen;
         private ResearchNotice _notice;
+        private DecisionChip _decisionChip;
+        private readonly DecisionWatch _decisions = new DecisionWatch();
+        private readonly System.Collections.Generic.List<Decision> _decisionsNow = new System.Collections.Generic.List<Decision>();
+        private readonly System.Collections.Generic.List<Decision> _decisionsArrived = new System.Collections.Generic.List<Decision>();
         private IsoCamera _iso;
         private GameObject _rightColumn;
         private Camera _camera;
@@ -89,6 +93,8 @@ namespace SimWorldHost.UI
         public AlertsStrip Alerts => _alerts;
         public CitizenPanel Citizen => _citizen;
         public ResearchNotice Notice => _notice;
+        public DecisionChip DecisionChip => _decisionChip;
+        public DecisionWatch Decisions => _decisions;
 
         /// <summary>How old the inspector's values may get while a cell stays selected.</summary>
         public float InspectorRefreshSeconds => _inspectorRefreshSeconds;
@@ -188,6 +194,25 @@ namespace SimWorldHost.UI
             _mapVersions = map.Versions;
             FollowMap(map.SessionId);
 
+            // Decisions: a new one pauses (when the player has that on) and opens its screen; the chip lists
+            // whatever still waits. Only with a settlement open, which is to say with a game.
+            if (snapshot.ContentLoaded && settlementOpen)
+            {
+                DecisionWatch.Collect(snapshot, _decisionsNow);
+                _decisions.Read(_decisionsNow, _decisionsArrived);
+                if (_decisionsArrived.Count > 0)
+                {
+                    if (DecisionWatch.ShouldPause(HostOptions.PauseOnDecisions, _time.Paused, _decisionsArrived.Count)) _time.Pause();
+                    OpenTab(_decisionsArrived[0].Tab);
+                }
+                _decisions.Acknowledge(_register.Open);
+                if (_decisionChip.Render(_decisions.Pending)) MakeRoomForDecisions();
+            }
+            else if (_decisionChip.Render(System.Array.Empty<Decision>()))
+            {
+                MakeRoomForDecisions();
+            }
+
             // Nothing selected, nothing to inspect: the panel is hidden rather than left as an empty box.
             if (!UiSelection.SelectedCell.HasValue) _inspector.gameObject.SetActive(false);
 
@@ -231,6 +256,19 @@ namespace SimWorldHost.UI
             return true;
         }
 
+        /// <summary>Opens the register at <paramref name="tab"/>, leaving it as it is when that tab is open.</summary>
+        public void OpenTab(RegisterTab tab)
+        {
+            if (tab == RegisterTab.None || _register.Open == tab) return;
+            _tabs.Click(tab);
+        }
+
+        /// <summary>The "Waiting for you" chip's button: the first waiting decision's screen.</summary>
+        public void ShowNextDecision()
+        {
+            if (_decisions.Pending.Count > 0) OpenTab(_decisions.Pending[0].Tab);
+        }
+
         /// <summary>Opens the detail of the citizen with thing id <paramref name="thingId"/>.</summary>
         public void ShowCitizen(int thingId) => _citizen.Show(thingId);
 
@@ -249,6 +287,14 @@ namespace SimWorldHost.UI
                 foreach (CitizenLine c in roster.Citizens) if (c.ThingId == p.ThingId) return c.ThingId;
             }
             return null;
+        }
+
+        /// <summary>Starts the alerts strip after the "Waiting for you" chip while it shows. Only on a change.</summary>
+        private void MakeRoomForDecisions()
+        {
+            var rect = (RectTransform)_alerts.transform;
+            float left = 2f * Margin + LeftColumnWidth + (_decisionChip.gameObject.activeSelf ? DecisionChip.Width + UiStyle.Spacing : 0f);
+            rect.offsetMin = new Vector2(left, rect.offsetMin.y);
         }
 
         /// <summary>A register tab changed the window: it takes the right column's room while open (build mode
@@ -307,6 +353,7 @@ namespace SimWorldHost.UI
             // Another game's history: the feed starts over from it, and so does what research is finished.
             _register.Chronicle.Reset();
             _notice.Forget();
+            _decisions.Forget();
             _eraBanner.Forget();
             _build.Forget();
         }
@@ -609,6 +656,16 @@ namespace SimWorldHost.UI
             _alerts = alerts.gameObject.AddComponent<AlertsStrip>();
             _alerts.Build();
             _alerts.gameObject.SetActive(false);
+
+            // "Waiting for you" at the strip's head; the strip moves along while it shows (MakeRoomForDecisions).
+            RectTransform waiting = UiStyle.CreateRect("DecisionChip", canvasGo.transform);
+            waiting.anchorMin = waiting.anchorMax = new Vector2(0f, 1f);
+            waiting.pivot = new Vector2(0f, 1f);
+            waiting.anchoredPosition = new Vector2(2f * Margin + LeftColumnWidth, -2f * Margin - SettlementStatusBar.Height);
+            waiting.sizeDelta = new Vector2(DecisionChip.Width, AlertsStrip.Height);
+            _decisionChip = waiting.gameObject.AddComponent<DecisionChip>();
+            _decisionChip.Build();
+            _decisionChip.Bind(OpenTab);
 
             // The citizen detail: down the right under the alerts, over the right column and the register's
             // right edge. Built last so it draws over both.

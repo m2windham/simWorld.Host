@@ -73,5 +73,146 @@ namespace SimWorldHost.Tests
                 Assert.AreEqual(cellX, headerX, 0.5f, $"Column {i} ({headers[i].GetComponent<Text>().text}) is over its cells.");
             }
         }
+
+        // ---- 2. decisions wait for the player ----
+
+        private static Decision D(DecisionKind kind, string key) => new Decision(kind, key, key);
+
+        [Test]
+        public void WhatIsThereAtTheFirstReadWaitsButHasNotArrived()
+        {
+            var watch = new DecisionWatch();
+            var arrived = new List<Decision>();
+            watch.Read(new[] { D(DecisionKind.Letter, "letter:1"), D(DecisionKind.Trader, "trader:5:100"), D(DecisionKind.Treaty, "treaty:9") }, arrived);
+            Assert.AreEqual(0, arrived.Count, "A load or a new game is the baseline.");
+            CollectionAssert.AreEqual(new[] { "letter:1", "trader:5:100" }, watch.Pending.Select(d => d.Key),
+                "A treaty open at the start is not news; the question and the trader still wait.");
+        }
+
+        [Test]
+        public void ANewQuestionArrivesOnceAndWaitsUntilItIsAnswered()
+        {
+            var watch = new DecisionWatch();
+            var arrived = new List<Decision>();
+            watch.Read(new Decision[0], arrived);
+            watch.Read(new[] { D(DecisionKind.Letter, "letter:2") }, arrived);
+            Assert.AreEqual(1, arrived.Count);
+            Assert.AreEqual(RegisterTab.Letters, arrived[0].Tab);
+            watch.Read(new[] { D(DecisionKind.Letter, "letter:2") }, arrived);
+            Assert.AreEqual(0, arrived.Count, "Still there is not arriving again.");
+            Assert.AreEqual(1, watch.Pending.Count);
+            watch.Acknowledge(RegisterTab.Letters);
+            Assert.AreEqual(1, watch.Pending.Count, "Looking at a question does not answer it.");
+            watch.Read(new Decision[0], arrived);
+            Assert.AreEqual(0, watch.Pending.Count, "Answered: gone.");
+        }
+
+        [Test]
+        public void ATreatyOfferIsNewsOnceAndSeenOnceDiplomacyIsOpen()
+        {
+            var watch = new DecisionWatch();
+            var arrived = new List<Decision>();
+            watch.Read(new Decision[0], arrived);
+            watch.Read(new[] { D(DecisionKind.Treaty, "treaty:4") }, arrived);
+            Assert.AreEqual(RegisterTab.Diplomacy, arrived.Single().Tab);
+            watch.Acknowledge(RegisterTab.Diplomacy);
+            Assert.AreEqual(0, watch.Pending.Count);
+            watch.Read(new Decision[0], arrived);
+            watch.Read(new[] { D(DecisionKind.Treaty, "treaty:4") }, arrived);
+            Assert.AreEqual(0, arrived.Count, "An offer that comes and goes is news once a game, not on every swing.");
+        }
+
+        [TestCase(true, false, 1, true)]
+        [TestCase(false, false, 1, false)]
+        [TestCase(true, true, 1, false)]
+        [TestCase(true, false, 0, false)]
+        public void TheGamePausesForANewDecisionOnlyWithTheOptionOn(bool option, bool paused, int arrivals, bool pauses)
+        {
+            Assert.AreEqual(pauses, DecisionWatch.ShouldPause(option, paused, arrivals));
+        }
+
+        [Test]
+        public void TheChipCountsWhatWaits()
+        {
+            Assert.IsNull(DecisionWatch.ChipText(0));
+            Assert.AreEqual("Waiting for you (2)", DecisionWatch.ChipText(2));
+            Assert.AreEqual("Trader at Blackland", DecisionWatch.TraderLabel("trader", "Blackland"));
+            Assert.AreEqual("Pause on decisions: on", HostOptions.ToggleText(GameMenu.PauseOnDecisionsName, true));
+        }
+
+        [Test]
+        public void AQuestionLetterPausesTheGameAndOpensTheLetters()
+        {
+            bool before = HostOptions.PauseOnDecisions;
+            try
+            {
+                HostOptions.PauseOnDecisions = true;
+                UiShell shell = _world.StartedShell(out int _);
+                var pacer = new FakePacer { TicksPerSecond = 30f };
+                shell.Bind(pacer, _world.Harness);
+                shell.Refresh();
+                Assert.IsFalse(pacer.Paused);
+                Assert.AreEqual(RegisterTab.None, shell.Register.Open);
+
+                var letter = new SimWorld.Letters.ChoiceLetter
+                {
+                    def = SimWorld.Letters.LetterDefOf.AcceptQuest,
+                    label = "A question",
+                    text = "Will you?",
+                };
+                letter.choices.Add(new SimWorld.Letters.LetterChoice("Yes"));
+                letter.choices.Add(new SimWorld.Letters.LetterChoice("No"));
+                Find.LetterStack.ReceiveLetter(letter);
+                shell.Refresh();
+
+                Assert.IsTrue(pacer.Paused, "A new decision pauses.");
+                Assert.AreEqual(RegisterTab.Letters, shell.Register.Open, "And its letter is open.");
+                Assert.AreEqual("Waiting for you (1)", shell.DecisionChip.ShownChip);
+
+                GodCommandsResolve(letter);
+                shell.Refresh();
+                Assert.IsNull(shell.DecisionChip.ShownChip, "Answered: nothing waits.");
+            }
+            finally
+            {
+                HostOptions.PauseOnDecisions = before;
+            }
+        }
+
+        [Test]
+        public void WithTheOptionOffANewDecisionOpensButDoesNotPause()
+        {
+            bool before = HostOptions.PauseOnDecisions;
+            try
+            {
+                HostOptions.PauseOnDecisions = false;
+                UiShell shell = _world.StartedShell(out int _);
+                var pacer = new FakePacer { TicksPerSecond = 30f };
+                shell.Bind(pacer, _world.Harness);
+                shell.Refresh();
+                var letter = new SimWorld.Letters.ChoiceLetter { def = SimWorld.Letters.LetterDefOf.AcceptQuest, label = "Q", text = "?" };
+                letter.choices.Add(new SimWorld.Letters.LetterChoice("Yes"));
+                Find.LetterStack.ReceiveLetter(letter);
+                shell.Refresh();
+                Assert.IsFalse(pacer.Paused);
+                Assert.AreEqual(RegisterTab.Letters, shell.Register.Open);
+            }
+            finally
+            {
+                HostOptions.PauseOnDecisions = before;
+            }
+        }
+
+        private static void GodCommandsResolve(SimWorld.Letters.ChoiceLetter letter)
+        {
+            SimWorld.God.View.PendingLetterView pending = SimWorld.God.View.GodViewSnapshot.Capture().PendingLetters.Single(p => p.Label == letter.label);
+            SimWorld.God.View.GodCommands.ResolveLetterChoice(pending.LetterID, 0);
+        }
+
+        private sealed class FakePacer : ITickPacer
+        {
+            public bool Paused { get; set; }
+            public float TicksPerSecond { get; set; }
+        }
     }
 }

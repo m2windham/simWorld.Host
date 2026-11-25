@@ -205,6 +205,12 @@ namespace SimWorldHost.UI
         /// happened (opening that settlement first through <see cref="GodCommands.OpenSettlement"/>). Host
         /// camera, not simulation state.</summary>
         JumpToEvent,
+
+        /// <summary><see cref="UiShell.ShowNextDecision"/>: opens the register where a waiting decision is answered.</summary>
+        ShowDecision,
+
+        /// <summary><see cref="HostOptions.PauseOnDecisions"/>: a host option, not simulation state.</summary>
+        SetPauseOnDecisions,
     }
 
     /// <summary>
@@ -306,6 +312,8 @@ namespace SimWorldHost.UI
                 case Lever.SetNewGameSeed: return (typeof(SimHarness), nameof(SimHarness.Seed));
                 case Lever.ChooseNewGameStoryteller: return (typeof(GodCommands), nameof(GodCommands.SetStoryteller));
                 case Lever.ChooseNewGameDifficulty: return (typeof(GodCommands), nameof(GodCommands.SetDifficulty));
+                case Lever.ShowDecision: return (typeof(UiShell), nameof(UiShell.ShowNextDecision));
+                case Lever.SetPauseOnDecisions: return (typeof(HostOptions), nameof(HostOptions.PauseOnDecisions));
                 default: throw new ArgumentOutOfRangeException(nameof(lever), lever, "No seam call for this lever.");
             }
         }

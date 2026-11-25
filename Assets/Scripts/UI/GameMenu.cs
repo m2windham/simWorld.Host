@@ -159,6 +159,14 @@ namespace SimWorldHost.UI
             UiStyle.Size(_slotInfo.gameObject, 150f, RowHeight);
             _slotInfo.alignment = TextAnchor.MiddleLeft;
 
+            // The player's options, each a button that says its state and flips it.
+            RectTransform options = UiStyle.CreateRect("Options", inner);
+            UiStyle.AddHorizontalRun(options.gameObject, UiStyle.Padding * 0.5f, UiStyle.Spacing);
+            _pauseOnDecisions = AddButton(options, "", 200f, UiStyle.Daub, UiStyle.TimberDark, Lever.SetPauseOnDecisions,
+                TogglePauseOnDecisions, RowHeight);
+            _pauseOnDecisions.GetComponentInChildren<Text>(true).fontSize = UiStyle.SmallSize;
+            ShowOptions();
+
             // The report: one line, always there, so the menu keeps its height whatever it says.
             _feedback = UiStyle.CreateText("Feedback", inner, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Italic);
             _feedback.horizontalOverflow = HorizontalWrapMode.Wrap;
@@ -263,6 +271,26 @@ namespace SimWorldHost.UI
             Build();
             _harness = harness;
             gameObject.SetActive(harness != null);
+        }
+
+        // ---- options ----
+
+        private Button _pauseOnDecisions;
+
+        public const string PauseOnDecisionsName = "Pause on decisions";
+
+        public string ShownPauseOnDecisions => _pauseOnDecisions != null ? _pauseOnDecisions.GetComponentInChildren<Text>(true).text : null;
+
+        /// <summary>Flips <see cref="HostOptions.PauseOnDecisions"/>, as its button does.</summary>
+        public void TogglePauseOnDecisions()
+        {
+            HostOptions.PauseOnDecisions = !HostOptions.PauseOnDecisions;
+            ShowOptions();
+        }
+
+        private void ShowOptions()
+        {
+            _pauseOnDecisions.GetComponentInChildren<Text>(true).text = HostOptions.ToggleText(PauseOnDecisionsName, HostOptions.PauseOnDecisions);
         }
 
         // ---- slots ----
