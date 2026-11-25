@@ -1550,6 +1550,7 @@ namespace SimWorldHost
                 draw.Key = PawnBatchKey(p);
                 draw.Mark = PawnMarks.MarkFor(p.Dead, p.Downed, p.MentalStateDefName, p.FactionDefName);
                 draw.Tint = PawnMarks.TunicTint(p.FactionDefName, p.ApparelDefNames);
+                UpdateGear(draw, p);
             }
 
             // A pawn absent from Pawns has left the map or died. Retire what we drew for it — do not let a
@@ -1560,6 +1561,63 @@ namespace SimWorldHost
                 if (!kv.Value.Seen) _retired.Add(kv.Key);
             }
             for (int i = 0; i < _retired.Count; i++) _pawns.Remove(_retired[i]);
+        }
+
+        /// <summary>
+        /// Re-reads what the pawn holds and wears when it changed since the last read (PawnGear): the weapon in
+        /// its right hand and the shells over its body, each with its place relative to the body worked out here,
+        /// once. An unchanged pawn costs a string compare per item and allocates nothing.
+        /// </summary>
+        private void UpdateGear(PawnDraw d, PawnView p)
+        {
+            if (d.ModelKey == null) return;
+            if (d.GearRead && d.WeaponDef == p.PrimaryEquipmentDefName && SameDefs(d.ApparelDefs, p.ApparelDefNames)) return;
+            d.GearRead = true;
+            d.WeaponDef = p.PrimaryEquipmentDefName;
+            d.WeaponKey = null;
+            d.ApparelDefs.Clear();
+            d.ShellKeys.Clear();
+            d.ShellLocals.Clear();
+            if (p.ApparelDefNames != null) d.ApparelDefs.AddRange(p.ApparelDefNames);
+
+            IReadOnlyDictionary<string, Matrix4x4> sockets = PawnGear.SocketsFor(d.ModelKey);
+            if (sockets == null) return;
+
+            GameObject weapon = PawnGear.WeaponModel(d.WeaponDef);
+            if (weapon != null)
+            {
+                PawnGear.Attach a = PawnGear.AttachFor(weapon.name);
+                if (sockets.TryGetValue(a.Socket, out Matrix4x4 socket))
+                {
+                    d.WeaponKey = BatchKeyFor(d.WeaponDef, 0);
+                    MeshFor(d.WeaponKey);
+                    d.WeaponLocal = PawnGear.WeaponLocal(socket, PawnGear.PoseFor(d.WeaponDef), PawnGear.ScaleFor(d.WeaponDef), a.Grip)
+                        * ModelMatrixFor(d.WeaponKey);
+                }
+            }
+
+            for (int i = 0; i < d.ApparelDefs.Count; i++)
+            {
+                GameObject shell = PawnGear.ShellModel(d.ApparelDefs[i], p.ThingId);
+                if (shell == null) continue;
+                PawnGear.Attach a = PawnGear.AttachFor(shell.name);
+                if (!sockets.TryGetValue(a.Socket, out Matrix4x4 socket)) continue;
+                string key = BatchKeyFor(d.ApparelDefs[i], p.ThingId);
+                MeshFor(key);
+                d.ShellKeys.Add(key);
+                d.ShellLocals.Add(PawnGear.ShellLocal(socket, a.Offset) * ModelMatrixFor(key));
+            }
+        }
+
+        private static bool SameDefs(List<string> held, IReadOnlyList<string> now)
+        {
+            int n = now?.Count ?? 0;
+            if (held.Count != n) return false;
+            for (int i = 0; i < n; i++)
+            {
+                if (held[i] != now[i]) return false;
+            }
+            return true;
         }
 
         private static string PawnBatchKey(PawnView p)
@@ -1597,7 +1655,8 @@ namespace SimWorldHost
 
                 if (d.ModelKey != null)
                 {
-                    AddPawnModel(d, Vector3.Lerp(d.From, d.To, t), zoom);
+                    // Gear only where a body is a body: past the marker zoom the marker stands for the pawn.
+                    AddPawnModel(d, Vector3.Lerp(d.From, d.To, t), zoom, gear: !marks);
                     continue;
                 }
 
@@ -1630,31 +1689,43 @@ namespace SimWorldHost
         /// 1.0 body stands one cell tall. Lying, it tips onto its back about the feet, slides back half a
         /// body so it still covers its own cell, and lifts by its own depth so the back does not sink.
         /// </summary>
-        private void AddPawnModel(PawnDraw d, Vector3 pos, float zoom)
+        private void AddPawnModel(PawnDraw d, Vector3 pos, float zoom, bool gear)
         {
-            List<Matrix4x4> list;
-            if (!_pawnModelBatches.TryGetValue(d.ModelKey, out list))
-            {
-                list = new List<Matrix4x4>();
-                _pawnModelBatches[d.ModelKey] = list;
-                _pawnModelTints[d.ModelKey] = new List<Vector4>();
-            }
-            _pawnModelTints[d.ModelKey].Add(d.Tint);
-
             // The model's own child transform goes on last, as it does for a thing (ModelMatrixFor), and the
             // depth a lying pawn lifts by is measured in the same space, so an swm-built race draws at size.
+            // The body without it is what the gear hangs on (PawnGear): a sidecar is in the model's space.
             float s = d.BodySize * zoom;
             Quaternion yaw = Quaternion.Euler(0f, d.Yaw, 0f);
-            Matrix4x4 model = ModelMatrixFor(d.ModelKey);
+            Matrix4x4 body;
             if (d.Lying)
             {
                 pos.y = RestAt(Mathf.FloorToInt(d.To.x), Mathf.FloorToInt(d.To.z));
-                list.Add(LyingMatrix(pos, d.Yaw, s, ModelBackFor(d.ModelKey), model));
+                body = LyingMatrix(pos, d.Yaw, s, ModelBackFor(d.ModelKey), Matrix4x4.identity);
             }
             else
             {
-                list.Add(Matrix4x4.TRS(pos, yaw, Vector3.one * s) * model);
+                body = Matrix4x4.TRS(pos, yaw, Vector3.one * s);
             }
+            AddPawnInstance(d.ModelKey, body * ModelMatrixFor(d.ModelKey), d.Tint);
+            if (!gear) return;
+
+            // Gear rides the same instanced pass, one batch per model on its shared material, untinted.
+            for (int i = 0; i < d.ShellKeys.Count; i++) AddPawnInstance(d.ShellKeys[i], body * d.ShellLocals[i], Vector4.zero);
+            // A downed pawn's weapon is not in its hand.
+            if (d.WeaponKey != null && !d.Lying) AddPawnInstance(d.WeaponKey, body * d.WeaponLocal, Vector4.zero);
+        }
+
+        private void AddPawnInstance(string key, Matrix4x4 matrix, Vector4 tint)
+        {
+            List<Matrix4x4> list;
+            if (!_pawnModelBatches.TryGetValue(key, out list))
+            {
+                list = new List<Matrix4x4>();
+                _pawnModelBatches[key] = list;
+                _pawnModelTints[key] = new List<Vector4>();
+            }
+            list.Add(matrix);
+            _pawnModelTints[key].Add(tint);
         }
 
         /// <summary>
@@ -1707,6 +1778,15 @@ namespace SimWorldHost
             public string ModelKey;
             public PawnMark Mark;
             public Vector4 Tint;
+
+            // Gear (PawnGear), re-read only when the pawn's weapon or apparel changes.
+            public bool GearRead;
+            public string WeaponDef;
+            public string WeaponKey;
+            public Matrix4x4 WeaponLocal;
+            public readonly List<string> ApparelDefs = new List<string>();
+            public readonly List<string> ShellKeys = new List<string>();
+            public readonly List<Matrix4x4> ShellLocals = new List<Matrix4x4>();
         }
 
         /// <summary>
