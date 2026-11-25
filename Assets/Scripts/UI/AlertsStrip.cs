@@ -21,12 +21,20 @@ namespace SimWorldHost.UI
     /// cannot vanish or swap places as it is clicked. When the strip does go, a click in the place it was in
     /// the next <see cref="ClickGraceSeconds"/> is swallowed (<see cref="SwallowsClick"/>), not passed to the map.
     /// The explanation closes on Escape and on a click on the map (<see cref="Collapse"/>).
+    ///
+    /// <para/><b>Conditions lead the strip.</b> A drought or a heat wave in force
+    /// (<see cref="GodViewSnapshot.Conditions"/>) is a chip of its own before the alerts, in plank brown, with
+    /// how long it has left (<see cref="ConditionLine.TimeLeftLabel"/>); a click opens the core's description.
+    /// They lived on the status bar until playtest 3, where a long one cut the date and the speed off it.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class AlertsStrip : MonoBehaviour
     {
         public const float Height = 30f;
         private const float ChipWidth = 170f;
+
+        /// <summary>A condition's chip is wider: its label carries the time left ("Heat wave  ·  12.6 days").</summary>
+        private const float ConditionChipWidth = 230f;
         private const float ChipIcon = 24f;
 
         private readonly List<Chip> _chips = new List<Chip>();
@@ -36,6 +44,11 @@ namespace SimWorldHost.UI
         /// <summary>For each chip on screen, its icon's sprite name or null for a text-only chip.</summary>
         public IReadOnlyList<string> ShownIcons => _shownIcons;
         private readonly List<AlertView> _current = new List<AlertView>();
+        private readonly List<ConditionLine> _conditions = new List<ConditionLine>();
+        private IReadOnlyList<ConditionLine> _heldConditions;
+
+        /// <summary>A condition chip's handle, kept apart from alert defNames.</summary>
+        public const string ConditionPrefix = "Condition:";
         private RectTransform _run;
         private GameObject _morePanel;
         private Text _more;
@@ -83,6 +96,16 @@ namespace SimWorldHost.UI
             if (!tile.HasValue) return mine;
             foreach (AlertView a in alerts) if (a.SettlementTile == tile.Value) mine.Add(a);
             return mine;
+        }
+
+        /// <summary>A condition's chip: its label and how long it has left, "Drought · 4.9 days".</summary>
+        public static string ConditionChipText(ConditionLine c) => c.Label + "  ·  " + c.TimeLeftLabel;
+
+        /// <summary>A condition's explanation: the core's description and how long it has left.</summary>
+        public static string ConditionExplanation(ConditionLine c)
+        {
+            string left = c.Permanent ? "It does not end on its own." : "Time left: " + c.TimeLeftLabel + ".";
+            return string.IsNullOrEmpty(c.Description) ? c.Label + ". " + left : c.Label + ": " + c.Description + "\n" + left;
         }
 
         /// <summary>Fill and ink for a chip of <paramref name="priority"/>.</summary>
@@ -138,13 +161,14 @@ namespace SimWorldHost.UI
             _detail.SetActive(false);
         }
 
-        public void Render(IReadOnlyList<AlertView> alerts, int? tile)
+        public void Render(IReadOnlyList<AlertView> alerts, int? tile, IReadOnlyList<ConditionLine> conditions = null)
         {
             Build();
             if (Holding && gameObject.activeSelf)
             {
                 _heldAlerts = alerts;
                 _heldTile = tile;
+                _heldConditions = conditions;
                 _hasHeld = true;
                 return;
             }
@@ -153,12 +177,17 @@ namespace SimWorldHost.UI
             _tile = tile;
             _current.Clear();
             _current.AddRange(ForSettlement(alerts, tile));
+            _conditions.Clear();
+            if (conditions != null) _conditions.AddRange(conditions);
             _shown.Clear();
             _shownIcons.Clear();
 
-            gameObject.SetActive(_current.Count > 0);
+            int total = _conditions.Count + _current.Count;
+            gameObject.SetActive(total > 0);
             float width = ((RectTransform)transform).rect.width;
-            int shown = Fitting(width > 0f ? width : ChipWidth * 4f, _current.Count);
+            // Fitting counts alert-sized chips; the wider condition chips take their extra off the width first.
+            float extra = _conditions.Count * (ConditionChipWidth - ChipWidth);
+            int shown = Fitting((width > 0f ? width : ChipWidth * 4f) - extra, total);
 
             while (_chips.Count < shown) _chips.Add(CreateChip());
             bool expandedStillUp = false;
@@ -168,7 +197,29 @@ namespace SimWorldHost.UI
                 chip.Root.SetActive(i < shown);
                 if (i >= shown) continue;
 
-                AlertView alert = _current[i];
+                if (i < _conditions.Count)
+                {
+                    ConditionLine c = _conditions[i];
+                    chip.DefName = ConditionPrefix + c.DefName;
+                    chip.Label.text = ConditionChipText(c);
+                    chip.Fill.color = UiStyle.Plank;
+                    chip.Label.color = UiStyle.Plaster;
+                    chip.Layout.preferredWidth = ConditionChipWidth;
+                    chip.Icon.gameObject.SetActive(false);
+                    ((RectTransform)chip.Label.transform).offsetMin = Vector2.zero;
+                    _shown.Add(chip.Label.text);
+                    _shownIcons.Add(null);
+                    if (chip.DefName == _expanded)
+                    {
+                        expandedStillUp = true;
+                        _detailText.text = ConditionExplanation(c);
+                        ShowCulprits(null);
+                    }
+                    continue;
+                }
+
+                AlertView alert = _current[i - _conditions.Count];
+                chip.Layout.preferredWidth = ChipWidth;
                 chip.DefName = alert.DefName;
                 chip.Label.text = alert.Label;
                 (Color fill, Color ink) = Colours(alert.Priority);
@@ -189,7 +240,7 @@ namespace SimWorldHost.UI
                 }
             }
 
-            int rest = _current.Count - shown;
+            int rest = total - shown;
             _morePanel.SetActive(rest > 0);
             _morePanel.transform.SetAsLastSibling();
             if (rest > 0) _more.text = "+" + rest.ToString(CultureInfo.InvariantCulture) + " more";
@@ -197,7 +248,7 @@ namespace SimWorldHost.UI
             // An alert that has cleared takes its explanation with it.
             if (!expandedStillUp) _expanded = null;
             _detail.SetActive(_expanded != null);
-            if (wasUp && _current.Count == 0) _hiddenAt = Time.unscaledTime;
+            if (wasUp && total == 0) _hiddenAt = Time.unscaledTime;
         }
 
         /// <summary>
@@ -217,7 +268,7 @@ namespace SimWorldHost.UI
             if (Holding && !over)
             {
                 Holding = false;
-                if (_hasHeld) Render(_heldAlerts, _heldTile);
+                if (_hasHeld) Render(_heldAlerts, _heldTile, _heldConditions);
             }
             Holding = over;
         }
@@ -263,7 +314,7 @@ namespace SimWorldHost.UI
             chip.Fill = (Image)button.targetGraphic;
             chip.Label.fontSize = UiStyle.SmallSize;
             chip.Label.verticalOverflow = VerticalWrapMode.Truncate;
-            UiStyle.Size(button.gameObject, ChipWidth, Height);
+            chip.Layout = UiStyle.Size(button.gameObject, ChipWidth, Height);
             RectTransform icon = UiStyle.CreateRect("Icon", chip.Label.transform.parent);
             icon.anchorMin = icon.anchorMax = new Vector2(0f, 0.5f);
             icon.pivot = new Vector2(0f, 0.5f);
@@ -282,6 +333,19 @@ namespace SimWorldHost.UI
         /// when no chip on screen is that alert.</summary>
         public bool Toggle(string defName)
         {
+            if (defName.StartsWith(ConditionPrefix, System.StringComparison.Ordinal))
+            {
+                ConditionLine c = _conditions.Find(x => ConditionPrefix + x.DefName == defName);
+                if (c == null) return false;
+                _expanded = _expanded == defName ? null : defName;
+                _detail.SetActive(_expanded != null);
+                if (_expanded != null)
+                {
+                    _detailText.text = ConditionExplanation(c);
+                    ShowCulprits(null);
+                }
+                return true;
+            }
             AlertView alert = _current.Find(a => a.DefName == defName);
             if (alert == null) return false;
             _expanded = _expanded == defName ? null : defName;
@@ -299,7 +363,7 @@ namespace SimWorldHost.UI
         private void ShowCulprits(AlertView alert)
         {
             _shownCulprits.Clear();
-            SettlementRoster roster = _tile.HasValue && alert.CulpritThingIds.Count > 0 ? GodViewSnapshot.CitizensOf(_tile.Value) : null;
+            SettlementRoster roster = alert != null && _tile.HasValue && alert.CulpritThingIds.Count > 0 ? GodViewSnapshot.CitizensOf(_tile.Value) : null;
             int shown = 0;
             if (roster != null)
             {
@@ -345,6 +409,7 @@ namespace SimWorldHost.UI
         private sealed class Chip
         {
             public GameObject Root;
+            public LayoutElement Layout;
             public Image Fill;
             public Image Icon;
             public Text Label;

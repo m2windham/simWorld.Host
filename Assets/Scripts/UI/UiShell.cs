@@ -224,7 +224,9 @@ namespace SimWorldHost.UI
             if (!UiSelection.SelectedCell.HasValue) _inspector.gameObject.SetActive(false);
 
             _alerts.Render(snapshot.ContentLoaded ? snapshot.Alerts : System.Array.Empty<AlertView>(),
-                snapshot.ContentLoaded ? snapshot.FocusedSettlementTile : null);
+                snapshot.ContentLoaded ? snapshot.FocusedSettlementTile : null,
+                snapshot.ContentLoaded ? snapshot.Conditions : null);
+            PlaceRecenter();
             _tabs.ShowLetterCount(snapshot.ContentLoaded ? LettersPanel.CardCount(snapshot.Letters) : 0);
             _register.Render(snapshot);
             if (_citizen.CitizenId.HasValue) _citizen.Render();
@@ -327,6 +329,7 @@ namespace SimWorldHost.UI
             bool open = _register.Open != RegisterTab.None;
             if (open && _build.Active) _build.EndMode();
             _rightColumn.SetActive(!open);
+            PlaceNotice(open);
             _register.Render(GodViewSnapshot.Capture());
         }
 
@@ -453,11 +456,43 @@ namespace SimWorldHost.UI
         public float InspectorRoom()
         {
             var canvas = (RectTransform)_canvas.transform;
-            if (canvas.rect.height <= 0f || _tabs == null) return 0f;
-            var corners = new Vector3[4];
-            ((RectTransform)_tabs.transform).GetWorldCorners(corners);
-            float above = canvas.InverseTransformPoint(corners[0]).y - canvas.rect.yMin;
-            return Mathf.Max(0f, above - 2f * Margin);
+            if (canvas.rect.height <= 0f) return 0f;
+            // Beside the left column, from the bottom margin up to under the alerts strip.
+            return Mathf.Max(0f, canvas.rect.height - 4f * Margin - SettlementStatusBar.Height - AlertsStrip.Height);
+        }
+
+        /// <summary>
+        /// The finished-research notice: top centre over the map, or, while a register screen covers the map,
+        /// at the foot of the left column over the stock, so it never covers a screen's headers or its columns
+        /// (playtest 3: it hid Citizens' and Letters' headers and the Doing column).
+        /// </summary>
+        private void PlaceNotice(bool registerOpen)
+        {
+            var rect = (RectTransform)_notice.transform;
+            if (registerOpen)
+            {
+                rect.anchorMin = rect.anchorMax = Vector2.zero;
+                rect.pivot = Vector2.zero;
+                rect.anchoredPosition = new Vector2(Margin, Margin);
+                rect.sizeDelta = new Vector2(LeftColumnWidth, 0f);
+            }
+            else
+            {
+                rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 1f);
+                rect.pivot = new Vector2(0.5f, 1f);
+                rect.anchoredPosition = new Vector2(0f, -3f * Margin - SettlementStatusBar.Height - AlertsStrip.Height);
+                rect.sizeDelta = new Vector2(ResearchNotice.Width, 0f);
+            }
+        }
+
+        /// <summary>Lifts the recenter button over a citizen's orders while they show beside the inspector.</summary>
+        private void PlaceRecenter()
+        {
+            OrdersPanel orders = _inspector.Orders;
+            bool under = _inspector.gameObject.activeSelf && orders != null && orders.gameObject.activeSelf;
+            float lift = under ? ((RectTransform)orders.transform).rect.height + Margin : 0f;
+            var rect = (RectTransform)_recenter.transform.parent;
+            if (!Mathf.Approximately(rect.anchoredPosition.y, Margin + lift)) rect.anchoredPosition = new Vector2(rect.anchoredPosition.x, Margin + lift);
         }
 
         private void RenderInspector(MapViewSnapshot map)
@@ -487,7 +522,12 @@ namespace SimWorldHost.UI
             if (Input.GetKeyDown(KeyCode.F5)) _menu.AskSave();
             if (Input.GetKeyDown(KeyCode.F9)) _menu.AskLoad();
             if (Input.GetKeyDown(KeyCode.Escape)) Escape();
-            if (Input.GetKeyDown(KeyCode.R)) _build.Rotate();
+            // R turns a placement; with nothing being placed it lifts every roof off, or puts them back.
+            if (Input.GetKeyDown(KeyCode.R))
+            {
+                if (_build.Mode == BuildMode.Place) _build.Rotate();
+                else MapRenderer.RoofsHidden = !MapRenderer.RoofsHidden;
+            }
             if (Input.GetKeyDown(KeyCode.Home) || Input.GetKeyDown(KeyCode.C)) Recenter();
 
             // Show a key's effect now rather than at the next refresh.
@@ -640,7 +680,8 @@ namespace SimWorldHost.UI
             inspector.anchorMin = Vector2.zero;
             inspector.anchorMax = Vector2.zero;
             inspector.pivot = Vector2.zero;
-            inspector.anchoredPosition = new Vector2(Margin, Margin);
+            // Beside the left column, over the map: under it, it took the stock's place (playtest 3).
+            inspector.anchoredPosition = new Vector2(2f * Margin + LeftColumnWidth, Margin);
             inspector.sizeDelta = new Vector2(CellInspector.Width, 0f);
             _inspector = inspector.gameObject.AddComponent<CellInspector>();
             _inspector.Build();
@@ -692,11 +733,12 @@ namespace SimWorldHost.UI
             _register.Roster.Bind(ShowCitizen);
             _register.Letters.Bind(JumpTo);
 
-            // Recenter, bottom centre over the map, its keys on its face so the player need not guess them.
+            // Recenter, at the foot of the map beside the build panel, clear of the inspector at the left; its keys
+            // on its face so the player need not guess them.
             RectTransform centre = UiStyle.CreateRect("Recenter", canvasGo.transform);
-            centre.anchorMin = centre.anchorMax = new Vector2(0.5f, 0f);
-            centre.pivot = new Vector2(0.5f, 0f);
-            centre.anchoredPosition = new Vector2(0f, Margin);
+            centre.anchorMin = centre.anchorMax = new Vector2(1f, 0f);
+            centre.pivot = new Vector2(1f, 0f);
+            centre.anchoredPosition = new Vector2(-2f * Margin - BuildPanel.Width, Margin);
             centre.sizeDelta = new Vector2(300f, 28f);
             _recenter = UiStyle.CreateButton("Button", centre, UiStyle.Thatch, UiStyle.TimberDark, out Text centreLabel);
             centreLabel.text = "Back to settlement  (Home / C)";

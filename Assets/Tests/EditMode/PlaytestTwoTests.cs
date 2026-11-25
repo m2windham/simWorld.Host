@@ -61,7 +61,7 @@ namespace SimWorldHost.Tests
 
             var texts = shell.StatusBar.GetComponentsInChildren<Text>(true)
                 .Where(t => t.transform.parent.name == "Fill" && t.gameObject.activeInHierarchy).ToList();
-            Assert.GreaterOrEqual(texts.Count, 6);
+            Assert.GreaterOrEqual(texts.Count, 5);
             for (int i = 1; i < texts.Count; i++)
             {
                 Rect a = RectIn(space, texts[i - 1].transform), b = RectIn(space, texts[i].transform);

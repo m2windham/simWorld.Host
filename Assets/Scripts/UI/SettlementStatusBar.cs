@@ -29,11 +29,16 @@ namespace SimWorldHost.UI
     /// <see cref="EraPanel"/>: the missing gates, the conditions, what the era opened, renewal and rivals.</item>
     /// <item><b>Date</b>: <see cref="GodViewSnapshot.DateTimeLabel"/> verbatim; it names the quadrum, so
     /// the season comes with it, and the hour, so the clock is seen to move within a day.</item>
-    /// <item><b>Conditions</b>: a heat wave or cold snap in force, in the refusal colour, because it is the
-    /// one thing on the bar that can demand a response now, each with how long it has left
-    /// (<see cref="ConditionLine.TimeLeftLabel"/>, the core's own words).</item>
     /// </list>
-    /// Resource counts are <see cref="StockReadout"/>'s, not the bar's.
+    /// Resource counts are <see cref="StockReadout"/>'s, not the bar's; conditions in force (a drought, a heat
+    /// wave) are chips at the head of the <see cref="AlertsStrip"/>, where a long one cannot push the date off.
+    ///
+    /// <para/><b>Layout, in priority order</b>: settlement and population, food, mood and health, the era, the
+    /// date, the speed. Each value is drawn whole, at its own width, left to right. When the line is longer
+    /// than the bar (a long name, a speed falling behind, "(at 61%)"), it tightens in steps
+    /// (<see cref="Tightness"/>): first the smaller type for all but the name, then the era without
+    /// "toward". Only if that is still too long are the speed and then the date cut at the bar's edge; the
+    /// name, the means and the era never are.
     ///
     /// <para/>Driven by <see cref="UiShell"/>, which captures one snapshot per refresh and hands it to
     /// <see cref="Render"/>. The bar never captures on its own, so two panels never show two different ticks.
@@ -48,8 +53,14 @@ namespace SimWorldHost.UI
         private Text _needs;
         private Text _era;
         private Text _date;
-        private Text _conditions;
         private Text _time;
+        private LayoutElement[] _slots;
+        private Text[] _texts;
+        private string _eraFull, _eraShort;
+
+        /// <summary>How far the bar had to tighten to fit its line: 0 not at all, 1 smaller type, 2 the short
+        /// era as well, 3 the speed and the date cut too.</summary>
+        public int Tightness { get; private set; }
         private Image _eraIcon;
         private GameObject _gates;
         private EraPanel _eraPanel;
@@ -60,7 +71,6 @@ namespace SimWorldHost.UI
         public string ShownPlace => _place != null ? _place.text : null;
         public string ShownNeeds => _needs != null ? _needs.text : null;
         public string ShownDate => _date != null ? _date.text : null;
-        public string ShownConditions => _conditions != null ? _conditions.text : null;
         public string ShownTime => _time != null ? _time.text : null;
         public string ShownEra => _era != null ? _era.text : null;
 
@@ -83,6 +93,25 @@ namespace SimWorldHost.UI
             return current + "  ·  toward " + next + " " + EraPanel.Percent(progress);
         }
 
+        /// <summary>The era readout when the bar is short of room: "Agrarian · Bronze age 43%".</summary>
+        public static string ShortEraText(string current, string next, float progress)
+        {
+            if (current == null || next == null) return EraText(current, next, progress);
+            return current + " · " + next + " " + EraPanel.Percent(progress);
+        }
+
+        /// <summary>
+        /// How far a line of values must tighten to fit <paramref name="room"/> (see <see cref="Tightness"/>):
+        /// <paramref name="full"/>, <paramref name="small"/> and <paramref name="shortEra"/> are its widths at
+        /// each step. No room known yet (0 or less) is no tightening.
+        /// </summary>
+        public static int TightnessFor(float room, float full, float small, float shortEra)
+        {
+            if (room <= 0f || full <= room) return 0;
+            if (small <= room) return 1;
+            return shortEra <= room ? 2 : 3;
+        }
+
         /// <summary>One missing gate: its name and where it stands.</summary>
         public static string GateText(string label, bool isCurrent, bool canStartNow, float progress, IReadOnlyList<string> lockedBehind)
         {
@@ -95,18 +124,79 @@ namespace SimWorldHost.UI
             return progress > 0f ? label + ": " + state + " (" + pct + " done)" : label + ": " + state;
         }
 
-        // Each value asks for its own width (the Text's preferred, one line) and may shrink to nothing: when the
-        // bar is too narrow for all of them (a speed that falls behind adds "(at 61%)"), the run gives each the
-        // same share of its own, so they shrink together and never run into one another. Only the time absorbs
-        // spare width, holding it to the right edge.
-        private static void Slot(Text text, bool absorbs)
+        // Each value's slot is its own width, set by Fit; only the time absorbs spare width, holding it to the
+        // right edge. Never wider than the slot: one line, cut where it ends.
+        private static LayoutElement Slot(Text text, bool absorbs)
         {
-            // One line, cut where the slot ends: wrapping onto a second line that the bar's height truncates.
             text.horizontalOverflow = HorizontalWrapMode.Wrap;
             text.verticalOverflow = VerticalWrapMode.Truncate;
             LayoutElement e = text.gameObject.AddComponent<LayoutElement>();
             e.minWidth = 0f;
             e.flexibleWidth = absorbs ? 1f : 0f;
+            return e;
+        }
+
+        private const float EraIconWidth = 24f;
+
+        /// <summary>The width the values have once the run's padding, its gaps and the era icon are taken; 0
+        /// before the bar has a size.</summary>
+        private float Room()
+        {
+            var fill = (RectTransform)_place.transform.parent;
+            float width = fill.rect.width;
+            if (width <= 0f) return 0f;
+            bool icon = _eraIcon.gameObject.activeSelf;
+            int gaps = _texts.Length - 1 + (icon ? 1 : 0);
+            return width - 3f * UiStyle.Padding - gaps * UiStyle.Padding - (icon ? EraIconWidth : 0f);
+        }
+
+        private float Wanted()
+        {
+            float sum = 0f;
+            for (int i = 0; i < _texts.Length; i++) sum += _texts[i].preferredWidth;
+            return sum;
+        }
+
+        // Everything but the place's name (index 0) takes the smaller type when the bar is short of room.
+        private void SetType(int size)
+        {
+            for (int i = 1; i < _texts.Length; i++) _texts[i].fontSize = size;
+        }
+
+        /// <summary>Sizes every slot to its value, tightening the line until it fits (see <see cref="Tightness"/>).</summary>
+        private void Fit()
+        {
+            string full = _eraFull ?? _era.text;
+            _era.text = full;
+            SetType(UiStyle.BodySize);
+            float room = Room();
+            float wantFull = Wanted(), wantSmall = wantFull, wantShort = wantFull;
+            if (room > 0f && wantFull > room)
+            {
+                SetType(UiStyle.SmallSize);
+                wantSmall = wantShort = Wanted();
+                if (wantSmall > room && _eraShort != null)
+                {
+                    _era.text = _eraShort;
+                    wantShort = Wanted();
+                }
+            }
+            Tightness = TightnessFor(room, wantFull, wantSmall, wantShort);
+
+            // The name, the means and the era are never cut. The speed gives way first, then the date.
+            float left = room;
+            for (int i = 0; i < 3; i++)
+            {
+                float w = _texts[i].preferredWidth;
+                _slots[i].preferredWidth = w;
+                _slots[i].minWidth = w;
+                left -= w;
+            }
+            float date = _date.preferredWidth;
+            _slots[3].preferredWidth = date;
+            _slots[3].minWidth = room > 0f ? Mathf.Clamp(left, 0f, date) : date;
+            _slots[4].preferredWidth = _time.preferredWidth;
+            _slots[4].minWidth = 0f;
         }
 
         /// <summary>Builds the bar's children inside this GameObject's rect. Idempotent.</summary>
@@ -132,17 +222,16 @@ namespace SimWorldHost.UI
             UiLever.Tag(eraButton, Lever.ViewEra);
             eraButton.onClick.AddListener(ToggleGates);
             _date = UiStyle.CreateText("Date", inner, UiStyle.BodySize, UiStyle.Ink);
-            _conditions = UiStyle.CreateText("Conditions", inner, UiStyle.BodySize, UiStyle.RefusalInk, FontStyle.Bold);
             _time = UiStyle.CreateText("Time", inner, UiStyle.BodySize, UiStyle.Ink, FontStyle.Bold);
+            _time.alignment = TextAnchor.MiddleRight;
 
-            // Fixed slots: each value has its share of the bar whatever it says, so a long one ("Speed 5 (at
-            // 60%)", a heat wave) is cut at its own slot's edge and never runs over its neighbour.
-            Slot(_place, absorbs: false);
-            Slot(_needs, absorbs: false);
-            Slot(_era, absorbs: false);
-            Slot(_date, absorbs: false);
-            Slot(_conditions, absorbs: false);
-            Slot(_time, absorbs: true);
+            // In priority order, which Fit's indices follow: place, needs, era, date, time.
+            _texts = new[] { _place, _needs, _era, _date, _time };
+            _slots = new[]
+            {
+                Slot(_place, absorbs: false), Slot(_needs, absorbs: false), Slot(_era, absorbs: false),
+                Slot(_date, absorbs: false), Slot(_time, absorbs: true),
+            };
 
             // The missing gates hang under the bar, outside its layout.
             RectTransform gates = UiStyle.CreateRect("EraGates", transform);
@@ -187,7 +276,10 @@ namespace SimWorldHost.UI
         public void ShowTime(string state)
         {
             Build();
-            _time.text = state ?? string.Empty;
+            string text = state ?? string.Empty;
+            if (_time.text == text) return;
+            _time.text = text;
+            Fit();
         }
 
         /// <summary>Shows <paramref name="snapshot"/>. Called at the shell's refresh rate, not per frame.</summary>
@@ -206,22 +298,37 @@ namespace SimWorldHost.UI
                 _gates.SetActive(false);
                 _lastSnapshot = null;
                 _date.text = string.Empty;
-                _conditions.text = string.Empty;
+                _eraFull = _eraShort = null;
+                Fit();
                 return;
             }
 
             _place.color = UiStyle.Ink;
-            _place.text = FormatPlace(snapshot);
-            _needs.text = FormatNeeds(snapshot);
             EraOutlook era = snapshot.Era;
             _lastSnapshot = snapshot;
-            _era.text = EraText(era.CurrentEraLabel, era.NextEraLabel, era.Progress);
             Sprite icon = UiArt.Icon(UiArt.Eras, era.CurrentEraDefName);
             _eraIcon.sprite = icon;
             _eraIcon.gameObject.SetActive(icon != null);
             if (_gates.activeSelf) ShowGates(snapshot);
-            _date.text = snapshot.DateTimeLabel;
-            _conditions.text = FormatConditions(snapshot.Conditions);
+            // The era is always the core's current one (EraOutlook.CurrentEraLabel), as the era panel and the
+            // new-era card read it, so the three never name two eras at once.
+            Show(FormatPlace(snapshot), FormatNeeds(snapshot),
+                EraText(era.CurrentEraLabel, era.NextEraLabel, era.Progress),
+                ShortEraText(era.CurrentEraLabel, era.NextEraLabel, era.Progress),
+                snapshot.DateTimeLabel);
+        }
+
+        /// <summary>Lays the line out for these values (<see cref="Render"/>'s, or a test's longest ones).</summary>
+        public void Show(string place, string needs, string era, string shortEra, string date)
+        {
+            Build();
+            _place.text = place;
+            _needs.text = needs;
+            _eraFull = era;
+            _eraShort = shortEra;
+            _era.text = era;
+            _date.text = date;
+            Fit();
         }
 
         private string FormatPlace(GodViewSnapshot s)
@@ -266,19 +373,6 @@ namespace SimWorldHost.UI
             _builder.Append("Food ").Append(Percent(food))
                 .Append("   Mood ").Append(Percent(mood))
                 .Append("   Health ").Append(Percent(health));
-            return _builder.ToString();
-        }
-
-        private string FormatConditions(IReadOnlyList<ConditionLine> conditions)
-        {
-            if (conditions.Count == 0) return string.Empty;
-
-            _builder.Clear();
-            for (int i = 0; i < conditions.Count; i++)
-            {
-                if (i > 0) _builder.Append(", ");
-                _builder.Append(conditions[i].Label).Append(" (").Append(conditions[i].TimeLeftLabel).Append(')');
-            }
             return _builder.ToString();
         }
 

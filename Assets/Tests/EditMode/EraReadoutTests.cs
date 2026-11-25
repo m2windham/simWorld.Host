@@ -52,7 +52,10 @@ namespace SimWorldHost.Tests
             UiShell shell = _world.StartedShell(out _);
             EraOutlook era = GodViewSnapshot.Capture().Era;
 
-            Assert.AreEqual(SettlementStatusBar.EraText(era.CurrentEraLabel, era.NextEraLabel, era.Progress),
+            // The bar's own words, or their short form when it had to tighten to fit (this canvas's width decides).
+            Assert.AreEqual(shell.StatusBar.Tightness >= 2
+                    ? SettlementStatusBar.ShortEraText(era.CurrentEraLabel, era.NextEraLabel, era.Progress)
+                    : SettlementStatusBar.EraText(era.CurrentEraLabel, era.NextEraLabel, era.Progress),
                 shell.StatusBar.ShownEra);
             Assert.IsNotNull(era.NextEraLabel, "A new game has an era to work toward.");
             Assert.Greater(era.MissingGates.Count, 0, "A new game has gates still to research.");
