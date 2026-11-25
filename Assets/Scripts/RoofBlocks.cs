@@ -18,9 +18,90 @@ namespace SimWorldHost
     /// gable for a constructed roof, a low hip, closer to a mound, for an earthen one. Anything else (an L-shaped or
     /// ragged room) gets a flat slab at the same height, cell by cell, so it is still covered. Pure functions of the
     /// layer's numbers, so a test can build one without a map.
+    ///
+    /// <para/><b>Era roofs</b> (graphics plan E1). A constructed roof over a house's plot takes the house's own style
+    /// (<see cref="StyleFor"/>): a low hide roof on a windbreak hut, plaster on a town house, tile on a courtyard
+    /// house, a steep slate gable on a stone town house, and so on up the ladder, each its own shape and swatch, so
+    /// the rung a town has reached shows from the top. A roof on no plot (a dormitory, a workshop) and every earthen
+    /// roof keep the look of their roof def. There are no roof models in <c>Resources/Models</c> yet; the styles
+    /// are built here, from the same gable, hip and slab the roofs always used.
     /// </summary>
     public static class RoofBlocks
     {
+        /// <summary>The shape a roof style lays over a rectangular block.</summary>
+        public enum RoofShape
+        {
+            /// <summary>Two slopes meeting at a ridge along the long side, upright triangles at the ends.</summary>
+            Gable,
+
+            /// <summary>Four slopes: the ridge pulled in from the ends.</summary>
+            Hip,
+
+            /// <summary>A flat deck at the eaves.</summary>
+            Flat,
+        }
+
+        /// <summary>How a house's roof looks: its palette swatch (darkened by <see cref="Shade"/>), shape and pitch.</summary>
+        public readonly struct RoofStyle
+        {
+            public RoofStyle(string dwelling, string swatch, float shade, RoofShape shape, float pitch, float maxRise)
+            {
+                Dwelling = dwelling;
+                Swatch = swatch;
+                Shade = shade;
+                Shape = shape;
+                Pitch = pitch;
+                MaxRise = maxRise;
+            }
+
+            /// <summary>The <c>DwellingDef</c> defName the style is for.</summary>
+            public string Dwelling { get; }
+            public string Swatch { get; }
+            public float Shade { get; }
+            public RoofShape Shape { get; }
+            public float Pitch { get; }
+            public float MaxRise { get; }
+
+            /// <summary>The ridge's height above the eaves over a span of <paramref name="span"/>.</summary>
+            public float Rise(float span) => Shape == RoofShape.Flat ? 0f : Mathf.Min(span * Pitch, MaxRise);
+        }
+
+        /// <summary>
+        /// The house styles, by rung. Index 0 is no style: the roof def's own look (<see cref="StyleFor"/> answers
+        /// it for a house this table does not name, which is the pit house and the longhouse, whose roofs are earth).
+        /// The swatches are palette.toml's; a swatch the palette lacks falls back to the roof def's colour.
+        /// </summary>
+        public static readonly RoofStyle[] Styles =
+        {
+            default,
+            new RoofStyle("House_Paleo", "hide", 0.85f, RoofShape.Gable, 0.22f, 0.9f),
+            new RoofStyle("House_Chalco", "plaster", 0.78f, RoofShape.Hip, 0.10f, 0.45f),
+            new RoofStyle("House_Classical", "roof_tile", 0.85f, RoofShape.Hip, 0.22f, 1.0f),
+            new RoofStyle("House_Medieval", "granite", 0.8f, RoofShape.Gable, 0.55f, 2.4f),
+            new RoofStyle("House_Industrial", "iron", 1.5f, RoofShape.Gable, 0.38f, 1.8f),
+            new RoofStyle("House_Information", "street_asphalt", 0.9f, RoofShape.Hip, 0.12f, 0.5f),
+            new RoofStyle("House_Exotic", "plaster", 0.95f, RoofShape.Flat, 0f, 0f),
+        };
+
+        /// <summary>The style index for a house of <paramref name="dwellingDefName"/>: its entry in
+        /// <see cref="Styles"/>, or 0 (the roof def's own look) for any other.</summary>
+        public static int StyleFor(string dwellingDefName)
+        {
+            if (string.IsNullOrEmpty(dwellingDefName)) return 0;
+            for (int i = 1; i < Styles.Length; i++)
+            {
+                if (Styles[i].Dwelling == dwellingDefName) return i;
+            }
+            return 0;
+        }
+
+        /// <summary>The submesh a block of roof palette entry <paramref name="paletteIndex"/> under style
+        /// <paramref name="style"/> draws in: its palette entry's with no style, else one per style after them.</summary>
+        public static int SubmeshFor(int paletteIndex, int style, int paletteCount) =>
+            style > 0 ? paletteCount + style - 1 : paletteIndex;
+
+        /// <summary>Submeshes a mesh of <paramref name="paletteCount"/> roof defs carries: one per def, one per style.</summary>
+        public static int SubmeshCount(int paletteCount) => paletteCount + Styles.Length - 1;
         /// <summary>Where a roof's eaves sit: on top of the walls it covers. The tallest wall model
         /// (<c>WallGranite</c>/<c>WallLimestone</c>/<c>WallSandstone</c>/<c>Wall</c>, 1.02 on 2026-11-22) stands just
         /// under it; <c>RoofBlocksTests</c> holds it to the imported models.</summary>
@@ -53,14 +134,18 @@ namespace SimWorldHost
         /// side). A plan is laid facing North (front on its low-z edge) or South (front on its high-z edge) only.</summary>
         public readonly struct Plot
         {
-            public Plot(int minX, int minZ, int width, int depth, bool frontNorth)
+            public Plot(int minX, int minZ, int width, int depth, bool frontNorth, int style = 0)
             {
                 MinX = minX;
                 MinZ = minZ;
                 Width = width;
                 Depth = depth;
                 FrontNorth = frontNorth;
+                Style = style;
             }
+
+            /// <summary>The house's roof style, an index into <see cref="Styles"/>; 0 for the roof def's own look.</summary>
+            public int Style { get; }
 
             public int MinX { get; }
             public int MinZ { get; }
@@ -137,9 +222,11 @@ namespace SimWorldHost
             paletteIndex >= 0 && paletteIndex < naturalByPalette.Count && !naturalByPalette[paletteIndex];
 
         /// <summary>
-        /// One mesh for every block, one submesh per palette entry (empty for natural ones), flat-shaded, so each
-        /// roof def draws with its own material. <paramref name="earthenByPalette"/> picks the hip over the gable.
-        /// A rectangular earthen block that a dwelling plot in <paramref name="plots"/> overlaps is a pit house: its
+        /// One mesh for every block, one submesh per palette entry (empty for natural ones) and one per house style
+        /// (<see cref="SubmeshCount"/>), flat-shaded, so each roof def and each style draws with its own material.
+        /// <paramref name="earthenByPalette"/> picks the hip over the gable. A rectangular constructed block that a
+        /// plot with a style overlaps takes that style's shape, pitch and submesh (<see cref="SubmeshFor"/>). A
+        /// rectangular earthen block that a dwelling plot in <paramref name="plots"/> overlaps is a pit house: its
         /// walls are banked with earth (<see cref="AddBerm"/>) on every side but its front, in the roof's own
         /// submesh. Null when there is no block.
         /// </summary>
@@ -149,15 +236,23 @@ namespace SimWorldHost
             if (blocks.Count == 0) return null;
             var verts = new List<Vector3>();
             var normals = new List<Vector3>();
-            var tris = new List<int>[paletteCount];
-            for (int i = 0; i < paletteCount; i++) tris[i] = new List<int>();
+            int submeshes = SubmeshCount(paletteCount);
+            var tris = new List<int>[submeshes];
+            for (int i = 0; i < submeshes; i++) tris[i] = new List<int>();
 
             foreach (Block b in blocks)
             {
-                List<int> into = tris[b.PaletteIndex];
                 bool earthen = b.PaletteIndex < earthenByPalette.Count && earthenByPalette[b.PaletteIndex];
-                if (b.IsRectangle) AddPitched(b, earthen, verts, normals, into);
-                else AddSlab(b, sizeX, EaveFor(earthen), verts, normals, into);
+                int style = earthen || !b.IsRectangle ? 0 : StyleOver(b, plots);
+                List<int> into = tris[SubmeshFor(b.PaletteIndex, style, paletteCount)];
+                if (!b.IsRectangle) AddSlab(b, sizeX, EaveFor(earthen), verts, normals, into);
+                else if (style > 0)
+                {
+                    RoofStyle rs = Styles[style];
+                    float span = Mathf.Min(b.Width, b.Depth) + 2f * Overhang;
+                    AddPitched(b, EaveHeight, rs.Rise(span), rs.Shape == RoofShape.Hip, verts, normals, into);
+                }
+                else AddPitched(b, earthen, verts, normals, into);
                 if (!earthen || !b.IsRectangle || plots == null) continue;
                 for (int i = 0; i < plots.Count; i++)
                 {
@@ -170,8 +265,8 @@ namespace SimWorldHost
             var mesh = new Mesh { name = "SimWorld/Roofs", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
             mesh.SetVertices(verts);
             mesh.SetNormals(normals);
-            mesh.subMeshCount = paletteCount;
-            for (int i = 0; i < paletteCount; i++) mesh.SetTriangles(tris[i], i, false);
+            mesh.subMeshCount = submeshes;
+            for (int i = 0; i < submeshes; i++) mesh.SetTriangles(tris[i], i, false);
             mesh.RecalculateBounds();
             return mesh;
         }
@@ -180,7 +275,26 @@ namespace SimWorldHost
         public static float Rise(float span, bool earthen) =>
             earthen ? Mathf.Min(span * HipPitch, MaxHipRise) : Mathf.Min(span * GablePitch, MaxGableRise);
 
+        /// <summary>The style of the first plot in <paramref name="plots"/> that overlaps <paramref name="b"/>, or 0.</summary>
+        public static int StyleOver(Block b, IReadOnlyList<Plot> plots)
+        {
+            if (plots == null) return 0;
+            for (int i = 0; i < plots.Count; i++)
+            {
+                if (plots[i].Overlaps(b)) return plots[i].Style;
+            }
+            return 0;
+        }
+
         private static void AddPitched(Block b, bool earthen, List<Vector3> v, List<Vector3> n, List<int> t)
+        {
+            // The roof def's own look: a gable, or a low hip for earth.
+            bool alongX = b.Width >= b.Depth;
+            float span = (alongX ? b.Depth : b.Width) + 2f * Overhang;
+            AddPitched(b, EaveFor(earthen), Rise(span, earthen), earthen, v, n, t);
+        }
+
+        private static void AddPitched(Block b, float e, float rise, bool hip, List<Vector3> v, List<Vector3> n, List<int> t)
         {
             // Work in (u along the ridge, v across it), then map back: the ridge runs along the longer side.
             bool alongX = b.Width >= b.Depth;
@@ -189,12 +303,11 @@ namespace SimWorldHost
             float v0 = (alongX ? b.MinZ : b.MinX) - Overhang;
             float v1 = (alongX ? b.MaxZ : b.MaxX) + 1 + Overhang;
             float vc = (v0 + v1) * 0.5f;
-            float e = EaveFor(earthen);
-            float top = e + Rise(v1 - v0, earthen);
+            float top = e + rise;
 
             // A hip pulls the ridge's ends in by half the span, so every slope meets at the same pitch; on a
             // square block the ridge is a point.
-            float inset = earthen ? Mathf.Min((v1 - v0) * 0.5f, (u1 - u0) * 0.5f) : 0f;
+            float inset = hip ? Mathf.Min((v1 - v0) * 0.5f, (u1 - u0) * 0.5f) : 0f;
             float r0 = u0 + inset, r1 = u1 - inset;
 
             Vector3 P(float u, float y, float w) => alongX ? new Vector3(u, y, w) : new Vector3(w, y, u);

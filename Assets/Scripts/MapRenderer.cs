@@ -876,6 +876,15 @@ namespace SimWorldHost
             return new Color(c.r * RoofShade, c.g * RoofShade, c.b * RoofShade, 1f);
         }
 
+        /// <summary>The colour of a house roof in style <paramref name="style"/> (<see cref="RoofBlocks.Styles"/>): its
+        /// swatch at its own shade, or <paramref name="fallback"/> when the palette lacks the swatch.</summary>
+        public static Color RoofStyleColour(int style, Color fallback)
+        {
+            RoofBlocks.RoofStyle rs = RoofBlocks.Styles[style];
+            if (rs.Swatch == null || !DefColors.TryPalette(rs.Swatch, out Color c)) return fallback;
+            return new Color(Mathf.Clamp01(c.r * rs.Shade), Mathf.Clamp01(c.g * rs.Shade), Mathf.Clamp01(c.b * rs.Shade), 1f);
+        }
+
         /// <summary>The dwelling plots, held for the next roof rebuild (a pit house's earth is banked on every side
         /// but its front). Plots come on every delta; the berm is rebuilt with the roof, which is laid after the plot
         /// and is what makes a berm appear at all.</summary>
@@ -886,7 +895,7 @@ namespace SimWorldHost
             {
                 DwellingView d = dwellings[i];
                 _plots.Add(new RoofBlocks.Plot(d.OccupiedMin.x, d.OccupiedMin.z, d.OccupiedSize.x, d.OccupiedSize.z,
-                    frontNorth: d.Rotation == Rot4.South));
+                    frontNorth: d.Rotation == Rot4.South, style: RoofBlocks.StyleFor(d.DefName)));
             }
         }
 
@@ -906,16 +915,27 @@ namespace SimWorldHost
             if (_roofMesh != null) { Destroy(_roofMesh); _roofMesh = null; }
             _roofMesh = RoofBlocks.BuildMesh(_roofBlocks, layer.SizeX, natural.Length, earthen, _plots);
 
-            while (_roofBlockMats.Count < natural.Length) _roofBlockMats.Add(null);
-            for (int i = 0; i < natural.Length; i++)
+            // One material per roof def, then one per house style (RoofBlocks.SubmeshFor), so the house roofs of
+            // every rung on screen cost at most one draw each.
+            int submeshes = RoofBlocks.SubmeshCount(natural.Length);
+            while (_roofBlockMats.Count < submeshes) _roofBlockMats.Add(null);
+            Color constructed = RoofColour("RoofConstructed", false);
+            for (int i = 0; i < submeshes; i++)
             {
-                if (natural[i]) continue;
+                if (i < natural.Length && natural[i])
+                {
+                    // Rock overhead is never a block; a slot that held a style before the palette grew is let go.
+                    if (_roofBlockMats[i] != null) { Destroy(_roofBlockMats[i]); _roofBlockMats[i] = null; }
+                    continue;
+                }
                 if (_roofBlockMats[i] == null)
                 {
                     _roofBlockMats[i] = new Material(RequireShader("Universal Render Pipeline/Lit")) { name = "SimWorld/Roof" };
                     if (_roofBlockMats[i].HasProperty("_Smoothness")) _roofBlockMats[i].SetFloat("_Smoothness", 0.05f);
                 }
-                _roofBlockMats[i].SetColor("_BaseColor", RoofColour(layer.Palette[i].DefName, earthen[i]));
+                _roofBlockMats[i].SetColor("_BaseColor", i < natural.Length
+                    ? RoofColour(layer.Palette[i].DefName, earthen[i])
+                    : RoofStyleColour(i - natural.Length + 1, constructed));
             }
         }
 
@@ -1719,7 +1739,8 @@ namespace SimWorldHost
             {
                 for (int i = 0; i < _roofMesh.subMeshCount && i < _roofBlockMats.Count; i++)
                 {
-                    if (_roofBlockMats[i] == null) continue;
+                    // A style with no house on screen has an empty submesh: nothing to draw.
+                    if (_roofBlockMats[i] == null || _roofMesh.GetSubMesh(i).indexCount == 0) continue;
                     Graphics.RenderMesh(
                         new RenderParams(_roofBlockMats[i]) { worldBounds = bounds, shadowCastingMode = ShadowCastingMode.On, receiveShadows = true },
                         _roofMesh, i, Matrix4x4.identity);

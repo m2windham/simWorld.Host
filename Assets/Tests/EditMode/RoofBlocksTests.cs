@@ -189,6 +189,77 @@ namespace SimWorldHost.Tests
             Assert.IsFalse(MapRenderer.RoofSwatches.ContainsKey("RoofEarth"), "the host no longer names RoofEarth");
         }
 
+        // ---- era roofs (graphics plan E1): a house's roof is its rung's ----
+
+        [Test]
+        public void Every_house_above_the_earth_roofs_has_its_own_style_and_others_keep_the_roof_defs()
+        {
+            foreach (string house in new[] { "House_Paleo", "House_Chalco", "House_Classical", "House_Medieval",
+                         "House_Industrial", "House_Information", "House_Exotic" })
+            {
+                int style = RoofBlocks.StyleFor(house);
+                Assert.Greater(style, 0, house);
+                Assert.IsTrue(DefColors.TryPalette(RoofBlocks.Styles[style].Swatch, out _),
+                    $"{house}'s swatch {RoofBlocks.Styles[style].Swatch} is not in the palette");
+            }
+            Assert.AreEqual(0, RoofBlocks.StyleFor("House_Meso"), "a pit house is roofed with earth");
+            Assert.AreEqual(0, RoofBlocks.StyleFor("House_Neo"), "a longhouse is roofed with earth");
+            Assert.AreEqual(0, RoofBlocks.StyleFor(null));
+            Assert.AreEqual(0, RoofBlocks.StyleFor("Dormitory"));
+        }
+
+        [TestCase("House_Medieval", "House_Chalco", TestName = "A stone town house stands taller than a town house")]
+        [TestCase("House_Industrial", "House_Information", TestName = "A terrace house stands taller than a suburban house")]
+        public void A_house_roof_takes_its_styles_pitch_and_submesh(string steep, string low)
+        {
+            float steepTop = StyledRoofTop(steep, out Mesh steepMesh);
+            float lowTop = StyledRoofTop(low, out Mesh lowMesh);
+            try
+            {
+                Assert.Greater(steepTop, lowTop + 0.2f);
+                int styled = RoofBlocks.SubmeshFor(0, RoofBlocks.StyleFor(steep), Natural.Length);
+                Assert.AreEqual(RoofBlocks.SubmeshCount(Natural.Length), steepMesh.subMeshCount);
+                Assert.Greater(steepMesh.GetTriangles(styled).Length, 0, "drawn in its style's submesh");
+                Assert.AreEqual(0, steepMesh.GetTriangles(0).Length, "not in the roof def's");
+            }
+            finally
+            {
+                Object.DestroyImmediate(steepMesh);
+                Object.DestroyImmediate(lowMesh);
+            }
+        }
+
+        [Test]
+        public void An_arcology_roof_is_flat_and_a_roof_off_any_plot_keeps_its_gable()
+        {
+            float flat = StyledRoofTop("House_Exotic", out Mesh flatMesh);
+            Assert.AreEqual(RoofBlocks.EaveHeight, flat, 1e-4f);
+            Object.DestroyImmediate(flatMesh);
+
+            List<RoofBlocks.Block> blocks = RoofBlocks.Find(20, 20, Grid(20, 20, (3, 4, 9, 9, 0)), Natural);
+            Mesh loose = RoofBlocks.BuildMesh(blocks, 20, Natural.Length, Earthen);
+            Assert.Greater(loose.GetTriangles(0).Length, 0, "no plot: the roof def's own submesh");
+            Assert.AreEqual(RoofBlocks.EaveHeight + RoofBlocks.Rise(6 + 2 * RoofBlocks.Overhang, false), loose.bounds.max.y, 1e-4f);
+            Object.DestroyImmediate(loose);
+        }
+
+        [Test]
+        public void A_style_with_no_swatch_falls_back_to_the_roof_defs_colour()
+        {
+            Color fallback = MapRenderer.RoofColour("RoofConstructed", earthen: false);
+            Color medieval = MapRenderer.RoofStyleColour(RoofBlocks.StyleFor("House_Medieval"), fallback);
+            Assert.AreNotEqual(fallback, medieval);
+            Assert.AreEqual(fallback, MapRenderer.RoofStyleColour(0, fallback), "style 0 has no swatch");
+        }
+
+        private static float StyledRoofTop(string dwelling, out Mesh mesh)
+        {
+            List<RoofBlocks.Block> blocks = RoofBlocks.Find(20, 20, Grid(20, 20, (3, 4, 9, 9, 0)), Natural);
+            var plots = new[] { new RoofBlocks.Plot(3, 4, 7, 6, false, RoofBlocks.StyleFor(dwelling)) };
+            mesh = RoofBlocks.BuildMesh(blocks, 20, Natural.Length, Earthen, plots);
+            return mesh.bounds.max.y;
+        }
+
         private static Color Shaded(Color c) =>
             new Color(c.r * MapRenderer.RoofShade, c.g * MapRenderer.RoofShade, c.b * MapRenderer.RoofShade, 1f);
     }
