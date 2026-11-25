@@ -625,9 +625,11 @@ namespace SimWorldHost
             shell.Refresh();
             if (scene == "work")
             {
-                // Sideways, as the playtest scrolled it: the cells pass under the names.
-                var rows = (RectTransform)shell.Register.Work.transform.Find("RowsView/Rows");
-                if (rows != null) rows.anchoredPosition = new Vector2(-400f, rows.anchoredPosition.y);
+                // Sideways to the end, as the playtest scrolled it: the cells pass under the names. Through the
+                // scroll itself, so the rows only go as far as they can (a raw -400 ran past the content).
+                var view = shell.Register.Work.transform.Find("RowsView");
+                var scroll = view != null ? view.GetComponent<UnityEngine.UI.ScrollRect>() : null;
+                if (scroll != null) scroll.horizontalNormalizedPosition = 1f;
                 shell.Register.Work.FollowScroll();
             }
             Capture(Path.Combine(_outDir, $"{_label}_pt2_{scene}.png"));

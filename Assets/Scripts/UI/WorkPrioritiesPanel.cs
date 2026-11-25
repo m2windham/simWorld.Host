@@ -178,6 +178,9 @@ namespace SimWorldHost.UI
             // The names stay put sideways too: a column of their own over the rows' left edge, drawn after the
             // rows so the cells pass under it, slid up and down with them (FollowScroll).
             var view = (RectTransform)_grid.parent;
+            // The scroll clamps the rows in its own LateUpdate, which may run after this panel's: follow its
+            // answer too, or the names keep a position the rows never reached (the round-4 capture).
+            view.GetComponent<ScrollRect>().onValueChanged.AddListener(_ => FollowScroll());
             RectTransform pinned = UiStyle.CreateRect("NamesPinned", view);
             pinned.anchorMin = Vector2.zero;
             pinned.anchorMax = new Vector2(0f, 1f);
