@@ -55,7 +55,7 @@ namespace SimWorldHost.Tests
             canvas.renderMode = RenderMode.WorldSpace;
             var space = (RectTransform)canvas.transform;
             space.sizeDelta = UiStyle.ReferenceResolution;
-            shell.StatusBar.ShowTime("Speed 5 (slowed to 61%) and a very long label that cannot possibly fit its slot");
+            shell.StatusBar.ShowTime("Speed 5 (behind) and a very long label that cannot possibly fit its slot");
             Canvas.ForceUpdateCanvases();
             LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)shell.StatusBar.transform);
 

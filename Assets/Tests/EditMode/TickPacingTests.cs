@@ -75,7 +75,7 @@ namespace SimWorldHost.Tests
         public void TheLabelSaysWhenTheGameRunsBehind()
         {
             Assert.AreEqual("", TimeControls.BehindText(3000f, 2900f));
-            Assert.AreEqual(" (slowed to 50%)", TimeControls.BehindText(3000f, 1500f));
+            Assert.AreEqual(" (behind)", TimeControls.BehindText(3000f, 1500f));
             Assert.AreEqual("", TimeControls.BehindText(3000f, null));
         }
 
