@@ -242,6 +242,72 @@ namespace SimWorldHost.Tests
             Assert.AreEqual("Study Slings", ResearchNotice.PickText(new ResearchPick("Slings", "Slings", false)));
         }
 
+        // ---- 4. autosave ----
+
+        [Test]
+        public void AutosavesRotateFromTheEmptyOneToTheOldest()
+        {
+            var t0 = new System.DateTime(2026, 11, 24, 10, 0, 0);
+            Assert.AreEqual(0, SimHarness.NextAutosave(new System.DateTime?[] { null, null }));
+            Assert.AreEqual(1, SimHarness.NextAutosave(new System.DateTime?[] { t0, null }));
+            Assert.AreEqual(0, SimHarness.NextAutosave(new System.DateTime?[] { t0, t0.AddMinutes(1) }));
+            Assert.AreEqual(1, SimHarness.NextAutosave(new System.DateTime?[] { t0.AddMinutes(2), t0.AddMinutes(1) }));
+        }
+
+        [TestCase(new[] { "Unity.exe", "-batchmode" }, false)]
+        [TestCase(new[] { "simWorld.exe", "-verify", "out" }, true)]
+        [TestCase(new[] { "simWorld.exe", "-framecost", "out", "-framecost-playtest2" }, true)]
+        public void VerifyAndFrameCostRunsDoNotAutosave(string[] args, bool measured)
+        {
+            Assert.AreEqual(measured, SimHarness.IsMeasuredRun(args));
+        }
+
+        [Test]
+        public void TheGameCallsForAnAutosaveAndItGoesToItsOwnRotatingFiles()
+        {
+            string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "simworld-autosave-test-" + System.Guid.NewGuid().ToString("N"));
+            System.IO.Directory.CreateDirectory(folder);
+            try
+            {
+                UiShell shell = _world.StartedShell(out int _);
+                SimHarness harness = _world.Harness;
+                harness.AutosaveFolder = folder;
+                Assert.IsTrue(harness.AutosaveHooked, "The running game's call reaches the harness.");
+                Assert.AreEqual(SimHarness.AutosaveIntervalTicks, Find.CurrentGame.AutosaveIntervalTicks, "Once a game day.");
+
+                Find.CurrentGame.AutosaveIntervalTicks = 1;
+                Find.TickManager.DoSingleTick();
+                Find.TickManager.DoSingleTick();
+                Assert.IsTrue(harness.AutosavePending, "The call is noted inside the tick, to be written after it.");
+
+                for (int i = 0; i < SimHarness.AutosaveCount; i++)
+                {
+                    Assert.IsFalse(Enumerable.Range(0, GameMenu.SlotCount).Select(GameMenu.SlotPath).Contains(harness.AutosavePath(i)),
+                        "Autosaves never write over the menu's own slots.");
+                }
+                string first = harness.WriteAutosave();
+                Assert.AreEqual(harness.AutosavePath(0), first);
+                System.IO.File.SetLastWriteTimeUtc(first, System.DateTime.UtcNow.AddMinutes(-5));
+                Assert.AreEqual(harness.AutosavePath(1), harness.WriteAutosave());
+                Assert.AreEqual(harness.AutosavePath(0), harness.WriteAutosave(), "Then the oldest again.");
+
+                GameMenu menu = shell.Menu;
+                menu.Bind(harness);
+                menu.ChooseAutosave(0);
+                Assert.AreEqual(harness.AutosavePath(0), menu.SavePath);
+                StringAssert.StartsWith("Autosave 1", menu.ShownSlotInfo);
+                StringAssert.Contains("saved", menu.ShownSlotInfo);
+                menu.AskSave();
+                Assert.AreEqual(GameMenu.AutosaveIsLoadOnly, menu.ShownFeedback, "An autosave is load only.");
+                Assert.IsTrue(harness.LoadGame(menu.SavePath), harness.Status);
+                Assert.IsTrue(harness.AutosaveHooked, "A loaded game is listened to as well.");
+            }
+            finally
+            {
+                System.IO.Directory.Delete(folder, true);
+            }
+        }
+
         private static void GodCommandsResolve(SimWorld.Letters.ChoiceLetter letter)
         {
             SimWorld.God.View.PendingLetterView pending = SimWorld.God.View.GodViewSnapshot.Capture().PendingLetters.Single(p => p.Label == letter.label);

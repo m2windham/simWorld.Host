@@ -225,13 +225,104 @@ namespace SimWorldHost
                 ? "Loaded " + path + "."
                 : "Loaded " + path + " with " + errors.Count + " problem(s); first: " + errors[0];
             Debug.Log("[SimHarness] " + Status);
+            HookAutosave();
             return true;
         }
 
         private void Awake()
         {
             CoreContentBootstrap.EnsureLoaded();
+            AutosaveOn = !IsMeasuredRun(Environment.GetCommandLineArgs());
             if (_startOnAwake) StartGame();
+        }
+
+        // ---- autosave ----
+
+        /// <summary>How many rotating autosave files there are, beside the menu's own slots.</summary>
+        public const int AutosaveCount = 2;
+
+        /// <summary>How often the core is asked to call for an autosave: one game day, which is 20 real seconds
+        /// at the fastest speed. A host setting (<see cref="Game.AutosaveIntervalTicks"/> is not saved).</summary>
+        public const int AutosaveIntervalTicks = GenDate.TicksPerDay;
+
+        private Game _autosaveHooked;
+        private bool _autosaveDue;
+
+        /// <summary>Whether <see cref="Game.AutosaveDue"/> writes an autosave. Off for the verify and frame-cost
+        /// runs, whose timings and disk must not include one.</summary>
+        public bool AutosaveOn { get; set; } = true;
+
+        /// <summary>The folder the autosaves go in; the player's data folder unless a test gives its own.</summary>
+        public string AutosaveFolder { get; set; }
+
+        /// <summary>Autosave <paramref name="index"/>'s file (0-based).</summary>
+        public string AutosavePath(int index) =>
+            Path.Combine(AutosaveFolder ?? Application.persistentDataPath,
+                "simworld-autosave-" + (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + ".xml");
+
+        /// <summary>Whether this process is a verify or frame-cost run (<c>-verify</c>, <c>-framecost*</c>).</summary>
+        public static bool IsMeasuredRun(string[] args)
+        {
+            if (args == null) return false;
+            foreach (string a in args)
+            {
+                if (a == "-verify" || a.StartsWith("-framecost", StringComparison.Ordinal)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>The autosave to write next: the first that has never been written, else the oldest.
+        /// <paramref name="writtenAt"/> holds each one's last write, null for none.</summary>
+        public static int NextAutosave(IReadOnlyList<DateTime?> writtenAt)
+        {
+            int oldest = 0;
+            for (int i = 0; i < writtenAt.Count; i++)
+            {
+                if (!writtenAt[i].HasValue) return i;
+                if (writtenAt[i].Value < writtenAt[oldest].Value) oldest = i;
+            }
+            return oldest;
+        }
+
+        /// <summary>Listens to the running game's <see cref="Game.AutosaveDue"/>, and to no other game's.</summary>
+        private void HookAutosave()
+        {
+            Game game = Find.CurrentGame;
+            if (ReferenceEquals(game, _autosaveHooked)) return;
+            if (_autosaveHooked != null) _autosaveHooked.AutosaveDue -= OnAutosaveDue;
+            _autosaveHooked = game;
+            _autosaveDue = false;
+            if (game == null) return;
+            game.AutosaveIntervalTicks = AutosaveIntervalTicks;
+            game.AutosaveDue += OnAutosaveDue;
+        }
+
+        /// <summary>Whether the core has called for an autosave that this frame's end will write.</summary>
+        public bool AutosavePending => _autosaveDue;
+
+        /// <summary>Whether the running game's autosave call reaches this harness.</summary>
+        public bool AutosaveHooked => _autosaveHooked != null && ReferenceEquals(_autosaveHooked, Find.CurrentGame);
+
+        // Called inside a tick: only noted here, and written once the frame's ticks are done.
+        private void OnAutosaveDue(Game game) => _autosaveDue = AutosaveOn;
+
+        /// <summary>
+        /// Writes the running game to the next autosave (<see cref="NextAutosave"/>), with no question asked.
+        /// Between ticks, as <see cref="SaveGame"/> always is. Returns the path written, or null.
+        /// </summary>
+        public string WriteAutosave()
+        {
+            var at = new DateTime?[AutosaveCount];
+            for (int i = 0; i < AutosaveCount; i++)
+            {
+                string path = AutosavePath(i);
+                at[i] = File.Exists(path) ? File.GetLastWriteTimeUtc(path) : (DateTime?)null;
+            }
+            string target = AutosavePath(NextAutosave(at));
+            string status = Status;
+            bool ok = SaveGame(target);
+            Status = status; // the menu's report stays the player's own last action
+            return ok ? target : null;
         }
 
         /// <summary>
@@ -243,6 +334,8 @@ namespace SimWorldHost
         /// </summary>
         private void OnDestroy()
         {
+            if (_autosaveHooked != null) _autosaveHooked.AutosaveDue -= OnAutosaveDue;
+            _autosaveHooked = null;
             Find.Reset();
         }
 
@@ -296,6 +389,7 @@ namespace SimWorldHost
             OpenTile = tile;
             Running = true;
             _tickCredit = 0f;
+            HookAutosave();
             Status = $"{home.Name} is founded and open.";
             Debug.Log($"[SimHarness] {Status} Tile {tile}. World {worldMs} ms, interior {watch.ElapsedMilliseconds - worldMs} ms.");
         }
@@ -323,6 +417,11 @@ namespace SimWorldHost
                     _tick = tm.DoSingleTick;
                 }
                 done = TickPacing.Run(ticks, _frameBudgetMs, _nowMs, _tick);
+            }
+            if (_autosaveDue)
+            {
+                _autosaveDue = false;
+                WriteAutosave();
             }
 
             // Smoothed over about a second, so the readout says how fast the game is really going.

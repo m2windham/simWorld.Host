@@ -42,7 +42,7 @@ namespace SimWorldHost.UI
         private UiHover _feedbackHover;
         private IsoCamera _camera;
         private int _slot;
-        private readonly Button[] _slotButtons = new Button[SlotCount];
+        private readonly Button[] _slotButtons = new Button[SlotCount + SimHarness.AutosaveCount];
         private Text _slotInfo;
 
         private GameObject _setup;
@@ -61,14 +61,24 @@ namespace SimWorldHost.UI
             return Path.Combine(Application.persistentDataPath, name);
         }
 
-        /// <summary>What the player calls slot <paramref name="slot"/>.</summary>
-        public static string SlotName(int slot) => "Slot " + (slot + 1).ToString(CultureInfo.InvariantCulture);
+        /// <summary>What the player calls slot <paramref name="slot"/>: "Slot 2", or past the menu's own
+        /// slots, the autosaves, "Autosave 1".</summary>
+        public static string SlotName(int slot) => slot < SlotCount
+            ? "Slot " + (slot + 1).ToString(CultureInfo.InvariantCulture)
+            : "Autosave " + (slot - SlotCount + 1).ToString(CultureInfo.InvariantCulture);
 
-        /// <summary>The chosen slot's file.</summary>
-        public string SavePath => SlotPath(_slot);
+        /// <summary>The chosen slot's file: a menu slot's, or an autosave's (the harness keeps those).</summary>
+        public string SavePath => !OnAutosave ? SlotPath(_slot)
+            : _harness != null ? _harness.AutosavePath(_slot - SlotCount) : null;
 
-        /// <summary>The chosen slot, 0-based.</summary>
+        /// <summary>The chosen slot, 0-based; from <see cref="SlotCount"/> on, an autosave.</summary>
         public int Slot => _slot;
+
+        /// <summary>Whether an autosave is chosen: it can be loaded, never saved over from the menu.</summary>
+        public bool OnAutosave => _slot >= SlotCount;
+
+        /// <summary>What Save says with an autosave chosen.</summary>
+        public const string AutosaveIsLoadOnly = "Autosaves are written by the game itself. Choose slot 1, 2 or 3 to save.";
 
         /// <summary>The report as the line shows it: the slot's name where the harness wrote the path.</summary>
         public string ShownFeedback => _feedback != null ? _feedback.text : null;
@@ -154,9 +164,19 @@ namespace SimWorldHost.UI
                 _slotButtons[i] = AddButton(slots, (i + 1).ToString(CultureInfo.InvariantCulture), 26f, UiStyle.Daub,
                     UiStyle.TimberDark, Lever.ChooseSaveSlot, () => ChooseSlot(slot), RowHeight);
             }
-            _slotInfo = UiStyle.CreateText("SlotInfo", slots, UiStyle.SmallSize, UiStyle.MutedInk);
+            // The autosaves, after the menu's own slots: load only.
+            for (int i = 0; i < SimHarness.AutosaveCount; i++)
+            {
+                int index = i;
+                _slotButtons[SlotCount + i] = AddButton(slots, "Auto " + (i + 1).ToString(CultureInfo.InvariantCulture), 56f,
+                    UiStyle.Daub, UiStyle.TimberDark, Lever.ChooseAutosave, () => ChooseAutosave(index), RowHeight);
+                _slotButtons[SlotCount + i].GetComponentInChildren<Text>(true).fontSize = UiStyle.SmallSize;
+            }
+            RectTransform info = UiStyle.CreateRect("SlotInfoRow", inner);
+            UiStyle.AddHorizontalRun(info.gameObject, UiStyle.Padding * 0.5f, UiStyle.Spacing);
+            _slotInfo = UiStyle.CreateText("SlotInfo", info, UiStyle.SmallSize, UiStyle.MutedInk);
             _slotInfo.horizontalOverflow = HorizontalWrapMode.Overflow;
-            UiStyle.Size(_slotInfo.gameObject, 150f, RowHeight);
+            UiStyle.Size(_slotInfo.gameObject, 260f, RowHeight);
             _slotInfo.alignment = TextAnchor.MiddleLeft;
 
             // The player's options, each a button that says its state and flips it.
@@ -296,10 +316,15 @@ namespace SimWorldHost.UI
         // ---- slots ----
 
         /// <summary>Makes <paramref name="slot"/> the one Save, Load, F5 and F9 use.</summary>
-        public void ChooseSlot(int slot)
+        public void ChooseSlot(int slot) => Choose(Mathf.Clamp(slot, 0, SlotCount - 1));
+
+        /// <summary>Makes autosave <paramref name="index"/> (0-based) the one Load and F9 use.</summary>
+        public void ChooseAutosave(int index) => Choose(SlotCount + Mathf.Clamp(index, 0, SimHarness.AutosaveCount - 1));
+
+        private void Choose(int slot)
         {
-            _slot = Mathf.Clamp(slot, 0, SlotCount - 1);
-            for (int i = 0; i < SlotCount; i++)
+            _slot = slot;
+            for (int i = 0; i < _slotButtons.Length; i++)
             {
                 if (_slotButtons[i] == null) continue;
                 ((Image)_slotButtons[i].targetGraphic).color = i == _slot ? UiStyle.Thatch : UiStyle.Daub;
@@ -310,7 +335,7 @@ namespace SimWorldHost.UI
         private void RefreshSlotInfo()
         {
             string path = SavePath;
-            DateTime? at = File.Exists(path) ? File.GetLastWriteTime(path) : (DateTime?)null;
+            DateTime? at = path != null && File.Exists(path) ? File.GetLastWriteTime(path) : (DateTime?)null;
             _slotInfo.text = SlotInfoText(SlotName(_slot), at, DateTime.Now);
         }
 
@@ -363,6 +388,7 @@ namespace SimWorldHost.UI
         public void AskSave()
         {
             if (_harness == null) return;
+            if (OnAutosave) { ShowReport(AutosaveIsLoadOnly, false); return; }
             if (Asking && !_askingLoad) { Save(); return; }
             if (!File.Exists(SavePath)) { Save(); return; }
             CancelNewGame();
@@ -397,6 +423,7 @@ namespace SimWorldHost.UI
         {
             CancelAsk();
             if (_harness == null) return;
+            if (OnAutosave) { ShowReport(AutosaveIsLoadOnly, false); return; }
             Show(_harness.SaveGame(SavePath));
             RefreshSlotInfo();
         }
