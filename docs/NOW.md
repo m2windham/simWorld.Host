@@ -6,6 +6,22 @@ zero, so do not plan from it. Plan from this file.
 
 _Updated 2026-10-07._
 
+## Storage forms, metal walls, roof clicks (2026-11-25, branch `host/storage-forms`, core `b8c1117`)
+
+- **The seven era stores have art**: `Granary`, `Storehouse`, `Horreum`, `TitheBarn`, `Warehouse`,
+  `DistributionCentre`, `AutomatedDepot`, four variants each, settlement register, from
+  `simWorld.Model` `recipes/meshlib/store_forms.py` (branch `assets/storage-forms`). 245-1144 tris with UCX; budgeted
+  in `measure_triangles.py` like `StorageHut`. No `Blueprint_`/`Frame_` art for them yet.
+- **Metal walls and doors read as their metal** (`MapRenderer.StuffTone`): the swatch's chroma is halved and its value
+  held in a band (strongest channel <= 0.27, luminance >= 0.09, linear) before the plank division. Under full sun tin
+  was white, copper and bronze a clipped orange and yellow, iron black; now tin is a pale grey, iron a dark grey,
+  copper a red-brown apart from bronze's amber. The stone blocks' doors stop going orange too.
+- **A click on a roof meets the drawn roof** (`CellPicker.AddRoofs`, `RoofBlocks.FormOf`/`TopAt`): a roofed cell
+  stands at the roof's height over its centre instead of a flat 1.3 (a stone town house's ridge is 3.45), the march
+  starts at the highest roof, and the selected house's lifted roof is not picked. In play at VS 30, 51 roofed cells:
+  51 picks on the clicked house (44 before).
+- **Staging**: `tools/unity/StageStores.cs` spawns the stores and a wall and door of each stuff and captures VS 6/12/30.
+
 ## Fourth round, host side (2026-11-24, branch `host/playtest-ui`, core `73ef9a0`)
 
 One commit per item, EditMode in `PlaytestFourTests` (and `EventPlacesTests` for the notice).
