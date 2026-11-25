@@ -44,7 +44,9 @@ namespace SimWorldHost.UI
         public const float CentreHeight = 2.2f;
         public const float CellHeight = 0.07f;
 
-        private readonly Dictionary<string, float> _firstSeen = new Dictionary<string, float>();
+        // Keyed by the event itself, not a string built per poll; pruned once an event is past MaxAgeTicks.
+        private readonly Dictionary<(int tick, string label), float> _firstSeen = new Dictionary<(int tick, string label), float>();
+        private readonly List<(int tick, string label)> _expired = new List<(int tick, string label)>();
         private readonly List<MarkSpot> _spots = new List<MarkSpot>();
         private readonly Dictionary<Color, Batch> _batches = new Dictionary<Color, Batch>();
         private Mesh _mesh;
@@ -88,16 +90,26 @@ namespace SimWorldHost.UI
 
         /// <summary>Re-reads the recent events and rebuilds <see cref="Spots"/>. <paramref name="now"/> is real
         /// seconds; public so a test can step it.</summary>
-        public void Poll(float now)
+        public void Poll(float now) => Poll(now, UiShell.LatestSnapshot ?? GodViewSnapshot.Capture());
+
+        /// <summary><see cref="Poll(float)"/> on <paramref name="god"/>: the shell's own capture, so the
+        /// markers do not take a second one beside it.</summary>
+        public void Poll(float now, GodViewSnapshot god)
         {
             _spots.Clear();
-            GodViewSnapshot god = GodViewSnapshot.Capture();
             if (!god.ContentLoaded || !god.FocusedSettlementTile.HasValue) return;
             int tile = god.FocusedSettlementTile.Value;
 
+            _expired.Clear();
+            foreach (KeyValuePair<(int tick, string label), float> kv in _firstSeen)
+            {
+                if (god.TicksGame - kv.Key.tick > MaxAgeTicks) _expired.Add(kv.Key);
+            }
+            for (int i = 0; i < _expired.Count; i++) _firstSeen.Remove(_expired[i]);
+
             foreach (EventMark mark in GodViewSnapshot.RecentEvents())
             {
-                string key = mark.Tick + "|" + mark.Label;
+                var key = (mark.Tick, mark.Label);
                 if (!_firstSeen.TryGetValue(key, out float seen))
                 {
                     seen = now;

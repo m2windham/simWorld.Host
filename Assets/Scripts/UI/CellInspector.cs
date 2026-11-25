@@ -113,7 +113,11 @@ namespace SimWorldHost.UI
         /// <summary>The cell a ray meets on the open map, against what stands there
         /// (<see cref="CellPicker.TryCellAt"/>): a click on a wall top, a tree or a roof picks that cell, not
         /// the ground behind it. False when the ray never comes down. Bounds are the caller's to check.</summary>
-        public static bool TryCellAt(Ray ray, out Vector2Int cell) => CellPicker.TryCellAt(ray, out cell);
+        public static bool TryCellAt(Ray ray, out Vector2Int cell) => CellPicker.TryCellAt(ray, Camera.main, out cell);
+
+        /// <summary><see cref="TryCellAt(Ray, out Vector2Int)"/> with the caller's cached camera, for a pick
+        /// every frame (build-mode hover), where <c>Camera.main</c> is a scene search.</summary>
+        public static bool TryCellAt(Ray ray, Camera camera, out Vector2Int cell) => CellPicker.TryCellAt(ray, camera, out cell);
 
         /// <summary>The cell a ray meets on the flat y = 0 ground plane, floor of x and z: where a ray lands
         /// with nothing standing in its way.</summary>

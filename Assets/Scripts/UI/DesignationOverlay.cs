@@ -8,7 +8,7 @@ namespace SimWorldHost.UI
     /// <summary>
     /// A flat diamond over every designated cell or thing on the open settlement: warm red for the player's
     /// marks, slate for the settlement's own. Read from <see cref="MapViewSnapshot.DesignationsOf()"/> every
-    /// <see cref="PollEveryFrames"/> frames (a marked animal's position comes with each read), drawn every frame
+    /// <see cref="PollSeconds"/> real seconds (a marked animal's position comes with each read), drawn every frame
     /// with one instanced call per owner.
     ///
     /// <para/><b>Why a component of its own.</b> <c>MapRenderer.cs</c> has one writer; this draws beside it with
@@ -25,7 +25,8 @@ namespace SimWorldHost.UI
         /// <summary>The marker's width in cells.</summary>
         public const float MarkerSize = 0.65f;
 
-        public const int PollEveryFrames = 10;
+        // Real time, like ZoneOverlay: a frame count polled faster the faster the machine drew.
+        public const float PollSeconds = 0.2f;
 
         private static readonly Color PlayerColour = new Color(0.93f, 0.33f, 0.20f);
         private static readonly Color SettlementColour = new Color(0.52f, 0.58f, 0.68f);
@@ -35,7 +36,7 @@ namespace SimWorldHost.UI
         private Mesh _mesh;
         private Material _playerMat;
         private Material _settlementMat;
-        private int _frame;
+        private float _nextPoll;
 
         /// <summary>The markers drawn now, for the player's marks and the settlement's.</summary>
         public int PlayerMarkers => _player.Count;
@@ -69,7 +70,12 @@ namespace SimWorldHost.UI
 
         private void Update()
         {
-            if (_frame++ % PollEveryFrames == 0) Fill(MapViewSnapshot.DesignationsOf(), _player, _settlement);
+            float now = Time.unscaledTime;
+            if (now >= _nextPoll)
+            {
+                _nextPoll = now + PollSeconds;
+                Fill(MapViewSnapshot.DesignationsOf(), _player, _settlement);
+            }
             if (_player.Count == 0 && _settlement.Count == 0) return;
 
             if (_mesh == null) Create();

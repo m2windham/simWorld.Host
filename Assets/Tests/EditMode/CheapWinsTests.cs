@@ -389,6 +389,31 @@ namespace SimWorldHost.Tests
             Assert.AreEqual(hide.r * 0.75f, PawnMarks.TunicTint(PawnMarks.PlayerFaction, new[] { "Apparel_HideArmor" }).x, 1e-5f);
         }
 
+        // ---- 8. per-frame costs
+
+        [Test]
+        public void ThePickersReReadRefillsTheArrayItAlreadyHas()
+        {
+            _world.StartedShell(out _);
+            SimWorld.Map.View.MapViewSnapshot s = SimWorld.Map.View.MapViewSnapshot.Capture();
+            float[] fresh = CellPicker.HeightsOf(s, roofsShown: true);
+            Assert.IsNotNull(fresh);
+            var reuse = new float[fresh.Length];
+            for (int i = 0; i < reuse.Length; i++) reuse[i] = 9f;
+            Assert.AreSame(reuse, CellPicker.HeightsOf(s, true, reuse), "No new array for the same map.");
+            CollectionAssert.AreEqual(fresh, reuse, "And nothing left over from the last read.");
+            Assert.AreNotSame(reuse, CellPicker.HeightsOf(s, true, new float[3]), "A different size is a new array.");
+        }
+
+        [Test]
+        public void TheShellPublishesTheSnapshotItTookForTheEventMarkers()
+        {
+            UiShell shell = _world.StartedShell(out _);
+            shell.Refresh();
+            Assert.IsNotNull(UiShell.LatestSnapshot);
+            Assert.IsTrue(UiShell.LatestSnapshot.ContentLoaded);
+        }
+
         private static void GodCommandsResolve(SimWorld.Letters.ChoiceLetter letter)
         {
             SimWorld.God.View.PendingLetterView pending = SimWorld.God.View.GodViewSnapshot.Capture().PendingLetters.Single(p => p.Label == letter.label);

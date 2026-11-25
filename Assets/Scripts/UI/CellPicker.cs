@@ -19,9 +19,10 @@ namespace SimWorldHost.UI
     /// (walls, rock, a frame) is <see cref="StructureHeight"/>, a tree its grown share of
     /// <see cref="TreeHeight"/>, a built roof <see cref="RoofHeight"/> while roofs are drawn (they lift off
     /// below <see cref="MapRenderer.RoofHideViewSize"/>), everything else the ground. It is an approximation
-    /// of the models' tops, close enough to put a click on the thing under the cursor. Rebuilt at most every
-    /// <see cref="RebuildSeconds"/>, or at once when the map or the roof visibility changes, since a capture
-    /// is a whole-map read.
+    /// of the models' tops, close enough to put a click on the thing under the cursor. Every
+    /// <see cref="RebuildSeconds"/> it asks the core what changed (<see cref="MapViewSnapshot.CaptureChanges"/>,
+    /// cheap in the steady state) and refills the same array from a whole-map read only when a chunk or the
+    /// roofs moved; at once when the map or the roof visibility changes.
     ///
     /// <para/>Every map pick goes through here: selection, the build panel's clicks and hover, and the orders
     /// panel's target (all via <see cref="CellInspector.TryCellAt"/>).
@@ -38,6 +39,7 @@ namespace SimWorldHost.UI
         private static int _sizeX;
         private static int _sizeZ;
         private static long _session = long.MinValue;
+        private static MapViewVersions _versions;
         private static bool _roofs;
         private static float _builtAt = float.NegativeInfinity;
         private static bool _read;
@@ -103,10 +105,15 @@ namespace SimWorldHost.UI
         }
 
         /// <summary>The column heights of <paramref name="s"/>'s map, row-major (z * SizeX + x); null with no map.</summary>
-        public static float[] HeightsOf(MapViewSnapshot s, bool roofsShown)
+        public static float[] HeightsOf(MapViewSnapshot s, bool roofsShown) => HeightsOf(s, roofsShown, null);
+
+        /// <summary><see cref="HeightsOf(MapViewSnapshot, bool)"/> into <paramref name="reuse"/> when it is the
+        /// right length, so a re-read of the same map allocates no new array.</summary>
+        public static float[] HeightsOf(MapViewSnapshot s, bool roofsShown, float[] reuse)
         {
             if (!s.HasMap) return null;
-            var heights = new float[s.SizeX * s.SizeZ];
+            float[] heights = reuse != null && reuse.Length == s.SizeX * s.SizeZ ? reuse : new float[s.SizeX * s.SizeZ];
+            if (heights == reuse) Array.Clear(heights, 0, heights.Length);
             foreach (ThingView t in s.AllThings())
             {
                 float h = HeightOf(t);
@@ -156,6 +163,7 @@ namespace SimWorldHost.UI
         {
             _heights = null;
             _read = false;
+            _versions = null;
             _builtAt = float.NegativeInfinity;
         }
 
@@ -163,28 +171,41 @@ namespace SimWorldHost.UI
         /// The cell under <paramref name="ray"/> on the open map, against its heightfield, read again when it
         /// is stale. With no map open, the flat ground plane.
         /// </summary>
-        public static bool TryCellAt(Ray ray, out Vector2Int cell)
+        public static bool TryCellAt(Ray ray, Camera cam, out Vector2Int cell)
         {
-            Camera cam = Camera.main;
             bool roofsShown = cam == null || cam.orthographicSize >= MapRenderer.RoofHideViewSize;
             float now = Time.unscaledTime;
             // A new game or a load is a new map whatever the clock says.
             object game = SimWorld.Sim.Find.CurrentGame;
-            if (!_read || roofsShown != _roofs || now - _builtAt >= RebuildSeconds || !ReferenceEquals(game, _game))
+            bool reread = !_read || roofsShown != _roofs || !ReferenceEquals(game, _game);
+            if (!reread && now - _builtAt >= RebuildSeconds)
+            {
+                _builtAt = now;
+                MapViewDelta d = MapViewSnapshot.CaptureChanges(_versions);
+                _versions = d.Versions;
+                reread = d.FullResync || !d.HasMap || d.ChangedChunks.Count > 0 || d.Roofs != null;
+            }
+            if (reread)
             {
                 _game = game;
                 MapViewSnapshot s = MapViewSnapshot.Capture();
-                _heights = HeightsOf(s, roofsShown);
+                float[] was = _heights;
+                int wasX = _sizeX;
+                _heights = HeightsOf(s, roofsShown, _heights);
+                _versions = s.Versions;
                 _sizeX = s.HasMap ? s.SizeX : 0;
                 _sizeZ = s.HasMap ? s.SizeZ : 0;
                 _session = s.SessionId;
                 _roofs = roofsShown;
                 _builtAt = now;
                 _read = true;
-                // One delegate per read, not per pick: hover picks every frame.
-                float[] heights = _heights;
-                int sizeX = _sizeX;
-                _heightAt = heights == null ? Flat : (x, z) => heights[z * sizeX + x];
+                // One delegate per new array, not per read or pick: hover picks every frame.
+                if (_heights != was || _sizeX != wasX)
+                {
+                    float[] heights = _heights;
+                    int sizeX = _sizeX;
+                    _heightAt = heights == null ? Flat : (x, z) => heights[z * sizeX + x];
+                }
             }
             return Pick(ray, _sizeX, _sizeZ, _heightAt, out cell);
         }

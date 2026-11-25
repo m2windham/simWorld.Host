@@ -157,11 +157,16 @@ namespace SimWorldHost.UI
         public void Bind(SimHarness harness) => Bind(harness, harness);
 
         /// <summary>Captures once and draws every god-view panel from that one value.</summary>
+        /// <summary>The god snapshot the last <see cref="Refresh"/> took, for a component that reads the same
+        /// few fields on its own clock (<see cref="EventMarkers"/>) instead of taking a capture of its own.</summary>
+        public static GodViewSnapshot LatestSnapshot { get; private set; }
+
         public void Refresh()
         {
             _nextRefresh = Time.unscaledTime + _refreshSeconds;
 
             GodViewSnapshot snapshot = GodViewSnapshot.Capture();
+            LatestSnapshot = snapshot;
             _statusBar.Render(snapshot);
 
             // With no content there are no edicts to explain; the status bar already says why.
@@ -368,7 +373,7 @@ namespace SimWorldHost.UI
             // Before the cell is taken, so a click made just after the map changed is not then cleared as
             // if it had been made on the old one.
             FollowMap(map.SessionId);
-            if (map.HasMap && CellInspector.TryCellAt(ray, out Vector2Int cell)
+            if (map.HasMap && CellInspector.TryCellAt(ray, _camera, out Vector2Int cell)
                 && cell.x >= 0 && cell.y >= 0 && cell.x < map.SizeX && cell.y < map.SizeZ)
             {
                 // A second click on the cell already shown closes it.
@@ -398,13 +403,13 @@ namespace SimWorldHost.UI
                 // An armed order takes the click as its target (OrdersPanel).
                 if (_inspector.Orders.Targeting)
                 {
-                    if (CellInspector.TryCellAt(ray, out Vector2Int target)) _inspector.Orders.ClickTarget(MapViewSnapshot.Capture(), target.x, target.y);
+                    if (CellInspector.TryCellAt(ray, _camera, out Vector2Int target)) _inspector.Orders.ClickTarget(MapViewSnapshot.Capture(), target.x, target.y);
                     return;
                 }
                 SelectAt(ray);
                 return;
             }
-            if (CellInspector.TryCellAt(ray, out Vector2Int cell)) _build.ClickCell(new Vector3Int(cell.x, 0, cell.y));
+            if (CellInspector.TryCellAt(ray, _camera, out Vector2Int cell)) _build.ClickCell(new Vector3Int(cell.x, 0, cell.y));
         }
 
         /// <summary>Escape: leaves build mode if it is on, otherwise clears the selection.</summary>
@@ -498,7 +503,7 @@ namespace SimWorldHost.UI
         private void TrackHover()
         {
             if (_camera == null || !_build.Active) return;
-            if (CellInspector.TryCellAt(_camera.ScreenPointToRay(Input.mousePosition), out Vector2Int cell))
+            if (CellInspector.TryCellAt(_camera.ScreenPointToRay(Input.mousePosition), _camera, out Vector2Int cell))
             {
                 _build.Hover(new Vector3Int(cell.x, 0, cell.y));
             }
