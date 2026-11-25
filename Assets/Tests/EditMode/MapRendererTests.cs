@@ -1224,7 +1224,7 @@ namespace SimWorldHost.Tests
             drawType.GetField("Yaw").SetValue(draw, yaw);
             drawType.GetField("Lying").SetValue(draw, lying);
 
-            Invoke(renderer, "AddPawnModel", draw, pos);
+            Invoke(renderer, "AddPawnModel", draw, pos, 1f);
 
             FieldInfo field = typeof(MapRenderer).GetField("_pawnModelBatches", BindingFlags.Instance | BindingFlags.NonPublic);
             Assert.IsNotNull(field, "MapRenderer._pawnModelBatches is where pawn models are batched; rename it here too.");

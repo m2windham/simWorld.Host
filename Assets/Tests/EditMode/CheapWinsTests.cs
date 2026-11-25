@@ -58,6 +58,8 @@ namespace SimWorldHost.Tests
             scroll.content.anchoredPosition = new Vector2(-90f, 0f);
             work.FollowScroll();
             LayoutRebuilder.ForceRebuildLayoutImmediate(panel);
+            LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)work.transform.Find("ColumnsView/Columns"));
+            LayoutRebuilder.ForceRebuildLayoutImmediate(scroll.content);
             work.FollowScroll();
 
             List<RectTransform> headers = work.transform.Find("ColumnsView/Columns").Cast<RectTransform>()

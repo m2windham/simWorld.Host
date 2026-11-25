@@ -217,8 +217,10 @@ namespace SimWorldHost.Tests
             Assert.AreEqual(new Vector3(100f, 0f, 100f), IsoCamera.ClampPivotToView(new Vector3(100f, 0f, 100f), 200, 200, 30f, aspect),
                 "The middle is free.");
             Assert.AreEqual(new Vector3(-500f, 0f, 0f), IsoCamera.ClampPivotToView(new Vector3(-500f, 0f, 0f), 0, 0, 30f, aspect), "No map, no limit.");
-            Vector3 wide = IsoCamera.ClampPivotToView(new Vector3(3f, 0f, 190f), 200, 200, IsoCamera.FitViewSize(200, 200, aspect), aspect);
-            Assert.AreEqual(new Vector3(100f, 0f, 100f), wide, "Zoomed out to the whole map, the map is centred.");
+            Vector3 wide = IsoCamera.ClampPivotToView(new Vector3(3f, 0f, 190f), 200, 200, 260f, aspect);
+            Assert.AreEqual(new Vector3(100f, 0f, 100f), wide, "A view wider than the map is centred on it.");
+            Vector3 settlers = new Vector3(140f, 0f, 100f);
+            Assert.AreEqual(settlers, IsoCamera.ClampPivotToView(settlers, 200, 200, 60f, aspect), "The Region band can centre 60 cells in.");
         }
 
         [TestCase(200, 200, 16f / 9f)]
@@ -246,8 +248,8 @@ namespace SimWorldHost.Tests
             Quaternion rotation = Quaternion.Euler(IsoCamera.Pitch, IsoCamera.Yaw, 0f);
             Vector3 right = rotation * Vector3.right;
             Vector3 ahead = Vector3.ProjectOnPlane(rotation * Vector3.forward, Vector3.up).normalized;
-            Vector3 side = right * viewSize * aspect;
-            Vector3 up = ahead * viewSize / Mathf.Sin(IsoCamera.Pitch * Mathf.Deg2Rad);
+            Vector3 side = right * IsoCamera.ViewHold * viewSize * aspect;
+            Vector3 up = ahead * IsoCamera.ViewHold * viewSize / Mathf.Sin(IsoCamera.Pitch * Mathf.Deg2Rad);
             foreach (Vector3 p in new[] { pivot + side, pivot - side, pivot + up, pivot - up })
             {
                 Assert.That(p.x, Is.InRange(-1e-3f, sizeX + 1e-3f), $"{p}");

@@ -18,9 +18,9 @@ namespace SimWorldHost
     /// plane. Only when there are no settlers does it fall back to the old whole-map fit.
     ///
     /// <para/><b>The view stays on the map.</b> With a map, the zoom stops where the whole map fits
-    /// (<see cref="FitViewSize"/>), and the pivot is held so the middle of each screen edge stays over the map
-    /// (<see cref="ClampPivotToView"/>): at most a corner wedge past the edge shows, never half a screen of
-    /// nothing. What does show past the edge is a dark earth (<see cref="VoidColour"/>), not the sky.
+    /// (<see cref="FitViewSize"/>), and the pivot is held so the points halfway to each screen edge stay over
+    /// the map (<see cref="ClampPivotToView"/>): at most the outer half of the screen shows past the edge, never
+    /// the whole screen of nothing, while settlers near the edge can still be centred at the Region band. What does show past the edge is a dark earth (<see cref="VoidColour"/>), not the sky.
     /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(Camera))]
@@ -109,8 +109,12 @@ namespace SimWorldHost
             return Mathf.Max(halfY, halfX / Mathf.Max(0.01f, aspect)) * (1f + FitMargin);
         }
 
+        /// <summary>How far toward each screen edge the view is held on the map: 0.5 is halfway. All the way (1)
+        /// stopped the Region band centring on settlers 80 cells from an edge of a 200-cell map.</summary>
+        public const float ViewHold = 0.5f;
+
         /// <summary>
-        /// The pivot held so the ground under the middle of each screen edge stays on the map
+        /// The pivot held so the ground <see cref="ViewHold"/> of the way to each screen edge's middle stays on the map
         /// (<paramref name="sizeX"/> by <paramref name="sizeZ"/>) at <paramref name="viewSize"/> and
         /// <paramref name="aspect"/>. Under the 45 degree yaw those four points sit along the map's diagonals,
         /// so each axis is held by the farther of them; a view wider than the map on an axis centres on it.
@@ -123,8 +127,8 @@ namespace SimWorldHost
             Vector3 right = rotation * Vector3.right;
             Vector3 ahead = Vector3.ProjectOnPlane(rotation * Vector3.forward, Vector3.up).normalized;
             // The screen's half height lies on the ground stretched by the pitch: ViewSize / sin(pitch).
-            Vector3 side = right * (viewSize * aspect);
-            Vector3 up = ahead * (viewSize / Mathf.Sin(Pitch * Mathf.Deg2Rad));
+            Vector3 side = right * (ViewHold * viewSize * aspect);
+            Vector3 up = ahead * (ViewHold * viewSize / Mathf.Sin(Pitch * Mathf.Deg2Rad));
             float reachX = Mathf.Max(Mathf.Abs(side.x), Mathf.Abs(up.x));
             float reachZ = Mathf.Max(Mathf.Abs(side.z), Mathf.Abs(up.z));
             pivot.x = HoldAxis(pivot.x, reachX, sizeX);
