@@ -108,8 +108,11 @@ two registers"; this is the summary the host must render to:
   higher value contrast against the ground. Built things are the only things with
   sharp corners and dark lines, so the eye finds the settlement instantly at
   ViewSize 60.
-- **Mood**: fixed soft daylight, the hour-14 baseline `TimeOfDay.cs` already
-  provides; strong ambient fill, gentle shadows, SSAO doing the grounding.
+- **Mood**: soft daylight at the hour-14 baseline `TimeOfDay.cs` provides;
+  strong ambient fill, gentle shadows, SSAO doing the grounding. **Day and night
+  (decided 2026-11-24, Doug):** the light follows the game's hour, on by default,
+  with moonlit nights that stay readable; the player can turn it off in the game
+  menu (`HostOptions.DayNight`, per user), which holds the hour-14 look.
 - **No painterly texture detail.** Colour is a flat swatch per face from the
   palette atlas. Identity comes from silhouette, the two-register contrast and the
   palette, never from surface rendering.

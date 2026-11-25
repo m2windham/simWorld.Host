@@ -22,6 +22,24 @@ namespace SimWorldHost.UI
             }
         }
 
+        public const string DayNightKey = "simworld.dayNight";
+
+        private static bool? _dayNight;
+
+        /// <summary>Light follows the game's hour: dawn, day, dusk and a moonlit night (decided 2026-11-24).
+        /// On unless the player turned it off; off is the fixed hour-14 daylight. Read every frame by
+        /// <see cref="SimWorldHost.TimeOfDay"/>, so it is cached rather than asked of PlayerPrefs each time.</summary>
+        public static bool DayNight
+        {
+            get => _dayNight ??= PlayerPrefs.GetInt(DayNightKey, 1) != 0;
+            set
+            {
+                _dayNight = value;
+                PlayerPrefs.SetInt(DayNightKey, value ? 1 : 0);
+                PlayerPrefs.Save();
+            }
+        }
+
         /// <summary>What a two-state option's button says: "Pause on decisions: on".</summary>
         public static string ToggleText(string name, bool on) => name + ": " + (on ? "on" : "off");
     }

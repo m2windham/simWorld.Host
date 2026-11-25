@@ -414,6 +414,98 @@ namespace SimWorldHost.Tests
             Assert.IsTrue(UiShell.LatestSnapshot.ContentLoaded);
         }
 
+        // ---- 9. day and night
+
+        [Test]
+        public void AtHourFourteenTheLightIsExactlyTheBaseline()
+        {
+            TimeOfDay.DayLight l = TimeOfDay.LightAt(14f, 35f, 25f);
+            Assert.AreEqual(35f, l.Pitch);
+            Assert.AreEqual(25f, l.Yaw);
+            Assert.AreEqual(1f, l.Intensity);
+            Assert.AreEqual(Color.white, l.SunTint);
+            Assert.AreEqual(Color.white, l.Ambient);
+            Assert.IsTrue(l.Shadows);
+        }
+
+        [TestCase(0f)]
+        [TestCase(2f)]
+        [TestCase(4.5f)]
+        [TestCase(22f)]
+        public void NightIsMoonlitAndReadableNotBlack(float hour)
+        {
+            TimeOfDay.DayLight l = TimeOfDay.LightAt(hour, 35f, 25f);
+            Assert.That(l.Intensity, Is.InRange(0.2f, 0.5f), "A soft moon.");
+            Assert.Greater(l.SunTint.b, l.SunTint.r, "Cool.");
+            Assert.Greater(l.Ambient.grayscale, 0.4f, "The fill keeps the shaded side readable.");
+            Assert.IsFalse(l.Shadows, "No moon shadows.");
+        }
+
+        [Test]
+        public void TheLightRisesToMiddayAndFallsToEvening()
+        {
+            Assert.Less(TimeOfDay.LightAt(6.5f, 35f, 25f).Intensity, TimeOfDay.LightAt(9f, 35f, 25f).Intensity);
+            Assert.Less(TimeOfDay.LightAt(9f, 35f, 25f).Intensity, TimeOfDay.LightAt(13f, 35f, 25f).Intensity);
+            Assert.Less(TimeOfDay.LightAt(18.5f, 35f, 25f).Intensity, TimeOfDay.LightAt(16f, 35f, 25f).Intensity);
+            Color dawn = TimeOfDay.LightAt(6.5f, 35f, 25f).SunTint;
+            Assert.Less(dawn.b, dawn.r, "Dawn is warm.");
+            Assert.Greater(TimeOfDay.LightAt(12f, 35f, 25f).Pitch, TimeOfDay.LightAt(7f, 35f, 25f).Pitch, "Higher at noon.");
+        }
+
+        [Test]
+        public void TheLightNeverJumpsInStrengthOrFill()
+        {
+            TimeOfDay.DayLight was = TimeOfDay.LightAt(0f, 35f, 25f);
+            for (float h = 0.02f; h <= 24f; h += 0.02f)
+            {
+                TimeOfDay.DayLight l = TimeOfDay.LightAt(h, 35f, 25f);
+                Assert.Less(Mathf.Abs(l.Intensity - was.Intensity), 0.02f, $"{h}");
+                Assert.Less(Mathf.Abs(l.Ambient.grayscale - was.Ambient.grayscale), 0.02f, $"{h}");
+                was = l;
+            }
+        }
+
+        [Test]
+        public void WithDayAndNightOffOrNoGameTheHourIsFourteen()
+        {
+            Assert.AreEqual(14f, TimeOfDay.TargetHour(false, null));
+            Assert.AreEqual(14f, TimeOfDay.TargetHour(true, null));
+            _world.StartedShell(out _);
+            SimWorld.God.View.GodViewSnapshot g = SimWorld.God.View.GodViewSnapshot.Capture();
+            Assert.AreEqual(g.HourOfDay, TimeOfDay.TargetHour(true, g), 1e-4f, "On, the game's own hour.");
+            Assert.AreEqual(14f, TimeOfDay.TargetHour(false, g), "Off, the baseline whatever the hour.");
+        }
+
+        [Test]
+        public void TheLightEasesTheShortWayRoundAndJumpsOnABigChange()
+        {
+            Assert.AreEqual(10f, TimeOfDay.Ease(14f, 10f, 0.016f), "Four hours away: a jump.");
+            float h = TimeOfDay.Ease(23.5f, 0.5f, 0.05f);
+            Assert.That(h, Is.GreaterThan(23.5f).Or.LessThan(0.5f), "Through midnight, not back across the day.");
+            Assert.AreEqual(14f, TimeOfDay.Ease(14f, 14f, 0.016f));
+        }
+
+        [Test]
+        public void TheMenuTurnsDayAndNightOffAndOnAndRemembersIt()
+        {
+            bool before = HostOptions.DayNight;
+            try
+            {
+                HostOptions.DayNight = true;
+                UiShell shell = _world.StartedShell(out _);
+                GameMenu menu = shell.Menu;
+                Assert.AreEqual(HostOptions.ToggleText(GameMenu.DayNightName, true), menu.ShownDayNight);
+                menu.ToggleDayNight();
+                Assert.IsFalse(HostOptions.DayNight);
+                Assert.AreEqual(0, PlayerPrefs.GetInt(HostOptions.DayNightKey, 1), "Kept per user.");
+                Assert.AreEqual(HostOptions.ToggleText(GameMenu.DayNightName, false), menu.ShownDayNight);
+            }
+            finally
+            {
+                HostOptions.DayNight = before;
+            }
+        }
+
         private static void GodCommandsResolve(SimWorld.Letters.ChoiceLetter letter)
         {
             SimWorld.God.View.PendingLetterView pending = SimWorld.God.View.GodViewSnapshot.Capture().PendingLetters.Single(p => p.Label == letter.label);

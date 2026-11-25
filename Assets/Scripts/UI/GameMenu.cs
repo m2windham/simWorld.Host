@@ -185,6 +185,8 @@ namespace SimWorldHost.UI
             _pauseOnDecisions = AddButton(options, "", 200f, UiStyle.Daub, UiStyle.TimberDark, Lever.SetPauseOnDecisions,
                 TogglePauseOnDecisions, RowHeight);
             _pauseOnDecisions.GetComponentInChildren<Text>(true).fontSize = UiStyle.SmallSize;
+            _dayNight = AddButton(options, "", 160f, UiStyle.Daub, UiStyle.TimberDark, Lever.SetDayNight, ToggleDayNight, RowHeight);
+            _dayNight.GetComponentInChildren<Text>(true).fontSize = UiStyle.SmallSize;
             ShowOptions();
 
             // The report: one line, always there, so the menu keeps its height whatever it says.
@@ -296,8 +298,19 @@ namespace SimWorldHost.UI
         // ---- options ----
 
         private Button _pauseOnDecisions;
+        private Button _dayNight;
 
         public const string PauseOnDecisionsName = "Pause on decisions";
+        public const string DayNightName = "Day and night";
+
+        public string ShownDayNight => _dayNight != null ? _dayNight.GetComponentInChildren<Text>(true).text : null;
+
+        /// <summary>Flips <see cref="HostOptions.DayNight"/>, as its button does.</summary>
+        public void ToggleDayNight()
+        {
+            HostOptions.DayNight = !HostOptions.DayNight;
+            ShowOptions();
+        }
 
         public string ShownPauseOnDecisions => _pauseOnDecisions != null ? _pauseOnDecisions.GetComponentInChildren<Text>(true).text : null;
 
@@ -311,6 +324,7 @@ namespace SimWorldHost.UI
         private void ShowOptions()
         {
             _pauseOnDecisions.GetComponentInChildren<Text>(true).text = HostOptions.ToggleText(PauseOnDecisionsName, HostOptions.PauseOnDecisions);
+            _dayNight.GetComponentInChildren<Text>(true).text = HostOptions.ToggleText(DayNightName, HostOptions.DayNight);
         }
 
         // ---- slots ----

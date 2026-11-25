@@ -1,11 +1,19 @@
+using SimWorld.God.View;
+using SimWorldHost.UI;
 using UnityEngine;
 
 namespace SimWorldHost
 {
     /// <summary>
     /// Controls directional sun lighting and ambient environment for the settlement view.
-    /// Provides the canonical Timberborn-style golden afternoon baseline (pitch 35°, yaw 45°, #FFF1D6,
-    /// 1.25 lux, trilight ambient) and provides hooks for diurnal time-of-day progression.
+    /// Provides the canonical golden afternoon baseline (pitch 35°, yaw 25°, #FFF1D6, 1.25 lux, trilight
+    /// ambient) at hour 14.
+    ///
+    /// <para/><b>Day and night (decided 2026-11-24).</b> In play the light follows the game's own hour
+    /// (<see cref="GodViewSnapshot.HourOfDay"/>, from the shell's last capture), eased so a fast game does not
+    /// strobe: <see cref="LightAt"/> maps the hour to the sun's direction, colour and strength and the ambient
+    /// fill. Nights are moonlit, cool and dim but readable, never black. The player can turn it off
+    /// (<see cref="HostOptions.DayNight"/>, game menu), which holds the hour-14 look.
     /// </summary>
     [DisallowMultipleComponent]
     [ExecuteAlways]
@@ -95,11 +103,113 @@ namespace SimWorldHost
 
         private void Update()
         {
-            if (_enableCycle && Application.isPlaying && _dayLengthSeconds > 0f)
+            if (!Application.isPlaying) return;
+            if (_enableCycle && _dayLengthSeconds > 0f)
             {
                 _hour = Mathf.Repeat(_hour + (Time.deltaTime / _dayLengthSeconds) * 24f, 24f);
                 Apply();
+                return;
             }
+            float next = Ease(_hour, TargetHour(HostOptions.DayNight, UiShell.LatestSnapshot), Time.unscaledDeltaTime);
+            if (next == _hour) return;
+            _hour = next;
+            Apply();
+        }
+
+        /// <summary>The hour the light shows: the game's, with day and night on and a game running; else 14.</summary>
+        public static float TargetHour(bool dayNight, GodViewSnapshot snapshot) =>
+            dayNight && snapshot != null && snapshot.ContentLoaded ? Mathf.Repeat(snapshot.HourOfDay, 24f) : BaselineHour;
+
+        public const float BaselineHour = 14f;
+
+        /// <summary>Hours of difference past which the light jumps rather than eases (a load, the option flipped
+        /// the long way round).</summary>
+        public const float SnapHours = 3f;
+
+        /// <summary><paramref name="hour"/> moved toward <paramref name="target"/> the short way round the clock,
+        /// most of the way in a quarter second; within <see cref="SnapHours"/> or not at all beyond.</summary>
+        public static float Ease(float hour, float target, float deltaSeconds)
+        {
+            float delta = Mathf.DeltaAngle(hour * 15f, target * 15f) / 15f;
+            if (Mathf.Abs(delta) < 0.001f || Mathf.Abs(delta) > SnapHours) return target;
+            return Mathf.Repeat(hour + delta * Mathf.Clamp01(deltaSeconds * 8f), 24f);
+        }
+
+        /// <summary>The light at one hour, as multipliers on the baseline the inspector holds.</summary>
+        public readonly struct DayLight
+        {
+            public DayLight(float pitch, float yaw, Color sunTint, float intensity, bool shadows, Color ambient)
+            {
+                Pitch = pitch;
+                Yaw = yaw;
+                SunTint = sunTint;
+                Intensity = intensity;
+                Shadows = shadows;
+                Ambient = ambient;
+            }
+
+            public float Pitch { get; }
+            public float Yaw { get; }
+            /// <summary>Multiplies the baseline sun colour: white at hour 14.</summary>
+            public Color SunTint { get; }
+            /// <summary>Multiplies the baseline intensity: 1 at hour 14.</summary>
+            public float Intensity { get; }
+            public bool Shadows { get; }
+            /// <summary>Multiplies the three ambient colours: white at hour 14.</summary>
+            public Color Ambient { get; }
+        }
+
+        private static readonly Color Moon = new Color(0.62f, 0.74f, 1f);
+        private static readonly Color Dawn = new Color(1f, 0.78f, 0.6f);
+        private static readonly Color Gold = new Color(1f, 0.9f, 0.76f);
+        private static readonly Color Dusk = new Color(1f, 0.68f, 0.52f);
+        private static readonly Color NightFill = new Color(0.42f, 0.5f, 0.66f);
+        private static readonly Color DawnFill = new Color(0.72f, 0.7f, 0.72f);
+        private static readonly Color DuskFill = new Color(0.7f, 0.64f, 0.66f);
+
+        // The day in keys, linear between them and round the clock. The light swaps from sun to moon at the
+        // two dips (05:45 and 20:00), where it is dimmest, so the jump in direction barely shows.
+        private static readonly (float hour, float intensity, Color tint, Color fill)[] Keys =
+        {
+            (0f, 0.32f, Moon, NightFill),
+            (5f, 0.32f, Moon, NightFill),
+            (5.75f, 0.12f, Dawn, DawnFill),
+            (7f, 0.65f, Dawn, new Color(0.85f, 0.83f, 0.84f)),
+            (9f, 0.95f, Color.white, new Color(0.96f, 0.96f, 0.96f)),
+            (14f, 1f, Color.white, Color.white),
+            (17f, 0.85f, Gold, new Color(0.93f, 0.91f, 0.9f)),
+            (19f, 0.45f, Dusk, DuskFill),
+            (20f, 0.12f, Dusk, DuskFill),
+            (21f, 0.32f, Moon, NightFill),
+            (24f, 0.32f, Moon, NightFill),
+        };
+
+        public const float MoonRise = 20f;
+        public const float MoonSet = 5.75f;
+
+        /// <summary>
+        /// The light at <paramref name="hour"/> about the baseline direction (<paramref name="basePitch"/>,
+        /// <paramref name="baseYaw"/>). By day the sun swings 15 degrees an hour and is highest at noon, exactly
+        /// the baseline at hour 14; by night a fixed, high, cool moon, without shadows.
+        /// </summary>
+        public static DayLight LightAt(float hour, float basePitch, float baseYaw)
+        {
+            hour = Mathf.Repeat(hour, 24f);
+            int k = 0;
+            while (k < Keys.Length - 2 && hour >= Keys[k + 1].hour) k++;
+            var a = Keys[k];
+            var b = Keys[k + 1];
+            float t = (hour - a.hour) / (b.hour - a.hour);
+            float intensity = Mathf.Lerp(a.intensity, b.intensity, t);
+            Color tint = Color.Lerp(a.tint, b.tint, t);
+            Color fill = Color.Lerp(a.fill, b.fill, t);
+
+            bool moon = hour >= MoonRise || hour < MoonSet;
+            if (moon) return new DayLight(55f, baseYaw - 110f, tint, intensity, false, fill);
+
+            float arc = Mathf.Sin((hour - 6f) / 12f * Mathf.PI) - Mathf.Sin((BaselineHour - 6f) / 12f * Mathf.PI);
+            float pitch = Mathf.Max(12f, basePitch + 25f * arc);
+            return new DayLight(pitch, baseYaw + (hour - BaselineHour) * 15f, tint, intensity, intensity >= 0.3f, fill);
         }
 
         private void OnValidate()
@@ -128,40 +238,19 @@ namespace SimWorldHost
         {
             if (_sun == null) return;
 
-            if (!_enableCycle && Mathf.Approximately(_hour, 14f))
-            {
-                // Exact canonical baseline
-                _sun.transform.rotation = Quaternion.Euler(_basePitch, _baseYaw, 0f);
-                _sun.color = _sunColor;
-                _sun.intensity = _baseIntensity;
-                _sun.shadows = LightShadows.Soft;
-                _sun.shadowStrength = _shadowStrength;
-            }
-            else
-            {
-                // Diurnal arc progression
-                // Canonical hour 14 aligns with pitch 35°, yaw 45°
-                float hourDelta = _hour - 14f;
-                float pitch = Mathf.Clamp(_basePitch + Mathf.Sin((_hour - 6f) / 12f * Mathf.PI) * 25f - 20f, -90f, 90f);
-                float yaw = _baseYaw + hourDelta * 15f;
-
-                _sun.transform.rotation = Quaternion.Euler(pitch, yaw, 0f);
-
-                // Day / night intensity modulation
-                float sunHeight = Mathf.Sin((_hour - 6f) / 12f * Mathf.PI);
-                float intensityFactor = Mathf.Clamp01(sunHeight * 1.3f);
-                _sun.intensity = _baseIntensity * intensityFactor;
-                _sun.color = _sunColor;
-                _sun.shadows = intensityFactor > 0.05f ? LightShadows.Soft : LightShadows.None;
-                _sun.shadowStrength = _shadowStrength;
-            }
+            DayLight light = LightAt(_hour, _basePitch, _baseYaw);
+            _sun.transform.rotation = Quaternion.Euler(light.Pitch, light.Yaw, 0f);
+            _sun.color = _sunColor * light.SunTint;
+            _sun.intensity = _baseIntensity * light.Intensity;
+            _sun.shadows = light.Shadows ? LightShadows.Soft : LightShadows.None;
+            _sun.shadowStrength = _shadowStrength;
 
             if (_manageAmbient)
             {
                 RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-                RenderSettings.ambientSkyColor = _skyColor;
-                RenderSettings.ambientEquatorColor = _equatorColor;
-                RenderSettings.ambientGroundColor = _groundColor;
+                RenderSettings.ambientSkyColor = _skyColor * light.Ambient;
+                RenderSettings.ambientEquatorColor = _equatorColor * light.Ambient;
+                RenderSettings.ambientGroundColor = _groundColor * light.Ambient;
                 RenderSettings.ambientIntensity = 1.0f;
             }
         }

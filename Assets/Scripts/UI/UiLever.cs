@@ -212,6 +212,9 @@ namespace SimWorldHost.UI
         /// <summary><see cref="HostOptions.PauseOnDecisions"/>: a host option, not simulation state.</summary>
         SetPauseOnDecisions,
 
+        /// <summary><see cref="HostOptions.DayNight"/>: how the host lights the hour, not simulation state.</summary>
+        SetDayNight,
+
         /// <summary><see cref="GameMenu.ChooseAutosave"/>: which autosave Load uses, host only.</summary>
         ChooseAutosave,
     }
@@ -317,6 +320,7 @@ namespace SimWorldHost.UI
                 case Lever.ChooseNewGameDifficulty: return (typeof(GodCommands), nameof(GodCommands.SetDifficulty));
                 case Lever.ShowDecision: return (typeof(UiShell), nameof(UiShell.ShowNextDecision));
                 case Lever.SetPauseOnDecisions: return (typeof(HostOptions), nameof(HostOptions.PauseOnDecisions));
+                case Lever.SetDayNight: return (typeof(HostOptions), nameof(HostOptions.DayNight));
                 case Lever.ChooseAutosave: return (typeof(GameMenu), nameof(GameMenu.ChooseAutosave));
                 default: throw new ArgumentOutOfRangeException(nameof(lever), lever, "No seam call for this lever.");
             }
