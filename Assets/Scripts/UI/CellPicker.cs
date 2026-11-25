@@ -173,7 +173,7 @@ namespace SimWorldHost.UI
         /// </summary>
         public static bool TryCellAt(Ray ray, Camera cam, out Vector2Int cell)
         {
-            bool roofsShown = cam == null || cam.orthographicSize >= MapRenderer.RoofHideViewSize;
+            bool roofsShown = cam == null || MapRenderer.RoofsDrawnAt(cam.orthographicSize);
             float now = Time.unscaledTime;
             // A new game or a load is a new map whatever the clock says.
             object game = SimWorld.Sim.Find.CurrentGame;

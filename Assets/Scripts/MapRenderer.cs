@@ -129,8 +129,21 @@ namespace SimWorldHost
         public const float FarLodViewSize = 20f;
 
         /// <summary>ViewSize below which built roofs are not drawn: zoomed in this far the player is looking at a
-        /// household, not at the village, and the flat roof overlay still marks which floor is covered.</summary>
-        public const float RoofHideViewSize = 9f;
+        /// household, not at the village, and the flat roof overlay still marks which floor is covered. Above the
+        /// play zoom (12) since playtest 3: at 12 a roof hid everyone indoors, worst at night.</summary>
+        public const float RoofHideViewSize = 13f;
+
+        /// <summary>The player's roof toggle (the R key when nothing is being placed): every built roof lifted off
+        /// at every zoom. The house under the selection is lifted whatever this says (<see cref="RoofCutAt"/>).</summary>
+        public static bool RoofsHidden { get; set; }
+
+        /// <summary>Whether built roofs are drawn at <paramref name="viewSize"/>: not toggled off and not zoomed in
+        /// past <see cref="RoofHideViewSize"/>. The cell picker asks the same, so a click lands where it is seen.</summary>
+        public static bool RoofsDrawnAt(float viewSize) => !RoofsHidden && viewSize >= RoofHideViewSize;
+
+        /// <summary>Probe only (FrameCostProbe -framecost-wiring): every house plot in this roof style, to see each
+        /// style in place without researching each rung. Null in play.</summary>
+        public static int? ProbeRoofStyle { get; set; }
 
         /// <summary>The built roofs as <see cref="RoofBlocks"/> read them, for the inspector and the probes.</summary>
         public IReadOnlyList<RoofBlocks.Block> RoofBlockList => _roofBlocks;
@@ -154,8 +167,6 @@ namespace SimWorldHost
         [Header("Layers")]
         [SerializeField] private bool _drawTerrain = true;
         [SerializeField] private bool _drawRoofs = true;
-        [Tooltip("Below this ViewSize built roofs are lifted off, so a player zoomed in on a house sees its beds and people.")]
-        [SerializeField] private float _roofHideViewSize = RoofHideViewSize;
         [SerializeField] private bool _drawThings = true;
         [SerializeField] private bool _drawPawns = true;
 
@@ -184,6 +195,11 @@ namespace SimWorldHost
         private float _nextOccTime;
         private Material _roofMat;
         private Mesh _roofMesh;                                         // built roofs in 3D, RoofBlocks
+        private RoofLayer _roofLayer;                                   // the last roof layer, for a rebuild without a new one
+        private bool[] _roofNatural;
+        private bool[] _roofEarthen;
+        private int _roofCut = -1;                                      // the block lifted off over the selection
+        private readonly List<RoofBlocks.Block> _roofShown = new List<RoofBlocks.Block>();
         private readonly List<Material> _roofBlockMats = new List<Material>(); // per roof palette entry
         private readonly List<RoofBlocks.Block> _roofBlocks = new List<RoofBlocks.Block>();
         private readonly List<RoofBlocks.Plot> _plots = new List<RoofBlocks.Plot>(); // dwelling plots, for the berms
@@ -497,6 +513,8 @@ namespace SimWorldHost
             if (_roofTex != null) { Destroy(_roofTex); _roofTex = null; }
             if (_roofMesh != null) { Destroy(_roofMesh); _roofMesh = null; }
             _roofBlocks.Clear();
+            _roofLayer = null;
+            _roofCut = -1;
             _plots.Clear();
             if (_waterTex != null) { Destroy(_waterTex); _waterTex = null; }
             _hasWater = false;
@@ -870,7 +888,49 @@ namespace SimWorldHost
             }
             _roofMat.mainTexture = _roofTex;
 
+            _roofLayer = layer;
             RebuildRoofBlocks(layer);
+        }
+
+        /// <summary>Rebuilds the roof blocks from the last roof layer, with the plots as they are now. For the probe,
+        /// which changes <see cref="ProbeRoofStyle"/> between captures; play rebuilds on the roof version.</summary>
+        public void RebuildRoofsNow()
+        {
+            if (_roofLayer == null) return;
+            // The plots carry the style they were read with; the probe's forced style replaces it now, not at the
+            // next delta, so a capture shows the style it names.
+            if (ProbeRoofStyle.HasValue)
+            {
+                for (int i = 0; i < _plots.Count; i++)
+                {
+                    RoofBlocks.Plot p = _plots[i];
+                    _plots[i] = new RoofBlocks.Plot(p.MinX, p.MinZ, p.Width, p.Depth, p.FrontNorth, ProbeRoofStyle.Value);
+                }
+            }
+            RebuildRoofBlocks(_roofLayer);
+        }
+
+        /// <summary>
+        /// The roof block over <paramref name="cell"/> (the selected cell), whose roof is lifted so the house under
+        /// it shows its people and beds at any zoom; -1 for none. Public and static for a test.
+        /// </summary>
+        public static int RoofCutAt(IReadOnlyList<RoofBlocks.Block> blocks, Vector2Int? cell, int sizeX)
+        {
+            if (!cell.HasValue) return -1;
+            for (int i = 0; i < blocks.Count; i++)
+            {
+                if (blocks[i].Contains(cell.Value.x, cell.Value.y, sizeX)) return i;
+            }
+            return -1;
+        }
+
+        /// <summary>Lifts the roof of block <paramref name="cut"/> (-1: none) by building the mesh without it. Only
+        /// when the cut block changes, so a frame with the same selection builds nothing.</summary>
+        private void CutRoof(int cut)
+        {
+            if (cut == _roofCut || _roofLayer == null) return;
+            _roofCut = cut;
+            BuildRoofMesh();
         }
 
         /// <summary>Which swatch a built roof is drawn in, by its defName. An earthen roof
@@ -917,7 +977,7 @@ namespace SimWorldHost
             {
                 DwellingView d = dwellings[i];
                 _plots.Add(new RoofBlocks.Plot(d.OccupiedMin.x, d.OccupiedMin.z, d.OccupiedSize.x, d.OccupiedSize.z,
-                    frontNorth: d.Rotation == Rot4.South, style: RoofBlocks.StyleFor(d.DefName)));
+                    frontNorth: d.Rotation == Rot4.South, style: ProbeRoofStyle ?? RoofBlocks.StyleFor(d.DefName)));
             }
         }
 
@@ -934,8 +994,10 @@ namespace SimWorldHost
             }
             _roofBlocks.Clear();
             _roofBlocks.AddRange(RoofBlocks.Find(layer.SizeX, layer.SizeZ, layer.Cells, natural));
-            if (_roofMesh != null) { Destroy(_roofMesh); _roofMesh = null; }
-            _roofMesh = RoofBlocks.BuildMesh(_roofBlocks, layer.SizeX, natural.Length, earthen, _plots);
+            _roofNatural = natural;
+            _roofEarthen = earthen;
+            _roofCut = -1;
+            BuildRoofMesh();
 
             // One material per roof def, then one per house style (RoofBlocks.SubmeshFor), so the house roofs of
             // every rung on screen cost at most one draw each.
@@ -959,6 +1021,17 @@ namespace SimWorldHost
                     ? RoofColour(layer.Palette[i].DefName, earthen[i])
                     : RoofStyleColour(i - natural.Length + 1, constructed));
             }
+        }
+
+        private void BuildRoofMesh()
+        {
+            if (_roofMesh != null) { Destroy(_roofMesh); _roofMesh = null; }
+            _roofShown.Clear();
+            for (int i = 0; i < _roofBlocks.Count; i++)
+            {
+                if (i != _roofCut) _roofShown.Add(_roofBlocks[i]);
+            }
+            _roofMesh = RoofBlocks.BuildMesh(_roofShown, _roofLayer.SizeX, _roofNatural.Length, _roofEarthen, _plots);
         }
 
         private static void EnsureTexture(ref Texture2D tex, string name, int w, int h)
@@ -1901,7 +1974,14 @@ namespace SimWorldHost
                     Matrix4x4.TRS(new Vector3(0f, RoofOverlayHeight, 0f), Quaternion.identity, new Vector3(_sizeX, 1f, _sizeZ)));
             }
 
-            if (_drawRoofs && _roofMesh != null && viewSize >= _roofHideViewSize)
+            bool roofs = _drawRoofs && RoofsDrawnAt(viewSize);
+            // The selected house's own roof comes off, so its people and beds show at any zoom; its neighbours keep theirs.
+            if (roofs && _roofLayer != null)
+            {
+                Vector3Int? sel = SimWorldHost.UI.UiSelection.SelectedCell;
+                CutRoof(RoofCutAt(_roofBlocks, sel.HasValue ? new Vector2Int(sel.Value.x, sel.Value.z) : (Vector2Int?)null, _roofLayer.SizeX));
+            }
+            if (roofs && _roofMesh != null)
             {
                 for (int i = 0; i < _roofMesh.subMeshCount && i < _roofBlockMats.Count; i++)
                 {
@@ -2422,7 +2502,7 @@ namespace SimWorldHost
                 case "BlocksSandstone": return "sandstone";
                 case "Steel": return "ore_steel";
                 case "Iron": return "iron";
-                case "Bronze": return "copper";
+                case "Bronze": return "thatch";   // yellow-brown, apart from copper's red-orange (windowed pass 2026-11-25)
                 case "Copper": return "copper";
                 case "Tin": return "ore_silver";
                 default: return null;
@@ -2450,9 +2530,9 @@ namespace SimWorldHost
         public const string FireDefName = "Fire";
 
         /// <summary>How tall a flame stands at full height, in cells. The seam carries no fire size yet.</summary>
-        public const float FlameHeight = 0.9f;
+        public const float FlameHeight = 1.15f;
 
-        private static readonly Color FlameOuterColour = new Color(1f, 0.42f, 0.08f, 0.85f);
+        private static readonly Color FlameOuterColour = new Color(0.95f, 0.32f, 0.05f, 0.9f);
         private static readonly Color FlameInnerColour = new Color(1f, 0.85f, 0.35f, 0.9f);
 
         /// <summary>
@@ -2500,7 +2580,7 @@ namespace SimWorldHost
         }
 
         /// <summary>
-        /// The flames on screen: an outer and an inner tongue per fire, additive and unlit so they glow by day
+        /// The flames on screen: an outer blended and an inner additive tongue per fire, unlit so they show by day
         /// and by night, turned to the camera and flickering (<see cref="FlameFlicker"/>). Two instanced draws
         /// for any number of fires; the matrices are written into a held array, so nothing allocates.
         /// </summary>
@@ -2509,8 +2589,10 @@ namespace SimWorldHost
             if (_fires.Count == 0 || _flameMesh == null) return;
             if (_flameOuterMat == null)
             {
-                _flameOuterMat = BuildFlameMaterial(FlameOuterColour);
-                _flameInnerMat = BuildFlameMaterial(FlameInnerColour);
+                // The outer tongue is blended, not added: added over sunlit ground it washed out to a pale
+                // yellow that did not read as fire (windowed pass 2026-11-25). The core still glows.
+                _flameOuterMat = BuildFlameMaterial(FlameOuterColour, additive: false);
+                _flameInnerMat = BuildFlameMaterial(FlameInnerColour, additive: true);
             }
             Quaternion face = cam != null ? Quaternion.Euler(0f, cam.transform.eulerAngles.y, 0f) : Quaternion.identity;
             float time = Time.time;
@@ -2536,16 +2618,16 @@ namespace SimWorldHost
             }
         }
 
-        /// <summary>A flame's material: unlit, instanced and additive, so it brightens what is behind it.</summary>
-        private static Material BuildFlameMaterial(Color color)
+        /// <summary>A flame's material: unlit and instanced; additive brightens what is behind it, blended covers it.</summary>
+        private static Material BuildFlameMaterial(Color color, bool additive)
         {
             var mat = new Material(RequireShader("Universal Render Pipeline/Unlit")) { name = "SimWorld/FlameMat", enableInstancing = true };
             if (mat.HasProperty("_Surface"))
             {
-                mat.SetFloat("_Surface", 1.0f); // Transparent
-                mat.SetFloat("_Blend", 2.0f);   // Additive
+                mat.SetFloat("_Surface", 1.0f);                // Transparent
+                mat.SetFloat("_Blend", additive ? 2.0f : 0.0f); // Additive or Alpha
                 mat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
-                mat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.One);
+                mat.SetFloat("_DstBlend", (float)(additive ? UnityEngine.Rendering.BlendMode.One : UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha));
                 mat.SetFloat("_ZWrite", 0.0f);
                 mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
                 mat.SetOverrideTag("RenderType", "Transparent");
