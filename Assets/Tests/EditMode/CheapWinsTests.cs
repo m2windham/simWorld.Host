@@ -203,6 +203,45 @@ namespace SimWorldHost.Tests
             }
         }
 
+        // ---- 3. research pick on finish ----
+
+        [Test]
+        public void TheResearchNoticeOffersWhatCanStartNowGatesFirst()
+        {
+            UiShell shell = _world.StartedShell(out int _);
+            shell.Refresh();
+            SimWorld.God.View.GodViewSnapshot god = SimWorld.God.View.GodViewSnapshot.Capture();
+            SimWorld.God.View.ResearchProjectOption done = god.Research.Projects.First(p => !p.IsFinished && p.CanStartNow);
+            SimWorld.Research.ResearchFinishedLetter.Send(SimWorld.Defs.DefDatabase<SimWorld.Research.ResearchProjectDef>.GetNamed(done.DefName), null);
+            shell.Refresh();
+            Assert.IsNotNull(shell.Notice.ShownNotice);
+
+            god = SimWorld.God.View.GodViewSnapshot.Capture();
+            List<ResearchPick> picks = ResearchNotice.Picks(god.Research.Projects, god.Era.MissingGates, ResearchNotice.MaxPicks);
+            Assert.That(picks.Count, Is.InRange(1, ResearchNotice.MaxPicks));
+            CollectionAssert.AreEqual(picks.Select(ResearchNotice.PickText), shell.Notice.ShownPicks);
+            foreach (ResearchPick pick in picks)
+            {
+                SimWorld.God.View.ResearchProjectOption o = god.Research.Projects.Single(p => p.DefName == pick.DefName);
+                Assert.IsTrue(o.CanStartNow && !o.IsFinished && !o.IsCurrent, pick.DefName);
+            }
+            int firstOther = picks.FindIndex(p => !p.IsEraGate);
+            if (firstOther >= 0) Assert.IsFalse(picks.Skip(firstOther).Any(p => p.IsEraGate), "The era's gates come first.");
+            Assert.AreEqual(god.Era.MissingGates.Count(g => g.CanStartNow && !g.IsCurrent) > 0, picks[0].IsEraGate);
+
+            shell.Notice.Study(0);
+            Assert.AreEqual(picks[0].DefName, SimWorld.God.View.GodViewSnapshot.Capture().Research.CurrentProjectDefName,
+                "Study starts it, through the core.");
+            Assert.IsNotNull(shell.Notice.ShownAnswer, "And the core's answer is shown.");
+        }
+
+        [Test]
+        public void AStudyButtonSaysWhenItGatesTheNextEra()
+        {
+            Assert.AreEqual("Study Fire (next era)", ResearchNotice.PickText(new ResearchPick("Fire", "Fire", true)));
+            Assert.AreEqual("Study Slings", ResearchNotice.PickText(new ResearchPick("Slings", "Slings", false)));
+        }
+
         private static void GodCommandsResolve(SimWorld.Letters.ChoiceLetter letter)
         {
             SimWorld.God.View.PendingLetterView pending = SimWorld.God.View.GodViewSnapshot.Capture().PendingLetters.Single(p => p.Label == letter.label);

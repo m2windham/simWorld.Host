@@ -221,7 +221,7 @@ namespace SimWorldHost.UI
             _tabs.ShowLetterCount(snapshot.ContentLoaded ? LettersPanel.CardCount(snapshot.Letters) : 0);
             _register.Render(snapshot);
             if (_citizen.CitizenId.HasValue) _citizen.Render();
-            _notice.Render(snapshot.ContentLoaded ? snapshot.Letters : null, Time.unscaledTime);
+            _notice.Render(snapshot.ContentLoaded ? snapshot : null, Time.unscaledTime);
             _eraBanner.Render(snapshot.ContentLoaded ? snapshot.Era : null, Time.unscaledTime);
         }
 
