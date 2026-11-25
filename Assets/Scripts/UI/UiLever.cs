@@ -226,6 +226,9 @@ namespace SimWorldHost.UI
 
         /// <summary><see cref="GodCommands.SetHeritage"/>.</summary>
         SetHeritage,
+
+        /// <summary><see cref="FirstSteps.Close"/>: closes the first-steps card for good. A host option.</summary>
+        CloseFirstSteps,
     }
 
     /// <summary>
@@ -332,6 +335,7 @@ namespace SimWorldHost.UI
                 case Lever.SetDayNight: return (typeof(HostOptions), nameof(HostOptions.DayNight));
                 case Lever.ChooseAutosave: return (typeof(GameMenu), nameof(GameMenu.ChooseAutosave));
                 case Lever.ShowEdicts: return (typeof(StyledEdictPanel), nameof(StyledEdictPanel.ToggleOpen));
+                case Lever.CloseFirstSteps: return (typeof(FirstSteps), nameof(FirstSteps.Close));
                 case Lever.ShowOtherEraEdicts: return (typeof(StyledEdictPanel), nameof(StyledEdictPanel.ToggleOtherEras));
                 case Lever.SetHeritage: return (typeof(GodCommands), nameof(GodCommands.SetHeritage));
                 default: throw new ArgumentOutOfRangeException(nameof(lever), lever, "No seam call for this lever.");

@@ -22,6 +22,19 @@ namespace SimWorldHost.UI
             }
         }
 
+        public const string FirstStepsDoneKey = "simworld.firstStepsDone";
+
+        /// <summary>The player closed the first-steps card (<see cref="FirstSteps"/>); it is not shown again.</summary>
+        public static bool FirstStepsDone
+        {
+            get => PlayerPrefs.GetInt(FirstStepsDoneKey, 0) != 0;
+            set
+            {
+                PlayerPrefs.SetInt(FirstStepsDoneKey, value ? 1 : 0);
+                PlayerPrefs.Save();
+            }
+        }
+
         public const string DayNightKey = "simworld.dayNight";
 
         private static bool? _dayNight;

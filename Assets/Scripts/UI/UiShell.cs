@@ -93,6 +93,9 @@ namespace SimWorldHost.UI
         public AlertsStrip Alerts => _alerts;
         public CitizenPanel Citizen => _citizen;
         public ResearchNotice Notice => _notice;
+
+        /// <summary>The first-minutes card, top centre, until the player closes it.</summary>
+        public FirstSteps FirstSteps => _firstSteps;
         public DecisionChip DecisionChip => _decisionChip;
         public DecisionWatch Decisions => _decisions;
 
@@ -196,6 +199,12 @@ namespace SimWorldHost.UI
             _build.gameObject.SetActive(settlementOpen);
             // Only over the map: the register window covers it, and the button would cover the window's last row.
             _recenter.transform.parent.gameObject.SetActive(settlementOpen && _register.Open == RegisterTab.None);
+            bool steps = FirstSteps.ShowsFor(settlementOpen && _register.Open == RegisterTab.None, HostOptions.FirstStepsDone);
+            if (_firstSteps.gameObject.activeSelf != steps)
+            {
+                _firstSteps.gameObject.SetActive(steps);
+                PlaceNotice(_register.Open != RegisterTab.None);
+            }
 
             _time.Render();
             _statusBar.ShowTime(_time.StateLabel);
@@ -329,6 +338,8 @@ namespace SimWorldHost.UI
             bool open = _register.Open != RegisterTab.None;
             if (open && _build.Active) _build.EndMode();
             _rightColumn.SetActive(!open);
+            // The first-steps card is for the map; a register screen is under it (the next refresh brings it back).
+            if (open) _firstSteps.gameObject.SetActive(false);
             PlaceNotice(open);
             _register.Render(GodViewSnapshot.Capture());
         }
@@ -440,6 +451,7 @@ namespace SimWorldHost.UI
 
         public EraBanner EraBanner => _eraBanner;
         private Button _recenter;
+        private FirstSteps _firstSteps;
 
         /// <summary>The recenter button's label, which carries its keys.</summary>
         public string ShownRecenter => _recenter != null ? _recenter.GetComponentInChildren<Text>(true).text : null;
@@ -463,24 +475,32 @@ namespace SimWorldHost.UI
 
         /// <summary>
         /// The finished-research notice: top centre over the map, or, while a register screen covers the map,
-        /// at the foot of the left column over the stock, so it never covers a screen's headers or its columns
-        /// (playtest 3: it hid Citizens' and Letters' headers and the Doing column).
+        /// in the left column over the game menu, just under the time controls, so it never covers a screen's
+        /// headers or its columns (playtest 3: it hid Citizens' and Letters' headers and the Doing column) nor the
+        /// stock (playtest 4: at the column's foot it hid the stock). The menu is what is least needed while a
+        /// register screen is being read.
         /// </summary>
         private void PlaceNotice(bool registerOpen)
         {
             var rect = (RectTransform)_notice.transform;
             if (registerOpen)
             {
-                rect.anchorMin = rect.anchorMax = Vector2.zero;
-                rect.pivot = Vector2.zero;
-                rect.anchoredPosition = new Vector2(Margin, Margin);
+                // The column's layout may not have run yet (the first frame): settle it before reading. Hidden time
+                // controls (no harness) take no room.
+                LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)_time.transform.parent);
+                float time = _time.gameObject.activeSelf ? ((RectTransform)_time.transform).rect.height + Margin : 0f;
+                rect.anchorMin = rect.anchorMax = new Vector2(0f, 1f);
+                rect.pivot = new Vector2(0f, 1f);
+                rect.anchoredPosition = new Vector2(Margin, -2f * Margin - SettlementStatusBar.Height - time);
                 rect.sizeDelta = new Vector2(LeftColumnWidth, 0f);
             }
             else
             {
+                // Under the first-steps card while it shows, which holds the same spot.
+                float steps = _firstSteps.gameObject.activeSelf ? ((RectTransform)_firstSteps.transform).rect.height + Margin : 0f;
                 rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 1f);
                 rect.pivot = new Vector2(0.5f, 1f);
-                rect.anchoredPosition = new Vector2(0f, -3f * Margin - SettlementStatusBar.Height - AlertsStrip.Height);
+                rect.anchoredPosition = new Vector2(0f, -3f * Margin - SettlementStatusBar.Height - AlertsStrip.Height - steps);
                 rect.sizeDelta = new Vector2(ResearchNotice.Width, 0f);
             }
         }
@@ -746,6 +766,20 @@ namespace SimWorldHost.UI
             UiStyle.Stretch((RectTransform)_recenter.transform, 0f);
             UiLever.Tag(_recenter, Lever.RecenterView);
             _recenter.onClick.AddListener(Recenter);
+
+            // The first-minutes card, top centre under the alerts: each line opens its lever.
+            RectTransform steps = UiStyle.CreateRect("FirstSteps", canvasGo.transform);
+            steps.anchorMin = steps.anchorMax = new Vector2(0.5f, 1f);
+            steps.pivot = new Vector2(0.5f, 1f);
+            steps.anchoredPosition = new Vector2(0f, -3f * Margin - SettlementStatusBar.Height - AlertsStrip.Height);
+            steps.sizeDelta = new Vector2(FirstSteps.Width, 0f);
+            _firstSteps = steps.gameObject.AddComponent<FirstSteps>();
+            _firstSteps.Build();
+            _firstSteps.gameObject.SetActive(false);
+            _firstSteps.Bind(
+                () => { if (!_edicts.IsOpen) _edicts.SetOpen(true); },
+                () => OpenTab(RegisterTab.Research),
+                () => { if (!_statusBar.GatesOpen) _statusBar.ToggleGates(); });
 
             // A finished project's notice, top centre under the alerts.
             RectTransform notice = UiStyle.CreateRect("ResearchNotice", canvasGo.transform);
