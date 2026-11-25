@@ -659,7 +659,7 @@ namespace SimWorldHost
             switch (scene)
             {
                 case "topbar":
-                    // Fastest speed, unpaused: when it falls behind, the label grows "(at N%)".
+                    // Fastest speed, unpaused: when it falls behind, the label grows "(behind)".
                     shell.TimeControls.SetSpeed(4);   // 0-based: the "5" button
                     if (_harness != null) _harness.Paused = false;
                     break;

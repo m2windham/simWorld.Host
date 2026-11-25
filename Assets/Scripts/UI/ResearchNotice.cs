@@ -100,8 +100,9 @@ namespace SimWorldHost.UI
             return false;
         }
 
-        /// <summary>A Study button's face: "Study Fire", with "(next era)" on a gate of the era worked toward.</summary>
-        public static string PickText(ResearchPick pick) => "Study " + pick.Label + (pick.IsEraGate ? " (next era)" : "");
+        /// <summary>A Study button's face: "Study Fire", and "Study Fire, toward the next era" on a gate of the
+        /// era worked toward.</summary>
+        public static string PickText(ResearchPick pick) => "Study " + pick.Label + (pick.IsEraGate ? ", toward the next era" : "");
 
         public void Build()
         {

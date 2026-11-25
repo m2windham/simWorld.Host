@@ -68,16 +68,20 @@ namespace SimWorldHost.UI
         }
 
         /// <summary>
-        /// What is added to the label when the simulation is running behind the speed asked for: the share of
-        /// the speed it reaches, " (at 74%)". Empty while it keeps up, or with no reading.
+        /// What is added to the label when the simulation is running behind the speed asked for: " (behind)".
+        /// Empty while it keeps up, or with no reading. Words, not the share it reaches: a playtest read
+        /// "Speed 5 (at 47%)" as developer text, and the bar has no room for a sentence about it.
         /// </summary>
         public static string BehindText(float asked, float? achieved)
         {
             if (!achieved.HasValue || asked <= 0f || achieved.Value <= 0f) return string.Empty;
             float share = achieved.Value / asked;
             if (share >= BehindShare) return string.Empty;
-            return " (at " + Mathf.RoundToInt(share * 100f).ToString(CultureInfo.InvariantCulture) + "%)";
+            return BehindMarker + "behind)";
         }
+
+        /// <summary>How <see cref="BehindText"/> begins, so the narrow panel can cut it back off.</summary>
+        public const string BehindMarker = " (";
 
         /// <summary>Read-back of the drawn state label, for tests.</summary>
         public string ShownState => _state != null ? _state.text : null;
@@ -168,9 +172,9 @@ namespace SimWorldHost.UI
                 _speedFills[i].color = i == current ? UiStyle.Plank : UiStyle.Thatch;
                 _speedLabels[i].color = i == current ? UiStyle.Plaster : UiStyle.TimberDark;
             }
-            // The panel's slot is narrow: the state without "(at N%)", which the status bar's own slot carries.
+            // The panel's slot is narrow: the state without "(behind)", which the status bar's own slot carries.
             string state = StateLabel;
-            int behind = state.IndexOf(" (at ", System.StringComparison.Ordinal);
+            int behind = state.IndexOf(BehindMarker, System.StringComparison.Ordinal);
             _state.text = behind >= 0 ? state.Substring(0, behind) : state;
         }
     }

@@ -380,7 +380,7 @@ namespace SimWorldHost.UI
                 into.Add(new InspectorLine("Ground", DefLabels.LabelOf(s.Terrain.TerrainAt(x, z)), nameof(MapViewSnapshot.Terrain)));
             }
             string roof = s.Roofs.RoofAt(x, z);
-            if (roof != null) into.Add(new InspectorLine("Roof", DefLabels.LabelOf(roof), nameof(MapViewSnapshot.Roofs)));
+            if (roof != null) into.Add(new InspectorLine("Overhead", DefLabels.LabelOf(roof), nameof(MapViewSnapshot.Roofs)));
             DwellingView house = DwellingAt(s, x, z);
             if (house != null)
             {

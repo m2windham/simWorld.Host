@@ -95,12 +95,14 @@ namespace SimWorldHost.UI
         public static string ProgressText(string next, float progress, int gatesDone, int gatesTotal, int conditionsMet, int conditions)
         {
             if (next == null) return "The last era of the ladder: there is nothing further to reach.";
-            string line = "Toward " + next + ": " + Percent(progress) + "  (research "
-                + gatesDone.ToString(CultureInfo.InvariantCulture) + " of " + gatesTotal.ToString(CultureInfo.InvariantCulture);
-            if (conditions > 0)
+            string line = "Toward " + next + ": " + Percent(progress) + "  ("
+                + gatesDone.ToString(CultureInfo.InvariantCulture) + " of " + gatesTotal.ToString(CultureInfo.InvariantCulture)
+                + (gatesTotal == 1 ? " study done" : " studies done");
+            if (conditions == 1) line += conditionsMet >= 1 ? ", its one goal met" : ", its one goal still to meet";
+            else if (conditions > 1)
             {
-                line += ", conditions " + conditionsMet.ToString(CultureInfo.InvariantCulture) + " of "
-                    + conditions.ToString(CultureInfo.InvariantCulture);
+                line += ", " + conditionsMet.ToString(CultureInfo.InvariantCulture) + " of "
+                    + conditions.ToString(CultureInfo.InvariantCulture) + " goals met";
             }
             return line + ")";
         }
@@ -124,7 +126,7 @@ namespace SimWorldHost.UI
         public static string ConditionText(string label, float current, float target, bool met)
         {
             bool share = IsShare(current, target);
-            return (met ? "Done: " : "Not yet: ") + label + " (" + Amount(current, share) + " of " + Amount(target, share) + ")";
+            return (met ? "Done: " : "Not yet: ") + label + " (" + Amount(current, share) + " now, " + Amount(target, share) + " needed)";
         }
 
         /// <summary>One kind of structure in the renewal: how many stand in this era's form or the last, of all of
@@ -149,7 +151,7 @@ namespace SimWorldHost.UI
                 standing = n.ToString(CultureInfo.InvariantCulture) + (n == 1 ? " era " : " eras ") + (lead > 0 ? "ahead" : "behind");
             }
             string line = "Rivals are in the " + rivalEra + " era, " + standing + ".";
-            if (armsEra != null) line += " Their raiders carry " + armsEra + " arms.";
+            if (armsEra != null) line += " Their raiders are armed as in the " + armsEra + " era.";
             return line;
         }
 

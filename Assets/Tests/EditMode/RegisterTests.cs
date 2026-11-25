@@ -276,7 +276,18 @@ namespace SimWorldHost.Tests
             UiShell shell = NewShell();
             shell.RegisterTabs.Click(RegisterTab.Work);
             Assert.AreEqual(WorkPrioritiesPanel.Legend, shell.Register.Work.ShownLegend);
-            StringAssert.Contains("Grey numbers: this citizen's work is only switched on and off, not ranked 1-4", WorkPrioritiesPanel.Legend);
+            StringAssert.Contains("Grey: this citizen's work is only switched on or off, not put in order", WorkPrioritiesPanel.Legend);
+        }
+
+        [TestCase(0, "")]
+        [TestCase(1, "First")]
+        [TestCase(2, "Soon")]
+        [TestCase(3, "Later")]
+        [TestCase(4, "Last")]
+        public void APriorityIsDrawnAsAWordOfOrder(int priority, string expected)
+        {
+            Assert.AreEqual(WorkPriorityTable.LowestPriority, WorkPriorityTable.PriorityWords.Count, "A word for every priority the core ranks.");
+            Assert.AreEqual(expected, WorkPrioritiesPanel.PriorityText(priority));
         }
 
         [Test]
