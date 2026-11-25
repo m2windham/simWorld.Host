@@ -8,6 +8,7 @@ using SimWorld.Things;
 using SimWorld.Map;
 using SimWorld.Map.View;
 
+using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
@@ -282,6 +283,64 @@ namespace SimWorldHost
         private int[] _massScratch;   // one chunk's worth of the same, while it is being rewritten
         private int _chunksX;
 
+        // ---- changed chunks waiting for their rebuild: the newest view of each, oldest first ----
+        private readonly Dictionary<int, MapViewChunk> _pendingChunks = new Dictionary<int, MapViewChunk>();
+        private readonly List<int> _pendingOrder = new List<int>();
+        private readonly System.Diagnostics.Stopwatch _chunkClock = new System.Diagnostics.Stopwatch();
+
+        /// <summary>
+        /// Real milliseconds a frame may spend rebuilding changed chunks. At the fastest speeds a frame runs tens of
+        /// ticks and a dozen chunks change in it, and rebuilding them all was 3 ms of a 25 ms frame (playtest 4's
+        /// town, Editor); the rest wait for the next frame, each at its newest view, so a chunk that changes again
+        /// meanwhile is rebuilt once. At least one is rebuilt every frame, so nothing waits for ever.
+        /// </summary>
+        public const double ChunkRebuildBudgetMs = 1.0;
+
+        /// <summary>Ticks between two map reads at or above which the sim counts as running fast.</summary>
+        public const int FastPumpTicks = 12;
+
+        /// <summary>
+        /// While the sim runs fast (speed 5 runs about 65 ticks in a frame of about 32 ms), the map is read at most
+        /// this often: a read of what changed cost 1.3-1.5 ms and the rebuilds behind it more, every frame, for pawns
+        /// that jump tens of ticks between frames anyway (they still glide between reads, over the measured
+        /// period). At the slower speeds a frame holds a few ticks and the map is read every frame, as before.
+        /// </summary>
+        public const float FastPumpSeconds = 1f / 15f;
+
+        private float _nextPumpTime;
+        private int _lastPumpTicks = int.MinValue;
+
+        /// <summary>How long to wait before the next map read, after one that found the sim <paramref name="ticksSinceLast"/>
+        /// ticks on from the read before.</summary>
+        public static float PumpDelayAfter(int ticksSinceLast) => ticksSinceLast >= FastPumpTicks ? FastPumpSeconds : 0f;
+
+        /// <summary>Changed chunks not yet rebuilt, for the speed probe and the tests.</summary>
+        public int PendingChunkCount => _pendingOrder.Count;
+
+        /// <summary>Queues <paramref name="chunk"/> for its rebuild, replacing any older view of the same chunk
+        /// still waiting. Its place in the queue is where it first came in.</summary>
+        public static void QueueChunk(Dictionary<int, MapViewChunk> pending, List<int> order, MapViewChunk chunk)
+        {
+            if (!pending.ContainsKey(chunk.Index)) order.Add(chunk.Index);
+            pending[chunk.Index] = chunk;
+        }
+
+        /// <summary>Rebuilds queued chunks, oldest first, until <see cref="ChunkRebuildBudgetMs"/> is spent (at least one).</summary>
+        private void RebuildPendingChunks()
+        {
+            if (_pendingOrder.Count == 0) return;
+            _chunkClock.Restart();
+            int done = 0;
+            while (done < _pendingOrder.Count)
+            {
+                int index = _pendingOrder[done++];
+                RebuildChunk(_pendingChunks[index]);
+                _pendingChunks.Remove(index);
+                if (_chunkClock.Elapsed.TotalMilliseconds >= ChunkRebuildBudgetMs) break;
+            }
+            _pendingOrder.RemoveRange(0, done);
+        }
+
         // ---- in-place re-pull: what each chunk's growth stages and stack counts were when last rebuilt ----
         private readonly Dictionary<int, int> _chunkSignatures = new Dictionary<int, int>();
         private float _nextRepullTime;
@@ -412,10 +471,19 @@ namespace SimWorldHost
             _flameMesh = BuildFlameMesh();
         }
 
+        // Profiler samples for the per-frame work (no-ops in a non-development player), so a speed-5 frame can be
+        // split into the seam read, the rebuilds and the draw.
+        private static readonly ProfilerMarker PumpMarker = new ProfilerMarker("MapRenderer.Pump");
+        private static readonly ProfilerMarker DeltaMarker = new ProfilerMarker("MapRenderer.CaptureChanges");
+        private static readonly ProfilerMarker ChunksMarker = new ProfilerMarker("MapRenderer.RebuildChunks");
+        private static readonly ProfilerMarker PawnsMarker = new ProfilerMarker("MapRenderer.SetPawns");
+        private static readonly ProfilerMarker RepullMarker = new ProfilerMarker("MapRenderer.Repull");
+        private static readonly ProfilerMarker DrawMarker = new ProfilerMarker("MapRenderer.Draw");
+
         private void Update()
         {
-            Pump();
-            Draw();
+            using (PumpMarker.Auto()) Pump();
+            using (DrawMarker.Auto()) Draw();
             if (_status != null) _status.text = Status;
         }
 
@@ -440,7 +508,14 @@ namespace SimWorldHost
                 return;
             }
 
-            MapViewDelta delta = MapViewSnapshot.CaptureChanges(_held);
+            if (Time.unscaledTime < _nextPumpTime)
+            {
+                // Between reads, the queued rebuilds go on.
+                using (ChunksMarker.Auto()) RebuildPendingChunks();
+                return;
+            }
+            MapViewDelta delta;
+            using (DeltaMarker.Auto()) delta = MapViewSnapshot.CaptureChanges(_held);
             if (!delta.HasMap) { DropScene(); Status = delta.AbsenceReason; return; }
 
             // A resync means the held versions describe a map this one no longer is. Drop and let the
@@ -457,15 +532,21 @@ namespace SimWorldHost
                 SetSnowDepths(_pendingSnow.Version, _pendingSnow.Depths);
                 _pendingSnow = null;
             }
-            for (int i = 0; i < delta.ChangedChunks.Count; i++) RebuildChunk(delta.ChangedChunks[i]);
-            SetPawns(delta.Pawns, delta.TicksGame);
+            using (ChunksMarker.Auto())
+            {
+                for (int i = 0; i < delta.ChangedChunks.Count; i++) QueueChunk(_pendingChunks, _pendingOrder, delta.ChangedChunks[i]);
+                RebuildPendingChunks();
+            }
+            using (PawnsMarker.Auto()) SetPawns(delta.Pawns, delta.TicksGame);
 
             _held = delta.Versions;
+            if (_lastPumpTicks != int.MinValue) _nextPumpTime = Time.unscaledTime + PumpDelayAfter(delta.TicksGame - _lastPumpTicks);
+            _lastPumpTicks = delta.TicksGame;
 
             if (Time.unscaledTime >= _nextRepullTime)
             {
                 _nextRepullTime = Time.unscaledTime + _repullSeconds;
-                RepullInPlaceChanges();
+                using (RepullMarker.Auto()) RepullInPlaceChanges();
             }
             Status = $"{_sizeX}x{_sizeZ} — tick {delta.TicksGame} — {_pawns.Count} pawns, {_thingBatches.Count} batches";
         }
@@ -496,6 +577,10 @@ namespace SimWorldHost
             _chunkBounds.Clear();
             _chunkSignatures.Clear();
             _chunkViews.Clear();
+            _pendingChunks.Clear();
+            _pendingOrder.Clear();
+            _nextPumpTime = 0f;
+            _lastPumpTicks = int.MinValue;
             _massGrid = null;
             _chunksX = 0;
             RepulledChunksLastPass = 0;
@@ -542,6 +627,14 @@ namespace SimWorldHost
             for (int i = 0; i < chunks.Count; i++)
             {
                 MapViewChunk chunk = chunks[i];
+                // This read is newer than any view still queued: a queued chunk is rebuilt from it now instead.
+                if (_pendingChunks.Remove(chunk.Index))
+                {
+                    _pendingOrder.Remove(chunk.Index);
+                    RebuildChunk(chunk);
+                    rebuilt++;
+                    continue;
+                }
                 int held;
                 if (_chunkSignatures.TryGetValue(chunk.Index, out held) && held == InPlaceSignature(chunk.Things)) continue;
                 RebuildChunk(chunk);

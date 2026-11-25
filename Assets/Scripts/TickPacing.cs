@@ -12,12 +12,32 @@ namespace SimWorldHost
     /// share on the simulation. When the simulation cannot keep up with the speed asked for, the budget is
     /// what gives: the game runs slower than asked, the frame rate and the UI stay where they were. Ticks the
     /// budget cut are dropped, not owed, so the game never lurches to catch up.
+    ///
+    /// <para/><b>The fast speeds get a bigger budget</b> (<see cref="BudgetFor"/>): at 12 ms a frame of about 20 ms
+    /// spent 60% of the time ticking and speed 5 ran at about half its rate (playtest 4: 46-88%). Fast-forward is
+    /// for watching the town move, not for clicking, so there the frame may stretch toward 30 a second while the
+    /// ticks take most of it.
     /// </summary>
     public static class TickPacing
     {
         /// <summary>The slowest frame rate the count cap still lets a high speed keep its rate at:
         /// below it, a frame asks for no more than this many seconds' worth of ticks.</summary>
         public const float MinFramesPerSecond = 20f;
+
+        /// <summary>The speed from which a frame gets <see cref="FastBudgetMs"/> to tick in (speeds 4 and 5).</summary>
+        public const float FastTicksPerSecond = 1000f;
+
+        /// <summary>Real milliseconds a frame may tick for at the fast speeds: with the host's own few
+        /// milliseconds on top, a frame of about 30 ms.</summary>
+        public const float FastBudgetMs = 24f;
+
+        /// <summary>The time budget for a frame at <paramref name="ticksPerSecond"/>: <paramref name="baseBudgetMs"/>,
+        /// or <see cref="FastBudgetMs"/> at the fast speeds when that is more. 0 (no budget) stays 0.</summary>
+        public static float BudgetFor(float ticksPerSecond, float baseBudgetMs)
+        {
+            if (baseBudgetMs <= 0f) return 0f;
+            return ticksPerSecond >= FastTicksPerSecond ? Mathf.Max(baseBudgetMs, FastBudgetMs) : baseBudgetMs;
+        }
 
         /// <summary>The per-frame count cap for <paramref name="ticksPerSecond"/>: at least
         /// <paramref name="floor"/>, raised so a high speed is not capped below its rate at

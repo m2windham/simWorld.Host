@@ -131,6 +131,12 @@ namespace SimWorldHost
         /// when the simulation cannot keep up. Host pacing, read for the time controls.</summary>
         public float AchievedTicksPerSecond => _achieved;
 
+        /// <summary>Ticks run in the last frame, and the real milliseconds they took (host pacing, for the speed
+        /// probe and the frame-cost reports: the rest of the frame is the host's own work).</summary>
+        public int LastFrameTicks { get; private set; }
+
+        public float LastFrameTickMs { get; private set; }
+
         /// <summary>The new-game seed string this harness starts from. Read only when a game starts: it is
         /// what <c>Game.NewGame</c> is given, never a value inside a running world.</summary>
         public string Seed
@@ -413,6 +419,8 @@ namespace SimWorldHost
         {
             if (_status != null) _status.text = Status;
             float dt = Time.unscaledDeltaTime;
+            LastFrameTicks = 0;
+            LastFrameTickMs = 0f;
             if (!Running || _paused || _ticksPerSecond <= 0f)
             {
                 _achieved = 0f;
@@ -431,7 +439,10 @@ namespace SimWorldHost
                     _tickTarget = tm;
                     _tick = tm.DoSingleTick;
                 }
-                done = TickPacing.Run(ticks, _frameBudgetMs, _nowMs, _tick);
+                double start = _nowMs();
+                done = TickPacing.Run(ticks, TickPacing.BudgetFor(_ticksPerSecond, _frameBudgetMs), _nowMs, _tick);
+                LastFrameTicks = done;
+                LastFrameTickMs = (float)(_nowMs() - start);
             }
             if (AutosaveReady(_autosaveDue, Time.unscaledTime, _lastAutosaveAt))
             {
