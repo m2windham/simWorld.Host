@@ -41,6 +41,10 @@ namespace SimWorldHost
         /// <summary>At and above this ViewSize the diorama blur is at full strength.</summary>
         public const float DioramaFullViewSize = 60f;
 
+        /// <summary>The tilt-shift's strength at full diorama blend: a hint at the top and bottom edges, not a
+        /// blur. At 1 it hurt reading the far map (playtest 4).</summary>
+        public const float TiltShiftAtFull = 0.35f;
+
         /// <summary>Pitch and yaw of the classic two-to-one-ish isometric view, in degrees.</summary>
         public const float Pitch = 30f;
 
@@ -475,8 +479,8 @@ namespace SimWorldHost
             _camera.orthographic = true;
             _camera.orthographicSize = _viewSize;
 
-            // Tilt-shift follows the zoom: none at the settlement band, full at the region band.
-            TiltShiftFeature.Strength = DioramaBlend;
+            // Tilt-shift follows the zoom: none at the settlement band, its most at the region band.
+            TiltShiftFeature.Strength = DioramaBlend * TiltShiftAtFull;
         }
 
         private void OnDisable()

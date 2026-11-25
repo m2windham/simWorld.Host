@@ -14,6 +14,10 @@ namespace SimWorldHost
     /// strobe: <see cref="LightAt"/> maps the hour to the sun's direction, colour and strength and the ambient
     /// fill. Nights are moonlit, cool and dim but readable, never black. The player can turn it off
     /// (<see cref="HostOptions.DayNight"/>, game menu), which holds the hour-14 look.
+    ///
+    /// <para/><b>Zoomed out, nights are lighter</b> (<see cref="FarLifted"/>): the far map is read for its
+    /// shapes, and at the close-up night's level it went near black (playtest 4). The floor rises with the
+    /// camera's <see cref="IsoCamera.DioramaBlend"/>, so close up the night is as it was.
     /// </summary>
     [DisallowMultipleComponent]
     [ExecuteAlways]
@@ -111,9 +115,38 @@ namespace SimWorldHost
                 return;
             }
             float next = Ease(_hour, TargetHour(HostOptions.DayNight, UiShell.LatestSnapshot), Time.unscaledDeltaTime);
-            if (next == _hour) return;
+            if (_camera == null) _camera = FindAnyObjectByType<IsoCamera>();
+            float far = _camera != null ? _camera.DioramaBlend : 0f;
+            if (next == _hour && far == _far) return;
             _hour = next;
+            _far = far;
             Apply();
+        }
+
+        private IsoCamera _camera;
+        private float _far;
+
+        /// <summary>The sun's strength, as a multiplier, below which a fully zoomed-out night does not go.</summary>
+        public const float FarNightIntensity = 0.6f;
+
+        /// <summary>The ambient multiplier below which a fully zoomed-out night does not go: a pale moonlit fill.</summary>
+        public static readonly Color FarNightFill = new Color(0.72f, 0.78f, 0.9f);
+
+        /// <summary><paramref name="light"/> with its strength and fill raised toward <see cref="FarNightIntensity"/>
+        /// and <see cref="FarNightFill"/> by <paramref name="far"/> (0 close up, 1 fully zoomed out). Never darker
+        /// than it was, so a day is untouched.</summary>
+        public static DayLight FarLifted(DayLight light, float far)
+        {
+            far = Mathf.Clamp01(far);
+            if (far <= 0f) return light;
+            float intensity = Mathf.Max(light.Intensity, FarNightIntensity * far);
+            Color a = light.Ambient;
+            Color fill = new Color(
+                Mathf.Max(a.r, Mathf.Lerp(a.r, FarNightFill.r, far)),
+                Mathf.Max(a.g, Mathf.Lerp(a.g, FarNightFill.g, far)),
+                Mathf.Max(a.b, Mathf.Lerp(a.b, FarNightFill.b, far)),
+                a.a);
+            return new DayLight(light.Pitch, light.Yaw, light.SunTint, intensity, light.Shadows, fill);
         }
 
         /// <summary>The hour the light shows: the game's, with day and night on and a game running; else 14.</summary>
@@ -238,7 +271,7 @@ namespace SimWorldHost
         {
             if (_sun == null) return;
 
-            DayLight light = LightAt(_hour, _basePitch, _baseYaw);
+            DayLight light = FarLifted(LightAt(_hour, _basePitch, _baseYaw), _far);
             _sun.transform.rotation = Quaternion.Euler(light.Pitch, light.Yaw, 0f);
             _sun.color = _sunColor * light.SunTint;
             _sun.intensity = _baseIntensity * light.Intensity;

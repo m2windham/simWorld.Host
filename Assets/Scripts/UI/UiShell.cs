@@ -96,6 +96,9 @@ namespace SimWorldHost.UI
 
         /// <summary>The first-minutes card, top centre, until the player closes it.</summary>
         public FirstSteps FirstSteps => _firstSteps;
+
+        /// <summary>The far map's marker legend, over the recenter button.</summary>
+        public MarkLegend Legend => _legend;
         public DecisionChip DecisionChip => _decisionChip;
         public DecisionWatch Decisions => _decisions;
 
@@ -124,6 +127,17 @@ namespace SimWorldHost.UI
             TrackHover();
             HandleMapClick();
             Tick(Time.unscaledTime);
+            ShowLegend(_iso != null ? _iso.ViewSize : 0f);
+        }
+
+        /// <summary>Shows the marker legend while the markers are on the map and the map is in view (with the
+        /// recenter button, which hides under a register screen), and the inspector, which it would overlap at
+        /// 1080p, is closed. Public for an EditMode test.</summary>
+        public void ShowLegend(float viewSize)
+        {
+            bool show = _recenter.transform.parent.gameObject.activeSelf && !_inspector.gameObject.activeSelf
+                && MarkLegend.ShowsAt(viewSize);
+            if (_legend.gameObject.activeSelf != show) _legend.gameObject.SetActive(show);
         }
 
         /// <summary>Runs whichever refreshes are due at <paramref name="now"/> (unscaled seconds). Public so
@@ -451,6 +465,7 @@ namespace SimWorldHost.UI
 
         public EraBanner EraBanner => _eraBanner;
         private Button _recenter;
+        private MarkLegend _legend;
         private FirstSteps _firstSteps;
 
         /// <summary>The recenter button's label, which carries its keys.</summary>
@@ -780,6 +795,16 @@ namespace SimWorldHost.UI
                 () => { if (!_edicts.IsOpen) _edicts.SetOpen(true); },
                 () => OpenTab(RegisterTab.Research),
                 () => { if (!_statusBar.GatesOpen) _statusBar.ToggleGates(); });
+
+            // What the far map's markers mean, over the recenter button, while they show.
+            RectTransform legend = UiStyle.CreateRect("MarkLegend", canvasGo.transform);
+            legend.anchorMin = legend.anchorMax = new Vector2(1f, 0f);
+            legend.pivot = new Vector2(1f, 0f);
+            legend.anchoredPosition = new Vector2(-2f * Margin - BuildPanel.Width, 2f * Margin + 28f);
+            legend.sizeDelta = new Vector2(380f, MarkLegend.Height);
+            _legend = legend.gameObject.AddComponent<MarkLegend>();
+            _legend.Build();
+            _legend.gameObject.SetActive(false);
 
             // A finished project's notice, top centre under the alerts.
             RectTransform notice = UiStyle.CreateRect("ResearchNotice", canvasGo.transform);

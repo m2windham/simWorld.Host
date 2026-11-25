@@ -147,10 +147,10 @@ namespace SimWorldHost.Tests
             _cam.ViewSize = 12f;
             Assert.AreEqual(0f, TiltShiftFeature.Strength, 1e-5f, "No tilt-shift at the settlement band.");
             _cam.ViewSize = 40f;
-            Assert.AreEqual(_cam.DioramaBlend, TiltShiftFeature.Strength, 1e-5f);
-            Assert.That(TiltShiftFeature.Strength, Is.InRange(0.4f, 0.6f));
+            Assert.AreEqual(_cam.DioramaBlend * IsoCamera.TiltShiftAtFull, TiltShiftFeature.Strength, 1e-5f);
             _cam.ViewSize = 60f;
-            Assert.AreEqual(1f, TiltShiftFeature.Strength, 1e-5f, "Full tilt-shift at the region band.");
+            Assert.AreEqual(IsoCamera.TiltShiftAtFull, TiltShiftFeature.Strength, 1e-5f, "Its most at the region band.");
+            Assert.LessOrEqual(IsoCamera.TiltShiftAtFull, 0.4f, "Playtest 4: at full strength the far map was hard to read.");
 
             // Clearing on OnDisable is not testable here: EditMode never calls OnDisable on a component that
             // is not ExecuteAlways. It is checked after a play run instead (strength 0 once play stops).
