@@ -2491,8 +2491,8 @@ namespace SimWorldHost
             }
         }
 
-        /// <summary>The palette swatch a stuff colours a wall or door in, or null for wood (the models are
-        /// plank already) and any stuff with no swatch.</summary>
+        /// <summary>The palette swatch a stuff colours a wall or door in (its hue; <see cref="StuffTone"/> sets how
+        /// light and how strong), or null for wood (the models are plank already) and any stuff with no swatch.</summary>
         public static string StuffSwatchFor(string stuffDefName)
         {
             switch (stuffDefName)
@@ -2511,18 +2511,57 @@ namespace SimWorldHost
 
         /// <summary>
         /// The per-instance <c>_StuffTint</c> for a stuff (FidelityLit's <c>ApplyStuffTint</c>): the swatch's
-        /// colour, linear, divided by the luminance of the plank the models are painted in, so the shaded
-        /// surface keeps its brightness and takes the stuff's hue; W is the blend, 0 for no tint.
+        /// colour, linear, toned for a whole lit face (<see cref="StuffTone"/>), divided by the luminance
+        /// of the plank the models are painted in, so the shaded surface keeps its brightness and takes the
+        /// stuff's hue; W is the blend, 0 for no tint.
         /// </summary>
         public static Vector4 StuffTintFor(string stuffDefName)
         {
             string swatch = StuffSwatchFor(stuffDefName);
             if (swatch == null || !DefColors.TryPalette(swatch, out Color colour)) return Vector4.zero;
             Color plank = DefColors.TryPalette("plank", out Color p) ? p.linear : new Color(0.3f, 0.2f, 0.1f);
-            float reference = Mathf.Max(0.02f, 0.2126f * plank.r + 0.7152f * plank.g + 0.0722f * plank.b);
-            Color c = colour.linear;
+            float reference = Mathf.Max(0.02f, Luminance(plank));
+            Color c = StuffTone(colour.linear);
             return new Vector4(c.r / reference, c.g / reference, c.b / reference, 1f);
         }
+
+        /// <summary>The share of a swatch's chroma a stuff tint keeps. A whole wall face of one swatch goes through
+        /// the grading's contrast (35) and saturation (10) as one flat area, and came out at about twice the chroma
+        /// the swatch shows on a model: copper a flat orange, bronze a flat yellow, a sandstone door orange
+        /// (2026-11-25 captures). Half of it renders back near the swatch.</summary>
+        public const float StuffChroma = 0.5f;
+
+        /// <summary>The brightest a stuff tint's strongest channel may be, linear. Under the hour-14 sun a face
+        /// above it clipped: tin's pale silver came out white (2026-11-25 capture). Steel (0.19) sits under it.</summary>
+        public const float StuffMaxChannel = 0.27f;
+
+        /// <summary>The darkest a stuff tint may be, linear luminance: iron's trim swatch (0.025) read as a black
+        /// wall with no faces, where iron is a dark grey.</summary>
+        public const float StuffMinLuminance = 0.09f;
+
+        /// <summary>
+        /// A swatch's linear colour toned for a stuff-built face: its chroma cut to <see cref="StuffChroma"/> about
+        /// its own luminance, then scaled as a whole into the value band, down until its strongest channel is
+        /// <see cref="StuffMaxChannel"/> or up until its luminance is <see cref="StuffMinLuminance"/>. The hue is
+        /// the palette's throughout: only how strong and how light it is move.
+        /// </summary>
+        public static Color StuffTone(Color linear)
+        {
+            float lum = Luminance(linear);
+            Color c = new Color(
+                lum + (linear.r - lum) * StuffChroma,
+                lum + (linear.g - lum) * StuffChroma,
+                lum + (linear.b - lum) * StuffChroma,
+                linear.a);
+            float max = Mathf.Max(c.r, Mathf.Max(c.g, c.b));
+            if (max <= 0f) return c;
+            float k = max > StuffMaxChannel ? StuffMaxChannel / max
+                : lum < StuffMinLuminance ? Mathf.Min(StuffMinLuminance / lum, StuffMaxChannel / max)
+                : 1f;
+            return new Color(c.r * k, c.g * k, c.b * k, c.a);
+        }
+
+        private static float Luminance(Color linear) => 0.2126f * linear.r + 0.7152f * linear.g + 0.0722f * linear.b;
 
         // ------------------------------------------------------------------ fire (graphics plan X1)
 

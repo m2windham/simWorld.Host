@@ -217,8 +217,9 @@ namespace SimWorldHost.Tests
             Vector4 t = MapRenderer.StuffTintFor("Steel");
             Color pl = plank.linear;
             float lum = 0.2126f * pl.r + 0.7152f * pl.g + 0.0722f * pl.b;
-            Assert.AreEqual(steel.linear.r / lum, t.x, 1e-4f);
-            Assert.AreEqual(steel.linear.b / lum, t.z, 1e-4f);
+            Color toned = MapRenderer.StuffTone(steel.linear);
+            Assert.AreEqual(toned.r / lum, t.x, 1e-4f);
+            Assert.AreEqual(toned.b / lum, t.z, 1e-4f);
         }
 
         [Test]
