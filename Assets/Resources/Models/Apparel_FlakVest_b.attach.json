@@ -1,0 +1,10 @@
+{
+  "model": "Apparel_FlakVest_b",
+  "space": "model",
+  "socket": "torso",
+  "offset": [
+    0.0,
+    -0.155,
+    0.0
+  ]
+}
