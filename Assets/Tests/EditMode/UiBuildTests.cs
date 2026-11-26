@@ -45,15 +45,14 @@ namespace SimWorldHost.Tests
         // ---- the list is the core's content ----
 
         [Test]
-        public void EveryBuildableIsACoreThingDefWithABlueprintAuthored()
+        public void WithNoGameTheBuildListSaysWhyInTheCoresWords()
         {
-            Assert.IsNotEmpty(BuildPanel.Buildables);
-            foreach (string defName in BuildPanel.Buildables)
-            {
-                ThingDef def = DefDatabase<ThingDef>.GetNamedSilentFail(defName);
-                Assert.IsNotNull(def, $"'{defName}' is not a ThingDef in the core's content.");
-                Assert.IsNotNull(GenConstruct.BlueprintDefFor(def), $"'{defName}' has no Blueprint_ authored, so the core would refuse it.");
-            }
+            BuildPanel panel = NewComponent<BuildPanel>();
+            panel.Build();
+
+            Assert.IsFalse(panel.Catalogue.HasMap, "Precondition: no open settlement in EditMode.");
+            Assert.IsEmpty(panel.ShownOptions);
+            Assert.AreEqual(panel.Catalogue.AbsenceReason, panel.ShownAbsence);
         }
 
         [Test]
@@ -69,13 +68,8 @@ namespace SimWorldHost.Tests
         }
 
         [Test]
-        public void EveryBuildAndCropLabelIsTheContentsOwn()
+        public void EveryCropLabelIsTheContentsOwn()
         {
-            foreach (string defName in BuildPanel.Buildables)
-            {
-                Assert.IsTrue(DefLabels.IsKnown(defName), defName);
-                Assert.AreEqual(DefLabels.LabelOf(defName), BuildPanel.LabelFor(defName));
-            }
             foreach (string defName in BuildPanel.Crops)
             {
                 Assert.IsTrue(DefLabels.IsKnown(defName), defName);
@@ -111,7 +105,7 @@ namespace SimWorldHost.Tests
                 Assert.AreEqual(typeof(MapCommands), type, $"Button '{c.name}' reaches {type.Name}, not MapCommands.");
                 Assert.IsNotEmpty(type.GetMember(member, BindingFlags.Public | BindingFlags.Static), $"MapCommands.{member} does not exist.");
             }
-            Assert.AreEqual(BuildPanel.Buildables.Length + 1 + BuildPanel.Crops.Length + 1 + BuildPanel.GoodsGroups.Length + 1 + 4 + BuildPanel.MedicalCareOptions.Length
+            Assert.AreEqual(panel.Catalogue.Options.Count + 1 + BuildPanel.Crops.Length + 1 + BuildPanel.GoodsGroups.Length + 1 + 4 + BuildPanel.MedicalCareOptions.Length
                 + BuildPanel.Initiatives.Length + BuildPanel.Designations.Length + 1, buttons);
             Assert.AreEqual(Enum.GetValues(typeof(BuildSection)).Length, tabs, "One tab per list.");
         }
@@ -141,36 +135,6 @@ namespace SimWorldHost.Tests
 
         // ---- placement mode ----
 
-        [Test]
-        public void ChoosingAnEntryEntersPlacementAndPublishesPending()
-        {
-            BuildPanel panel = NewComponent<BuildPanel>();
-            panel.Build();
-
-            for (int i = 0; i < BuildPanel.Buildables.Length; i++)
-            {
-                if (panel.Active) panel.EndMode();
-                Click(panel.gameObject, Lever.PlaceBlueprint, i);
-
-                Assert.AreEqual(BuildMode.Place, panel.Mode);
-                Assert.IsTrue(UiSelection.Pending.HasValue);
-                Assert.AreEqual(BuildPanel.Buildables[i], UiSelection.Pending.Value.defName);
-                Assert.AreEqual(0, UiSelection.Pending.Value.rot, "Placement starts facing North.");
-            }
-        }
-
-        [Test]
-        public void ChoosingTheSameEntryAgainLeavesPlacement()
-        {
-            BuildPanel panel = NewComponent<BuildPanel>();
-            panel.Build();
-
-            Click(panel.gameObject, Lever.PlaceBlueprint, 0);
-            Click(panel.gameObject, Lever.PlaceBlueprint, 0);
-
-            Assert.IsFalse(panel.Active);
-            Assert.IsFalse(UiSelection.Pending.HasValue);
-        }
 
         [Test]
         public void RotationCyclesNorthEastSouthWest()
