@@ -6,6 +6,41 @@ zero, so do not plan from it. Plan from this file.
 
 _Updated 2026-10-07._
 
+## Core views: build catalogue, buildings, food days, rock (2026-11-25, branch `host/core-views`, core `6345600`)
+
+- **Build tab** (`MapViewSnapshot.CaptureBuildables()`): the hard-coded list is gone. Every catalogue option, in
+  the catalogue's order inside five host groups (walls and doors, beds and furniture, stores, workshops, other;
+  `BuildPanel.GroupOf`, by defName, since the option carries no category), in a list that scrolls at 150 high. A
+  greyed option is clickable: it places nothing and shows the core's `Reason` verbatim, "Needs research: ..." and its
+  cost of its default stuff. A chosen option shows "Bed, 1 x 2 · era", "Cost: Wood 8 of 377 held" (short: "only N
+  held", in the refusal tone) and a stuff button per `Stuffs` entry when `StuffCount > 0`. The stuff chosen goes to
+  `PlaceBlueprint`. The catalogue is re-read on switching to Build and every 5 s while it shows.
+- **Buildings** (`CaptureBuildings()`, `BuildingAt`): a click anywhere in a building names it as the core does:
+  heading the label ("Communal hall", "Storehouse"), "Kind: workbench" when the role differs, "Size: 12 x 10 cells",
+  "Finished" / "Under construction", and for a hall or room "Inside: 23 beds, 1 door". A house keeps its dwelling
+  lines plus Size. A bench or store standing alone is one heading with its own lines. The interior (pawns, things)
+  follows, as the renderer already lifts the selected building's roof. The ux5 roofed-block guess ("Sleeping hall",
+  `RoofedBlockName`) is gone. Read on click and on the inspector's 2 s refresh, not per frame.
+- **Rock** (`ThingView.IsNaturalRock`): "Sandstone / Natural rock", no Ground and no Overhead line. `IsSolidRock`
+  is gone.
+- **Food** (`SettlementSummary.FoodDays`): "Food in store 86 days" ("1 day", "under a day"); with nobody to feed
+  (null) it falls back to the stored nutrition number.
+- **Older fixes**: roster columns shrink before "Doing" does (1280 with the citizen panel); a letter's date keeps its
+  width and a long title wraps; alert chip labels best-fit down to 11 so "Citizen needs rescue" and "Citizen needs
+  treatment" no longer both read "Citizen needs"; Back to settlement is placed every frame, so it never sits on a
+  citizen's orders; the first-steps card stands aside while the inspector or a citizen panel is open.
+- **Core requests**: a category on `BuildableOption` (the host groups by defName words); a blueprint's stuff on its
+  `ThingView` (`StuffDefName` is null for a blueprint, so the inspector cannot say what a planned wall will be made
+  of; the test reads `Blueprint.stuffToUse`); `BuildingRole` labels are lower case ("communal hall"), fine, but
+  the hall's name is the role.
+- **Tooling**: `run_tests` has its own `timeout` (default 300 s), separate from the CLI's; the full suite takes about
+  6 min, so pass it after `--`: `unity command --timeout 1300 run_tests --mode EditMode -- --timeout 1200`. When the
+  command's timeout fires mid-run the pipeline wedges the Editor (bridge silent, 0% CPU) or quits it.
+- Captures `docs/baseline/2026-11-25_views_*.png` (before/after, 1280 unless named 1920; every scene at both sizes in
+  `H:\dev\_builds\core-views-captures`), staged from the playtest-4 Bronze save by `tools/unity/StageCoreViews.cs`.
+  The alerts "before" is the same state with chip best-fit switched off live (the only code difference). EditMode: `CoreViewsTests` (43); suite 772 -> 808. Mutations
+  (greyed options dropped, stuff not passed, `BuildingAt` skipped, stale refusal, greyed cost) each fail tests.
+
 ## Gear, the core's goal lines, naming round 3 (2026-11-25, branch `host/gear-view`, core `2aa37aa`)
 
 - **Gear** (`CitizenView.Gear`): the citizen panel has a "Gear" section (heading key "era · condition"), one row per
