@@ -305,7 +305,9 @@ namespace SimWorldHost.UI
             bool inBounds = snapshot.HasMap && x >= 0 && z >= 0 && x < snapshot.SizeX && z < snapshot.SizeZ;
             CellTemperatureView temperature = inBounds ? MapViewSnapshot.TemperatureAt(snapshot.Tile, new IntVec3(x, 0, z)) : null;
             SettlementRoster roster = snapshot.HasMap ? GodViewSnapshot.CitizensOf(snapshot.Tile) : null;
-            Describe(snapshot, x, z, _lines, temperature, id => GearOf(roster, id));
+            // A slow-clock read, as the core asks: on a click and on the inspector's own refresh, never per frame.
+            SettlementBuildings buildings = inBounds ? MapViewSnapshot.CaptureBuildings(snapshot.Tile) : null;
+            Describe(snapshot, x, z, _lines, temperature, id => GearOf(roster, id), buildings);
             if (snapshot.HasMap) DescribeHouseholds(snapshot, roster, x, z, _lines);
             if (snapshot.HasMap)
             {
@@ -363,14 +365,18 @@ namespace SimWorldHost.UI
             _bodyView.preferredHeight = h;
         }
 
-        /// <summary>Every line for one cell: the absence reason verbatim when there is no map; otherwise the
-        /// ground, the roof, the house whose plot holds the cell (or else the roofed block and, indoors, the room's
-        /// air), each pawn on the cell, then each Thing whose footprint covers it. <paramref name="temperature"/> is
-        /// the click-time read for the cell (<see cref="MapViewSnapshot.TemperatureAt(int, IntVec3)"/>), or null.
-        /// <paramref name="gearOf"/> gives a pawn's gear by thing id when it is a citizen (<see cref="CitizenView.Gear"/>),
-        /// else null, and the pawn is described from the map view's defNames.</summary>
+        /// <summary>Every line for one cell: the absence reason verbatim when there is no map; otherwise the building
+        /// that holds the cell (<paramref name="buildings"/>' <see cref="SettlementBuildings.BuildingAt"/>: a house by its
+        /// <see cref="DwellingView"/>, any other by its role, size and whether it is finished), then the ground and the
+        /// roof (neither inside natural rock), the room's air outside a house, each pawn on the cell, then each Thing
+        /// whose footprint covers it: the interior, which the renderer shows by lifting the selected building's roof.
+        /// <paramref name="buildings"/> null (no click-time read) leaves the building out, and a house is still
+        /// found by its plot. <paramref name="temperature"/> is the click-time read for the cell
+        /// (<see cref="MapViewSnapshot.TemperatureAt(int, IntVec3)"/>), or null. <paramref name="gearOf"/> gives a pawn's
+        /// gear by thing id when it is a citizen (<see cref="CitizenView.Gear"/>), else null, and the pawn is described
+        /// from the map view's defNames.</summary>
         public static void Describe(MapViewSnapshot s, int x, int z, List<InspectorLine> into, CellTemperatureView temperature = null,
-            System.Func<int, IReadOnlyList<GearView>> gearOf = null)
+            System.Func<int, IReadOnlyList<GearView>> gearOf = null, SettlementBuildings buildings = null)
         {
             if (!s.HasMap)
             {
@@ -379,24 +385,30 @@ namespace SimWorldHost.UI
             }
             if (x < 0 || z < 0 || x >= s.SizeX || z >= s.SizeZ) return;
 
-            // Inside solid rock the terrain the core keeps under it means nothing ("shallow water" under a
-            // cliff, playtest 4), so the ground is not said there.
-            if (!IsSolidRock(s, x, z))
-            {
-                into.Add(new InspectorLine("Ground", DefLabels.LabelOf(s.Terrain.TerrainAt(x, z)), nameof(MapViewSnapshot.Terrain)));
-            }
-            string roof = s.Roofs.RoofAt(x, z);
-            if (roof != null) into.Add(new InspectorLine("Overhead", DefLabels.LabelOf(roof), nameof(MapViewSnapshot.Roofs)));
-            DwellingView house = DwellingAt(s, x, z);
+            BuildingView building = buildings != null && buildings.HasMap ? buildings.BuildingAt(new IntVec3(x, 0, z)) : null;
+            DwellingView house = building != null
+                ? (building.Role == BuildingRole.House ? DwellingById(s, building.DwellingId) : null)
+                : DwellingAt(s, x, z);
             if (house != null)
             {
                 DescribeDwelling(house, s.OutdoorTemperature, into, s.Dwellings);
+                if (building != null) into.Add(new InspectorLine("Size", SizeText(building), nameof(BuildingView.BoundsSize)));
             }
-            else
+            else if (building != null)
             {
-                DescribeRoofedBlock(s, x, z, into);
-                DescribeRoomAir(temperature, into);
+                DescribeBuilding(s, building, into);
             }
+
+            // Natural rock is the rock, not ground: the terrain the core keeps under it means nothing ("shallow water"
+            // under a cliff, playtest 4), and neither does a cave ceiling over solid rock.
+            bool rock = NaturalRockAt(s, x, z);
+            if (!rock)
+            {
+                into.Add(new InspectorLine("Ground", DefLabels.LabelOf(s.Terrain.TerrainAt(x, z)), nameof(MapViewSnapshot.Terrain)));
+                string roof = s.Roofs.RoofAt(x, z);
+                if (roof != null) into.Add(new InspectorLine("Overhead", DefLabels.LabelOf(roof), nameof(MapViewSnapshot.Roofs)));
+            }
+            if (house == null) DescribeRoomAir(temperature, into);
 
             IReadOnlyList<PawnView> pawns = s.Pawns;
             for (int i = 0; i < pawns.Count; i++)
@@ -406,6 +418,8 @@ namespace SimWorldHost.UI
 
             foreach (ThingView t in s.AllThings())
             {
+                // A building standing on its own was described as the building, its own lines with it.
+                if (building != null && building.ThingId == t.ThingId) continue;
                 if (x >= t.OccupiedMin.x && x < t.OccupiedMin.x + t.OccupiedSize.x
                     && z >= t.OccupiedMin.z && z < t.OccupiedMin.z + t.OccupiedSize.z)
                 {
@@ -414,24 +428,73 @@ namespace SimWorldHost.UI
             }
         }
 
-        /// <summary>
-        /// True when (<paramref name="x"/>, <paramref name="z"/>) is inside solid rock: a natural roof over a finished
-        /// building made of no stuff (a rock face is the one such thing; a wall or a bed has its stuff). The seam
-        /// carries no rock flag on a thing, so this is read from what it does carry.
-        /// </summary>
-        public static bool IsSolidRock(MapViewSnapshot s, int x, int z)
+        /// <summary>True when natural rock (<see cref="ThingView.IsNaturalRock"/>: the mountain or an ore vein in it)
+        /// covers (<paramref name="x"/>, <paramref name="z"/>).</summary>
+        public static bool NaturalRockAt(MapViewSnapshot s, int x, int z)
         {
-            RoofLayer roofs = s.Roofs;
-            if (roofs.SizeX == 0 || !roofs.IsRoofed(x, z)) return false;
-            if (!roofs.Palette[roofs.Cells[z * roofs.SizeX + x]].IsNatural) return false;
             foreach (ThingView t in s.AllThings())
             {
-                if (t.Category != ThingCategory.Building || !string.IsNullOrEmpty(t.StuffDefName) || t.BuildProgress < 1f) continue;
+                if (!t.IsNaturalRock) continue;
                 if (x >= t.OccupiedMin.x && x < t.OccupiedMin.x + t.OccupiedSize.x
                     && z >= t.OccupiedMin.z && z < t.OccupiedMin.z + t.OccupiedSize.z) return true;
             }
             return false;
         }
+
+        private static DwellingView DwellingById(MapViewSnapshot s, int? id)
+        {
+            if (!id.HasValue) return null;
+            foreach (DwellingView d in s.Dwellings) if (d.DwellingId == id.Value) return d;
+            return null;
+        }
+
+        /// <summary>"12 x 10 cells", or "1 cell".</summary>
+        public static string SizeText(BuildingView b) =>
+            b.BoundsSize.x * b.BoundsSize.z == 1 ? "1 cell"
+                : b.BoundsSize.x.ToString(CultureInfo.InvariantCulture) + " x " + b.BoundsSize.z.ToString(CultureInfo.InvariantCulture) + " cells";
+
+        /// <summary>
+        /// A building that is no house (<see cref="SettlementBuildings.BuildingAt"/>), named as the core names it: its
+        /// label as the heading ("Communal hall", "Smithy"), its role where the label does not already say it
+        /// ("Kind: workbench"), its size, whether it is finished, and for a hall or a room the beds and doors in it, which
+        /// say whether it sleeps everyone and is closed. A building standing on its own carries its thing's own lines
+        /// (what it is made of, its condition) under its name.
+        /// </summary>
+        public static void DescribeBuilding(MapViewSnapshot s, BuildingView b, List<InspectorLine> into)
+        {
+            into.Add(new InspectorLine(null, Capitalised(b.Label), nameof(BuildingView.Label), heading: true));
+            if (!string.Equals(b.RoleLabel, b.Label, System.StringComparison.OrdinalIgnoreCase))
+            {
+                into.Add(new InspectorLine("Kind", b.RoleLabel, nameof(BuildingView.RoleLabel)));
+            }
+            into.Add(new InspectorLine("Size", SizeText(b), nameof(BuildingView.BoundsSize)));
+            into.Add(new InspectorLine(null, b.IsComplete ? "Finished" : "Under construction", nameof(BuildingView.IsComplete)));
+
+            if (b.ThingId.HasValue)
+            {
+                foreach (ThingView t in s.AllThings())
+                {
+                    if (t.ThingId == b.ThingId.Value) DescribeThing(t, into, heading: false);
+                }
+                return;
+            }
+
+            int beds = 0, doors = 0;
+            foreach (ThingView t in s.AllThings())
+            {
+                if (t.BuildProgress < 1f) continue;
+                if (t.DefName == "Bed" && b.Contains(t.Position)) beds++;
+                else if (t.DefName == "Door" && NextTo(b, t.Position)) doors++;
+            }
+            into.Add(new InspectorLine("Inside", Count(beds, "bed") + ", " + Count(doors, "door"), nameof(BuildingView.Cells)));
+            if (!b.Roofed) into.Add(new InspectorLine(null, "Not roofed over yet", nameof(BuildingView.Roofed)));
+        }
+
+        /// <summary>Within the building's bounds or one cell outside them: where its doors stand (a hall's in its ring, a
+        /// room's in the walls round its cells).</summary>
+        private static bool NextTo(BuildingView b, IntVec3 c) =>
+            c.x >= b.BoundsMin.x - 1 && c.x <= b.BoundsMin.x + b.BoundsSize.x
+            && c.z >= b.BoundsMin.z - 1 && c.z <= b.BoundsMin.z + b.BoundsSize.z;
 
         /// <summary>The house whose plot holds (<paramref name="x"/>, <paramref name="z"/>), or null.</summary>
         public static DwellingView DwellingAt(MapViewSnapshot s, int x, int z)
@@ -558,40 +621,6 @@ namespace SimWorldHost.UI
 
         private static string Capitalised(string s) =>
             string.IsNullOrEmpty(s) ? s : char.ToUpperInvariant(s[0]) + s.Substring(1);
-
-        /// <summary>
-        /// Under a built roof that is no house's plot (a dormitory, a workshop), the building it covers, read as the
-        /// renderer reads it (<see cref="RoofBlocks"/>): its size and the beds and doors inside. A house says more of
-        /// itself (<see cref="DescribeDwelling"/>).
-        /// </summary>
-        public static void DescribeRoofedBlock(MapViewSnapshot s, int x, int z, List<InspectorLine> into)
-        {
-            RoofLayer roofs = s.Roofs;
-            if (roofs.SizeX == 0 || !roofs.IsRoofed(x, z)) return;
-            var natural = new bool[roofs.Palette.Count];
-            for (int i = 0; i < natural.Length; i++) natural[i] = roofs.Palette[i].IsNatural;
-            foreach (RoofBlocks.Block b in RoofBlocks.Find(roofs.SizeX, roofs.SizeZ, roofs.Cells, natural))
-            {
-                if (!b.Contains(x, z, roofs.SizeX)) continue;
-                int beds = 0, doors = 0;
-                foreach (ThingView t in s.AllThings())
-                {
-                    if (!b.Contains(t.Position.x, t.Position.z, roofs.SizeX) || t.BuildProgress < 1f) continue;
-                    if (t.DefName == "Bed") beds++;
-                    else if (t.DefName == "Door") doors++;
-                }
-                string text = b.Width.ToString(CultureInfo.InvariantCulture) + " x " + b.Depth.ToString(CultureInfo.InvariantCulture)
-                    + " cells, " + Count(beds, "bed") + ", " + Count(doors, "door");
-                // The building is named first, so a click on its roof is titled by the building and not by
-                // whatever stands on the cell under it (playtest 4: a hall's roof read "Woolly ox").
-                into.Add(new InspectorLine(null, RoofedBlockName(beds), nameof(MapViewSnapshot.Roofs), heading: true));
-                into.Add(new InspectorLine("Under this roof", text, nameof(MapViewSnapshot.Roofs)));
-                return;
-            }
-        }
-
-        /// <summary>What a roofed building that is no house is called: a sleeping hall when it has beds.</summary>
-        public static string RoofedBlockName(int beds) => beds > 0 ? "Sleeping hall" : "Roofed building";
 
         /// <summary>Each citizen standing on the cell's household, from the settlement roster
         /// (<see cref="CitizenLine.HouseholdName"/>).</summary>
@@ -796,9 +825,13 @@ namespace SimWorldHost.UI
             }
         }
 
-        public static void DescribeThing(in ThingView t, List<InspectorLine> into)
+        /// <summary>One thing on the cell: its name as a heading (left out with <paramref name="heading"/> false, when it
+        /// is described as a building above), natural rock said as such, then what it is made of, its stack, condition,
+        /// growth, build progress, switch and fuel.</summary>
+        public static void DescribeThing(in ThingView t, List<InspectorLine> into, bool heading = true)
         {
-            into.Add(new InspectorLine(null, DefLabels.LabelOf(t.DefName), nameof(ThingView.DefName), heading: true));
+            if (heading) into.Add(new InspectorLine(null, DefLabels.LabelOf(t.DefName), nameof(ThingView.DefName), heading: true));
+            if (t.IsNaturalRock) into.Add(new InspectorLine(null, "Natural rock", nameof(ThingView.IsNaturalRock)));
             AddIfAny(into, "Made of", DefLabels.LabelOf(t.StuffDefName), nameof(ThingView.StuffDefName));
             if (t.StackCount > 1)
             {
