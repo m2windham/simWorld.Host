@@ -33,8 +33,9 @@ namespace SimWorldHost.UI
         public IReadOnlyList<string> ShownLines => _lines;
 
         /// <summary>Whether the card belongs on screen: the open settlement's map in view (no register screen over
-        /// it) and the card not closed before.</summary>
-        public static bool ShowsFor(bool mapInView, bool done) => mapInView && !done;
+        /// it), the player not <paramref name="reading"/> the inspector or a citizen's panel (it sat over them), and
+        /// the card not closed before.</summary>
+        public static bool ShowsFor(bool mapInView, bool done, bool reading = false) => mapInView && !done && !reading;
 
         /// <summary>Builds the card inside this GameObject's rect. Idempotent.</summary>
         public void Build()

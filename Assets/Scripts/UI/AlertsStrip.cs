@@ -37,6 +37,9 @@ namespace SimWorldHost.UI
         private const float ConditionChipWidth = 230f;
         private const float ChipIcon = 24f;
 
+        /// <summary>The smallest a chip's label shrinks to so the whole of it shows.</summary>
+        public const int MinLabelSize = 11;
+
         private readonly List<Chip> _chips = new List<Chip>();
         private readonly List<string> _shown = new List<string>();
         private readonly List<string> _shownIcons = new List<string>();
@@ -314,6 +317,11 @@ namespace SimWorldHost.UI
             chip.Fill = (Image)button.targetGraphic;
             chip.Label.fontSize = UiStyle.SmallSize;
             chip.Label.verticalOverflow = VerticalWrapMode.Truncate;
+            // A label too long for the chip shrinks (and wraps to two lines) rather than losing its last word:
+            // "Citizen needs rescue" and "Citizen needs treatment" both read "Citizen needs" when cut.
+            chip.Label.resizeTextForBestFit = true;
+            chip.Label.resizeTextMinSize = MinLabelSize;
+            chip.Label.resizeTextMaxSize = UiStyle.SmallSize;
             chip.Layout = UiStyle.Size(button.gameObject, ChipWidth, Height);
             RectTransform icon = UiStyle.CreateRect("Icon", chip.Label.transform.parent);
             icon.anchorMin = icon.anchorMax = new Vector2(0f, 0.5f);

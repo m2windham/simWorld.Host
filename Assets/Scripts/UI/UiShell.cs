@@ -128,6 +128,7 @@ namespace SimWorldHost.UI
             HandleMapClick();
             Tick(Time.unscaledTime);
             ShowLegend(_iso != null ? _iso.ViewSize : 0f);
+            PlaceRecenter();
         }
 
         /// <summary>Shows the marker legend while the markers are on the map and the map is in view (with the
@@ -211,14 +212,9 @@ namespace SimWorldHost.UI
             bool settlementOpen = snapshot.FocusedSettlementTile.HasValue;
             if (!settlementOpen && _build.Active) _build.EndMode();
             _build.gameObject.SetActive(settlementOpen);
+            if (settlementOpen) _build.TickCatalogue(Time.unscaledTime);
             // Only over the map: the register window covers it, and the button would cover the window's last row.
             _recenter.transform.parent.gameObject.SetActive(settlementOpen && _register.Open == RegisterTab.None);
-            bool steps = FirstSteps.ShowsFor(settlementOpen && _register.Open == RegisterTab.None, HostOptions.FirstStepsDone);
-            if (_firstSteps.gameObject.activeSelf != steps)
-            {
-                _firstSteps.gameObject.SetActive(steps);
-                PlaceNotice(_register.Open != RegisterTab.None);
-            }
 
             _time.Render();
             _statusBar.ShowTime(_time.StateLabel);
@@ -245,11 +241,12 @@ namespace SimWorldHost.UI
 
             // Nothing selected, nothing to inspect: the panel is hidden rather than left as an empty box.
             if (!UiSelection.SelectedCell.HasValue) _inspector.gameObject.SetActive(false);
+            _settlementOpen = settlementOpen;
+            ShowFirstSteps();
 
             _alerts.Render(snapshot.ContentLoaded ? snapshot.Alerts : System.Array.Empty<AlertView>(),
                 snapshot.ContentLoaded ? snapshot.FocusedSettlementTile : null,
                 snapshot.ContentLoaded ? snapshot.Conditions : null);
-            PlaceRecenter();
             _tabs.ShowLetterCount(snapshot.ContentLoaded ? LettersPanel.CardCount(snapshot.Letters) : 0);
             _register.Render(snapshot);
             if (_citizen.CitizenId.HasValue) _citizen.Render();
@@ -345,6 +342,19 @@ namespace SimWorldHost.UI
             _roomForCitizen = open;
             var rect = (RectTransform)_register.transform;
             rect.offsetMax = new Vector2(open ? -2f * Margin - CitizenPanel.Width : -Margin, rect.offsetMax.y);
+        }
+
+        private bool _settlementOpen;
+
+        /// <summary>The first-steps card while the open settlement's map is in view and the player is not reading
+        /// the inspector or a citizen (playtest: it kept coming back over the inspector). Acts only on a change.</summary>
+        public void ShowFirstSteps()
+        {
+            bool reading = _inspector.gameObject.activeSelf || (_citizen.CitizenId.HasValue && _citizen.gameObject.activeSelf);
+            bool steps = FirstSteps.ShowsFor(_settlementOpen && _register.Open == RegisterTab.None, HostOptions.FirstStepsDone, reading);
+            if (_firstSteps.gameObject.activeSelf == steps) return;
+            _firstSteps.gameObject.SetActive(steps);
+            PlaceNotice(_register.Open != RegisterTab.None);
         }
 
         private void RegisterChanged()
@@ -520,8 +530,11 @@ namespace SimWorldHost.UI
             }
         }
 
-        /// <summary>Lifts the recenter button over a citizen's orders while they show beside the inspector.</summary>
-        private void PlaceRecenter()
+        /// <summary>Lifts the recenter button over a citizen's orders while they show beside the inspector. Every frame
+        /// (it acts only on a change): on the refresh's half-second clock a click on a citizen left the button over the
+        /// orders until the next refresh, and an order armed or answered changes their height between refreshes.
+        /// Public for an EditMode test.</summary>
+        public void PlaceRecenter()
         {
             OrdersPanel orders = _inspector.Orders;
             bool under = _inspector.gameObject.activeSelf && orders != null && orders.gameObject.activeSelf;
@@ -536,6 +549,7 @@ namespace SimWorldHost.UI
             _inspector.gameObject.SetActive(true);
             _inspector.MaxHeight = InspectorRoom();
             _inspector.Render(map, cell.x, cell.z);
+            ShowFirstSteps();
         }
 
         private void HandleKeys()

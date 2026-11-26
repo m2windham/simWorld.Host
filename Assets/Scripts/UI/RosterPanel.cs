@@ -47,6 +47,13 @@ namespace SimWorldHost.UI
         private const float NameWidth = 190f;
         private const float MoodWidth = 220f;
         private const float HealthWidth = 150f;
+
+        /// <summary>The least each column gives up to when the screen is narrow (the citizen panel open beside it at
+        /// 1280): the fixed columns shrink toward these before "Doing" goes below <see cref="MinJobWidth"/>.</summary>
+        public const float MinNameWidth = 110f;
+        public const float MinMoodWidth = 80f;
+        public const float MinHealthWidth = 60f;
+        public const float MinJobWidth = 140f;
         private const float RowHeight = 22f;
         private const string Dash = "—";
 
@@ -174,19 +181,26 @@ namespace SimWorldHost.UI
         {
             UiStyle.AddHorizontalRun(row.gameObject, UiStyle.Padding, UiStyle.Padding);
             UiStyle.Size(row.gameObject, -1f, RowHeight);
-            name = Cell(row, "Name", NameWidth, ink, FontStyle.Bold);
-            job = Cell(row, "Job", -1f, ink, style);
-            mood = Cell(row, "Mood", MoodWidth, ink, style);
-            health = Cell(row, "Health", HealthWidth, ink, style);
+            name = Cell(row, "Name", NameWidth, MinNameWidth, ink, FontStyle.Bold);
+            job = Cell(row, "Job", -1f, MinJobWidth, ink, style);
+            mood = Cell(row, "Mood", MoodWidth, MinMoodWidth, ink, style);
+            health = Cell(row, "Health", HealthWidth, MinHealthWidth, ink, style);
         }
 
-        private static Text Cell(Transform row, string name, float width, Color ink, FontStyle style)
+        /// <summary>A column of <paramref name="width"/> (-1: the rest of the row) that may shrink to
+        /// <paramref name="min"/> when the row is short of room.</summary>
+        private static Text Cell(Transform row, string name, float width, float min, Color ink, FontStyle style)
         {
             Text text = UiStyle.CreateText(name, row, UiStyle.SmallSize, ink, style);
             text.horizontalOverflow = HorizontalWrapMode.Wrap;
             text.verticalOverflow = VerticalWrapMode.Truncate;
             LayoutElement size = UiStyle.Size(text.gameObject, width, RowHeight);
-            if (width < 0f) size.flexibleWidth = 1f;
+            size.minWidth = min;
+            if (width < 0f)
+            {
+                size.preferredWidth = min;
+                size.flexibleWidth = 1f;
+            }
             return text;
         }
 
