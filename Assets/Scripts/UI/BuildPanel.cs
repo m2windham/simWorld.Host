@@ -71,16 +71,22 @@ namespace SimWorldHost.UI
     /// register, bottom right, two to a row. Every one goes through <see cref="MapCommands"/> and nothing else, and every
     /// result's <see cref="MapCommandResult.Reason"/> is shown verbatim, success or refusal.
     ///
-    /// <para/><b>Why the list is fixed, and why it is not filtered.</b> The seam carries no list of what can
-    /// be built: <see cref="MapViewSnapshot"/> and <c>GodViewSnapshot</c> name no buildable or researched defs,
-    /// and the host may not walk the <c>DefDatabase</c> itself. So the list is the first era's own content,
-    /// the defs <c>SettlementConstructionInitiative</c> plans (Bed, the Wall it falls back to, the three stone
-    /// walls <c>StoneWallMaterials</c> chooses between, StorageHut) plus Door, each with a <c>Blueprint_</c>
-    /// authored in content. Nothing is hidden or greyed client-side: whatever the core refuses, it refuses
-    /// in its own words when the player clicks. <c>PlaceBlueprint</c> does not check research, so nothing here
-    /// is refused for that; it refuses an unknown def, no open map, a cell off the map, a footprint cell
-    /// whose terrain lacks the affordance or that already holds a plan or a building, and a def with no
-    /// blueprint authored.
+    /// <para/><b>The list is the core's catalogue.</b> What may be built is <see cref="MapViewSnapshot.CaptureBuildables()"/>,
+    /// read when the Build tab is shown, every <see cref="CatalogueSeconds"/> while it stays shown (research and an
+    /// era turn change it; what is held changes all the time), and when the map changes. Each
+    /// <see cref="BuildableOption"/> is one button: placeable ones in the settlement's colours, ones still to be
+    /// researched greyed (<see cref="BuildableOption.CanPlace"/> false). Choosing a greyed one places nothing: it
+    /// shows <see cref="BuildableOption.Reason"/> verbatim and the research it needs, the same sentence
+    /// <see cref="MapCommands.PlaceBlueprint"/> would refuse with. The core has no categories, so the host sorts the
+    /// options into <see cref="Groups"/> by defName (<see cref="GroupOf"/>), keeping the core's order within each.
+    /// The list scrolls in a view no taller than <see cref="ListMaxHeight"/>, so the edicts keep their room.
+    ///
+    /// <para/><b>Cost and stuff.</b> The option chosen shows its cost against what the town holds
+    /// (<see cref="CostText"/>: <see cref="BuildableOption.Cost"/>, plus <see cref="BuildableOption.StuffCount"/> of the
+    /// chosen stuff) and, when it is made of stuff, one button per <see cref="BuildableOption.Stuffs"/>, starting at
+    /// <see cref="BuildableOption.DefaultStuffDefName"/>. The stuff chosen goes to <see cref="MapCommands.PlaceBlueprint"/>.
+    /// A stuff the town holds too little of is drawn muted but still chosen: building with what is not there yet is
+    /// the player's call, and the builders wait for it.
     ///
     /// <para/><b>Placement mode.</b> Choosing an entry publishes <see cref="UiSelection.Pending"/> (cell under
     /// the mouse, rotation, defName) for the renderer lane's ghost. R turns it (<see cref="Rot4"/> 0..3).
@@ -122,8 +128,8 @@ namespace SimWorldHost.UI
     /// the edicts above it keep their room. Choosing a tab only changes what is drawn; it leaves any mode in
     /// progress unless that mode belongs to the other list.
     ///
-    /// <para/>No footprint size is shown: the views carry a size only for a Thing already on the map
-    /// (<see cref="ThingView.OccupiedSize"/>), and writing one here would be a second copy of content.
+    /// <para/>A footprint bigger than one cell is shown beside the chosen option's name, from
+    /// <see cref="BuildableOption.Size"/>.
     /// </summary>
     public sealed class BuildPanel : MonoBehaviour
     {
@@ -135,11 +141,105 @@ namespace SimWorldHost.UI
         /// difference. The width is what the longest label ("Field: Plant Potato") needs at the small size.</summary>
         private const float ButtonWidth = (Width - 2f * UiStyle.TrimWidth - UiStyle.Padding - UiStyle.Spacing) * 0.5f;
 
-        /// <summary>The first era's buildable defNames, from the core's own content. See the class doc.</summary>
-        public static readonly string[] Buildables =
+        /// <summary>Option buttons are shorter than the other lists' entries, so more of the catalogue is in view.</summary>
+        private const float OptionHeight = 24f;
+
+        /// <summary>The most the option list stands before it scrolls: about five rows and a header.</summary>
+        public const float ListMaxHeight = 150f;
+
+        /// <summary>How often the catalogue is read again while the Build list is on screen.</summary>
+        public const float CatalogueSeconds = 5f;
+
+        /// <summary>The groups the Build list is sorted into, in the order drawn. The core's catalogue has no
+        /// categories; these are the host's, by <see cref="GroupOf"/>.</summary>
+        public static readonly string[] Groups = { "Walls and doors", "Beds and furniture", "Stores", "Workshops", "Other" };
+
+        /// <summary>The stores, from the storage hut through every era's form of it (the art in
+        /// <c>Resources/Models</c>: <c>StorageHut</c>, <c>Granary</c> ... <c>AutomatedDepot</c>).</summary>
+        public static readonly HashSet<string> StoreDefNames = new HashSet<string>
         {
-            "Bed", "Wall", "WallGranite", "WallLimestone", "WallSandstone", "Door", "StorageHut",
+            "StorageHut", "Granary", "Storehouse", "Horreum", "TitheBarn", "Warehouse", "DistributionCentre", "AutomatedDepot",
         };
+
+        /// <summary>Words in a defName that make it a place of work: a bench, a table, a forge.</summary>
+        private static readonly string[] WorkWords =
+        {
+            "Table", "Bench", "Smithy", "Forge", "Furnace", "Stove", "Kiln", "Loom", "Mill", "Press", "Workshop", "Brewery",
+        };
+
+        private static readonly string[] FurnitureWords = { "Bed", "Sculpture", "Chair", "Stool", "Shelf", "Torch", "Lamp" };
+
+        /// <summary>Which of <see cref="Groups"/> an option goes under, by its defName: walls and doors first, then
+        /// stores, then anything that names a bench or a forge, then beds and other furniture, else "Other".</summary>
+        public static string GroupOf(string defName)
+        {
+            if (string.IsNullOrEmpty(defName)) return Groups[4];
+            if (defName.StartsWith("Wall", System.StringComparison.Ordinal) || defName.Contains("Door")) return Groups[0];
+            if (StoreDefNames.Contains(defName)) return Groups[2];
+            foreach (string w in WorkWords) if (defName.Contains(w)) return Groups[3];
+            foreach (string w in FurnitureWords) if (defName.Contains(w)) return Groups[1];
+            return Groups[4];
+        }
+
+        /// <summary>The chosen option's name line: its label, its footprint when bigger than one cell, and its era.</summary>
+        public static string TitleText(BuildableOption o)
+        {
+            string text = o.Label;
+            if (o.Size.x * o.Size.z > 1)
+            {
+                text += ", " + o.Size.x.ToString(System.Globalization.CultureInfo.InvariantCulture) + " x "
+                    + o.Size.z.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
+            return string.IsNullOrEmpty(o.EraLabel) ? text : text + "  ·  " + o.EraLabel;
+        }
+
+        /// <summary>One material against what the town holds: "Wood 25 of 377 held", or "Granite blocks 5, only 3
+        /// held" when it is short.</summary>
+        public static string MaterialText(string label, int count, int held)
+        {
+            string need = label + " " + count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            string have = held.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return held >= count ? need + " of " + have + " held" : need + ", only " + have + " held";
+        }
+
+        /// <summary>What <paramref name="o"/> costs built of <paramref name="stuffDefName"/>: its fixed materials and
+        /// <see cref="BuildableOption.StuffCount"/> of the stuff, each against what is held. "Cost: nothing" when it
+        /// takes none.</summary>
+        public static string CostText(BuildableOption o, string stuffDefName)
+        {
+            var parts = new List<string>();
+            foreach (MaterialCost m in o.Cost) parts.Add(MaterialText(m.Label, m.Count, m.Held));
+            if (o.StuffCount > 0)
+            {
+                foreach (MaterialCost s in o.Stuffs)
+                {
+                    if (s.DefName == stuffDefName) parts.Add(MaterialText(s.Label, o.StuffCount, s.Held));
+                }
+            }
+            return "Cost: " + (parts.Count > 0 ? string.Join(", ", parts) : "nothing");
+        }
+
+        /// <summary>True when the town holds less than <paramref name="o"/> takes of anything, with
+        /// <paramref name="stuffDefName"/> as its stuff.</summary>
+        public static bool Short(BuildableOption o, string stuffDefName)
+        {
+            foreach (MaterialCost m in o.Cost) if (m.Held < m.Count) return true;
+            foreach (MaterialCost s in o.Stuffs) if (s.DefName == stuffDefName && s.Held < o.StuffCount) return true;
+            return false;
+        }
+
+        /// <summary>The research a greyed option waits on, "Needs research: Granaries", or null when none.</summary>
+        public static string NeedsText(BuildableOption o) =>
+            o.ResearchNeeded.Count > 0 ? "Needs research: " + string.Join(", ", o.ResearchNeeded) : null;
+
+        /// <summary>The stuff an option starts with: the core's default when it is on offer, else the first on
+        /// offer, else null for a thing not made of stuff.</summary>
+        public static string DefaultStuff(BuildableOption o)
+        {
+            if (o == null || o.Stuffs.Count == 0) return null;
+            foreach (MaterialCost s in o.Stuffs) if (s.DefName == o.DefaultStuffDefName) return s.DefName;
+            return o.Stuffs[0].DefName;
+        }
 
         /// <summary>The cultivated plants in content (<c>Plants_Cultivated.xml</c>).</summary>
         public static readonly string[] Crops = { "Plant_Potato", "Plant_Rice" };
@@ -236,6 +336,23 @@ namespace SimWorldHost.UI
             new List<(BuildSection, GameObject, Image, Text)>();
         private BuildSection _section;
 
+        private readonly List<Entry> _options = new List<Entry>();
+        private readonly List<(string def, Button button, Text label)> _stuffButtons = new List<(string, Button, Text)>();
+        private readonly List<string> _shownOptions = new List<string>();
+        private BuildCatalogue _catalogue;
+        private string _catalogueKey;
+        private float _nextCatalogue;
+        private RectTransform _optionList;
+        private LayoutElement _optionView;
+        private Text _absence;
+        private GameObject _detail;
+        private Text _detailTitle;
+        private Text _detailCost;
+        private Text _detailNeeds;
+        private RectTransform _stuffGrid;
+        private string _chosen;
+        private string _stuff;
+
         private Text _mode;
         private Text _feedback;
 
@@ -269,6 +386,50 @@ namespace SimWorldHost.UI
         /// <summary>The label on screen for a defName: the content's own (<see cref="DefLabels.LabelOf"/>).</summary>
         public static string LabelFor(string defName) => DefLabels.LabelOf(defName);
 
+        /// <summary>The catalogue last read, or null before the first read.</summary>
+        public BuildCatalogue Catalogue => _catalogue;
+
+        /// <summary>The Build list as drawn, top to bottom: each group's name as "[group]", then its options'
+        /// labels, a greyed one marked " (greyed)".</summary>
+        public IReadOnlyList<string> ShownOptions => _shownOptions;
+
+        /// <summary>Why there is no list (the catalogue's <see cref="BuildCatalogue.AbsenceReason"/>), or null when there is one.</summary>
+        public string ShownAbsence => _absence != null && _absence.gameObject.activeSelf ? _absence.text : null;
+
+        /// <summary>The option whose detail is shown (being placed, or a greyed one asked about), or null.</summary>
+        public string Chosen => _chosen;
+
+        /// <summary>The stuff the next blueprint is built of, or null for a thing not made of stuff.</summary>
+        public string Stuff => _stuff;
+
+        /// <summary>The chosen option's lines as drawn (name, cost, research needed), or empty.</summary>
+        public IReadOnlyList<string> ShownDetail
+        {
+            get
+            {
+                var lines = new List<string>(3);
+                if (_detail == null || !_detail.activeSelf) return lines;
+                lines.Add(_detailTitle.text);
+                lines.Add(_detailCost.text);
+                if (_detailNeeds.gameObject.activeSelf) lines.Add(_detailNeeds.text);
+                return lines;
+            }
+        }
+
+        /// <summary>The stuff buttons on screen, by label.</summary>
+        public IReadOnlyList<string> ShownStuffs
+        {
+            get
+            {
+                var labels = new List<string>();
+                foreach ((string _, Button button, Text label) in _stuffButtons)
+                {
+                    if (_stuffGrid.gameObject.activeSelf && button.gameObject.activeSelf) labels.Add(label.text);
+                }
+                return labels;
+            }
+        }
+
         /// <summary>Builds the panel inside this GameObject's rect. Idempotent.</summary>
         public void Build()
         {
@@ -289,13 +450,24 @@ namespace SimWorldHost.UI
             RectTransform careSection = AddSection(inner, BuildSection.Care, tabs, "Rules");
             RectTransform markSection = AddSection(inner, BuildSection.Mark, tabs, "Mark");
 
-            RectTransform list = UiStyle.CreateRect("Buildables", buildSection);
-            AddTwoPerRow(list.gameObject);
-            foreach (string defName in Buildables)
-            {
-                string captured = defName;
-                AddEntry(list, LabelFor(defName), BuildMode.Place, defName, Lever.PlaceBlueprint, () => Toggle(BuildMode.Place, captured), defName);
-            }
+            // The catalogue: a capped, scrolling view of grouped options, then the chosen option's detail.
+            _optionList = UiScroll.Create(buildSection, horizontal: false, padding: 0f, spacing: 0f);
+            _optionList.name = "Buildables";
+            _optionView = _optionList.parent.GetComponent<LayoutElement>();
+            _optionView.flexibleHeight = 0f;
+            _absence = UiStyle.CreateText("Absence", buildSection, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Italic);
+            _absence.gameObject.SetActive(false);
+
+            RectTransform detail = UiStyle.CreateRect("Detail", buildSection);
+            UiStyle.AddFill(detail.gameObject, UiStyle.Daub);
+            UiStyle.AddVerticalStack(detail.gameObject, UiStyle.Padding * 0.5f, 1f);
+            _detail = detail.gameObject;
+            _detailTitle = UiStyle.CreateText("Title", detail, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Bold);
+            _detailCost = UiStyle.CreateText("Cost", detail, UiStyle.SmallSize, UiStyle.Ink);
+            _detailNeeds = UiStyle.CreateText("Needs", detail, UiStyle.SmallSize, UiStyle.RefusalInk);
+            _stuffGrid = UiStyle.CreateRect("Stuffs", detail);
+            AddTwoPerRow(_stuffGrid.gameObject, OptionHeight - 2f, ButtonWidth - UiStyle.Padding * 0.5f);
+            _detail.SetActive(false);
 
             RectTransform zones = UiStyle.CreateRect("Zones", zonesSection);
             AddTwoPerRow(zones.gameObject);
@@ -376,7 +548,8 @@ namespace SimWorldHost.UI
             UiStyle.AddVerticalStack(foot.gameObject, UiStyle.Padding, 2f);
             _mode = UiStyle.CreateText("Mode", foot, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Bold);
             _feedback = UiStyle.CreateText("Feedback", foot, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Italic);
-            ShowSection(BuildSection.Build);
+            _section = BuildSection.Build;
+            RefreshCatalogue();
         }
 
         /// <summary>Shows one list. A mode from the other list is left first, so the entry that is on is
@@ -384,8 +557,191 @@ namespace SimWorldHost.UI
         public void ShowSection(BuildSection section)
         {
             if (Active && SectionOf(_current) != section) EndMode();
+            bool fresh = section == BuildSection.Build && _section != BuildSection.Build;
             _section = section;
+            if (fresh) RefreshCatalogue();
+            else Render();
+        }
+
+        /// <summary>Reads the catalogue again when <see cref="CatalogueSeconds"/> have passed and the Build list is
+        /// on screen. Called by the shell on its refresh.</summary>
+        public void TickCatalogue(float now)
+        {
+            if (now < _nextCatalogue || _section != BuildSection.Build || !gameObject.activeInHierarchy) return;
+            RefreshCatalogue();
+        }
+
+        /// <summary>Reads <see cref="MapViewSnapshot.CaptureBuildables()"/> and redraws the list: its buttons only when
+        /// the options or what may be placed changed, the chosen option's cost every time.</summary>
+        public void RefreshCatalogue()
+        {
+            Build();
+            _nextCatalogue = Time.unscaledTime + CatalogueSeconds;
+            _catalogue = MapViewSnapshot.CaptureBuildables();
+            string key = KeyOf(_catalogue);
+            if (key != _catalogueKey)
+            {
+                _catalogueKey = key;
+                RebuildOptions();
+            }
+            if (_chosen != null && _catalogue.Find(_chosen) == null) _chosen = null;
             Render();
+        }
+
+        /// <summary>What the list's buttons depend on: each option's defName and whether it may be placed.</summary>
+        private static string KeyOf(BuildCatalogue c)
+        {
+            if (!c.HasMap) return "absent:" + c.AbsenceReason;
+            var sb = new System.Text.StringBuilder();
+            foreach (BuildableOption o in c.Options) sb.Append(o.DefName).Append(o.CanPlace ? '+' : '-');
+            return sb.ToString();
+        }
+
+        /// <summary>The options as <see cref="Groups"/>, each in the catalogue's order; an empty group is left out.</summary>
+        public static List<(string group, List<BuildableOption> options)> Grouped(BuildCatalogue c)
+        {
+            var groups = new List<(string, List<BuildableOption>)>();
+            foreach (string g in Groups)
+            {
+                var options = new List<BuildableOption>();
+                foreach (BuildableOption o in c.Options) if (GroupOf(o.DefName) == g) options.Add(o);
+                if (options.Count > 0) groups.Add((g, options));
+            }
+            return groups;
+        }
+
+        private void RebuildOptions()
+        {
+            for (int i = _optionList.childCount - 1; i >= 0; i--) DestroyNow(_optionList.GetChild(i).gameObject);
+            _options.Clear();
+            _shownOptions.Clear();
+            _absence.gameObject.SetActive(!_catalogue.HasMap);
+            _optionList.parent.gameObject.SetActive(_catalogue.HasMap);
+            if (!_catalogue.HasMap)
+            {
+                _absence.text = _catalogue.AbsenceReason;
+                return;
+            }
+
+            foreach ((string group, List<BuildableOption> options) in Grouped(_catalogue))
+            {
+                Text header = UiStyle.CreateText(group + "Header", _optionList, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Bold);
+                header.text = group;
+                UiStyle.Size(header.gameObject, -1f, 20f);
+                _shownOptions.Add("[" + group + "]");
+
+                RectTransform grid = UiStyle.CreateRect(group, _optionList);
+                AddTwoPerRow(grid.gameObject, OptionHeight, ButtonWidth - 5f);
+                foreach (BuildableOption o in options)
+                {
+                    string captured = o.DefName;
+                    Button button = UiStyle.CreateButton(o.DefName, grid, UiStyle.Thatch, UiStyle.TimberDark, out Text label);
+                    label.text = o.Label;
+                    label.fontSize = UiStyle.SmallSize;
+                    UiLever.Tag(button, Lever.PlaceBlueprint);
+                    button.onClick.AddListener(() => ChooseOption(captured));
+                    _options.Add(new Entry(BuildMode.Place, o.DefName, (Image)button.targetGraphic, label, !o.CanPlace));
+                    _shownOptions.Add(o.Label + (o.CanPlace ? "" : " (greyed)"));
+                }
+            }
+
+            // The view is as tall as the list, up to the cap; beyond it the list scrolls.
+            LayoutRebuilder.ForceRebuildLayoutImmediate(_optionList);
+            float h = Mathf.Min(LayoutUtility.GetPreferredHeight(_optionList), ListMaxHeight);
+            _optionView.minHeight = h;
+            _optionView.preferredHeight = h;
+        }
+
+        private static void DestroyNow(GameObject go)
+        {
+            if (Application.isPlaying) Destroy(go);
+            else DestroyImmediate(go);
+            go.transform.SetParent(null, false);
+        }
+
+        /// <summary>A click on an option, as a player makes it: a placeable one enters placement (or leaves it, chosen
+        /// again); a greyed one places nothing and says why, in the core's words, and what research it needs.</summary>
+        public void ChooseOption(string defName)
+        {
+            BuildableOption o = _catalogue?.Find(defName);
+            if (o == null) return;
+            if (o.CanPlace)
+            {
+                // A fresh choice: a refusal left by a greyed option chosen before would read as this one's.
+                ShowReason(null, refused: false);
+                Toggle(BuildMode.Place, defName);
+                return;
+            }
+            if (Active) EndMode();
+            _chosen = defName;
+            // Its cost as it would be built once researched: of its default stuff, not one left from another option.
+            _stuff = DefaultStuff(o);
+            ShowReason(o.Reason, refused: true);
+        }
+
+        /// <summary>The stuff the next blueprint of the chosen option is built of. Ignored for one not on offer.</summary>
+        public void ChooseStuff(string stuffDefName)
+        {
+            BuildableOption o = _chosen != null ? _catalogue?.Find(_chosen) : null;
+            if (o == null) return;
+            foreach (MaterialCost s in o.Stuffs)
+            {
+                if (s.DefName != stuffDefName) continue;
+                _stuff = stuffDefName;
+                Render();
+                return;
+            }
+        }
+
+        private void ShowReason(string reason, bool refused)
+        {
+            _feedback.gameObject.SetActive(!string.IsNullOrEmpty(reason));
+            _feedback.text = reason;
+            _feedback.color = refused ? UiStyle.RefusalInk : UiStyle.Ink;
+            Render();
+        }
+
+        /// <summary>The chosen option's detail: name, cost against what is held, research needed, and the stuff
+        /// buttons with the chosen one on.</summary>
+        private void RenderDetail()
+        {
+            BuildableOption o = _section == BuildSection.Build && _chosen != null ? _catalogue?.Find(_chosen) : null;
+            _detail.SetActive(o != null);
+            if (o == null) return;
+
+            _detailTitle.text = TitleText(o);
+            _detailCost.text = CostText(o, _stuff);
+            _detailCost.color = Short(o, _stuff) ? UiStyle.RefusalInk : UiStyle.Ink;
+            string needs = NeedsText(o);
+            _detailNeeds.gameObject.SetActive(needs != null);
+            _detailNeeds.text = needs;
+
+            bool stuffs = o.CanPlace && o.Stuffs.Count > 0;
+            _stuffGrid.gameObject.SetActive(stuffs);
+            if (!stuffs) return;
+            while (_stuffButtons.Count < o.Stuffs.Count)
+            {
+                int slot = _stuffButtons.Count;
+                Button button = UiStyle.CreateButton("Stuff", _stuffGrid, UiStyle.Thatch, UiStyle.TimberDark, out Text label);
+                label.fontSize = UiStyle.SmallSize;
+                UiLever.Tag(button, Lever.PlaceBlueprint);
+                button.onClick.AddListener(() => ChooseStuff(_stuffButtons[slot].def));
+                _stuffButtons.Add((null, button, label));
+            }
+            for (int i = 0; i < _stuffButtons.Count; i++)
+            {
+                (string _, Button button, Text label) = _stuffButtons[i];
+                bool used = i < o.Stuffs.Count;
+                button.gameObject.SetActive(used);
+                if (!used) continue;
+                MaterialCost s = o.Stuffs[i];
+                _stuffButtons[i] = (s.DefName, button, label);
+                label.text = s.Label;
+                bool on = s.DefName == _stuff;
+                bool enough = s.Held >= o.StuffCount;
+                ((Image)button.targetGraphic).color = on ? UiStyle.Plank : enough ? UiStyle.Thatch : UiStyle.Daub;
+                label.color = on ? UiStyle.Plaster : enough ? UiStyle.TimberDark : UiStyle.MutedInk;
+            }
         }
 
         /// <summary>The list a mode's entry sits in.</summary>
@@ -434,6 +790,7 @@ namespace SimWorldHost.UI
         {
             _current = BuildMode.None;
             _defName = null;
+            _chosen = null;
             _rot = 0;
             _corner = null;
             UiSelection.Pending = null;
@@ -465,7 +822,7 @@ namespace SimWorldHost.UI
             switch (_current)
             {
                 case BuildMode.Place:
-                    return Show(MapCommands.PlaceBlueprint(_defName, ToCore(cell), new Rot4(_rot)));
+                    return Show(MapCommands.PlaceBlueprint(_defName, ToCore(cell), new Rot4(_rot), _stuff));
 
                 case BuildMode.StockpileGoods:
                     return Show(MapCommands.SetStockpileFilter(ToCore(cell), GoodsFor(_defName)));
@@ -546,6 +903,8 @@ namespace SimWorldHost.UI
             _defName = defName;
             _rot = 0;
             _corner = null;
+            _chosen = mode == BuildMode.Place ? defName : null;
+            _stuff = mode == BuildMode.Place ? DefaultStuff(_catalogue?.Find(defName)) : null;
             if (UiSelection.SelectedCell.HasValue) _hover = UiSelection.SelectedCell.Value;
             if (mode == BuildMode.Place) Publish();
             else UiSelection.Pending = null;
@@ -560,7 +919,9 @@ namespace SimWorldHost.UI
             if (_feedback == null) return;
             _feedback.gameObject.SetActive(false);
             LeverReads.Invalidate();
-            Render();
+            _chosen = null;
+            _stuff = null;
+            RefreshCatalogue();
         }
 
         private void Render()
@@ -581,6 +942,13 @@ namespace SimWorldHost.UI
                 e.Fill.color = on ? UiStyle.Plank : UiStyle.Thatch;
                 e.Label.color = on ? UiStyle.Plaster : UiStyle.TimberDark;
             }
+            foreach (Entry e in _options)
+            {
+                bool on = e.DefName == _chosen;
+                e.Fill.color = on ? UiStyle.Plank : e.Greyed ? UiStyle.Daub : UiStyle.Thatch;
+                e.Label.color = on ? UiStyle.Plaster : e.Greyed ? UiStyle.MutedInk : UiStyle.TimberDark;
+            }
+            RenderDetail();
 
             MapViewSnapshot snapshot = MapViewSnapshot.Capture();
             SettlementLevers levers = LeverReads.For(snapshot);
@@ -603,8 +971,8 @@ namespace SimWorldHost.UI
             switch (_current)
             {
                 case BuildMode.Place:
-                    _mode.text = "Placing " + LabelFor(_defName) + ", facing " + new Rot4(_rot)
-                        + ". R turns; right click or Esc stops.";
+                    _mode.text = "Placing " + LabelFor(_defName) + (_stuff != null ? " of " + LabelFor(_stuff) : "")
+                        + ", facing " + new Rot4(_rot) + ". R turns; right click or Esc stops.";
                     break;
                 case BuildMode.StockpileGoods:
                     _mode.text = "Keep " + _defName + ": click any cell of a stockpile. Right click or Esc stops.";
@@ -725,13 +1093,13 @@ namespace SimWorldHost.UI
         }
 
         /// <summary>Lays a list's entries out two to a row, in the order added, reading left to right.</summary>
-        private static void AddTwoPerRow(GameObject go)
+        private static void AddTwoPerRow(GameObject go, float height = ButtonHeight, float width = ButtonWidth)
         {
             var grid = go.AddComponent<GridLayoutGroup>();
             int pad = Mathf.RoundToInt(UiStyle.Padding * 0.5f);
             grid.padding = new RectOffset(pad, pad, pad, pad);
             grid.spacing = new Vector2(UiStyle.Spacing, UiStyle.Spacing);
-            grid.cellSize = new Vector2(ButtonWidth, ButtonHeight);
+            grid.cellSize = new Vector2(width, height);
             grid.startCorner = GridLayoutGroup.Corner.UpperLeft;
             grid.startAxis = GridLayoutGroup.Axis.Horizontal;
             grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
@@ -751,18 +1119,22 @@ namespace SimWorldHost.UI
 
         private readonly struct Entry
         {
-            public Entry(BuildMode mode, string defName, Image fill, Text label)
+            public Entry(BuildMode mode, string defName, Image fill, Text label, bool greyed = false)
             {
                 Mode = mode;
                 DefName = defName;
                 Fill = fill;
                 Label = label;
+                Greyed = greyed;
             }
 
             public BuildMode Mode { get; }
             public string DefName { get; }
             public Image Fill { get; }
             public Text Label { get; }
+
+            /// <summary>An option still to be researched: drawn muted, and it places nothing.</summary>
+            public bool Greyed { get; }
         }
     }
 }

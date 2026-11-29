@@ -115,8 +115,10 @@ namespace SimWorldHost.UI
                 _speedLabels[i] = label;
             }
 
-            _state = UiStyle.CreateText("State", inner, UiStyle.BodySize, UiStyle.Ink, FontStyle.Bold);
-            _state.horizontalOverflow = HorizontalWrapMode.Wrap;
+            // Small type, one line: at body size "Speed 5" and "Paused" wrapped in this slot and lost their second
+            // line ("Speed", "Pause"). The slot cannot grow: the alerts strip starts where this panel ends.
+            _state = UiStyle.CreateText("State", inner, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Bold);
+            _state.horizontalOverflow = HorizontalWrapMode.Overflow;
             _state.verticalOverflow = VerticalWrapMode.Truncate;
             UiStyle.Size(_state.gameObject, 64f, ButtonHeight);
         }

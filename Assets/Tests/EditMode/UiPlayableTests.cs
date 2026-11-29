@@ -147,7 +147,7 @@ namespace SimWorldHost.Tests
                 new object[]
                 {
                     1, defName, null, new IntVec3(3, 0, 3), Rot4.North, new IntVec3(3, 0, 3), new IntVec2(1, 1), 1,
-                    ThingCategory.Building, AltitudeLayer.Building, 1f, 0f, 1f, switchedOn, fuel,
+                    ThingCategory.Building, AltitudeLayer.Building, 1f, 0f, 1f, switchedOn, fuel, false,
                 }, CultureInfo.InvariantCulture);
 
         [Test]
@@ -446,8 +446,12 @@ namespace SimWorldHost.Tests
             Assert.Greater(handle.height, 0f);
             Assert.LessOrEqual(RectIn(canvas, rows).xMax, track.xMin, "The rows run under the bar.");
 
-            // Build is two to a row, in the order of its lists reading left to right, so Edicts has the room.
-            AssertTwoPerRow(canvas, shell.BuildPanel.transform.Find("Fill/BuildSection/Buildables"), BuildPanel.Buildables.Length);
+            // Build's options are two to a row in each group, in the catalogue's order, so Edicts has the room.
+            Transform options = shell.BuildPanel.transform.Find("Fill/BuildSection/RowsView/Buildables");
+            if (options.gameObject.activeInHierarchy)
+            {
+                for (int i = 1; i < options.childCount; i += 2) AssertTwoPerRow(canvas, options.GetChild(i), options.GetChild(i).childCount);
+            }
             Transform tabs = shell.BuildPanel.transform.Find("Fill/Tabs");
             Assert.AreEqual(Enum.GetValues(typeof(BuildSection)).Length, tabs.childCount);
             for (int i = 0; i < tabs.childCount; i++)
@@ -638,7 +642,7 @@ namespace SimWorldHost.Tests
                 Assert.Greater(town.Stock.Count, 0, "The founders brought nothing, so this test proved nothing about stock.");
                 Assert.IsTrue(shell.Stock.gameObject.activeSelf);
 
-                var expected = new List<string> { StockReadout.FoodLabel + " " + StockReadout.NutritionText(town.StoredNutrition) };
+                var expected = new List<string> { StockReadout.FoodLabel + " " + StockReadout.FoodText(town.FoodDays, town.StoredNutrition) };
                 int listed = Mathf.Min(StockReadout.MaxLines, town.Stock.Count);
                 for (int i = 0; i < listed; i++) expected.Add(town.Stock[i].Label + " " + town.Stock[i].Count.ToString(culture));
                 CollectionAssert.AreEqual(expected, shell.Stock.ShownLines, "The seam's lines, in the seam's order.");

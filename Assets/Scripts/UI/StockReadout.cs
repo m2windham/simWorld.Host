@@ -14,9 +14,11 @@ namespace SimWorldHost.UI
     ///
     /// <para/><b>Printed, not derived.</b> The lines are <see cref="SettlementSummary.Stock"/> in the core's
     /// own order (most important first), each its <see cref="StockLine.Label"/> and
-    /// <see cref="StockLine.Count"/>, and the food figure is <see cref="SettlementSummary.StoredNutrition"/>
-    /// as a number, labelled <see cref="FoodLabel"/> (playtest 4: "Nutrition" read as jargon). The host adds
-    /// nothing up and ranks nothing. Only the first <see cref="MaxLines"/> kinds are listed, so a rich
+    /// <see cref="StockLine.Count"/>, and the food line, labelled <see cref="FoodLabel"/> (playtest 4: "Nutrition"
+    /// read as jargon), is how long it lasts: <see cref="SettlementSummary.FoodDays"/>, the stored food against what
+    /// the town eats a day (<see cref="DaysText"/>, "34 days"). With nobody to feed the core gives no days, and the
+    /// line falls back to <see cref="SettlementSummary.StoredNutrition"/> as a number. The host adds nothing up
+    /// and ranks nothing. Only the first <see cref="MaxLines"/> kinds are listed, so a rich
     /// settlement does not grow the panel down over the map; how many kinds are left out is said, as
     /// "+N more" (<see cref="RestText"/>; the units-in-all total read as noise in playtest 4).
     ///
@@ -91,8 +93,9 @@ namespace SimWorldHost.UI
             gameObject.SetActive(true);
 
             _shownIcons.Clear();
-            // Whole units: a tenth of a meal is noise at a glance ("2302.8", playtest 3).
-            Add("Nutrition", FoodLabel, NutritionText(settlement.StoredNutrition));
+            // How long the food lasts is the question; with nobody eating, whole units (a tenth of a meal is noise at a
+            // glance, "2302.8", playtest 3).
+            Add("Nutrition", FoodLabel, FoodText(settlement.FoodDays, settlement.StoredNutrition));
 
             IReadOnlyList<StockLine> stock = settlement.Stock;
             int listed = Mathf.Min(MaxLines, stock.Count);
@@ -106,6 +109,20 @@ namespace SimWorldHost.UI
 
         /// <summary>The line for the <paramref name="unlisted"/> kinds not listed: "+2 more".</summary>
         public static string RestText(int unlisted) => "+" + unlisted.ToString(CultureInfo.InvariantCulture) + " more";
+
+        /// <summary>The food line's figure: <see cref="DaysText"/> of <paramref name="days"/>, or the stored nutrition in
+        /// whole units when the core gives no days (nobody to feed).</summary>
+        public static string FoodText(float? days, float nutrition) =>
+            days.HasValue ? DaysText(days.Value) : NutritionText(nutrition);
+
+        /// <summary>Days of food in whole days, rounded down since the last part-day runs out: "34 days", "1 day",
+        /// "under a day".</summary>
+        public static string DaysText(float days)
+        {
+            int whole = Mathf.FloorToInt(Mathf.Max(0f, days));
+            if (whole == 0) return "under a day";
+            return whole == 1 ? "1 day" : whole.ToString(CultureInfo.InvariantCulture) + " days";
+        }
 
         /// <summary>Stored nutrition as the readout shows it: whole units, rounded.</summary>
         public static string NutritionText(float nutrition) =>

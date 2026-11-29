@@ -304,6 +304,8 @@ namespace SimWorldHost.UI
             else label = FoldedLabel(label, card.Count);
             row.Label.text = label;
             row.When.text = WhenText(letter.ArrivalTick);
+            // The date keeps its whole width; a long title wraps instead of pushing it into the buttons.
+            FitWhen(row.When);
             JumpSpot? spot = research ? null : JumpSpotFor(letter);
             string note = spot.HasValue ? JumpNote(letter.DefName, spot.Value.Following) : null;
             row.Text.text = note == null ? letter.Text : letter.Text + "\n" + note;
@@ -386,6 +388,7 @@ namespace SimWorldHost.UI
             UiStyle.Size(row.Label.gameObject, -1f, -1f).flexibleWidth = 1f;
             row.When = UiStyle.CreateText("When", top, UiStyle.SmallSize, UiStyle.MutedInk);
             row.When.horizontalOverflow = HorizontalWrapMode.Overflow;
+            UiStyle.Size(row.When.gameObject, -1f, -1f);
 
             row.Dismiss = UiStyle.CreateButton("Dismiss", top, UiStyle.Plank, UiStyle.Plaster, out Text dismiss);
             dismiss.text = "Dismiss";
@@ -437,6 +440,16 @@ namespace SimWorldHost.UI
             _feedback.color = result.Outcome == GodCommandOutcome.Done ? UiStyle.Ink : UiStyle.RefusalInk;
             GodViewSnapshot after = GodViewSnapshot.Capture();
             Render(after.Letters, after.PendingLetters);
+        }
+
+        /// <summary>Holds the date at the width of its text, so the row's layout shrinks the title (which wraps) and
+        /// never the date. Public for an EditMode test.</summary>
+        public static void FitWhen(Text when)
+        {
+            LayoutElement size = when.GetComponent<LayoutElement>();
+            float w = Mathf.Ceil(when.preferredWidth);
+            size.minWidth = w;
+            size.preferredWidth = w;
         }
 
         /// <summary>Clicks Dismiss on the letter <paramref name="letterID"/>, as a player would. False when

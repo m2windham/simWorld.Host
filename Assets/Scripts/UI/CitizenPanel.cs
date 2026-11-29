@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using SimWorld.God.View;
+using SimWorld.Map.View;
 using SimWorld.MindState;
 using SimWorld.Work;
 using UnityEngine;
@@ -62,6 +63,9 @@ namespace SimWorldHost.UI
     {
         public const float Width = 380f;
         private const float LabelWidth = 190f;
+        /// <summary>The label column of a line whose value is a list (a know-how group): narrower, so each entry
+        /// ("Marksmanship 5, devoted") fits on its own line instead of breaking in two.</summary>
+        private const float ListLabelWidth = 130f;
         private const float RowHeight = 20f;
         private const string Minus = "−";
 
@@ -243,6 +247,27 @@ namespace SimWorldHost.UI
             return lines;
         }
 
+        /// <summary>
+        /// The gear lines: a heading whose value names the columns, then one line per piece in the core's order (the
+        /// weapon first, then what is worn in the order it was put on), its label on the left and its era and condition
+        /// on the right, in the refusal colour when it is worn out. With nothing at all, one muted line says so.
+        /// </summary>
+        public static List<DetailLine> GearLines(IReadOnlyList<GearView> gear)
+        {
+            var lines = new List<DetailLine> { new DetailLine(GearText.Heading, GearText.HeadingKey, DetailTone.Heading) };
+            if (gear == null || gear.Count == 0)
+            {
+                lines.Add(new DetailLine(GearText.Nothing, null, DetailTone.Muted));
+                return lines;
+            }
+            foreach (GearView g in gear)
+            {
+                lines.Add(new DetailLine(GearText.Name(g.Label, g.Slot), GearText.State(g.EraLabel, g.HitPointsFraction),
+                    GearText.IsWorn(g.HitPointsFraction) ? DetailTone.Bad : DetailTone.Neutral));
+            }
+            return lines;
+        }
+
         /// <summary>Blood lost per day (a fraction of all their blood) in words.</summary>
         public static string BleedText(float perDay) => "losing " + Pct(perDay) + " of their blood a day";
 
@@ -323,6 +348,9 @@ namespace SimWorldHost.UI
                         h.NeedsTendingNow, h.IsTended, h.BleedRate, h.IsBad));
                 }
             }
+
+            // What they carry and wear, and how worn it is.
+            lines.AddRange(GearLines(c.Gear));
 
             // Traits and skills: what they are like, what they are good at.
             if (c.Traits.Count > 0)
@@ -436,7 +464,10 @@ namespace SimWorldHost.UI
                 row.Value.text = line.Value ?? "";
                 row.Value.gameObject.SetActive(!string.IsNullOrEmpty(line.Value));
                 // A whole-row sentence ("Nobody is tracking ...") takes the full width.
-                row.LabelSize.preferredWidth = string.IsNullOrEmpty(line.Value) ? Width : LabelWidth;
+                float labelWidth = string.IsNullOrEmpty(line.Value) ? Width
+                    : line.Value.IndexOf('\n') >= 0 ? ListLabelWidth : LabelWidth;
+                row.LabelSize.preferredWidth = labelWidth;
+                row.LabelSize.minWidth = Mathf.Min(labelWidth, LabelWidth);
                 row.LabelSize.flexibleWidth = string.IsNullOrEmpty(line.Value) ? 1f : 0f;
                 Color ink = InkFor(line.Tone);
                 // The label of a mood reason stays ink; its offset carries the sign's colour. A line that is

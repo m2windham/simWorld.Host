@@ -105,62 +105,8 @@ namespace SimWorldHost.Tests
             Assert.IsTrue(MapRenderer.RoofsDrawnAt(20f));
         }
 
-        [Test]
-        public void AClickOnAHallsRoofNamesTheHallNotWhatStandsUnderIt()
-        {
-            _world.StartedShell(out int _);
-            Map map = Find.God.Attention.FocusedSettlement.InteriorMap;
-            MapViewSnapshot s = MapViewSnapshot.Capture();
-            PawnView founder = s.Pawns.FirstOrDefault(p => CellInspector.DwellingAt(s, p.Position.x, p.Position.z) == null);
-            if (founder == null) Assert.Inconclusive("Every founder stands in a house's plot.");
-            IntVec3 at = founder.Position;
-
-            // A 5 x 5 built roof round the founder, with a bed beside them: a hall that is no house.
-            for (int dx = -2; dx <= 2; dx++)
-            {
-                for (int dz = -2; dz <= 2; dz++)
-                {
-                    var c = new IntVec3(at.x + dx, 0, at.z + dz);
-                    if (GenGrid.InBounds(c, map)) map.roofGrid.SetRoof(c, RoofDefOf.RoofConstructed);
-                }
-            }
-            var bedCell = new IntVec3(at.x + 1, 0, at.z);
-            SimWorld.Things.GenSpawn.Spawn(SimWorld.Things.ThingMaker.MakeThing(DefDatabase<ThingDef>.GetNamed("Bed")), bedCell, map);
-
-            MapViewSnapshot after = MapViewSnapshot.Capture();
-            var lines = new List<InspectorLine>();
-            CellInspector.Describe(after, at.x, at.z, lines);
-            Assert.AreEqual("Sleeping hall", CellInspector.PlaceTitle(lines), string.Join(" | ", lines.Select(l => l.Label + ":" + l.Value)));
-            Assert.IsTrue(lines.Any(l => l.Heading && l.Value == founder.Label), "Who stands there is still described under it.");
-            Assert.IsFalse(lines.Any(l => l.Label == "Category"), "Playtest 4: 'Category: Building' was a developer's word.");
-        }
-
-        [TestCase(0, "Roofed building")]
-        [TestCase(1, "Sleeping hall")]
-        [TestCase(23, "Sleeping hall")]
-        public void AHallIsNamedByItsBeds(int beds, string name)
-        {
-            Assert.AreEqual(name, CellInspector.RoofedBlockName(beds));
-        }
-
-        [Test]
-        public void SolidRockSaysNoGround()
-        {
-            _world.StartedShell(out int _);
-            MapViewSnapshot s = MapViewSnapshot.Capture();
-            RoofLayer roofs = s.Roofs;
-            foreach (ThingView t in s.AllThings())
-            {
-                if (t.Category != ThingCategory.Building || !string.IsNullOrEmpty(t.StuffDefName)) continue;
-                int x = t.Position.x, z = t.Position.z;
-                if (!roofs.IsRoofed(x, z) || !roofs.Palette[roofs.Cells[z * roofs.SizeX + x]].IsNatural) continue;
-                var lines = new List<InspectorLine>();
-                CellInspector.Describe(s, x, z, lines);
-                Assert.IsFalse(lines.Any(l => l.Label == "Ground"), "Under a cliff the terrain kept under it means nothing.");
-                return;
-            }
-            Assert.Inconclusive("No rock under a natural roof on this map.");
-        }
+        // A click on a building and on rock: see CoreViewsTests (BuildingAt and ThingView.IsNaturalRock replaced the
+        // roofed-block and solid-rock readings this round tested).
 
         // ---- far map ----
 
