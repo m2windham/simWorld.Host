@@ -16,32 +16,32 @@ namespace SimWorldHost.UI
         /// <summary>Each left click is one <see cref="MapCommands.PlaceBlueprint"/>.</summary>
         Place,
 
-        /// <summary>Two left clicks, two corners, one <see cref="MapCommands.MarkStockpile"/>.</summary>
+        /// <summary>A drag (or two clicks), two corners, one <see cref="MapCommands.MarkStockpile"/>.</summary>
         Stockpile,
 
-        /// <summary>Two left clicks, two corners, one <see cref="MapCommands.MarkGrowingZone"/>.</summary>
+        /// <summary>A drag (or two clicks), two corners, one <see cref="MapCommands.MarkGrowingZone"/>.</summary>
         GrowingZone,
 
-        /// <summary>Two left clicks, two corners, one <see cref="MapCommands.UnmarkZone"/>.</summary>
+        /// <summary>A drag (or two clicks), two corners, one <see cref="MapCommands.UnmarkZone"/>.</summary>
         UnmarkZone,
 
         /// <summary>Each left click is one <see cref="MapCommands.SetStockpileFilter"/> on the stockpile under
         /// it, with the chosen goods group.</summary>
         StockpileGoods,
 
-        /// <summary>Two left clicks, two corners, one <see cref="MapCommands.SetHomeArea"/>; the entry chooses
+        /// <summary>A drag (or two clicks), two corners, one <see cref="MapCommands.SetHomeArea"/>; the entry chooses
         /// whether the cells are added or removed.</summary>
         HomeArea,
 
-        /// <summary>Two left clicks, two corners, one <see cref="MapCommands.SetSnowClearArea"/>; the entry
+        /// <summary>A drag (or two clicks), two corners, one <see cref="MapCommands.SetSnowClearArea"/>; the entry
         /// chooses whether the cells are added or removed.</summary>
         SnowClearArea,
 
-        /// <summary>Two left clicks, two corners, one <see cref="MapCommands.Designate(string, IReadOnlyList{IntVec3})"/>
+        /// <summary>A drag (or two clicks), two corners, one <see cref="MapCommands.Designate(string, IReadOnlyList{IntVec3})"/>
         /// of the entry's designation.</summary>
         Designate,
 
-        /// <summary>Two left clicks, two corners, one <see cref="MapCommands.RemoveDesignations(string, IReadOnlyList{IntVec3})"/>
+        /// <summary>A drag (or two clicks), two corners, one <see cref="MapCommands.RemoveDesignations(string, IReadOnlyList{IntVec3})"/>
         /// of every kind of mark.</summary>
         Undesignate,
     }
@@ -95,8 +95,15 @@ namespace SimWorldHost.UI
     /// choosing the same entry again leaves. Input arrives from <see cref="UiShell"/>, which owns the keys
     /// and the map clicks.
     ///
-    /// <para/><b>Zones.</b> One click marks a corner, the second calls the command once with every cell of the
-    /// rectangle between them. The crop list is the content's cultivated plants; the core refuses a crop it
+    /// <para/><b>Zones.</b> Press on one corner, drag, let go on the other: the command is called once, on the
+    /// release, with every cell of the rectangle between them (<see cref="RectDrag"/>). A click without a drag
+    /// still marks a first corner and the next click finishes the rectangle, as before. Either way the
+    /// rectangle under way is published in <see cref="UiSelection.PendingRect"/> for <see cref="RectPreview"/>
+    /// and its size is named on the mode line. A drag that runs past the map's edge stops at the edge; a
+    /// rectangle with no cell on the map, or two clicks off it, still go to the core to be refused in its
+    /// words. Right click or Escape drops a rectangle in progress and stays in the mode; with none in
+    /// progress they leave it. Every two-corner mode below (unmark, areas, marks) draws the same way.
+    /// The crop list is the content's cultivated plants; the core refuses a crop it
     /// cannot grow, never one that merely grows slowly.
     ///
     /// <para/><b>Unmark and goods.</b> "Unmark zone" takes two corners like a zone and removes every cell
@@ -360,7 +367,7 @@ namespace SimWorldHost.UI
         private string _defName;
         private int _rot;
         private Vector3Int _hover;
-        private Vector3Int? _corner;
+        private readonly RectDrag _drag = new RectDrag();
 
         public BuildMode Mode => _current;
 
@@ -373,7 +380,17 @@ namespace SimWorldHost.UI
         public int Rotation => _rot;
 
         /// <summary>The first corner of a zone in progress, or null.</summary>
-        public Vector3Int? Corner => _corner;
+        public Vector3Int? Corner => _drag.Anchor;
+
+        /// <summary>The rectangle in progress (both corners inclusive), or null.</summary>
+        public (Vector3Int a, Vector3Int b)? PendingRect => _drag.Rect;
+
+        /// <summary>True while the mouse button that started a rectangle is still down: the shell then owes a
+        /// <see cref="ReleaseCell"/> when it comes up, wherever the mouse is.</summary>
+        public bool Dragging => _drag.Held;
+
+        /// <summary>The corner the rectangle last followed the mouse to, for a release off the map.</summary>
+        public Vector3Int DragCell => _drag.Current;
 
         /// <summary>True whenever map clicks belong to this panel rather than to the inspector.</summary>
         public bool Active => _current != BuildMode.None;
@@ -792,9 +809,24 @@ namespace SimWorldHost.UI
             _defName = null;
             _chosen = null;
             _rot = 0;
-            _corner = null;
+            _drag.Cancel();
             UiSelection.Pending = null;
+            UiSelection.PendingRect = null;
             Render();
+        }
+
+        /// <summary>Right click or Escape: drops a rectangle in progress and stays in the mode, or leaves the
+        /// mode when there is none. Returns true if the mode is still on.</summary>
+        public bool Back()
+        {
+            if (IsRectMode(_current) && _drag.Cancel())
+            {
+                UiSelection.PendingRect = null;
+                Render();
+                return true;
+            }
+            EndMode();
+            return false;
         }
 
         /// <summary>R: the next of the four facings.</summary>
@@ -812,11 +844,22 @@ namespace SimWorldHost.UI
             if (cell == _hover) return;
             _hover = cell;
             if (_current == BuildMode.Place) Publish();
+            else if (IsRectMode(_current) && _drag.Move(cell)) PublishRect();
         }
 
-        /// <summary>A left click on <paramref name="cell"/>. Returns the core's result, or null for a zone's
-        /// first corner (nothing has been asked of the core yet) and when no mode is on.</summary>
+        /// <summary>A left click on <paramref name="cell"/>: a press and a release in one. Returns the core's
+        /// result, or null for a zone's first corner (nothing has been asked of the core yet) and when no mode
+        /// is on.</summary>
         public MapCommandResult ClickCell(Vector3Int cell)
+        {
+            MapCommandResult pressed = PressCell(cell);
+            return IsRectMode(_current) ? ReleaseCell(cell) : pressed;
+        }
+
+        /// <summary>The left button went down on <paramref name="cell"/>. A placement or a goods entry acts at
+        /// once and returns the core's result; a two-corner mode starts (or continues) its rectangle and returns
+        /// null, since nothing is asked of the core until the release.</summary>
+        public MapCommandResult PressCell(Vector3Int cell)
         {
             Hover(cell);
             switch (_current)
@@ -827,6 +870,38 @@ namespace SimWorldHost.UI
                 case BuildMode.StockpileGoods:
                     return Show(MapCommands.SetStockpileFilter(ToCore(cell), GoodsFor(_defName)));
 
+                default:
+                    if (!IsRectMode(_current)) return null;
+                    _drag.Press(cell);
+                    PublishRect();
+                    return null;
+            }
+        }
+
+        /// <summary>The left button came up over <paramref name="cell"/>. Finishes the rectangle and sends its
+        /// one command, unless the release only armed the first corner (a click with no drag), in which case
+        /// it returns null and waits for the opposite corner.</summary>
+        public MapCommandResult ReleaseCell(Vector3Int cell)
+        {
+            if (!IsRectMode(_current) || !_drag.Held) return null;
+            bool dragged = _drag.OneGesture;
+            (Vector3Int a, Vector3Int b)? rect = _drag.Release(cell);
+            if (!rect.HasValue)
+            {
+                PublishRect();
+                return null;
+            }
+            UiSelection.PendingRect = null;
+            Vector3Int a = rect.Value.a, b = rect.Value.b;
+            if (dragged) ClampToOpenMap(ref a, ref b);
+            return Show(RectCommand(_current, _defName, CellsBetween(a, b)));
+        }
+
+        /// <summary>Whether <paramref name="mode"/> takes a rectangle of cells rather than one.</summary>
+        public static bool IsRectMode(BuildMode mode)
+        {
+            switch (mode)
+            {
                 case BuildMode.Stockpile:
                 case BuildMode.GrowingZone:
                 case BuildMode.UnmarkZone:
@@ -834,19 +909,46 @@ namespace SimWorldHost.UI
                 case BuildMode.SnowClearArea:
                 case BuildMode.Designate:
                 case BuildMode.Undesignate:
-                    if (!_corner.HasValue)
-                    {
-                        _corner = cell;
-                        Render();
-                        return null;
-                    }
-                    List<IntVec3> cells = CellsBetween(_corner.Value, cell);
-                    _corner = null;
-                    return Show(RectCommand(_current, _defName, cells));
-
+                    return true;
                 default:
-                    return null;
+                    return false;
             }
+        }
+
+        /// <summary>Whether <paramref name="mode"/>, with its entry's <paramref name="defName"/>, takes cells away
+        /// rather than adding them: the preview draws it in the colour of removal.</summary>
+        public static bool IsRemoval(BuildMode mode, string defName) =>
+            mode == BuildMode.UnmarkZone || mode == BuildMode.Undesignate
+            || ((mode == BuildMode.HomeArea || mode == BuildMode.SnowClearArea) && defName == AreaRemove);
+
+        /// <summary>A drag that ran past the edge stops at the edge (<see cref="RectDrag.ClampToMap"/>). Reads
+        /// the map's size only on a release, never per frame.</summary>
+        private static void ClampToOpenMap(ref Vector3Int a, ref Vector3Int b)
+        {
+            MapViewSnapshot snapshot = MapViewSnapshot.Capture();
+            if (snapshot.HasMap) RectDrag.ClampToMap(ref a, ref b, snapshot.SizeX, snapshot.SizeZ);
+        }
+
+        private void PublishRect()
+        {
+            (Vector3Int a, Vector3Int b)? rect = _drag.Rect;
+            UiSelection.PendingRect = rect.HasValue
+                ? (rect.Value.a, rect.Value.b, IsRemoval(_current, _defName))
+                : ((Vector3Int, Vector3Int, bool)?)null;
+            if (_mode != null && IsRectMode(_current)) _mode.text = RectModeText(_current, _defName, _drag);
+        }
+
+        /// <summary>The mode line for a two-corner mode: how to draw, or the size of what is being drawn.</summary>
+        public static string RectModeText(BuildMode mode, string defName, RectDrag drag)
+        {
+            string what = ModeLabel(mode, defName);
+            if (!drag.InProgress) return what + ": drag across the ground, or click two corners. Right click or Esc stops.";
+            Vector2Int size = RectDrag.SizeOf(drag.Anchor.Value, drag.Current);
+            string dims = size.x + " by " + size.y + ", " + (size.x * size.y) + " cell" + (size.x * size.y == 1 ? "" : "s");
+            return drag.Held
+                ? what + ": " + dims + ". Let go to finish; right click cancels."
+                : what + ": " + dims + " from " + drag.Anchor.Value.x + ", " + drag.Anchor.Value.z
+                  + ". Click the opposite corner; right click cancels.";
         }
 
         /// <summary>Every cell from one corner to the other, both inclusive, in either order.</summary>
@@ -902,7 +1004,8 @@ namespace SimWorldHost.UI
             _current = mode;
             _defName = defName;
             _rot = 0;
-            _corner = null;
+            _drag.Cancel();
+            UiSelection.PendingRect = null;
             _chosen = mode == BuildMode.Place ? defName : null;
             _stuff = mode == BuildMode.Place ? DefaultStuff(_catalogue?.Find(defName)) : null;
             if (UiSelection.SelectedCell.HasValue) _hover = UiSelection.SelectedCell.Value;
@@ -984,10 +1087,7 @@ namespace SimWorldHost.UI
                 case BuildMode.SnowClearArea:
                 case BuildMode.Designate:
                 case BuildMode.Undesignate:
-                    string what = ModeLabel(_current, _defName);
-                    _mode.text = _corner.HasValue
-                        ? what + ": first corner " + _corner.Value.x + ", " + _corner.Value.z + ". Click the opposite corner."
-                        : what + ": click one corner, then the opposite one. Right click or Esc stops.";
+                    _mode.text = RectModeText(_current, _defName, _drag);
                     break;
                 default:
                     _mode.text = _section == BuildSection.Mark ? MarkIdleText(marks) : IdleText(_section, levers);

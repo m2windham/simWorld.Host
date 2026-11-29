@@ -23,5 +23,13 @@ namespace SimWorldHost.UI
         /// (<c>GenAdj.OccupiedRect</c>), not drawn here; until a seam carries it the ghost can draw one cell.
         /// </summary>
         public static (Vector3Int cell, int rot, string defName)? Pending { get; set; }
+
+        /// <summary>
+        /// The rectangle a zone, area or mark is being drawn over, for <see cref="RectPreview"/>: both corners
+        /// in the same (x, 0, z) form, inclusive and in either order, and whether the mode takes cells away
+        /// (unmark, remove an area, cancel marks). Null when no rectangle is under way. Written only by
+        /// <see cref="BuildPanel"/>; host-side, like <see cref="Pending"/>, never simulation state.
+        /// </summary>
+        public static (Vector3Int a, Vector3Int b, bool removing)? PendingRect { get; set; }
     }
 }
