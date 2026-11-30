@@ -99,9 +99,9 @@ namespace SimWorldHost.UI
     /// release, with every cell of the rectangle between them (<see cref="RectDrag"/>). A click without a drag
     /// still marks a first corner and the next click finishes the rectangle, as before. Either way the
     /// rectangle under way is published in <see cref="UiSelection.PendingRect"/> for <see cref="RectPreview"/>
-    /// and its size is named on the mode line. A drag that runs past the map's edge stops at the edge; a
-    /// rectangle with no cell on the map, or two clicks off it, still go to the core to be refused in its
-    /// words. Right click or Escape drops a rectangle in progress and stays in the mode; with none in
+    /// and its size is named on the mode line. A rectangle that runs past the map's edge stops at the edge,
+    /// whether it was dragged or clicked, so the same rectangle gives the same zone either way; a rectangle
+    /// with no cell on the map still goes to the core to be refused in its words. Right click or Escape drops a rectangle in progress and stays in the mode; with none in
     /// progress they leave it. Every two-corner mode below (unmark, areas, marks) draws the same way.
     /// The crop list is the content's cultivated plants; the core refuses a crop it
     /// cannot grow, never one that merely grows slowly.
@@ -884,7 +884,6 @@ namespace SimWorldHost.UI
         public MapCommandResult ReleaseCell(Vector3Int cell)
         {
             if (!IsRectMode(_current) || !_drag.Held) return null;
-            bool dragged = _drag.OneGesture;
             (Vector3Int a, Vector3Int b)? rect = _drag.Release(cell);
             if (!rect.HasValue)
             {
@@ -893,7 +892,7 @@ namespace SimWorldHost.UI
             }
             UiSelection.PendingRect = null;
             Vector3Int a = rect.Value.a, b = rect.Value.b;
-            if (dragged) ClampToOpenMap(ref a, ref b);
+            ClampToOpenMap(ref a, ref b);
             return Show(RectCommand(_current, _defName, CellsBetween(a, b)));
         }
 
@@ -921,7 +920,7 @@ namespace SimWorldHost.UI
             mode == BuildMode.UnmarkZone || mode == BuildMode.Undesignate
             || ((mode == BuildMode.HomeArea || mode == BuildMode.SnowClearArea) && defName == AreaRemove);
 
-        /// <summary>A drag that ran past the edge stops at the edge (<see cref="RectDrag.ClampToMap"/>). Reads
+        /// <summary>A rectangle that ran past the edge, dragged or clicked, stops at the edge (<see cref="RectDrag.ClampToMap"/>). Reads
         /// the map's size only on a release, never per frame.</summary>
         private static void ClampToOpenMap(ref Vector3Int a, ref Vector3Int b)
         {
@@ -945,6 +944,8 @@ namespace SimWorldHost.UI
             if (!drag.InProgress) return what + ": drag across the ground, or click two corners. Right click or Esc stops.";
             Vector2Int size = RectDrag.SizeOf(drag.Anchor.Value, drag.Current);
             string dims = size.x + " by " + size.y + ", " + (size.x * size.y) + " cell" + (size.x * size.y == 1 ? "" : "s");
+            if (drag.OneGesture && drag.Current == drag.Anchor.Value)
+                return what + ": drag to the opposite corner and let go, or let go and click it. Right click cancels.";
             return drag.Held
                 ? what + ": " + dims + ". Let go to finish; right click cancels."
                 : what + ": " + dims + " from " + drag.Anchor.Value.x + ", " + drag.Anchor.Value.z

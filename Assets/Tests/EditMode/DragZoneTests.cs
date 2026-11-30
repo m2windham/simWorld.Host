@@ -180,6 +180,8 @@ namespace SimWorldHost.Tests
             Assert.IsNull(panel.PressCell(C(5, 5)), "The press asks nothing of the core.");
             Assert.IsTrue(panel.Dragging);
             Assert.AreEqual((C(5, 5), C(5, 5), false), UiSelection.PendingRect.Value);
+            StringAssert.Contains("drag to the opposite corner", panel.ShownMode,
+                "Letting go without moving arms the corner; the mode line does not promise a finish.");
 
             panel.Hover(C(8, 7));
             Assert.AreEqual((C(5, 5), C(8, 7), false), UiSelection.PendingRect.Value, "The preview follows the drag.");
@@ -344,6 +346,36 @@ namespace SimWorldHost.Tests
                 MapCommandResult off = panel.ReleaseCell(C(-2, -2));
                 Assert.AreEqual(MapCommandOutcome.OffMap, off.Outcome, "Wholly off the map is the core's to refuse.");
                 Assert.AreEqual(off.Reason, panel.ShownFeedback);
+            }
+            finally
+            {
+                Find.Reset();
+            }
+        }
+
+        [Test]
+        public void TwoClicksPastTheEdgeStopAtTheEdgeAsADragDoes()
+        {
+            Assert.IsNull(Find.CurrentGame, "Precondition: no world in EditMode.");
+            try
+            {
+                var harnessGo = new GameObject("DragZoneTest.Harness");
+                _created.Add(harnessGo);
+                SimHarness harness = harnessGo.AddComponent<SimHarness>();
+                harness.StartGame();
+                Assert.IsTrue(harness.Running, harness.Status);
+                SimWorld.Map.Map map = Find.God.Attention.FocusedSettlement.InteriorMap;
+                int far = map.Size.x - 1, farZ = map.Size.z - 1;
+                var corner = new IntVec3(far, 0, farZ);
+                Assert.IsFalse(map.areaManager.Home[corner], "Precondition: the far corner is outside the town bounds.");
+
+                BuildPanel panel = NewPanel();
+                panel.BeginHomeArea(true);
+                panel.ClickCell(C(far - 1, farZ - 1));
+                MapCommandResult marked = panel.ClickCell(C(far + 3, farZ + 3));
+                Assert.AreEqual(MapCommandOutcome.Done, marked.Outcome, marked.Reason);
+                Assert.IsTrue(map.areaManager.Home[corner], "The part on the map is marked, up to the edge.");
+                Assert.IsTrue(map.areaManager.Home[new IntVec3(far - 1, 0, farZ - 1)]);
             }
             finally
             {
