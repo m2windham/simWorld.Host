@@ -113,10 +113,11 @@ namespace SimWorldHost.Tests
                 panel.ClickCell(b);
                 Assert.IsFalse(map.areaManager.SnowClear[inside]);
 
-                // Off the edge is the core's refusal to make, in its words.
+                // Wholly off the edge is the core's refusal to make, in its words. (One that only runs past the
+                // edge stops at it, clicked or dragged: DragZoneTests.)
                 panel.BeginHomeArea(true);
-                panel.ClickCell(new Vector3Int(-2, 0, 0));
-                MapCommandResult off = panel.ClickCell(new Vector3Int(1, 0, 1));
+                panel.ClickCell(new Vector3Int(-4, 0, -4));
+                MapCommandResult off = panel.ClickCell(new Vector3Int(-1, 0, -1));
                 Assert.AreEqual(MapCommandOutcome.OffMap, off.Outcome);
                 Assert.AreEqual(off.Reason, panel.ShownFeedback);
             }

@@ -36,7 +36,8 @@ namespace SimWorldHost.UI
     /// input so no two components disagree about a key.
     ///
     /// <para/><b>Build mode.</b> Bottom right: <see cref="BuildPanel"/>. While it has a mode on, map clicks
-    /// are its (left places or marks a corner, right leaves), R turns the placement, Escape leaves build
+    /// are its (left places, or presses and drags a zone's rectangle and lets go; right drops a rectangle in
+    /// progress, or leaves), R turns the placement, Escape leaves build
     /// mode before it clears the selection, and the cell under the mouse is handed to it every frame for
     /// <see cref="UiSelection.Pending"/>.
     ///
@@ -126,6 +127,7 @@ namespace SimWorldHost.UI
             MakeRoomForCitizen();
             TrackHover();
             HandleMapClick();
+            HandleDragRelease();
             Tick(Time.unscaledTime);
             ShowLegend(_iso != null ? _iso.ViewSize : 0f);
             PlaceRecenter();
@@ -153,6 +155,7 @@ namespace SimWorldHost.UI
         {
             UiSelection.SelectedCell = null;
             UiSelection.Pending = null;
+            UiSelection.PendingRect = null;
             if (_canvas != null) Destroy(_canvas.gameObject);
         }
 
@@ -449,13 +452,14 @@ namespace SimWorldHost.UI
                 SelectAt(ray);
                 return;
             }
-            if (CellInspector.TryCellAt(ray, _camera, out Vector2Int cell)) _build.ClickCell(new Vector3Int(cell.x, 0, cell.y));
+            // A press, not a click: a zone's rectangle is finished when the button comes up (HandleDragRelease).
+            if (CellInspector.TryCellAt(ray, _camera, out Vector2Int cell)) _build.PressCell(new Vector3Int(cell.x, 0, cell.y));
         }
 
         /// <summary>Escape: leaves build mode if it is on, otherwise clears the selection.</summary>
         public void Escape()
         {
-            if (_build.Active) _build.EndMode();
+            if (_build.Active) _build.Back();
             else if (_inspector.Orders.Targeting) _inspector.Orders.Disarm();
             else if (_menu.SetupOpen) _menu.CancelNewGame();
             else if (_menu.Asking) _menu.CancelAsk();
@@ -616,11 +620,28 @@ namespace SimWorldHost.UI
 
             if (right)
             {
-                if (_build.Active) _build.EndMode();
+                if (_build.Active) _build.Back();
                 else if (_inspector.Orders.Targeting) _inspector.Orders.Disarm();
                 return;
             }
             ClickMap(_camera.ScreenPointToRay(Input.mousePosition));
+        }
+
+        /// <summary>The button that started a zone's rectangle came up: finish it where the mouse is, or where
+        /// the rectangle last followed it to when the mouse is over a panel or off the ground. Checked every
+        /// frame the button is not held, so a release the frame missed still finishes the rectangle.</summary>
+        private void HandleDragRelease()
+        {
+            if (!_build.Dragging || Input.GetMouseButton(0)) return;
+            Vector3Int at = _build.DragCell;
+            EventSystem events = EventSystem.current;
+            bool overPanel = events != null && events.IsPointerOverGameObject();
+            if (!overPanel && _camera != null
+                && CellInspector.TryCellAt(_camera.ScreenPointToRay(Input.mousePosition), _camera, out Vector2Int cell))
+            {
+                at = new Vector3Int(cell.x, 0, cell.y);
+            }
+            _build.ReleaseCell(at);
         }
 
         private void RetireSceneUi()
