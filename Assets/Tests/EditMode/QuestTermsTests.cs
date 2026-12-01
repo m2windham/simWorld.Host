@@ -43,8 +43,9 @@ namespace SimWorldHost.Tests
                 {
                     "Tribute demand", "A rival civilization demands tribute or threatens reprisal.", sender,
                     standing.HasValue ? "F_Varn" : null, standing, goodwill, asks, silver, treasury, "nothing",
-                    "if your treasury is short when it falls due, none is paid and goodwill with Varn Reach falls by 15",
-                    "nothing happens; no offer like it comes for 30 days", ticksLeft,
+                    "if your treasury is short when it falls due, none is paid and the same happens as if you had refused",
+                    "goodwill with Varn Reach falls by 15, and being hostile they raid you 2 days later with a force sized to the demand; "
+                    + "ignoring the offer counts as refusing; no offer like it comes for 30 days", ticksLeft,
                 },
                 CultureInfo.InvariantCulture);
 
@@ -64,7 +65,9 @@ namespace SimWorldHost.Tests
             Assert.AreEqual(TermTone.Good, lines[2].Tone);
             Assert.AreEqual("Nothing", lines[3].Value);
             StringAssert.StartsWith("If your treasury is short", lines[4].Value);
-            StringAssert.StartsWith("Nothing happens", lines[5].Value);
+            Assert.AreEqual("Goodwill with Varn Reach falls by 15, and being hostile they raid you 2 days later with a force "
+                + "sized to the demand; ignoring the offer counts as refusing; no offer like it comes for 30 days", lines[5].Value,
+                "What refusing a tribute costs, in the core's words.");
             Assert.AreEqual("3 days to answer", lines[6].Value);
         }
 
@@ -114,6 +117,8 @@ namespace SimWorldHost.Tests
             CollectionAssert.IsSubsetOf(expected, panel.ShownTerms.ToArray());
             Assert.IsTrue(expected.Any(e => e.StartsWith(QuestTerms.From + ": ", StringComparison.Ordinal)), "A tribute names its sender.");
             Assert.Greater(pending.Quest.SilverAsked, 0, "A tribute asks for silver, and says how much.");
+            StringAssert.StartsWith("goodwill with ", pending.Quest.IfRefused,
+                "A tribute is demanded only by a rival who exists to enforce it, so refusing it costs something.");
             Assert.IsTrue(expected.Any(e => e.StartsWith(QuestTerms.Treasury + ": ", StringComparison.Ordinal)), "And whether the treasury can meet it.");
             Assert.IsTrue(panel.ShownRows.Any(r => r.StartsWith(letter.label + " | ", StringComparison.Ordinal) && r.Contains("Accept") && r.Contains("Reject")),
                 "The choices are still on the card.");
