@@ -112,5 +112,17 @@ namespace SimWorldHost.UI
             b = new Vector3Int(Mathf.Clamp(b.x, 0, sizeX - 1), 0, Mathf.Clamp(b.z, 0, sizeZ - 1));
             return true;
         }
+
+        /// <summary>
+        /// The rectangle between <paramref name="a"/> and <paramref name="b"/> as a release would send it: cut to
+        /// a map of <paramref name="mapSize"/> (<see cref="ClampToMap"/>), or as drawn with no map size known or no
+        /// cell of it on the map. The preview and the mode line go by this too, so what is shown while drawing is
+        /// what the release asks for, and a rectangle running off the edge is never drawn past it.
+        /// </summary>
+        public static (Vector3Int a, Vector3Int b) ClampedToMap(Vector3Int a, Vector3Int b, Vector2Int? mapSize)
+        {
+            if (mapSize.HasValue) ClampToMap(ref a, ref b, mapSize.Value.x, mapSize.Value.y);
+            return (a, b);
+        }
     }
 }

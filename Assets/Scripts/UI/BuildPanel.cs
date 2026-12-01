@@ -100,7 +100,8 @@ namespace SimWorldHost.UI
     /// still marks a first corner and the next click finishes the rectangle, as before. Either way the
     /// rectangle under way is published in <see cref="UiSelection.PendingRect"/> for <see cref="RectPreview"/>
     /// and its size is named on the mode line. A rectangle that runs past the map's edge stops at the edge,
-    /// whether it was dragged or clicked, so the same rectangle gives the same zone either way; a rectangle
+    /// whether it was dragged or clicked, so the same rectangle gives the same zone either way, and the preview
+    /// and the size on the mode line stop there too while it is drawn; a rectangle
     /// with no cell on the map still goes to the core to be refused in its words. Right click or Escape drops a rectangle in progress and stays in the mode; with none in
     /// progress they leave it. Every two-corner mode below (unmark, areas, marks) draws the same way.
     /// The crop list is the content's cultivated plants; the core refuses a crop it
@@ -369,6 +370,10 @@ namespace SimWorldHost.UI
         private Vector3Int _hover;
         private readonly RectDrag _drag = new RectDrag();
 
+        // The open map's size, read on each press of a two-corner mode (never per frame), so the preview between
+        // that press and the release stops at the edge as the release does; null with no map open.
+        private Vector2Int? _mapSize;
+
         public BuildMode Mode => _current;
 
         /// <summary>The list on screen.</summary>
@@ -382,8 +387,10 @@ namespace SimWorldHost.UI
         /// <summary>The first corner of a zone in progress, or null.</summary>
         public Vector3Int? Corner => _drag.Anchor;
 
-        /// <summary>The rectangle in progress (both corners inclusive), or null.</summary>
-        public (Vector3Int a, Vector3Int b)? PendingRect => _drag.Rect;
+        /// <summary>The rectangle in progress (both corners inclusive), cut to the map's edge as the release
+        /// will send it, or null.</summary>
+        public (Vector3Int a, Vector3Int b)? PendingRect =>
+            _drag.Rect.HasValue ? RectDrag.ClampedToMap(_drag.Rect.Value.a, _drag.Rect.Value.b, _mapSize) : ((Vector3Int, Vector3Int)?)null;
 
         /// <summary>True while the mouse button that started a rectangle is still down: the shell then owes a
         /// <see cref="ReleaseCell"/> when it comes up, wherever the mouse is.</summary>
@@ -872,6 +879,7 @@ namespace SimWorldHost.UI
 
                 default:
                     if (!IsRectMode(_current)) return null;
+                    _mapSize = OpenMapSize();
                     _drag.Press(cell);
                     PublishRect();
                     return null;
@@ -921,34 +929,42 @@ namespace SimWorldHost.UI
             || ((mode == BuildMode.HomeArea || mode == BuildMode.SnowClearArea) && defName == AreaRemove);
 
         /// <summary>A rectangle that ran past the edge, dragged or clicked, stops at the edge (<see cref="RectDrag.ClampToMap"/>). Reads
-        /// the map's size only on a release, never per frame.</summary>
+        /// the map's size on the release itself, never per frame.</summary>
         private static void ClampToOpenMap(ref Vector3Int a, ref Vector3Int b)
         {
+            (a, b) = RectDrag.ClampedToMap(a, b, OpenMapSize());
+        }
+
+        /// <summary>The open map's size in cells, or null with none open.</summary>
+        private static Vector2Int? OpenMapSize()
+        {
             MapViewSnapshot snapshot = MapViewSnapshot.Capture();
-            if (snapshot.HasMap) RectDrag.ClampToMap(ref a, ref b, snapshot.SizeX, snapshot.SizeZ);
+            return snapshot.HasMap ? new Vector2Int(snapshot.SizeX, snapshot.SizeZ) : (Vector2Int?)null;
         }
 
         private void PublishRect()
         {
-            (Vector3Int a, Vector3Int b)? rect = _drag.Rect;
+            (Vector3Int a, Vector3Int b)? rect = PendingRect;
             UiSelection.PendingRect = rect.HasValue
                 ? (rect.Value.a, rect.Value.b, IsRemoval(_current, _defName))
                 : ((Vector3Int, Vector3Int, bool)?)null;
-            if (_mode != null && IsRectMode(_current)) _mode.text = RectModeText(_current, _defName, _drag);
+            if (_mode != null && IsRectMode(_current)) _mode.text = RectModeText(_current, _defName, _drag, _mapSize);
         }
 
-        /// <summary>The mode line for a two-corner mode: how to draw, or the size of what is being drawn.</summary>
-        public static string RectModeText(BuildMode mode, string defName, RectDrag drag)
+        /// <summary>The mode line for a two-corner mode: how to draw, or the size of what is being drawn, cut to a
+        /// map of <paramref name="mapSize"/> as the release will cut it.</summary>
+        public static string RectModeText(BuildMode mode, string defName, RectDrag drag, Vector2Int? mapSize = null)
         {
             string what = ModeLabel(mode, defName);
             if (!drag.InProgress) return what + ": drag across the ground, or click two corners. Right click or Esc stops.";
-            Vector2Int size = RectDrag.SizeOf(drag.Anchor.Value, drag.Current);
+            (Vector3Int from, Vector3Int to) = RectDrag.ClampedToMap(drag.Anchor.Value, drag.Current, mapSize);
+            Vector2Int size = RectDrag.SizeOf(from, to);
             string dims = size.x + " by " + size.y + ", " + (size.x * size.y) + " cell" + (size.x * size.y == 1 ? "" : "s");
             if (drag.OneGesture && drag.Current == drag.Anchor.Value)
                 return what + ": drag to the opposite corner and let go, or let go and click it. Right click cancels.";
             return drag.Held
                 ? what + ": " + dims + ". Let go to finish; right click cancels."
-                : what + ": " + dims + " from " + drag.Anchor.Value.x + ", " + drag.Anchor.Value.z
+                : what + ": " + dims + " from " + from.x + ", " + from.z
                   + ". Click the opposite corner; right click cancels.";
         }
 
@@ -1088,7 +1104,7 @@ namespace SimWorldHost.UI
                 case BuildMode.SnowClearArea:
                 case BuildMode.Designate:
                 case BuildMode.Undesignate:
-                    _mode.text = RectModeText(_current, _defName, _drag);
+                    _mode.text = RectModeText(_current, _defName, _drag, _mapSize);
                     break;
                 default:
                     _mode.text = _section == BuildSection.Mark ? MarkIdleText(marks) : IdleText(_section, levers);

@@ -168,6 +168,19 @@ namespace SimWorldHost.Tests
             Assert.AreEqual((C(ax, az), C(bx, bz)), (a, b), "Unchanged: no strip along the edge is invented.");
         }
 
+        [Test]
+        public void WhatIsShownWhileDrawingIsWhatTheReleaseSends()
+        {
+            var map = new Vector2Int(10, 10);
+            Assert.AreEqual((C(9, 3), C(9, 9)), RectDrag.ClampedToMap(C(9, 3), C(9, 64), map),
+                "A rectangle running off the far edge is cut there, not drawn 62 cells past it.");
+            Assert.AreEqual((C(0, 0), C(2, 2)), RectDrag.ClampedToMap(C(-3, -3), C(2, 2), map));
+            Assert.AreEqual((C(-5, -5), C(-1, -1)), RectDrag.ClampedToMap(C(-5, -5), C(-1, -1), map),
+                "Wholly off the map: left as drawn, for the core to refuse on the release.");
+            Assert.AreEqual((C(-3, 4), C(40, 4)), RectDrag.ClampedToMap(C(-3, 4), C(40, 4), null),
+                "With no map size known there is no edge to stop at.");
+        }
+
         // ---- the build panel, no map ----
 
         [Test]
@@ -376,6 +389,57 @@ namespace SimWorldHost.Tests
                 Assert.AreEqual(MapCommandOutcome.Done, marked.Outcome, marked.Reason);
                 Assert.IsTrue(map.areaManager.Home[corner], "The part on the map is marked, up to the edge.");
                 Assert.IsTrue(map.areaManager.Home[new IntVec3(far - 1, 0, farZ - 1)]);
+            }
+            finally
+            {
+                Find.Reset();
+            }
+        }
+
+        [Test]
+        public void ThePreviewStopsAtTheEdgeWhileDrawingByDragOrByTwoClicks()
+        {
+            Assert.IsNull(Find.CurrentGame, "Precondition: no world in EditMode.");
+            try
+            {
+                var harnessGo = new GameObject("DragZoneTest.Harness");
+                _created.Add(harnessGo);
+                SimHarness harness = harnessGo.AddComponent<SimHarness>();
+                harness.StartGame();
+                Assert.IsTrue(harness.Running, harness.Status);
+                SimWorld.Map.Map map = Find.God.Attention.FocusedSettlement.InteriorMap;
+                int far = map.Size.x - 1, farZ = map.Size.z - 1;
+
+                var corner = new IntVec3(far, 0, farZ);
+                Assert.IsFalse(map.areaManager.Home[corner], "Precondition: the far corner is outside the town bounds.");
+
+                BuildPanel panel = NewPanel();
+                panel.BeginHomeArea(true);
+
+                // A drag from off the near corner: the preview starts at the edge, and the size is the part on the map.
+                panel.PressCell(C(-3, -3));
+                panel.Hover(C(2, 2));
+                Assert.AreEqual((C(0, 0), C(2, 2), false), UiSelection.PendingRect.Value);
+                StringAssert.Contains("3 by 3, 9 cells", panel.ShownMode);
+                Assert.IsTrue(panel.Back(), "Dropped; still in the mode.");
+
+                // Two clicks: the first arms a corner one in from the far edge, then the mouse runs well past it.
+                // Before, the preview drew the strip out to the mouse (1 by 62 seen in the editor) while the
+                // release cut it to the edge.
+                panel.ClickCell(C(far, farZ - 1));
+                panel.Hover(C(far, farZ + 60));
+                Assert.AreEqual((C(far, farZ - 1), C(far, farZ), false), UiSelection.PendingRect.Value,
+                    "The preview stops at the edge, as the release will.");
+                Assert.AreEqual(UiSelection.PendingRect.Value.a, panel.PendingRect.Value.a);
+                StringAssert.Contains("1 by 2, 2 cells from " + far + ", " + (farZ - 1), panel.ShownMode);
+
+                panel.Hover(C(far + 5, farZ + 5));
+                Assert.AreEqual((C(far, farZ - 1), C(far, farZ), false), UiSelection.PendingRect.Value);
+                MapCommandResult marked = panel.ClickCell(C(far + 5, farZ + 5));
+                Assert.AreEqual(MapCommandOutcome.Done, marked.Outcome, marked.Reason);
+                Assert.IsTrue(map.areaManager.Home[corner], "The release marked what the preview showed, up to the edge.");
+                Assert.IsTrue(map.areaManager.Home[new IntVec3(far, 0, farZ - 1)]);
+                Assert.IsFalse(UiSelection.PendingRect.HasValue);
             }
             finally
             {
