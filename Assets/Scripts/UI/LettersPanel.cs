@@ -31,6 +31,12 @@ namespace SimWorldHost.UI
     /// <see cref="FoldWindowTicks"/> of the last one joins its card, "Maddened beasts ×6", with the newest one's
     /// text and place and one Dismiss for them all. Playtest 3 ended with 151 unread letters, most of them the
     /// same beasts. A letter that asks for a choice never folds.
+    ///
+    /// <para/><b>Quest offers.</b> A letter offering a quest (<see cref="PendingLetterView.Quest"/>) is the screen a
+    /// paused game opens on, so its card is laid out for the decision: the offer in a sentence, then its terms one
+    /// to a line (<see cref="QuestTerms"/>): who sends it, what it asks, whether the treasury can meet it now, what
+    /// it pays, the risk, what refusing does and the time left. The terms are read every render, so the treasury
+    /// and the time left are as they stand now, not as they stood when the letter came.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class LettersPanel : MonoBehaviour
@@ -39,6 +45,7 @@ namespace SimWorldHost.UI
         private const float DismissWidth = 92f;
         private const float StripeWidth = 4f;
         private const float JumpWidth = 84f;
+        private const float TermLabelWidth = 112f;
 
         // The card's icon well and text start, in reference pixels from its top left (docs/2d-asset-audit §5).
         private const float SlotX = 9f;
@@ -48,6 +55,7 @@ namespace SimWorldHost.UI
 
         private readonly List<Row> _rows = new List<Row>();
         private readonly List<string> _shown = new List<string>();
+        private readonly List<string> _shownTerms = new List<string>();
         private RectTransform _list;
         private GameObject _feedbackRow;
         private Text _feedback;
@@ -59,6 +67,9 @@ namespace SimWorldHost.UI
 
         /// <summary>Rows as drawn: "label | when | controls", controls "Dismiss" or the choice labels.</summary>
         public IReadOnlyList<string> ShownRows => _shown;
+
+        /// <summary>The quest terms as drawn, one "Label: value" per line, for every card that shows them.</summary>
+        public IReadOnlyList<string> ShownTerms => _shownTerms;
 
         public string ShownFeedback => _feedbackRow != null && _feedbackRow.activeSelf ? _feedback.text : null;
 
@@ -149,8 +160,16 @@ namespace SimWorldHost.UI
         /// <summary>The choices on offer for <paramref name="letterID"/>, or none.</summary>
         public static IReadOnlyList<PendingLetterChoiceView> ChoicesFor(string letterID, IReadOnlyList<PendingLetterView> pending)
         {
-            foreach (PendingLetterView p in pending) if (p.LetterID == letterID) return p.Choices;
-            return System.Array.Empty<PendingLetterChoiceView>();
+            PendingLetterView p = PendingFor(letterID, pending);
+            return p != null ? p.Choices : System.Array.Empty<PendingLetterChoiceView>();
+        }
+
+        /// <summary>The pending question <paramref name="letterID"/> is, or null when it asks nothing.</summary>
+        public static PendingLetterView PendingFor(string letterID, IReadOnlyList<PendingLetterView> pending)
+        {
+            if (pending == null) return null;
+            foreach (PendingLetterView p in pending) if (p.LetterID == letterID) return p;
+            return null;
         }
 
         /// <summary>The palette swatch of a letter kind's stripe (docs/2d-asset-audit §5), or null for a kind
@@ -274,6 +293,7 @@ namespace SimWorldHost.UI
         {
             Build();
             _shown.Clear();
+            _shownTerms.Clear();
 
             List<List<LetterView>> cards = Cards(letters);
             _empty.gameObject.SetActive(cards.Count == 0);
@@ -283,13 +303,15 @@ namespace SimWorldHost.UI
             {
                 Row row = _rows[i];
                 row.Root.SetActive(i < cards.Count);
-                if (i < cards.Count) Apply(row, cards[i], ChoicesFor(cards[i][cards[i].Count - 1].LetterID, pending));
+                if (i < cards.Count) Apply(row, cards[i], PendingFor(cards[i][cards[i].Count - 1].LetterID, pending));
             }
         }
 
-        private void Apply(Row row, List<LetterView> card, IReadOnlyList<PendingLetterChoiceView> choices)
+        private void Apply(Row row, List<LetterView> card, PendingLetterView asking)
         {
+            IReadOnlyList<PendingLetterChoiceView> choices = asking != null ? asking.Choices : System.Array.Empty<PendingLetterChoiceView>();
             LetterView letter = card[card.Count - 1];
+            QuestOfferView offer = letter.IsChoice ? asking?.Quest : null;
             bool research = letter.DefName == ResearchFinished;
             row.LetterID = letter.LetterID;
             row.LetterIDs.Clear();
@@ -308,8 +330,11 @@ namespace SimWorldHost.UI
             FitWhen(row.When);
             JumpSpot? spot = research ? null : JumpSpotFor(letter);
             string note = spot.HasValue ? JumpNote(letter.DefName, spot.Value.Following) : null;
-            row.Text.text = note == null ? letter.Text : letter.Text + "\n" + note;
+            // A quest offer opens on its sentence; its terms follow one to a line instead of the letter's block.
+            string body = offer != null ? offer.Description : letter.Text;
+            row.Text.text = note == null ? body : body + "\n" + note;
             row.Text.gameObject.SetActive(!research);
+            ApplyTerms(row, offer);
             row.Stripe.color = StripeColour(letter.DefName, letter.IsChoice);
             Sprite icon = UiArt.Icon(UiArt.Letters, letter.DefName);
             row.Icon.sprite = icon;
@@ -335,6 +360,40 @@ namespace SimWorldHost.UI
             }
             row.ChoiceRun.SetActive(count > 0);
             _shown.Add(label + " | " + row.When.text + " | " + controls);
+        }
+
+        private void ApplyTerms(Row row, QuestOfferView offer)
+        {
+            List<TermLine> lines = QuestTerms.Lines(offer);
+            row.Terms.SetActive(lines.Count > 0);
+            while (row.TermRows.Count < lines.Count) row.TermRows.Add(CreateTerm(row));
+            for (int t = 0; t < row.TermRows.Count; t++)
+            {
+                Term term = row.TermRows[t];
+                term.Root.SetActive(t < lines.Count);
+                if (t >= lines.Count) continue;
+                TermLine line = lines[t];
+                term.Label.text = line.Label;
+                term.Value.text = line.Value;
+                term.Value.color = line.Tone == TermTone.Bad ? UiStyle.RefusalInk : line.Tone == TermTone.Good ? UiStyle.GoodInk : UiStyle.Ink;
+                _shownTerms.Add(line.ToString());
+            }
+        }
+
+        private Term CreateTerm(Row row)
+        {
+            var term = new Term();
+            RectTransform line = UiStyle.CreateRect("Term", row.Terms.transform);
+            // Top-aligned: a value that wraps to two lines keeps its label beside its first.
+            UiStyle.AddHorizontalRun(line.gameObject, 0f, UiStyle.Spacing).childAlignment = TextAnchor.UpperLeft;
+            term.Root = line.gameObject;
+            term.Label = UiStyle.CreateText("Label", line, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Bold);
+            term.Label.alignment = TextAnchor.UpperLeft;
+            UiStyle.Size(term.Label.gameObject, TermLabelWidth, -1f);
+            term.Value = UiStyle.CreateText("Value", line, UiStyle.SmallSize, UiStyle.Ink);
+            term.Value.alignment = TextAnchor.UpperLeft;
+            UiStyle.Size(term.Value.gameObject, -1f, -1f).flexibleWidth = 1f;
+            return term;
         }
 
         private Row CreateRow()
@@ -415,6 +474,11 @@ namespace SimWorldHost.UI
 
             row.Text = UiStyle.CreateText("Text", root, UiStyle.SmallSize, UiStyle.Ink);
 
+            RectTransform terms = UiStyle.CreateRect("Terms", root);
+            UiStyle.AddVerticalStack(terms.gameObject, 0f, 1f);
+            row.Terms = terms.gameObject;
+            row.Terms.SetActive(false);
+
             RectTransform run = UiStyle.CreateRect("Choices", root);
             UiStyle.AddHorizontalRun(run.gameObject, 0f, UiStyle.Spacing);
             row.ChoiceRun = run.gameObject;
@@ -492,10 +556,19 @@ namespace SimWorldHost.UI
             public Text When;
             public Text Text;
             public Button Dismiss;
+            public GameObject Terms;
+            public readonly List<Term> TermRows = new List<Term>();
             public GameObject ChoiceRun;
             public readonly List<Choice> Choices = new List<Choice>();
             public string LetterID;
             public readonly List<string> LetterIDs = new List<string>();
+        }
+
+        private sealed class Term
+        {
+            public GameObject Root;
+            public Text Label;
+            public Text Value;
         }
 
         private sealed class Choice
