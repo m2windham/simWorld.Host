@@ -4,15 +4,17 @@ using SimWorld.Alerts;
 using SimWorld.God.View;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 namespace SimWorldHost.UI
 {
     /// <summary>
-    /// The alerts readout (RimWorld: the alerts at the right of the screen) as a strip under the status bar:
-    /// one chip per alert up on the focused settlement (<see cref="GodViewSnapshot.Alerts"/>), in the core's
-    /// order, which is highest priority first. Critical alerts are roof-tile red, high ones copper, the rest
-    /// thatch. The label is the core's; a click opens its explanation, verbatim, under the strip, and a
-    /// second click closes it. Chips that do not fit are counted in a last "+N more" chip. With no alert up
+    /// The alerts readout (RimWorld: the alerts at the right of the screen): since the dusk round (2026-12-06,
+    /// B3 "Nightwatch") a stack of small dark chips down the right edge, one per alert up on the focused settlement
+    /// (<see cref="GodViewSnapshot.Alerts"/>), in the core's order, which is highest priority first. Each leads with
+    /// a coloured dot: red for critical, the accent for high, muted for the rest. The label is the core's; a click
+    /// opens its explanation, verbatim, beside the stack to its left, and a second click closes it. Chips that do
+    /// not fit the stack's height are counted in a last "+N more" chip. With no alert up
     /// the strip is not on screen at all. Each chip leads with its alert's icon
     /// (<c>Icons/Alerts/&lt;AlertView.DefName&gt;</c>) where there is one; the label alone where not.
     ///
@@ -30,11 +32,16 @@ namespace SimWorldHost.UI
     [DisallowMultipleComponent]
     public sealed class AlertsStrip : MonoBehaviour
     {
+        /// <summary>One chip's height.</summary>
         public const float Height = 30f;
-        private const float ChipWidth = 170f;
 
-        /// <summary>A condition's chip is wider: its label carries the time left ("Heat wave  ·  12.6 days").</summary>
-        private const float ConditionChipWidth = 230f;
+        /// <summary>The stack's width: every chip, a condition's included.</summary>
+        public const float ChipWidth = 210f;
+
+        /// <summary>The explanation's width, hung left of the stack.</summary>
+        public const float ExplanationWidth = 320f;
+        private const float DotSize = 10f;
+
         private const float ChipIcon = 24f;
 
         /// <summary>The smallest a chip's label shrinks to so the whole of it shows.</summary>
@@ -54,9 +61,9 @@ namespace SimWorldHost.UI
         public const string ConditionPrefix = "Condition:";
         private RectTransform _run;
         private GameObject _morePanel;
-        private Text _more;
+        private TextMeshProUGUI _more;
         private GameObject _detail;
-        private Text _detailText;
+        private TextMeshProUGUI _detailText;
         private string _expanded;
         private int? _tile;
         private RectTransform _culpritRun;
@@ -116,17 +123,17 @@ namespace SimWorldHost.UI
         {
             switch (priority)
             {
-                case AlertPriority.Critical: return (UiStyle.RoofTile, UiStyle.Plaster);
-                case AlertPriority.High: return (UiStyle.Copper, UiStyle.Plaster);
-                default: return (UiStyle.Thatch, UiStyle.TimberDark);
+                case AlertPriority.Critical: return (UiStyle.CardBad, UiStyle.CardInk);
+                case AlertPriority.High: return (UiStyle.Accent, UiStyle.CardInk);
+                default: return (UiStyle.CardMuted, UiStyle.CardInk);
             }
         }
 
         /// <summary>How many chips of <see cref="ChipWidth"/> fit in <paramref name="width"/>, keeping room for
         /// the "+N more" chip when <paramref name="count"/> do not all fit.</summary>
-        public static int Fitting(float width, int count)
+        public static int Fitting(float height, int count)
         {
-            int fit = Mathf.Max(1, Mathf.FloorToInt((width + UiStyle.Spacing) / (ChipWidth + UiStyle.Spacing)));
+            int fit = Mathf.Max(1, Mathf.FloorToInt((height + UiStyle.Spacing) / (Height + UiStyle.Spacing)));
             return count <= fit ? count : Mathf.Max(0, fit - 1);
         }
 
@@ -138,25 +145,28 @@ namespace SimWorldHost.UI
 
             _run = UiStyle.CreateRect("Chips", transform);
             UiStyle.Stretch(_run, 0f);
-            UiStyle.AddHorizontalRun(_run.gameObject, 0f, UiStyle.Spacing);
+            VerticalLayoutGroup stack = UiStyle.AddVerticalStack(_run.gameObject, 0f, UiStyle.Spacing);
+            stack.childAlignment = TextAnchor.UpperRight;
+            stack.childForceExpandHeight = false;
 
-            RectTransform more = UiStyle.CreatePanel("More", _run, UiStyle.Plaster, out RectTransform moreOuter);
-            UiStyle.Size(moreOuter.gameObject, ChipWidth * 0.5f, Height);
-            _more = UiStyle.CreateText("Text", more, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Bold);
-            _more.alignment = TextAnchor.MiddleCenter;
+            RectTransform moreOuter = UiStyle.CreateRect("More", _run);
+            UiStyle.DecorateCard(moreOuter.gameObject, fitContent: false);
+            UiStyle.Size(moreOuter.gameObject, ChipWidth, Height);
+            _more = UiStyle.CreateText("Text", moreOuter, UiStyle.SmallSize, UiStyle.CardMuted, FontStyles.Bold);
+            _more.alignment = TextAlignmentOptions.Center;
             UiStyle.Stretch((RectTransform)_more.transform, 0f);
             _morePanel = moreOuter.gameObject;
             _morePanel.SetActive(false);
 
-            // The explanation hangs under the strip at the strip's width, as tall as its text.
+            // The explanation hangs left of the stack, level with its top, as tall as its text.
             RectTransform detail = UiStyle.CreateRect("Explanation", transform);
-            detail.anchorMin = new Vector2(0f, 0f);
-            detail.anchorMax = new Vector2(1f, 0f);
-            detail.pivot = new Vector2(0.5f, 1f);
-            detail.anchoredPosition = new Vector2(0f, -UiStyle.Spacing);
-            RectTransform inner = UiStyle.DecoratePanel(detail.gameObject, UiStyle.PanelFill, fitContent: true);
-            UiStyle.AddVerticalStack(inner.gameObject, UiStyle.Padding, 0f);
-            _detailText = UiStyle.CreateText("Text", inner, UiStyle.SmallSize, UiStyle.Ink);
+            detail.anchorMin = detail.anchorMax = new Vector2(0f, 1f);
+            detail.pivot = new Vector2(1f, 1f);
+            detail.anchoredPosition = new Vector2(-UiStyle.Spacing, 0f);
+            detail.sizeDelta = new Vector2(ExplanationWidth, 0f);
+            UiStyle.DecorateCard(detail.gameObject, fitContent: true);
+            RectTransform inner = detail;
+            _detailText = UiStyle.CreateText("Text", inner, UiStyle.SmallSize, UiStyle.CardInk);
             // Who the alert is about, each a button to their detail: "find out what is weighing on them".
             _culpritRun = UiStyle.CreateRect("Culprits", inner);
             UiStyle.AddHorizontalRun(_culpritRun.gameObject, 0f, UiStyle.Spacing);
@@ -187,10 +197,8 @@ namespace SimWorldHost.UI
 
             int total = _conditions.Count + _current.Count;
             gameObject.SetActive(total > 0);
-            float width = ((RectTransform)transform).rect.width;
-            // Fitting counts alert-sized chips; the wider condition chips take their extra off the width first.
-            float extra = _conditions.Count * (ConditionChipWidth - ChipWidth);
-            int shown = Fitting((width > 0f ? width : ChipWidth * 4f) - extra, total);
+            float height = ((RectTransform)transform).rect.height;
+            int shown = Fitting(height > 0f ? height : (Height + UiStyle.Spacing) * 6f, total);
 
             while (_chips.Count < shown) _chips.Add(CreateChip());
             bool expandedStillUp = false;
@@ -205,11 +213,10 @@ namespace SimWorldHost.UI
                     ConditionLine c = _conditions[i];
                     chip.DefName = ConditionPrefix + c.DefName;
                     chip.Label.text = ConditionChipText(c);
-                    chip.Fill.color = UiStyle.Plank;
-                    chip.Label.color = UiStyle.Plaster;
-                    chip.Layout.preferredWidth = ConditionChipWidth;
+                    chip.Dot.color = UiStyle.AccentInk;
+                    chip.Dot.gameObject.SetActive(true);
+                    chip.Label.color = UiStyle.CardInk;
                     chip.Icon.gameObject.SetActive(false);
-                    ((RectTransform)chip.Label.transform).offsetMin = Vector2.zero;
                     _shown.Add(chip.Label.text);
                     _shownIcons.Add(null);
                     if (chip.DefName == _expanded)
@@ -222,17 +229,17 @@ namespace SimWorldHost.UI
                 }
 
                 AlertView alert = _current[i - _conditions.Count];
-                chip.Layout.preferredWidth = ChipWidth;
                 chip.DefName = alert.DefName;
                 chip.Label.text = alert.Label;
-                (Color fill, Color ink) = Colours(alert.Priority);
-                chip.Fill.color = fill;
+                (Color dot, Color ink) = Colours(alert.Priority);
+                chip.Dot.color = dot;
                 chip.Label.color = ink;
+                // The alert's icon, where there is one, stands in the dot's place in the dot's colour.
                 Sprite icon = UiArt.Icon(UiArt.Alerts, alert.DefName);
                 chip.Icon.sprite = icon;
+                chip.Icon.color = dot;
                 chip.Icon.gameObject.SetActive(icon != null);
-                // The label makes room for the icon only when there is one.
-                ((RectTransform)chip.Label.transform).offsetMin = new Vector2(icon != null ? ChipIcon + 6f : 0f, 0f);
+                chip.Dot.gameObject.SetActive(icon == null);
                 _shown.Add(alert.Label);
                 _shownIcons.Add(icon != null ? icon.name : null);
                 if (alert.DefName == _expanded)
@@ -312,17 +319,32 @@ namespace SimWorldHost.UI
         private Chip CreateChip()
         {
             var chip = new Chip();
-            Button button = UiStyle.CreateButton("Alert", _run, UiStyle.Thatch, UiStyle.TimberDark, out chip.Label);
+            Button button = UiStyle.CreateButton("Alert", _run, UiStyle.CardFill, UiStyle.CardInk, out chip.Label);
             chip.Root = button.gameObject;
             chip.Fill = (Image)button.targetGraphic;
+            chip.Fill.sprite = UiSprites.Fill(Mathf.Min(UiStyle.Theme.CardRadius, 8), UiStyle.Theme.Border);
             chip.Label.fontSize = UiStyle.SmallSize;
-            chip.Label.verticalOverflow = VerticalWrapMode.Truncate;
+            chip.Label.alignment = TextAlignmentOptions.Left;
+            chip.Label.overflowMode = TextOverflowModes.Truncate;
             // A label too long for the chip shrinks (and wraps to two lines) rather than losing its last word:
             // "Citizen needs rescue" and "Citizen needs treatment" both read "Citizen needs" when cut.
-            chip.Label.resizeTextForBestFit = true;
-            chip.Label.resizeTextMinSize = MinLabelSize;
-            chip.Label.resizeTextMaxSize = UiStyle.SmallSize;
+            chip.Label.enableAutoSizing = true;
+            chip.Label.fontSizeMin = MinLabelSize;
+            chip.Label.fontSizeMax = UiStyle.SmallSize;
+            var labelRect = (RectTransform)chip.Label.transform;
+            labelRect.offsetMin = new Vector2(ChipIcon + 4f, labelRect.offsetMin.y);
+            labelRect.offsetMax = new Vector2(-6f, labelRect.offsetMax.y);
             chip.Layout = UiStyle.Size(button.gameObject, ChipWidth, Height);
+
+            RectTransform dot = UiStyle.CreateRect("Dot", chip.Label.transform.parent);
+            dot.anchorMin = dot.anchorMax = new Vector2(0f, 0.5f);
+            dot.pivot = new Vector2(0.5f, 0.5f);
+            dot.anchoredPosition = new Vector2(4f + ChipIcon * 0.5f, 0f);
+            dot.sizeDelta = new Vector2(DotSize, DotSize);
+            chip.Dot = dot.gameObject.AddComponent<Image>();
+            chip.Dot.sprite = UiSprites.Disc(16);
+            chip.Dot.raycastTarget = false;
+
             RectTransform icon = UiStyle.CreateRect("Icon", chip.Label.transform.parent);
             icon.anchorMin = icon.anchorMax = new Vector2(0f, 0.5f);
             icon.pivot = new Vector2(0f, 0.5f);
@@ -383,7 +405,7 @@ namespace SimWorldHost.UI
                     if (who == null) continue;
                     if (_culprits.Count <= shown) _culprits.Add(CreateCulprit());
                     Button button = _culprits[shown];
-                    button.GetComponentInChildren<Text>().text = who.Name;
+                    button.GetComponentInChildren<TextMeshProUGUI>().text = who.Name;
                     while (_culpritIds.Count <= shown) _culpritIds.Add(0);
                     _culpritIds[shown] = id;
                     _shownCulprits.Add(who.Name);
@@ -396,7 +418,7 @@ namespace SimWorldHost.UI
 
         private Button CreateCulprit()
         {
-            Button button = UiStyle.CreateButton("Culprit", _culpritRun, UiStyle.Thatch, UiStyle.TimberDark, out Text label);
+            Button button = UiStyle.CreateButton("Culprit", _culpritRun, UiStyle.Accent, UiStyle.TimberDark, out TextMeshProUGUI label);
             label.fontSize = UiStyle.SmallSize;
             UiStyle.Size(button.gameObject, 110f, 24f);
             UiLever.Tag(button, Lever.ViewCitizen);
@@ -420,7 +442,8 @@ namespace SimWorldHost.UI
             public LayoutElement Layout;
             public Image Fill;
             public Image Icon;
-            public Text Label;
+            public Image Dot;
+            public TextMeshProUGUI Label;
             public string DefName;
         }
     }

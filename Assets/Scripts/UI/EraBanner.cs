@@ -1,6 +1,7 @@
 using SimWorld.God.View;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 namespace SimWorldHost.UI
 {
@@ -20,9 +21,9 @@ namespace SimWorldHost.UI
         public const float Width = 480f;
 
         private Image _icon;
-        private Text _title;
-        private Text _next;
-        private Text _opens;
+        private TextMeshProUGUI _title;
+        private TextMeshProUGUI _next;
+        private TextMeshProUGUI _opens;
         private bool _seen;
         private string _known;
         private float _until;
@@ -60,14 +61,14 @@ namespace SimWorldHost.UI
             _icon.raycastTarget = false;
             UiStyle.Size(icon.gameObject, 96f, 96f);
 
-            _title = UiStyle.CreateText("Title", inner, UiStyle.TitleSize + 4, UiStyle.Ink, FontStyle.Bold);
-            _title.alignment = TextAnchor.MiddleCenter;
+            _title = UiStyle.CreateText("Title", inner, UiStyle.TitleSize + 4, UiStyle.Ink, FontStyles.Bold);
+            _title.alignment = TextAlignmentOptions.Center;
             _opens = UiStyle.CreateText("Opens", inner, UiStyle.SmallSize, UiStyle.Ink);
-            _opens.alignment = TextAnchor.UpperLeft;
+            _opens.alignment = TextAlignmentOptions.TopLeft;
             _next = UiStyle.CreateText("Next", inner, UiStyle.BodySize, UiStyle.MutedInk);
-            _next.alignment = TextAnchor.MiddleCenter;
+            _next.alignment = TextAlignmentOptions.Center;
 
-            Button close = UiStyle.CreateButton("Close", inner, UiStyle.Plank, UiStyle.Plaster, out Text label);
+            Button close = UiStyle.CreateButton("Close", inner, UiStyle.Plank, UiStyle.Plaster, out TextMeshProUGUI label);
             label.text = "Onward";
             UiStyle.Size(close.gameObject, -1f, 30f);
             UiLever.Tag(close, Lever.CloseEraBanner);

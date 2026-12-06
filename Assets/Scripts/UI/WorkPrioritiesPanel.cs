@@ -3,6 +3,7 @@ using System.Text;
 using SimWorld.God.View;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 namespace SimWorldHost.UI
 {
@@ -33,7 +34,7 @@ namespace SimWorldHost.UI
         private const string Dash = "—";
 
         private readonly List<Line> _lines = new List<Line>();
-        private readonly List<Text> _headers = new List<Text>();
+        private readonly List<TextMeshProUGUI> _headers = new List<TextMeshProUGUI>();
         private readonly List<string> _shownRows = new List<string>();
         private readonly List<string> _shownBarred = new List<string>();
         private readonly List<string> _shownOrders = new List<string>();
@@ -50,11 +51,11 @@ namespace SimWorldHost.UI
 
         public float PinnedOffset => _pinned != null ? _pinned.anchoredPosition.y : 0f;
         private RectTransform _headerRow;
-        private Text _orders;
-        private Text _legend;
-        private Text _barred;
+        private TextMeshProUGUI _orders;
+        private TextMeshProUGUI _legend;
+        private TextMeshProUGUI _barred;
         private GameObject _feedbackRow;
-        private Text _feedback;
+        private TextMeshProUGUI _feedback;
         private int? _tile;
 
         /// <summary>Rows as drawn: the name, then each cell's text, "|"-separated.</summary>
@@ -63,7 +64,7 @@ namespace SimWorldHost.UI
         /// <summary>The column headers as drawn.</summary>
         public IEnumerable<string> ShownColumns
         {
-            get { foreach (Text t in _headers) if (t.gameObject.activeSelf) yield return t.text; }
+            get { foreach (TextMeshProUGUI t in _headers) if (t.gameObject.activeSelf) yield return t.text; }
         }
 
         public IReadOnlyList<string> ShownBarred => _shownBarred;
@@ -150,10 +151,10 @@ namespace SimWorldHost.UI
             RectTransform top = UiStyle.CreateRect("Notes", transform);
             UiStyle.AddVerticalStack(top.gameObject, UiStyle.Padding, 2f);
             _orders = UiStyle.CreateText("StandingOrders", top, UiStyle.SmallSize, UiStyle.Ink);
-            _legend = UiStyle.CreateText("Legend", top, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Italic);
+            _legend = UiStyle.CreateText("Legend", top, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Italic);
             _legend.text = Legend;
-            _feedbackRow = UiStyle.CreateText("Feedback", top, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Italic).gameObject;
-            _feedback = _feedbackRow.GetComponent<Text>();
+            _feedbackRow = UiStyle.CreateText("Feedback", top, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Italic).gameObject;
+            _feedback = _feedbackRow.GetComponent<TextMeshProUGUI>();
             _feedbackRow.SetActive(false);
 
             // The column names stay put while the citizens scroll under them: a clipped strip of their own
@@ -174,9 +175,9 @@ namespace SimWorldHost.UI
             cornerPin.pivot = new Vector2(0f, 1f);
             cornerPin.sizeDelta = new Vector2(UiStyle.Padding + NameWidth, 0f);
             UiStyle.AddFill(cornerPin.gameObject, UiStyle.PanelFill).raycastTarget = false;
-            Text cornerText = UiStyle.CreateText("Text", cornerPin, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Bold);
+            TextMeshProUGUI cornerText = UiStyle.CreateText("Text", cornerPin, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Bold);
             cornerText.text = "Citizen";
-            cornerText.alignment = TextAnchor.LowerLeft;
+            cornerText.alignment = TextAlignmentOptions.BottomLeft;
             RectTransform ct = (RectTransform)cornerText.transform;
             ct.anchorMin = Vector2.zero;
             ct.anchorMax = Vector2.one;
@@ -205,9 +206,9 @@ namespace SimWorldHost.UI
             _pinned.sizeDelta = Vector2.zero;
             UiStyle.AddVerticalStack(_pinned.gameObject, UiStyle.Padding, 1f);
             _pinned.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-            Text corner = UiStyle.CreateText("Corner", _headerRow, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Bold);
+            TextMeshProUGUI corner = UiStyle.CreateText("Corner", _headerRow, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Bold);
             corner.text = "Citizen";
-            corner.alignment = TextAnchor.LowerLeft;
+            corner.alignment = TextAlignmentOptions.BottomLeft;
             UiStyle.Size(corner.gameObject, NameWidth, HeaderHeight);
             UiStyle.Size(_headerRow.gameObject, -1f, HeaderHeight);
 
@@ -259,8 +260,8 @@ namespace SimWorldHost.UI
             int columns = table != null ? table.WorkTypes.Count : 0;
             while (_headers.Count < columns)
             {
-                Text header = UiStyle.CreateText("Column", _headerRow, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Bold);
-                header.horizontalOverflow = HorizontalWrapMode.Overflow;
+                TextMeshProUGUI header = UiStyle.CreateText("Column", _headerRow, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Bold);
+                header.textWrappingMode = TextWrappingModes.NoWrap;
                 UiStyle.Size(header.gameObject, CellWidth, HeaderHeight);
                 _headers.Add(header);
             }
@@ -271,7 +272,7 @@ namespace SimWorldHost.UI
                 if (!on) continue;
                 _headers[c].text = table.WorkTypes[c].LabelShort;
                 // Staggered, as RimWorld's work tab does, so short columns can carry longer names.
-                _headers[c].alignment = c % 2 == 0 ? TextAnchor.UpperCenter : TextAnchor.LowerCenter;
+                _headers[c].alignment = c % 2 == 0 ? TextAlignmentOptions.Top : TextAlignmentOptions.Bottom;
             }
 
             int rows = table != null ? table.Rows.Count : 0;
@@ -323,11 +324,11 @@ namespace SimWorldHost.UI
         {
             var line = new Line { Root = Row("Citizen", _grid).gameObject };
             UiStyle.Size(line.Root, -1f, CellHeight);
-            line.Name = UiStyle.CreateText("Name", line.Root.transform, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Bold);
-            line.Name.verticalOverflow = VerticalWrapMode.Truncate;
+            line.Name = UiStyle.CreateText("Name", line.Root.transform, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Bold);
+            line.Name.overflowMode = TextOverflowModes.Truncate;
             UiStyle.Size(line.Name.gameObject, NameWidth, CellHeight);
-            line.Pinned = UiStyle.CreateText("Name", _pinned, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Bold);
-            line.Pinned.verticalOverflow = VerticalWrapMode.Truncate;
+            line.Pinned = UiStyle.CreateText("Name", _pinned, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Bold);
+            line.Pinned.overflowMode = TextOverflowModes.Truncate;
             line.Pinned.alignment = line.Name.alignment;
             line.Pinned.raycastTarget = false;
             UiStyle.Size(line.Pinned.gameObject, NameWidth, CellHeight);
@@ -344,7 +345,7 @@ namespace SimWorldHost.UI
             cell.Button = UiStyle.CreateButton("Set", root, UiStyle.Thatch, UiStyle.TimberDark, out cell.Label);
             UiStyle.Stretch((RectTransform)cell.Button.transform, 0f);
             cell.Label.fontSize = UiStyle.SmallSize;
-            cell.Label.horizontalOverflow = HorizontalWrapMode.Overflow; // a word never breaks across two lines
+            cell.Label.textWrappingMode = TextWrappingModes.NoWrap; // a word never breaks across two lines
             cell.Fill = (Image)cell.Button.targetGraphic;
             UiLever.Tag(cell.Button, Lever.SetWorkPriority);
             // One listener for the cell's lifetime; it reads whatever citizen and work the cell holds now.
@@ -352,7 +353,7 @@ namespace SimWorldHost.UI
 
             cell.Dash = UiStyle.CreateText("Barred", root, UiStyle.SmallSize, UiStyle.MutedInk);
             cell.Dash.text = Dash;
-            cell.Dash.alignment = TextAnchor.MiddleCenter;
+            cell.Dash.alignment = TextAlignmentOptions.Center;
             UiStyle.Stretch((RectTransform)cell.Dash.transform, 0f);
             return cell;
         }
@@ -388,8 +389,8 @@ namespace SimWorldHost.UI
         private sealed class Line
         {
             public GameObject Root;
-            public Text Name;
-            public Text Pinned;
+            public TextMeshProUGUI Name;
+            public TextMeshProUGUI Pinned;
             public int ThingId;
             public readonly List<Cell> Cells = new List<Cell>();
         }
@@ -399,8 +400,8 @@ namespace SimWorldHost.UI
             public GameObject Root;
             public Button Button;
             public Image Fill;
-            public Text Label;
-            public Text Dash;
+            public TextMeshProUGUI Label;
+            public TextMeshProUGUI Dash;
             public string WorkType;
             public int Priority;
         }

@@ -229,6 +229,24 @@ namespace SimWorldHost.UI
 
         /// <summary><see cref="FirstSteps.Close"/>: closes the first-steps card for good. A host option.</summary>
         CloseFirstSteps,
+
+        /// <summary><see cref="UiShell.ToggleBuild"/>: the dock's Build opens or closes the build column (build and
+        /// the edicts drawer). Host layout.</summary>
+        ShowBuild,
+
+        /// <summary><see cref="UiShell.ToggleMenu"/>: opens or closes the game menu (also Escape). Host layout.</summary>
+        ShowGameMenu,
+
+        /// <summary><see cref="StockReadout.ToggleFull"/>: the stock card shows every kind or its first few. Host layout.</summary>
+        ShowFullStock,
+
+        /// <summary><see cref="IsoCamera.FocusCell"/>: "Go" on a Needs-you row pans the camera to that citizen. Host
+        /// camera, not simulation state.</summary>
+        FocusCitizen,
+
+        /// <summary><see cref="UiShell.OrderCitizen"/>: the citizen card's Order selects their cell, which offers
+        /// the orders (<see cref="MapCommands.OrderJob"/>) beside the inspector. Host selection.</summary>
+        ShowOrders,
     }
 
     /// <summary>
@@ -338,6 +356,11 @@ namespace SimWorldHost.UI
                 case Lever.CloseFirstSteps: return (typeof(FirstSteps), nameof(FirstSteps.Close));
                 case Lever.ShowOtherEraEdicts: return (typeof(StyledEdictPanel), nameof(StyledEdictPanel.ToggleOtherEras));
                 case Lever.SetHeritage: return (typeof(GodCommands), nameof(GodCommands.SetHeritage));
+                case Lever.ShowBuild: return (typeof(UiShell), nameof(UiShell.ToggleBuild));
+                case Lever.ShowGameMenu: return (typeof(UiShell), nameof(UiShell.ToggleMenu));
+                case Lever.ShowFullStock: return (typeof(StockReadout), nameof(StockReadout.ToggleFull));
+                case Lever.FocusCitizen: return (typeof(IsoCamera), nameof(IsoCamera.FocusCell));
+                case Lever.ShowOrders: return (typeof(UiShell), nameof(UiShell.OrderCitizen));
                 default: throw new ArgumentOutOfRangeException(nameof(lever), lever, "No seam call for this lever.");
             }
         }

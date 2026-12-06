@@ -4,6 +4,7 @@ using System.Text;
 using SimWorld.God.View;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 namespace SimWorldHost.UI
 {
@@ -31,8 +32,13 @@ namespace SimWorldHost.UI
     /// </summary>
     public sealed class StockReadout : MonoBehaviour
     {
-        /// <summary>Kinds listed before the rest are summarised in one line.</summary>
-        public const int MaxLines = 6;
+        /// <summary>Kinds listed on the map card (B3 "Nightwatch", bottom right) before the rest are summarised.</summary>
+        public const int MaxLines = 4;
+
+        /// <summary>Kinds listed once the card is opened out (a click on it): the whole store, within reason.</summary>
+        public const int FullLines = 24;
+
+        public const float Width = 250f;
 
         public const float IconSize = 24f;
 
@@ -44,7 +50,13 @@ namespace SimWorldHost.UI
         private readonly List<Line> _rows = new List<Line>();
 
         private RectTransform _linesRoot;
-        private Text _rest;
+        private TextMeshProUGUI _rest;
+        private TextMeshProUGUI _toggleLabel;
+        private bool _full;
+        private SettlementSummary _last;
+
+        /// <summary>True while the card lists the whole store rather than its first few kinds.</summary>
+        public bool Full => _full;
 
         /// <summary>The lines on screen, top to bottom, each "label count"; empty when the panel is hidden.</summary>
         public IReadOnlyList<string> ShownLines => _shown;
@@ -60,29 +72,46 @@ namespace SimWorldHost.UI
         {
             if (_linesRoot != null) return;
 
-            RectTransform inner = UiStyle.DecoratePanel(gameObject, UiStyle.PanelFill, fitContent: true);
-            UiStyle.AddVerticalStack(inner.gameObject, 0f, 0f);
+            // A dark map card: its header is the button that opens the whole store out and folds it back.
+            UiStyle.DecorateCard(gameObject, fitContent: true);
+            RectTransform inner = (RectTransform)transform;
+            GetComponent<VerticalLayoutGroup>().spacing = 2f;
 
-            RectTransform header = UiStyle.CreateRect("Header", inner);
-            UiStyle.AddFill(header.gameObject, UiStyle.Trim);
-            UiStyle.AddHorizontalRun(header.gameObject, UiStyle.Padding, 0f);
-            UiStyle.Size(header.gameObject, -1f, 26f);
-            UiStyle.CreateText("Title", header, UiStyle.TitleSize, UiStyle.HeaderInk, FontStyle.Bold).text = "Stock";
+            Button toggle = UiStyle.CreateButton("Header", inner, new Color(1f, 1f, 1f, 0f), UiStyle.CardInk, out TextMeshProUGUI title);
+            UiStyle.Size(toggle.gameObject, -1f, 22f);
+            title.text = "Stock";
+            title.alignment = TextAlignmentOptions.Left;
+            title.fontStyle = FontStyles.Bold;
+            title.fontSize = UiStyle.SmallSize;
+            _toggleLabel = UiStyle.CreateText("Fold", toggle.transform, UiStyle.SmallSize, UiStyle.AccentInk);
+            _toggleLabel.alignment = TextAlignmentOptions.Right;
+            UiStyle.Stretch((RectTransform)_toggleLabel.transform, 2f);
+            _toggleLabel.raycastTarget = false;
+            UiLever.Tag(toggle, Lever.ShowFullStock);
+            toggle.onClick.AddListener(ToggleFull);
 
             RectTransform body = UiStyle.CreateRect("Body", inner);
-            UiStyle.AddVerticalStack(body.gameObject, UiStyle.Padding, 2f);
+            UiStyle.AddVerticalStack(body.gameObject, 0f, 2f);
 
             // One row per line: the icon, the name, the count against the right edge.
             _linesRoot = UiStyle.CreateRect("Lines", body);
             UiStyle.AddVerticalStack(_linesRoot.gameObject, 0f, 1f);
 
-            _rest = UiStyle.CreateText("Rest", body, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Italic);
+            _rest = UiStyle.CreateText("Rest", body, UiStyle.SmallSize, UiStyle.CardMuted, FontStyles.Italic);
+        }
+
+        /// <summary>Opens the card out to the whole store, or folds it back to its first few kinds.</summary>
+        public void ToggleFull()
+        {
+            _full = !_full;
+            Render(_last);
         }
 
         /// <summary>Shows <paramref name="settlement"/>'s stock, or hides the panel when there is none to show.</summary>
         public void Render(SettlementSummary settlement)
         {
             Build();
+            _last = settlement;
             _shown.Clear();
 
             if (settlement == null || settlement.Stock.Count == 0)
@@ -98,13 +127,14 @@ namespace SimWorldHost.UI
             Add("Nutrition", FoodLabel, FoodText(settlement.FoodDays, settlement.StoredNutrition));
 
             IReadOnlyList<StockLine> stock = settlement.Stock;
-            int listed = Mathf.Min(MaxLines, stock.Count);
+            int listed = Mathf.Min(_full ? FullLines : MaxLines, stock.Count);
             for (int i = 0; i < listed; i++) Add(stock[i].DefName, stock[i].Label, stock[i].Count.ToString(CultureInfo.InvariantCulture));
             for (int i = _shown.Count; i < _rows.Count; i++) _rows[i].Root.SetActive(false);
 
             int unlisted = stock.Count - listed;
             _rest.gameObject.SetActive(unlisted > 0);
             if (unlisted > 0) _rest.text = RestText(unlisted);
+            _toggleLabel.text = _full ? "fewer" : stock.Count > MaxLines ? "all " + stock.Count.ToString(CultureInfo.InvariantCulture) : "";
         }
 
         /// <summary>The line for the <paramref name="unlisted"/> kinds not listed: "+2 more".</summary>
@@ -153,11 +183,11 @@ namespace SimWorldHost.UI
             line.Icon.raycastTarget = false;
             line.Icon.preserveAspect = true;
             UiStyle.Size(line.Icon.gameObject, IconSize, IconSize);
-            line.Label = UiStyle.CreateText("Label", root, UiStyle.SmallSize, UiStyle.Ink);
+            line.Label = UiStyle.CreateText("Label", root, UiStyle.SmallSize, UiStyle.CardInk);
             UiStyle.Size(line.Label.gameObject, -1f, IconSize).flexibleWidth = 1f;
-            line.Count = UiStyle.CreateText("Count", root, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Bold);
-            line.Count.alignment = TextAnchor.MiddleRight;
-            line.Count.horizontalOverflow = HorizontalWrapMode.Overflow;
+            line.Count = UiStyle.CreateText("Count", root, UiStyle.SmallSize, UiStyle.CardInk, FontStyles.Bold);
+            line.Count.alignment = TextAlignmentOptions.Right;
+            line.Count.textWrappingMode = TextWrappingModes.NoWrap;
             return line;
         }
 
@@ -165,8 +195,8 @@ namespace SimWorldHost.UI
         {
             public GameObject Root;
             public Image Icon;
-            public Text Label;
-            public Text Count;
+            public TextMeshProUGUI Label;
+            public TextMeshProUGUI Count;
         }
     }
 }

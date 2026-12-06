@@ -5,6 +5,7 @@ using SimWorld.Map;
 using SimWorld.Map.View;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 namespace SimWorldHost.UI
 {
@@ -37,14 +38,14 @@ namespace SimWorldHost.UI
     {
         private const float ButtonHeight = 24f;
 
-        private readonly List<(OrderableJob job, Image fill, Text label)> _buttons = new List<(OrderableJob, Image, Text)>();
+        private readonly List<(OrderableJob job, Image fill, TextMeshProUGUI label)> _buttons = new List<(OrderableJob, Image, TextMeshProUGUI)>();
 
-        private Text _title;
+        private TextMeshProUGUI _title;
         private string _doing;
-        private Text _status;
+        private TextMeshProUGUI _status;
         private GameObject _cancel;
-        private Text _prompt;
-        private Text _feedback;
+        private TextMeshProUGUI _prompt;
+        private TextMeshProUGUI _feedback;
         private int _subject = -1;
         private readonly HashSet<string> _allowed = new HashSet<string>();
         private readonly List<GameObject> _roots = new List<GameObject>();
@@ -110,7 +111,7 @@ namespace SimWorldHost.UI
             // description plus the orders never runs the inspector up over the left column.
             RectTransform inner = UiStyle.DecoratePanel(gameObject, UiStyle.PanelFill, fitContent: true);
             UiStyle.AddVerticalStack(inner.gameObject, UiStyle.Padding, 2f);
-            _title = UiStyle.CreateText("Title", inner, UiStyle.BodySize, UiStyle.Ink, FontStyle.Bold);
+            _title = UiStyle.CreateText("Title", inner, UiStyle.BodySize, UiStyle.Ink, FontStyles.Bold);
 
             RectTransform grid = UiStyle.CreateRect("Orders", inner);
             var layout = grid.gameObject.AddComponent<GridLayoutGroup>();
@@ -123,7 +124,7 @@ namespace SimWorldHost.UI
             for (int i = 0; i < jobs.Count; i++)
             {
                 int captured = i;
-                Button b = UiStyle.CreateButton("Order " + jobs[i].DefName, grid, UiStyle.Thatch, UiStyle.TimberDark, out Text label);
+                Button b = UiStyle.CreateButton("Order " + jobs[i].DefName, grid, UiStyle.Thatch, UiStyle.TimberDark, out TextMeshProUGUI label);
                 label.text = JobLabel(jobs[i].DefName);
                 label.fontSize = UiStyle.SmallSize;
                 UiLever.Tag(b, Lever.OrderJob);
@@ -134,7 +135,7 @@ namespace SimWorldHost.UI
 
             _status = UiStyle.CreateText("Status", inner, UiStyle.SmallSize, UiStyle.MutedInk);
 
-            Button cancel = UiStyle.CreateButton("CancelOrders", inner, UiStyle.Plank, UiStyle.Plaster, out Text cancelLabel);
+            Button cancel = UiStyle.CreateButton("CancelOrders", inner, UiStyle.Plank, UiStyle.Plaster, out TextMeshProUGUI cancelLabel);
             cancelLabel.text = "Cancel orders";
             cancelLabel.fontSize = UiStyle.SmallSize;
             UiStyle.Size(cancel.gameObject, -1f, ButtonHeight);
@@ -142,9 +143,9 @@ namespace SimWorldHost.UI
             cancel.onClick.AddListener(() => CancelOrders());
             _cancel = cancel.gameObject;
 
-            _prompt = UiStyle.CreateText("Prompt", inner, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Bold);
+            _prompt = UiStyle.CreateText("Prompt", inner, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Bold);
             _prompt.gameObject.SetActive(false);
-            _feedback = UiStyle.CreateText("Feedback", inner, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Italic);
+            _feedback = UiStyle.CreateText("Feedback", inner, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Italic);
             _feedback.gameObject.SetActive(false);
         }
 

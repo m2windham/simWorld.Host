@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using SimWorld.God.View;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 namespace SimWorldHost.UI
 {
@@ -24,11 +25,11 @@ namespace SimWorldHost.UI
         private readonly List<Row> _difficulties = new List<Row>();
         private readonly List<string> _shown = new List<string>();
         private RectTransform _list;
-        private Text _current;
-        private Text _storytellerHeading;
-        private Text _difficultyHeading;
+        private TextMeshProUGUI _current;
+        private TextMeshProUGUI _storytellerHeading;
+        private TextMeshProUGUI _difficultyHeading;
         private GameObject _feedbackRow;
-        private Text _feedback;
+        private TextMeshProUGUI _feedback;
 
         /// <summary>Rows as drawn: "Storyteller|Difficulty | label | control", control "Choose" or "in force".</summary>
         public IReadOnlyList<string> ShownRows => _shown;
@@ -58,9 +59,9 @@ namespace SimWorldHost.UI
 
             RectTransform top = UiStyle.CreateRect("Notes", transform);
             UiStyle.AddVerticalStack(top.gameObject, UiStyle.Padding, 2f);
-            _current = UiStyle.CreateText("Current", top, UiStyle.BodySize, UiStyle.Ink, FontStyle.Bold);
-            _feedbackRow = UiStyle.CreateText("Feedback", top, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Italic).gameObject;
-            _feedback = _feedbackRow.GetComponent<Text>();
+            _current = UiStyle.CreateText("Current", top, UiStyle.BodySize, UiStyle.Ink, FontStyles.Bold);
+            _feedbackRow = UiStyle.CreateText("Feedback", top, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Italic).gameObject;
+            _feedback = _feedbackRow.GetComponent<TextMeshProUGUI>();
             _feedbackRow.SetActive(false);
 
             _list = UiScroll.Create(transform, horizontal: false, padding: UiStyle.Padding, spacing: UiStyle.Spacing);
@@ -68,9 +69,9 @@ namespace SimWorldHost.UI
             _difficultyHeading = Heading("Difficulty");
         }
 
-        private Text Heading(string text)
+        private TextMeshProUGUI Heading(string text)
         {
-            Text heading = UiStyle.CreateText(text + "Heading", _list, UiStyle.TitleSize, UiStyle.Ink, FontStyle.Bold);
+            TextMeshProUGUI heading = UiStyle.CreateText(text + "Heading", _list, UiStyle.TitleSize, UiStyle.Ink, FontStyles.Bold);
             heading.text = text;
             return heading;
         }
@@ -136,15 +137,15 @@ namespace SimWorldHost.UI
             row.Stripe.raycastTarget = false;
             UiStyle.Size(stripe.gameObject, StripeWidth, ButtonHeight);
 
-            row.Label = UiStyle.CreateText("Label", top, UiStyle.BodySize, UiStyle.Ink, FontStyle.Bold);
+            row.Label = UiStyle.CreateText("Label", top, UiStyle.BodySize, UiStyle.Ink, FontStyles.Bold);
             UiStyle.Size(row.Label.gameObject, -1f, -1f).flexibleWidth = 1f;
 
-            row.State = UiStyle.CreateText("State", top, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Italic);
+            row.State = UiStyle.CreateText("State", top, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Italic);
             row.State.text = InForce;
-            row.State.alignment = TextAnchor.MiddleCenter;
+            row.State.alignment = TextAlignmentOptions.Center;
             UiStyle.Size(row.State.gameObject, ChooseWidth, ButtonHeight);
 
-            row.Choose = UiStyle.CreateButton("Choose", top, UiStyle.Thatch, UiStyle.TimberDark, out Text choose);
+            row.Choose = UiStyle.CreateButton("Choose", top, UiStyle.Thatch, UiStyle.TimberDark, out TextMeshProUGUI choose);
             choose.text = "Choose";
             choose.fontSize = UiStyle.SmallSize;
             UiStyle.Size(row.Choose.gameObject, ChooseWidth, ButtonHeight);
@@ -183,9 +184,9 @@ namespace SimWorldHost.UI
         {
             public GameObject Root;
             public Image Stripe;
-            public Text Label;
-            public Text State;
-            public Text Description;
+            public TextMeshProUGUI Label;
+            public TextMeshProUGUI State;
+            public TextMeshProUGUI Description;
             public Button Choose;
             public string DefName;
         }

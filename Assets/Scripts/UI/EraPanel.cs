@@ -5,6 +5,7 @@ using SimWorld.God.View;
 using SimWorld.Map.View;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 namespace SimWorldHost.UI
 {
@@ -36,14 +37,14 @@ namespace SimWorldHost.UI
         private readonly List<string> _shownGates = new List<string>();
         private readonly List<string> _shownConditions = new List<string>();
 
-        private Text _title;
-        private Text _progress;
+        private TextMeshProUGUI _title;
+        private TextMeshProUGUI _progress;
         private RectTransform _barFill;
-        private Text _research;
-        private Text _conditions;
-        private Text _opened;
-        private Text _renewal;
-        private Text _rivals;
+        private TextMeshProUGUI _research;
+        private TextMeshProUGUI _conditions;
+        private TextMeshProUGUI _opened;
+        private TextMeshProUGUI _renewal;
+        private TextMeshProUGUI _rivals;
 
         public IReadOnlyList<string> ShownGates => _shownGates;
         public IReadOnlyList<string> ShownConditions => _shownConditions;
@@ -159,7 +160,7 @@ namespace SimWorldHost.UI
             if (_title != null) return;
             UiStyle.AddVerticalStack(gameObject, UiStyle.Padding, 3f);
 
-            _title = UiStyle.CreateText("Title", transform, UiStyle.BodySize, UiStyle.Ink, FontStyle.Bold);
+            _title = UiStyle.CreateText("Title", transform, UiStyle.BodySize, UiStyle.Ink, FontStyles.Bold);
             _progress = UiStyle.CreateText("Progress", transform, UiStyle.SmallSize, UiStyle.Ink);
 
             RectTransform bar = UiStyle.CreateRect("Bar", transform);
@@ -278,7 +279,7 @@ namespace SimWorldHost.UI
             return b.ToString();
         }
 
-        private static void SetText(Text text, string value)
+        private static void SetText(TextMeshProUGUI text, string value)
         {
             bool any = !string.IsNullOrEmpty(value);
             text.gameObject.SetActive(any);

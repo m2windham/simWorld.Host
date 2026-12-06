@@ -1,6 +1,8 @@
+using System.Collections.Generic;
 using SimWorld.God.View;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 namespace SimWorldHost.UI
 {
@@ -31,7 +33,7 @@ namespace SimWorldHost.UI
     [DisallowMultipleComponent]
     public sealed class RegisterWindow : MonoBehaviour
     {
-        private Text _title;
+        private TextMeshProUGUI _title;
         private RosterPanel _roster;
         private WorkPrioritiesPanel _work;
         private LettersPanel _letters;
@@ -56,6 +58,46 @@ namespace SimWorldHost.UI
 
         public string ShownTitle => _title != null && gameObject.activeSelf ? _title.text : null;
 
+        private readonly List<(RegisterTab tab, Button button, Image fill, TextMeshProUGUI label)> _ledger =
+            new List<(RegisterTab, Button, Image, TextMeshProUGUI)>();
+        private readonly List<string> _shownLedger = new List<string>();
+        private System.Action<RegisterTab> _select;
+
+        /// <summary>The ledger tabs on the frame for the open page's group, as drawn; empty for a page alone.</summary>
+        public IReadOnlyList<string> ShownLedgerTabs => _shownLedger;
+
+        /// <summary>What a ledger tab does when clicked: the shell's switch, so the dock and the room follow.</summary>
+        public void BindLedger(System.Action<RegisterTab> select) => _select = select;
+
+        /// <summary>Clicks the ledger tab for <paramref name="tab"/>, as a player would. False when it is not on the frame.</summary>
+        public bool ClickLedger(RegisterTab tab)
+        {
+            foreach ((RegisterTab which, Button button, Image _, TextMeshProUGUI _) in _ledger)
+            {
+                if (which != tab || !button.gameObject.activeSelf) continue;
+                button.onClick.Invoke();
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>The lever each ledger tab's screen reads through.</summary>
+        public static Lever LeverFor(RegisterTab tab)
+        {
+            switch (tab)
+            {
+                case RegisterTab.Citizens: return Lever.ViewRoster;
+                case RegisterTab.Roles: return Lever.ViewRoles;
+                case RegisterTab.Diplomacy: return Lever.ViewDiplomacy;
+                case RegisterTab.Trade: return Lever.ViewTrade;
+                case RegisterTab.Story: return Lever.ViewStoryteller;
+                case RegisterTab.Work: return Lever.ViewWorkPriorities;
+                case RegisterTab.Letters: return Lever.ViewLetters;
+                case RegisterTab.Research: return Lever.ViewResearch;
+                default: return Lever.ViewChronicle;
+            }
+        }
+
         /// <summary>Builds the frame and every screen, all hidden. Idempotent.</summary>
         public void Build()
         {
@@ -68,7 +110,27 @@ namespace SimWorldHost.UI
             UiStyle.AddFill(header.gameObject, UiStyle.Trim);
             UiStyle.AddHorizontalRun(header.gameObject, UiStyle.Padding, 0f);
             UiStyle.Size(header.gameObject, -1f, 30f);
-            _title = UiStyle.CreateText("Title", header, UiStyle.TitleSize, UiStyle.HeaderInk, FontStyle.Bold);
+            _title = UiStyle.CreateText("Title", header, UiStyle.TitleSize, UiStyle.HeaderInk, FontStyles.Bold);
+            UiStyle.Size(_title.gameObject, -1f, -1f).flexibleWidth = 1f;
+            _title.textWrappingMode = TextWrappingModes.NoWrap;
+
+            // Ledger tabs on the frame (B2 "Hearth"): the open page's siblings, the open one in the page's colour
+            // so it reads as joined to the page under it.
+            RectTransform ledger = UiStyle.CreateRect("Ledger", header);
+            HorizontalLayoutGroup ledgerRun = UiStyle.AddHorizontalRun(ledger.gameObject, 0f, UiStyle.Spacing);
+            ledgerRun.childAlignment = TextAnchor.LowerRight;
+            UiStyle.Size(ledger.gameObject, -1f, 30f);
+            foreach (RegisterTab tab in new[] { RegisterTab.Citizens, RegisterTab.Roles, RegisterTab.Diplomacy, RegisterTab.Trade, RegisterTab.Chronicle, RegisterTab.Story })
+            {
+                Button button = UiStyle.CreateButton("Ledger_" + tab, ledger, new Color(1f, 1f, 1f, 0.08f), UiStyle.HeaderInk, out TextMeshProUGUI label);
+                label.text = TitleFor(tab);
+                label.fontSize = UiStyle.SmallSize;
+                UiStyle.Size(button.gameObject, 104f, 26f);
+                UiLever.Tag(button, LeverFor(tab));
+                RegisterTab target = tab;
+                button.onClick.AddListener(() => { if (Open != target) _select?.Invoke(target); });
+                _ledger.Add((tab, button, (Image)button.targetGraphic, label));
+            }
 
             RectTransform body = UiStyle.CreateRect("Body", inner);
             UiStyle.Size(body.gameObject, -1f, -1f).flexibleHeight = 1f;
@@ -117,6 +179,19 @@ namespace SimWorldHost.UI
             _story.gameObject.SetActive(tab == RegisterTab.Story);
             _roles.gameObject.SetActive(tab == RegisterTab.Roles);
             _title.text = TitleFor(tab);
+
+            _shownLedger.Clear();
+            RegisterTab[] group = RegisterTabs.GroupOf(tab);
+            foreach ((RegisterTab which, Button button, Image fill, TextMeshProUGUI label) in _ledger)
+            {
+                bool on = group.Length > 1 && System.Array.IndexOf(group, which) >= 0;
+                button.gameObject.SetActive(on);
+                if (!on) continue;
+                bool open = which == tab;
+                fill.color = open ? UiStyle.Plaster : new Color(1f, 1f, 1f, 0.08f);
+                label.color = open ? UiStyle.TimberDark : UiStyle.HeaderInk;
+                _shownLedger.Add(label.text);
+            }
         }
 
         /// <summary>A tab clicked again closes the window; another tab switches to it.</summary>

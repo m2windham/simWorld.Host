@@ -2,82 +2,98 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using SimWorld.God.View;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace SimWorldHost.UI
 {
     /// <summary>
-    /// The strip across the top of the screen: the few numbers a player glances at before choosing what to
-    /// do next. Every field comes off <see cref="GodViewSnapshot"/> as the core wrote it; nothing here is
-    /// derived from a rule the host would have to keep in step with the simulation.
+    /// The top of the map (B3 "Nightwatch", 2026-12-06): three dark cards, no bar across the screen. Every field
+    /// comes off <see cref="GodViewSnapshot"/> as the core wrote it; nothing here is derived from a rule the host
+    /// would have to keep in step with the simulation.
     ///
     /// <para/>What each part is for, because §9 says an element that answers no question is decoration:
     /// <list type="bullet">
-    /// <item><b>Place and population</b>: which settlement the god is attending (the read-back of focus,
-    /// <see cref="GodViewSnapshot.FocusedSettlementTile"/>, never a host-side memory of it) and how many
-    /// people the next decision affects.</item>
-    /// <item><b>Food, mood, health</b>: the focused settlement's own means
-    /// (<see cref="SettlementSummary.MeanFoodNeed"/> and its neighbours), the same place the name and the
-    /// population beside them describe. These are what an edict is chosen to move, so they sit beside the
-    /// edict panel's options. With no settlement in focus the bar names the civilization and shows its
-    /// means instead.</item>
-    /// <item><b>Era</b>: what gates half the edicts. A player reading "Needs the Agrarian era." needs to
-    /// know which era they are in, and what would move them to the next: the era they are in, the next one and
-    /// how far toward it (<see cref="EraOutlook.Progress"/>: its research gates and its conditions together, not
-    /// <c>CivilizationSummary.EraProgress</c>, which counts every project of the era). A click opens the
+    /// <item><b>The badge</b> (top left): which settlement the god is attending (the read-back of focus,
+    /// <see cref="GodViewSnapshot.FocusedSettlementTile"/>), in the display face, and the era under it: the era
+    /// it is in, the next and how far toward it (<see cref="EraOutlook.Progress"/>, also drawn as the ring round
+    /// the era's icon). The era is what gates half the edicts; a click on the badge opens the
     /// <see cref="EraPanel"/>: the missing gates, the conditions, what the era opened, renewal and rivals.</item>
-    /// <item><b>Date</b>: <see cref="GodViewSnapshot.DateTimeLabel"/> verbatim; it names the quadrum, so
-    /// the season comes with it, and the hour, so the clock is seen to move within a day.</item>
+    /// <item><b>The stats</b> (beside it, two by two): people, food in days
+    /// (<see cref="SettlementSummary.FoodDays"/>), mood and health, the focused settlement's own means. These are
+    /// what an edict is chosen to move. With no settlement in focus they are the civilization's.</item>
+    /// <item><b>The clock</b> (top right): <see cref="GodViewSnapshot.DateTimeLabel"/> verbatim (it names the
+    /// quadrum, so the season comes with it, and the hour), the host's pacing state
+    /// (<see cref="TimeControls.StateLabel"/>), and under them <see cref="ClockSlot"/>, where the shell puts the
+    /// pause and speed buttons.</item>
     /// </list>
-    /// Resource counts are <see cref="StockReadout"/>'s, not the bar's; conditions in force (a drought, a heat
-    /// wave) are chips at the head of the <see cref="AlertsStrip"/>, where a long one cannot push the date off.
+    /// Resource counts are <see cref="StockReadout"/>'s; conditions in force are chips in the <see cref="AlertsStrip"/>.
     ///
-    /// <para/><b>Layout, in priority order</b>: settlement and population, food, mood and health, the era, the
-    /// date, the speed. Each value is drawn whole, at its own width, left to right. When the line is longer
-    /// than the bar (a long name, a speed falling behind, "(behind)"), it tightens in steps
-    /// (<see cref="Tightness"/>): first the smaller type for all but the name, then the era without
-    /// "toward". Only if that is still too long are the speed and then the date cut at the bar's edge; the
-    /// name, the means and the era never are.
+    /// <para/>The era line tightens when it is longer than its slot (<see cref="Tightness"/> 2: the era without
+    /// "toward"); the name, the stats, the date and the speed each have a slot of their own and are never cut.
     ///
     /// <para/>Driven by <see cref="UiShell"/>, which captures one snapshot per refresh and hands it to
     /// <see cref="Render"/>. The bar never captures on its own, so two panels never show two different ticks.
     /// </summary>
     public sealed class SettlementStatusBar : MonoBehaviour
     {
-        public const float Height = 36f;
+        /// <summary>The cards' height, from the top margin.</summary>
+        public const float Height = 56f;
+
+        public const float BadgeWidth = 300f;
+        public const float StatsWidth = 210f;
+        public const float ClockWidth = 360f;
+        private const float Ring = 48f;
 
         private readonly StringBuilder _builder = new StringBuilder(128);
 
-        private Text _place;
-        private Text _needs;
-        private Text _era;
-        private Text _date;
-        private Text _time;
-        private LayoutElement[] _slots;
-        private Text[] _texts;
+        private TextMeshProUGUI _place;
+        private TextMeshProUGUI _era;
+        private TextMeshProUGUI _date;
+        private TextMeshProUGUI _time;
+        private readonly TextMeshProUGUI[] _stats = new TextMeshProUGUI[4];
         private string _eraFull, _eraShort;
+        private string _shownNeeds;
+        private RectTransform _clockSlot;
 
-        /// <summary>How far the bar had to tighten to fit its line: 0 not at all, 1 smaller type, 2 the short
-        /// era as well, 3 the speed and the date cut too.</summary>
+        /// <summary>How far the era line had to tighten to fit: 0 not at all, 2 the short era.</summary>
         public int Tightness { get; private set; }
         private Image _eraIcon;
+        private Image _ring;
         private GameObject _gates;
         private EraPanel _eraPanel;
         private GodViewSnapshot _lastSnapshot;
         private static readonly List<string> NoGates = new List<string>();
 
+        private static readonly string[] StatNames = { "People", "Food", "Mood", "Health" };
+
         // Read-back of what is drawn, for a test assembly that does not reference UnityEngine.UI.
         public string ShownPlace => _place != null ? _place.text : null;
-        public string ShownNeeds => _needs != null ? _needs.text : null;
+
+        /// <summary>The four stats as one line: "People 23   Food 86 d   Mood 62%   Health 100%".</summary>
+        public string ShownNeeds => _shownNeeds;
         public string ShownDate => _date != null ? _date.text : null;
         public string ShownTime => _time != null ? _time.text : null;
         public string ShownEra => _era != null ? _era.text : null;
 
+        /// <summary>The era's progress as the ring draws it, 0-1.</summary>
+        public float ShownProgress => _ring != null ? _ring.fillAmount : 0f;
+
+        /// <summary>Where the shell puts the pause and speed buttons, inside the clock card.</summary>
+        public RectTransform ClockSlot
+        {
+            get
+            {
+                Build();
+                return _clockSlot;
+            }
+        }
+
         /// <summary>The missing gates as listed when the era panel is open; empty when it is closed.</summary>
         public IReadOnlyList<string> ShownGates => GatesOpen ? _eraPanel.ShownGates : NoGates;
 
-        /// <summary>The era panel under the readout (shown while <see cref="GatesOpen"/>).</summary>
+        /// <summary>The era panel under the badge (shown while <see cref="GatesOpen"/>).</summary>
         public EraPanel EraPanel => _eraPanel;
 
         public bool GatesOpen => _gates != null && _gates.activeSelf;
@@ -93,7 +109,7 @@ namespace SimWorldHost.UI
             return current + "  ·  toward " + next + " " + EraPanel.Percent(progress);
         }
 
-        /// <summary>The era readout when the bar is short of room: "Agrarian · Bronze age 43%".</summary>
+        /// <summary>The era readout when the slot is short of room: "Agrarian · Bronze age 43%".</summary>
         public static string ShortEraText(string current, string next, float progress)
         {
             if (current == null || next == null) return EraText(current, next, progress);
@@ -124,123 +140,124 @@ namespace SimWorldHost.UI
             return progress > 0f ? label + ": " + state + " (" + pct + " done)" : label + ": " + state;
         }
 
-        // Each value's slot is its own width, set by Fit; only the time absorbs spare width, holding it to the
-        // right edge. Never wider than the slot: one line, cut where it ends.
-        private static LayoutElement Slot(Text text, bool absorbs)
-        {
-            text.horizontalOverflow = HorizontalWrapMode.Wrap;
-            text.verticalOverflow = VerticalWrapMode.Truncate;
-            LayoutElement e = text.gameObject.AddComponent<LayoutElement>();
-            e.minWidth = 0f;
-            e.flexibleWidth = absorbs ? 1f : 0f;
-            return e;
-        }
+        /// <summary>The era line's slot: the badge less its ring and padding.</summary>
+        public const float EraSlot = BadgeWidth - Ring - 3f * UiStyle.Padding;
 
-        private const float EraIconWidth = 24f;
-
-        /// <summary>The width the values have once the run's padding, its gaps and the era icon are taken; 0
-        /// before the bar has a size.</summary>
-        private float Room()
-        {
-            var fill = (RectTransform)_place.transform.parent;
-            float width = fill.rect.width;
-            if (width <= 0f) return 0f;
-            bool icon = _eraIcon.gameObject.activeSelf;
-            int gaps = _texts.Length - 1 + (icon ? 1 : 0);
-            return width - 3f * UiStyle.Padding - gaps * UiStyle.Padding - (icon ? EraIconWidth : 0f);
-        }
-
-        private float Wanted()
-        {
-            float sum = 0f;
-            for (int i = 0; i < _texts.Length; i++) sum += _texts[i].preferredWidth;
-            return sum;
-        }
-
-        // Everything but the place's name (index 0) takes the smaller type when the bar is short of room.
-        private void SetType(int size)
-        {
-            for (int i = 1; i < _texts.Length; i++) _texts[i].fontSize = size;
-        }
-
-        /// <summary>Sizes every slot to its value, tightening the line until it fits (see <see cref="Tightness"/>).</summary>
+        /// <summary>Puts the full era on its line, or the short one when the full does not fit.</summary>
         private void Fit()
         {
             string full = _eraFull ?? _era.text;
             _era.text = full;
-            SetType(UiStyle.BodySize);
-            float room = Room();
-            float wantFull = Wanted(), wantSmall = wantFull, wantShort = wantFull;
-            if (room > 0f && wantFull > room)
-            {
-                SetType(UiStyle.SmallSize);
-                wantSmall = wantShort = Wanted();
-                if (wantSmall > room && _eraShort != null)
-                {
-                    _era.text = _eraShort;
-                    wantShort = Wanted();
-                }
-            }
-            Tightness = TightnessFor(room, wantFull, wantSmall, wantShort);
-
-            // The name, the means and the era are never cut. The speed gives way first, then the date.
-            float left = room;
-            for (int i = 0; i < 3; i++)
-            {
-                float w = _texts[i].preferredWidth;
-                _slots[i].preferredWidth = w;
-                _slots[i].minWidth = w;
-                left -= w;
-            }
-            float date = _date.preferredWidth;
-            _slots[3].preferredWidth = date;
-            _slots[3].minWidth = room > 0f ? Mathf.Clamp(left, 0f, date) : date;
-            _slots[4].preferredWidth = _time.preferredWidth;
-            _slots[4].minWidth = 0f;
+            Tightness = 0;
+            if (_eraShort == null) return;
+            float want = _era.GetPreferredValues(full).x;
+            if (want <= EraSlot) return;
+            Tightness = 2;
+            _era.text = _eraShort;
         }
 
-        /// <summary>Builds the bar's children inside this GameObject's rect. Idempotent.</summary>
+        /// <summary>Builds the three cards inside this GameObject's rect (the top band of the screen). Idempotent.</summary>
         public void Build()
         {
             if (_place != null) return;
 
-            RectTransform inner = UiStyle.DecoratePanel(gameObject, UiStyle.PanelFill, fitContent: false);
-            UiStyle.AddHorizontalRun(inner.gameObject, UiStyle.Padding * 1.5f, UiStyle.Padding);
+            // ---- the badge ----
+            RectTransform badge = Card("Badge", new Vector2(0f, 1f), 0f, BadgeWidth);
+            Button badgeButton = badge.gameObject.AddComponent<Button>();
+            badgeButton.transition = Selectable.Transition.None;
+            UiLever.Tag(badgeButton, Lever.ViewEra);
+            badgeButton.onClick.AddListener(ToggleGates);
 
-            _place = UiStyle.CreateText("Place", inner, UiStyle.TitleSize, UiStyle.Ink, FontStyle.Bold);
-            _needs = UiStyle.CreateText("Needs", inner, UiStyle.BodySize, UiStyle.Ink);
-            _eraIcon = UiStyle.CreateRect("EraIcon", inner).gameObject.AddComponent<Image>();
+            RectTransform ringRect = UiStyle.CreateRect("Ring", badge);
+            ringRect.anchorMin = ringRect.anchorMax = new Vector2(0f, 0.5f);
+            ringRect.pivot = new Vector2(0f, 0.5f);
+            ringRect.anchoredPosition = new Vector2(UiStyle.Padding, 0f);
+            ringRect.sizeDelta = new Vector2(Ring, Ring);
+            Image track = UiStyle.AddFill(ringRect.gameObject, new Color(1f, 1f, 1f, 0.12f));
+            track.sprite = UiSprites.Ring((int)(Ring * 0.5f), 4, UiBorder.Solid);
+            track.raycastTarget = false;
+            RectTransform fill = UiStyle.CreateRect("Progress", ringRect);
+            UiStyle.Stretch(fill, 0f);
+            _ring = UiStyle.AddFill(fill.gameObject, UiStyle.Accent);
+            _ring.sprite = UiSprites.Ring((int)(Ring * 0.5f), 4, UiBorder.Solid);
+            _ring.type = Image.Type.Filled;
+            _ring.fillMethod = Image.FillMethod.Radial360;
+            _ring.fillOrigin = (int)Image.Origin360.Top;
+            _ring.fillClockwise = true;
+            _ring.fillAmount = 0f;
+            _ring.raycastTarget = false;
+            RectTransform icon = UiStyle.CreateRect("EraIcon", ringRect);
+            icon.anchorMin = icon.anchorMax = new Vector2(0.5f, 0.5f);
+            icon.sizeDelta = new Vector2(Ring - 18f, Ring - 18f);
+            _eraIcon = icon.gameObject.AddComponent<Image>();
             _eraIcon.raycastTarget = false;
-            UiStyle.Size(_eraIcon.gameObject, 24f, 24f);
+            _eraIcon.preserveAspect = true;
             _eraIcon.gameObject.SetActive(false);
-            _era = UiStyle.CreateText("Era", inner, UiStyle.BodySize, UiStyle.MutedInk);
-            // The era is a button: it opens the list of what is still missing.
-            _era.raycastTarget = true;
-            Button eraButton = _era.gameObject.AddComponent<Button>();
-            eraButton.targetGraphic = _era;
-            eraButton.transition = Selectable.Transition.None;
-            UiLever.Tag(eraButton, Lever.ViewEra);
-            eraButton.onClick.AddListener(ToggleGates);
-            _date = UiStyle.CreateText("Date", inner, UiStyle.BodySize, UiStyle.Ink);
-            _time = UiStyle.CreateText("Time", inner, UiStyle.BodySize, UiStyle.Ink, FontStyle.Bold);
-            _time.alignment = TextAnchor.MiddleRight;
 
-            // In priority order, which Fit's indices follow: place, needs, era, date, time.
-            _texts = new[] { _place, _needs, _era, _date, _time };
-            _slots = new[]
+            RectTransform words = UiStyle.CreateRect("Words", badge);
+            words.anchorMin = new Vector2(0f, 0f);
+            words.anchorMax = new Vector2(1f, 1f);
+            words.offsetMin = new Vector2(Ring + 2f * UiStyle.Padding, UiStyle.Spacing);
+            words.offsetMax = new Vector2(-UiStyle.Padding, -UiStyle.Spacing);
+            VerticalLayoutGroup stack = UiStyle.AddVerticalStack(words.gameObject, 0f, 0f);
+            stack.childAlignment = TextAnchor.MiddleLeft;
+            _place = UiStyle.CreateText("Place", words, UiStyle.TitleSize + 2, UiStyle.CardInk);
+            _place.textWrappingMode = TextWrappingModes.NoWrap;
+            _place.overflowMode = TextOverflowModes.Ellipsis;
+            _era = UiStyle.CreateText("Era", words, UiStyle.SmallSize, UiStyle.CardMuted);
+            _era.textWrappingMode = TextWrappingModes.NoWrap;
+            _era.overflowMode = TextOverflowModes.Ellipsis;
+
+            // ---- the stats, two by two ----
+            RectTransform stats = Card("Stats", new Vector2(0f, 1f), BadgeWidth + UiStyle.Padding, StatsWidth);
+            GridLayoutGroup grid = stats.gameObject.AddComponent<GridLayoutGroup>();
+            int pad = Mathf.RoundToInt(UiStyle.Padding);
+            grid.padding = new RectOffset(pad, pad, Mathf.RoundToInt(UiStyle.Spacing), Mathf.RoundToInt(UiStyle.Spacing));
+            grid.cellSize = new Vector2((StatsWidth - 2f * pad) * 0.5f, (Height - 2f * UiStyle.Spacing) * 0.5f);
+            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            grid.constraintCount = 2;
+            for (int i = 0; i < StatNames.Length; i++)
             {
-                Slot(_place, absorbs: false), Slot(_needs, absorbs: false), Slot(_era, absorbs: false),
-                Slot(_date, absorbs: false), Slot(_time, absorbs: true),
-            };
+                RectTransform cell = UiStyle.CreateRect(StatNames[i], stats);
+                UiStyle.AddHorizontalRun(cell.gameObject, 0f, UiStyle.Spacing);
+                TextMeshProUGUI name = UiStyle.CreateText("Name", cell, UiStyle.SmallSize, UiStyle.CardMuted);
+                name.text = StatNames[i];
+                name.textWrappingMode = TextWrappingModes.NoWrap;
+                _stats[i] = UiStyle.CreateText("Value", cell, UiStyle.SmallSize, UiStyle.CardInk, FontStyles.Bold);
+                _stats[i].textWrappingMode = TextWrappingModes.NoWrap;
+            }
 
-            // The missing gates hang under the bar, outside its layout.
+            // ---- the clock ----
+            RectTransform clock = Card("Clock", new Vector2(1f, 1f), 0f, ClockWidth);
+            RectTransform top = UiStyle.CreateRect("When", clock);
+            top.anchorMin = new Vector2(0f, 1f);
+            top.anchorMax = new Vector2(1f, 1f);
+            top.pivot = new Vector2(0.5f, 1f);
+            top.offsetMin = new Vector2(UiStyle.Padding, -Height * 0.5f + 2f);
+            top.offsetMax = new Vector2(-UiStyle.Padding, -2f);
+            UiStyle.AddHorizontalRun(top.gameObject, 0f, UiStyle.Padding);
+            _date = UiStyle.CreateText("Date", top, UiStyle.SmallSize, UiStyle.CardInk);
+            _date.textWrappingMode = TextWrappingModes.NoWrap;
+            _date.overflowMode = TextOverflowModes.Ellipsis;
+            UiStyle.Size(_date.gameObject, -1f, -1f).flexibleWidth = 1f;
+            _time = UiStyle.CreateText("Time", top, UiStyle.SmallSize, UiStyle.AccentInk, FontStyles.Bold);
+            _time.textWrappingMode = TextWrappingModes.NoWrap;
+            _time.overflowMode = TextOverflowModes.Ellipsis;
+            _time.alignment = TextAlignmentOptions.Right;
+            _clockSlot = UiStyle.CreateRect("Controls", clock);
+            _clockSlot.anchorMin = new Vector2(0f, 0f);
+            _clockSlot.anchorMax = new Vector2(1f, 0f);
+            _clockSlot.pivot = new Vector2(0.5f, 0f);
+            _clockSlot.offsetMin = new Vector2(UiStyle.Padding * 0.5f, UiStyle.Spacing);
+            _clockSlot.offsetMax = new Vector2(-UiStyle.Padding * 0.5f, Height * 0.5f - 2f);
+
+            // The era panel hangs under the badge, over everything built after the bar.
             RectTransform gates = UiStyle.CreateRect("EraGates", transform);
-            gates.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-            gates.anchorMin = new Vector2(0f, 0f);
-            gates.anchorMax = new Vector2(0f, 0f);
+            gates.anchorMin = new Vector2(0f, 1f);
+            gates.anchorMax = new Vector2(0f, 1f);
             gates.pivot = new Vector2(0f, 1f);
+            gates.anchoredPosition = new Vector2(0f, -Height - UiStyle.Spacing);
             gates.sizeDelta = new Vector2(EraPanel.Width, 0f);
-            // Its own sorting, so it hangs over the panels built after the bar (the left column, the alerts).
             Canvas over = gates.gameObject.AddComponent<Canvas>();
             over.overrideSorting = true;
             over.sortingOrder = 30;
@@ -252,23 +269,24 @@ namespace SimWorldHost.UI
             _gates.SetActive(false);
         }
 
-        /// <summary>Opens or closes the era panel under the era readout.</summary>
+        // A dark card at the top of the band, anchored at its corner (left or right), Height tall.
+        private RectTransform Card(string name, Vector2 anchor, float inset, float width)
+        {
+            RectTransform card = UiStyle.CreateRect(name, transform);
+            card.anchorMin = card.anchorMax = anchor;
+            card.pivot = anchor;
+            card.anchoredPosition = new Vector2(anchor.x > 0.5f ? -inset : inset, 0f);
+            card.sizeDelta = new Vector2(width, Height);
+            UiStyle.DecorateCard(card.gameObject, fitContent: false);
+            return card;
+        }
+
+        /// <summary>Opens or closes the era panel under the badge.</summary>
         public void ToggleGates()
         {
             Build();
             _gates.SetActive(!_gates.activeSelf);
-            if (_gates.activeSelf && _lastSnapshot != null) ShowGates(_lastSnapshot);
-        }
-
-        private void ShowGates(GodViewSnapshot snapshot)
-        {
-            // Under the era text, wherever the run put it, kept on the screen.
-            var eraRect = (RectTransform)_era.transform;
-            Vector3 left = transform.InverseTransformPoint(eraRect.TransformPoint(new Vector3(eraRect.rect.xMin, 0f, 0f)));
-            var selfRect = (RectTransform)transform;
-            float x = Mathf.Clamp(left.x - selfRect.rect.xMin, 0f, Mathf.Max(0f, selfRect.rect.width - EraPanel.Width));
-            ((RectTransform)_gates.transform).anchoredPosition = new Vector2(x, -UiStyle.Spacing);
-            _eraPanel.Render(snapshot.Era, snapshot.Edicts);
+            if (_gates.activeSelf && _lastSnapshot != null) _eraPanel.Render(_lastSnapshot.Era, _lastSnapshot.Edicts);
         }
 
         /// <summary>The host's tick pacing (<see cref="TimeControls.StateLabel"/>), beside the date it moves.
@@ -279,7 +297,6 @@ namespace SimWorldHost.UI
             string text = state ?? string.Empty;
             if (_time.text == text) return;
             _time.text = text;
-            Fit();
         }
 
         /// <summary>Shows <paramref name="snapshot"/>. Called at the shell's refresh rate, not per frame.</summary>
@@ -291,39 +308,41 @@ namespace SimWorldHost.UI
             {
                 // GodViewSnapshot.ContentLoaded's own doc: say so, rather than draw an empty civilization.
                 _place.text = "Core content not loaded.";
-                _place.color = UiStyle.RefusalInk;
-                _needs.text = string.Empty;
-                _era.text = string.Empty;
+                _place.color = UiStyle.CardBad;
+                ShowStats(null, null, null, null);
                 _eraIcon.gameObject.SetActive(false);
+                _ring.fillAmount = 0f;
                 _gates.SetActive(false);
                 _lastSnapshot = null;
                 _date.text = string.Empty;
                 _eraFull = _eraShort = null;
-                Fit();
+                _era.text = string.Empty;
                 return;
             }
 
-            _place.color = UiStyle.Ink;
+            _place.color = UiStyle.CardInk;
             EraOutlook era = snapshot.Era;
             _lastSnapshot = snapshot;
             Sprite icon = UiArt.Icon(UiArt.Eras, era.CurrentEraDefName);
             _eraIcon.sprite = icon;
             _eraIcon.gameObject.SetActive(icon != null);
-            if (_gates.activeSelf) ShowGates(snapshot);
+            _ring.fillAmount = Mathf.Clamp01(era.NextEraLabel == null ? 1f : era.Progress);
+            if (_gates.activeSelf) _eraPanel.Render(snapshot.Era, snapshot.Edicts);
             // The era is always the core's current one (EraOutlook.CurrentEraLabel), as the era panel and the
             // new-era card read it, so the three never name two eras at once.
-            Show(FormatPlace(snapshot), FormatNeeds(snapshot),
+            Show(FormatPlace(snapshot), null,
                 EraText(era.CurrentEraLabel, era.NextEraLabel, era.Progress),
                 ShortEraText(era.CurrentEraLabel, era.NextEraLabel, era.Progress),
                 snapshot.DateTimeLabel);
+            FormatStats(snapshot);
         }
 
-        /// <summary>Lays the line out for these values (<see cref="Render"/>'s, or a test's longest ones).</summary>
+        /// <summary>Lays the cards out for these values (<see cref="Render"/>'s, or a test's longest ones).
+        /// <paramref name="needs"/> is unused since the stats moved to their own cells; kept for callers.</summary>
         public void Show(string place, string needs, string era, string shortEra, string date)
         {
             Build();
             _place.text = place;
-            _needs.text = needs;
             _eraFull = era;
             _eraShort = shortEra;
             _era.text = era;
@@ -337,43 +356,61 @@ namespace SimWorldHost.UI
             if (civ.SettlementCount == 0) return "No settlement founded";
 
             SettlementSummary focused = FindFocused(s);
+            if (focused != null) return focused.Name;
             _builder.Clear();
-            if (focused != null)
-            {
-                _builder.Append(focused.Name).Append("  ·  Population ")
-                    .Append(focused.TotalPopulation.ToString(CultureInfo.InvariantCulture));
-            }
-            else
-            {
-                _builder.Append("Civilization  ·  ")
-                    .Append(civ.SettlementCount.ToString(CultureInfo.InvariantCulture))
-                    .Append(civ.SettlementCount == 1 ? " settlement  ·  Population " : " settlements  ·  Population ")
-                    .Append(civ.TotalPopulation.ToString(CultureInfo.InvariantCulture));
-            }
+            _builder.Append("Civilization  ·  ")
+                .Append(civ.SettlementCount.ToString(CultureInfo.InvariantCulture))
+                .Append(civ.SettlementCount == 1 ? " settlement" : " settlements");
             return _builder.ToString();
         }
 
-        private string FormatNeeds(GodViewSnapshot s)
+        private void FormatStats(GodViewSnapshot s)
         {
-            // The same place FormatPlace names: the focused settlement, or the civilization with none.
+            // The same place the badge names: the focused settlement, or the civilization with none.
             SettlementSummary focused = FindFocused(s);
-            return focused != null
-                ? FormatNeeds(focused.TotalPopulation, focused.MeanFoodNeed, focused.MeanMood, focused.MeanHealth)
-                : FormatNeeds(s.Civilization.TotalPopulation, s.Civilization.MeanFoodNeed, s.Civilization.MeanMood,
-                    s.Civilization.MeanHealth);
+            int population = focused != null ? focused.TotalPopulation : s.Civilization.TotalPopulation;
+            if (population == 0)
+            {
+                // A mean over nobody is not zero, it is nothing. "Mood 0%" for an empty place would read as despair.
+                ShowStats("0", "—", "—", "—");
+                return;
+            }
+            string food = focused != null ? FoodStat(focused.FoodDays, focused.MeanFoodNeed) : Percent(s.Civilization.MeanFoodNeed);
+            float mood = focused != null ? focused.MeanMood : s.Civilization.MeanMood;
+            float health = focused != null ? focused.MeanHealth : s.Civilization.MeanHealth;
+            ShowStats(population.ToString(CultureInfo.InvariantCulture), food, Percent(mood), Percent(health));
+            _stats[1].color = focused != null && focused.FoodDays.HasValue && focused.FoodDays.Value < 5f ? UiStyle.CardBad : UiStyle.CardInk;
+            _stats[2].color = mood < 0.35f ? UiStyle.CardBad : UiStyle.CardInk;
+            _stats[3].color = health < 0.5f ? UiStyle.CardBad : UiStyle.CardInk;
         }
 
-        private string FormatNeeds(int population, float food, float mood, float health)
+        /// <summary>Food as days in store, short: "86 d", "1 d", "&lt;1 d"; with no days (nobody to feed) the food
+        /// need's mean.</summary>
+        public static string FoodStat(float? days, float meanFoodNeed)
         {
-            // A mean over nobody is not zero, it is nothing. Printing "Food 0%" for an empty place
-            // would read as a famine.
-            if (population == 0) return "Food —   Mood —   Health —";
+            if (!days.HasValue) return Percent(meanFoodNeed);
+            int whole = Mathf.FloorToInt(Mathf.Max(0f, days.Value));
+            return whole == 0 ? "<1 d" : whole.ToString(CultureInfo.InvariantCulture) + " d";
+        }
 
+        private void ShowStats(string people, string food, string mood, string health)
+        {
+            _stats[0].text = people ?? string.Empty;
+            _stats[1].text = food ?? string.Empty;
+            _stats[2].text = mood ?? string.Empty;
+            _stats[3].text = health ?? string.Empty;
+            if (people == null)
+            {
+                _shownNeeds = null;
+                return;
+            }
             _builder.Clear();
-            _builder.Append("Food ").Append(Percent(food))
-                .Append("   Mood ").Append(Percent(mood))
-                .Append("   Health ").Append(Percent(health));
-            return _builder.ToString();
+            for (int i = 0; i < StatNames.Length; i++)
+            {
+                if (i > 0) _builder.Append("   ");
+                _builder.Append(StatNames[i]).Append(' ').Append(_stats[i].text);
+            }
+            _shownNeeds = _builder.ToString();
         }
 
         /// <summary>The settlement the god is attending, by the snapshot's own focus, or null with none.</summary>

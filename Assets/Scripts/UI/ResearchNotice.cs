@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using SimWorld.God.View;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 namespace SimWorldHost.UI
 {
@@ -27,8 +28,8 @@ namespace SimWorldHost.UI
 
         private HashSet<string> _known;
         private readonly List<string> _names = new List<string>();
-        private Text _text;
-        private Text _answer;
+        private TextMeshProUGUI _text;
+        private TextMeshProUGUI _answer;
         private float _hideAt;
         private readonly List<Button> _buttons = new List<Button>();
         private readonly List<string> _pickDefs = new List<string>();
@@ -109,12 +110,12 @@ namespace SimWorldHost.UI
             if (_text != null) return;
             RectTransform inner = UiStyle.DecoratePanel(gameObject, UiStyle.PanelFill, fitContent: true);
             UiStyle.AddVerticalStack(inner.gameObject, UiStyle.Padding, UiStyle.Spacing);
-            _text = UiStyle.CreateText("Text", inner, UiStyle.BodySize, UiStyle.GoodInk, FontStyle.Bold);
-            _text.alignment = TextAnchor.MiddleCenter;
+            _text = UiStyle.CreateText("Text", inner, UiStyle.BodySize, UiStyle.GoodInk, FontStyles.Bold);
+            _text.alignment = TextAlignmentOptions.Center;
             for (int i = 0; i < MaxPicks; i++)
             {
                 int index = i; // captured per button
-                Button button = UiStyle.CreateButton("Study", inner, UiStyle.Thatch, UiStyle.TimberDark, out Text label);
+                Button button = UiStyle.CreateButton("Study", inner, UiStyle.Thatch, UiStyle.TimberDark, out TextMeshProUGUI label);
                 label.fontSize = UiStyle.SmallSize;
                 UiStyle.Size(button.gameObject, -1f, ButtonHeight);
                 UiLever.Tag(button, Lever.SetResearchProject);
@@ -122,8 +123,8 @@ namespace SimWorldHost.UI
                 button.gameObject.SetActive(false);
                 _buttons.Add(button);
             }
-            _answer = UiStyle.CreateText("Answer", inner, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Italic);
-            _answer.alignment = TextAnchor.MiddleCenter;
+            _answer = UiStyle.CreateText("Answer", inner, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Italic);
+            _answer.alignment = TextAlignmentOptions.Center;
             _answer.gameObject.SetActive(false);
             gameObject.SetActive(false);
         }
@@ -172,7 +173,7 @@ namespace SimWorldHost.UI
                 if (!on) continue;
                 _pickDefs.Add(picks[i].DefName);
                 string text = PickText(picks[i]);
-                _buttons[i].GetComponentInChildren<Text>(true).text = text;
+                _buttons[i].GetComponentInChildren<TextMeshProUGUI>(true).text = text;
                 _shownPicks.Add(text);
             }
         }

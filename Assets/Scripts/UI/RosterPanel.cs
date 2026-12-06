@@ -4,6 +4,7 @@ using SimWorld.God.View;
 using SimWorld.MindState;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 namespace SimWorldHost.UI
 {
@@ -60,7 +61,7 @@ namespace SimWorldHost.UI
         private readonly List<Line> _lines = new List<Line>();
         private readonly List<string> _shown = new List<string>();
         private RectTransform _list;
-        private Text _footer;
+        private TextMeshProUGUI _footer;
         private System.Action<int> _open;
 
         /// <summary>What a click on a row does: the shell opens that citizen's <see cref="CitizenPanel"/>.</summary>
@@ -162,7 +163,7 @@ namespace SimWorldHost.UI
 
             RectTransform head = UiStyle.CreateRect("Columns", transform);
             UiStyle.AddFill(head.gameObject, UiStyle.Daub);
-            Columns(head, UiStyle.MutedInk, FontStyle.Bold, out Text n, out Text j, out Text m, out Text h);
+            Columns(head, UiStyle.MutedInk, FontStyles.Bold, out TextMeshProUGUI n, out TextMeshProUGUI j, out TextMeshProUGUI m, out TextMeshProUGUI h);
             n.text = "Name";
             j.text = "Doing";
             m.text = "Mood";
@@ -171,17 +172,17 @@ namespace SimWorldHost.UI
 
             _list = UiScroll.Create(transform, horizontal: false, padding: 0f, spacing: 0f);
 
-            _footer = UiStyle.CreateText("Footer", transform, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Italic);
+            _footer = UiStyle.CreateText("Footer", transform, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Italic);
             UiStyle.Size(_footer.gameObject, -1f, RowHeight + UiStyle.Padding);
-            _footer.alignment = TextAnchor.MiddleCenter;
+            _footer.alignment = TextAlignmentOptions.Center;
             _footer.gameObject.SetActive(false);
         }
 
-        private static void Columns(Transform row, Color ink, FontStyle style, out Text name, out Text job, out Text mood, out Text health)
+        private static void Columns(Transform row, Color ink, FontStyles style, out TextMeshProUGUI name, out TextMeshProUGUI job, out TextMeshProUGUI mood, out TextMeshProUGUI health)
         {
             UiStyle.AddHorizontalRun(row.gameObject, UiStyle.Padding, UiStyle.Padding);
             UiStyle.Size(row.gameObject, -1f, RowHeight);
-            name = Cell(row, "Name", NameWidth, MinNameWidth, ink, FontStyle.Bold);
+            name = Cell(row, "Name", NameWidth, MinNameWidth, ink, FontStyles.Bold);
             job = Cell(row, "Job", -1f, MinJobWidth, ink, style);
             mood = Cell(row, "Mood", MoodWidth, MinMoodWidth, ink, style);
             health = Cell(row, "Health", HealthWidth, MinHealthWidth, ink, style);
@@ -189,11 +190,11 @@ namespace SimWorldHost.UI
 
         /// <summary>A column of <paramref name="width"/> (-1: the rest of the row) that may shrink to
         /// <paramref name="min"/> when the row is short of room.</summary>
-        private static Text Cell(Transform row, string name, float width, float min, Color ink, FontStyle style)
+        private static TextMeshProUGUI Cell(Transform row, string name, float width, float min, Color ink, FontStyles style)
         {
-            Text text = UiStyle.CreateText(name, row, UiStyle.SmallSize, ink, style);
-            text.horizontalOverflow = HorizontalWrapMode.Wrap;
-            text.verticalOverflow = VerticalWrapMode.Truncate;
+            TextMeshProUGUI text = UiStyle.CreateText(name, row, UiStyle.SmallSize, ink, style);
+            text.textWrappingMode = TextWrappingModes.Normal;
+            text.overflowMode = TextOverflowModes.Truncate;
             LayoutElement size = UiStyle.Size(text.gameObject, width, RowHeight);
             size.minWidth = min;
             if (width < 0f)
@@ -249,17 +250,17 @@ namespace SimWorldHost.UI
             button.transition = Selectable.Transition.None;
             UiLever.Tag(button, Lever.ViewCitizen);
             button.onClick.AddListener(() => ClickRow(line.ThingId));
-            Columns(root, UiStyle.Ink, FontStyle.Normal, out line.Name, out line.Job, out line.Mood, out line.Health);
+            Columns(root, UiStyle.Ink, FontStyles.Normal, out line.Name, out line.Job, out line.Mood, out line.Health);
             return line;
         }
 
         private sealed class Line
         {
             public GameObject Root;
-            public Text Name;
-            public Text Job;
-            public Text Mood;
-            public Text Health;
+            public TextMeshProUGUI Name;
+            public TextMeshProUGUI Job;
+            public TextMeshProUGUI Mood;
+            public TextMeshProUGUI Health;
             public int ThingId;
         }
     }

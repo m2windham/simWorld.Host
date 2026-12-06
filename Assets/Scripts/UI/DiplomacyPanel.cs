@@ -3,6 +3,7 @@ using System.Globalization;
 using SimWorld.God.View;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 namespace SimWorldHost.UI
 {
@@ -31,10 +32,10 @@ namespace SimWorldHost.UI
         private readonly List<Row> _rows = new List<Row>();
         private readonly List<string> _shown = new List<string>();
         private RectTransform _list;
-        private Text _ideology;
+        private TextMeshProUGUI _ideology;
         private GameObject _feedbackRow;
-        private Text _feedback;
-        private Text _empty;
+        private TextMeshProUGUI _feedback;
+        private TextMeshProUGUI _empty;
         private IReadOnlyList<TreatyOption> _treaties = System.Array.Empty<TreatyOption>();
 
         /// <summary>Rows as drawn: "name | kind | standing | treaties | control | treaty controls", the last
@@ -125,12 +126,12 @@ namespace SimWorldHost.UI
             RectTransform top = UiStyle.CreateRect("Notes", transform);
             UiStyle.AddVerticalStack(top.gameObject, UiStyle.Padding, 2f);
             _ideology = UiStyle.CreateText("Ideology", top, UiStyle.SmallSize, UiStyle.Ink);
-            _feedbackRow = UiStyle.CreateText("Feedback", top, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Italic).gameObject;
-            _feedback = _feedbackRow.GetComponent<Text>();
+            _feedbackRow = UiStyle.CreateText("Feedback", top, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Italic).gameObject;
+            _feedback = _feedbackRow.GetComponent<TextMeshProUGUI>();
             _feedbackRow.SetActive(false);
 
             _list = UiScroll.Create(transform, horizontal: false, padding: UiStyle.Padding, spacing: UiStyle.Spacing * 2f);
-            _empty = UiStyle.CreateText("Empty", _list, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Italic);
+            _empty = UiStyle.CreateText("Empty", _list, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Italic);
             _empty.text = NoneKnown;
         }
 
@@ -214,7 +215,7 @@ namespace SimWorldHost.UI
             row.Stripe.raycastTarget = false;
             UiStyle.Size(stripe.gameObject, StripeWidth, ButtonHeight);
 
-            row.Name = UiStyle.CreateText("Name", top, UiStyle.BodySize, UiStyle.Ink, FontStyle.Bold);
+            row.Name = UiStyle.CreateText("Name", top, UiStyle.BodySize, UiStyle.Ink, FontStyles.Bold);
             UiStyle.Size(row.Name.gameObject, 220f, -1f);
             row.Kind = UiStyle.CreateText("Kind", top, UiStyle.SmallSize, UiStyle.MutedInk);
             UiStyle.Size(row.Kind.gameObject, 180f, -1f);
@@ -294,7 +295,7 @@ namespace SimWorldHost.UI
         private sealed class Sign
         {
             public Button Button;
-            public Text Label;
+            public TextMeshProUGUI Label;
             public string TreatyDefName;
         }
 
@@ -302,16 +303,16 @@ namespace SimWorldHost.UI
         {
             public GameObject Root;
             public Image Stripe;
-            public Text Name;
-            public Text Kind;
-            public Text Standing;
-            public Text Treaties;
+            public TextMeshProUGUI Name;
+            public TextMeshProUGUI Kind;
+            public TextMeshProUGUI Standing;
+            public TextMeshProUGUI Treaties;
             public Button Action;
-            public Text ActionLabel;
+            public TextMeshProUGUI ActionLabel;
             public string CivilizationId;
             public bool AtWar;
             public RectTransform SignRun;
-            public Text TreatyReason;
+            public TextMeshProUGUI TreatyReason;
             public readonly List<Sign> Signs = new List<Sign>();
         }
     }

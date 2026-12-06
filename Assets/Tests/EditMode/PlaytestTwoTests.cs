@@ -7,6 +7,7 @@ using SimWorld.Sim;
 using SimWorldHost.UI;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 namespace SimWorldHost.Tests
 {
@@ -48,7 +49,7 @@ namespace SimWorldHost.Tests
         }
 
         [Test]
-        public void TheStatusBarsValuesNeverRunIntoEachOther()
+        public void TheTopCardsKeepTheirValuesInsideThem()
         {
             UiShell shell = _world.NewShell();
             Canvas canvas = shell.GetComponentInChildren<Canvas>();
@@ -59,15 +60,27 @@ namespace SimWorldHost.Tests
             Canvas.ForceUpdateCanvases();
             LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)shell.StatusBar.transform);
 
-            var texts = shell.StatusBar.GetComponentsInChildren<Text>(true)
-                .Where(t => t.transform.parent.name == "Fill" && t.gameObject.activeInHierarchy).ToList();
-            Assert.GreaterOrEqual(texts.Count, 5);
-            for (int i = 1; i < texts.Count; i++)
+            // Each value stays in its own card, cut there rather than spilled into the next.
+            string[] cards = { "Badge", "Stats", "Clock" };
+            var rects = new List<Rect>();
+            foreach (string name in cards)
             {
-                Rect a = RectIn(space, texts[i - 1].transform), b = RectIn(space, texts[i].transform);
-                Assert.LessOrEqual(a.xMax, b.xMin + 0.5f, $"'{texts[i - 1].name}' runs into '{texts[i].name}'.");
-                Assert.AreEqual(VerticalWrapMode.Truncate, texts[i].verticalOverflow, "Cut at its slot, not spilled.");
+                Transform card = shell.StatusBar.transform.Find(name);
+                Assert.IsNotNull(card, name);
+                Rect box = RectIn(space, card);
+                rects.Add(box);
+                foreach (TextMeshProUGUI t in card.GetComponentsInChildren<TextMeshProUGUI>(false))
+                {
+                    Rect r = RectIn(space, t.transform);
+                    Assert.GreaterOrEqual(r.xMin, box.xMin - 0.5f, $"'{name}/{t.name}' starts outside its card.");
+                    Assert.LessOrEqual(r.xMax, box.xMax + 0.5f, $"'{name}/{t.name}' ends outside its card.");
+                    if (t.textWrappingMode == TextWrappingModes.NoWrap && !string.IsNullOrEmpty(t.text) && name != "Stats")
+                    {
+                        Assert.AreNotEqual(TextOverflowModes.Overflow, t.overflowMode, $"'{name}/{t.name}' would spill.");
+                    }
+                }
             }
+            for (int i = 1; i < rects.Count; i++) Assert.IsFalse(rects[i - 1].Overlaps(rects[i]), $"{cards[i - 1]} runs into {cards[i]}.");
         }
 
         [Test]
@@ -128,8 +141,8 @@ namespace SimWorldHost.Tests
             shell.Escape();
             Assert.IsFalse(menu.Asking);
             Assert.IsTrue(_world.Harness.Running, "Nothing was loaded.");
-            StringAssert.Contains("F5", menu.GetComponentsInChildren<Text>(true).First(t => t.text.StartsWith("Save")).text);
-            StringAssert.Contains("F9", menu.GetComponentsInChildren<Text>(true).First(t => t.text.StartsWith("Load")).text);
+            StringAssert.Contains("F5", menu.GetComponentsInChildren<TextMeshProUGUI>(true).First(t => t.text.StartsWith("Save")).text);
+            StringAssert.Contains("F9", menu.GetComponentsInChildren<TextMeshProUGUI>(true).First(t => t.text.StartsWith("Load")).text);
         }
 
         [Test]

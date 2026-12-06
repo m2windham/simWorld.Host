@@ -3,6 +3,7 @@ using System.Globalization;
 using SimWorld.God.View;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 namespace SimWorldHost.UI
 {
@@ -22,16 +23,20 @@ namespace SimWorldHost.UI
     /// <summary>One decision waiting for the player: a stable key, what to call it, and its kind.</summary>
     public readonly struct Decision
     {
-        public Decision(DecisionKind kind, string key, string label)
+        public Decision(DecisionKind kind, string key, string label, string timeLeft = null)
         {
             Kind = kind;
             Key = key;
             Label = label;
+            TimeLeft = timeLeft;
         }
 
         public DecisionKind Kind { get; }
         public string Key { get; }
         public string Label { get; }
+
+        /// <summary>How long the offer stands, in the core's words ("4.5 days"), or null when it does not say.</summary>
+        public string TimeLeft { get; }
 
         /// <summary>The register screen where it is answered.</summary>
         public RegisterTab Tab => Kind switch
@@ -71,7 +76,7 @@ namespace SimWorldHost.UI
             into.Clear();
             foreach (PendingLetterView p in snapshot.PendingLetters)
             {
-                if (p.Choices.Count > 0) into.Add(new Decision(DecisionKind.Letter, "letter:" + p.LetterID, p.Label));
+                if (p.Choices.Count > 0) into.Add(new Decision(DecisionKind.Letter, "letter:" + p.LetterID, p.Label, p.Quest?.TimeLeftText));
             }
             foreach (VisitingTraderView t in snapshot.VisitingTraders)
             {
@@ -149,30 +154,77 @@ namespace SimWorldHost.UI
     }
 
     /// <summary>
-    /// "Waiting for you (2)" at the head of the alerts strip while any decision waits (<see cref="DecisionWatch"/>).
-    /// The button opens the first one's screen. Hidden with nothing waiting; the shell moves the alerts along
-    /// while it shows.
+    /// The decision card, top centre under the cards (UX plan 2.1; B3 "Nightwatch", 2026-12-06): while anything waits
+    /// for the player (<see cref="DecisionWatch"/>: a choice letter, a quest, a treaty offer, a trader), a dark card
+    /// names the first of them: a small-capitals line with what it is and how long it stands ("Decision · 4.5 days
+    /// left", the core's own <c>QuestOfferView.TimeLeftText</c>), its title, and one button that opens the screen where
+    /// it is answered. "Pause on decisions" (the game menu) still pauses when one arrives. Hidden with nothing waiting.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class DecisionChip : MonoBehaviour
     {
-        public const float Width = 190f;
+        public const float Width = 420f;
 
         private Button _button;
-        private Text _label;
+        private TextMeshProUGUI _kicker;
+        private TextMeshProUGUI _title;
+        private TextMeshProUGUI _label;
         private System.Action<RegisterTab> _open;
         private RegisterTab _first;
 
-        public string ShownChip => gameObject.activeSelf && _label != null ? _label.text : null;
+        /// <summary>The card's small-capitals line as written (drawn in capitals), or null when hidden.</summary>
+        public string ShownChip => gameObject.activeSelf && _kicker != null ? _kicker.text : null;
+
+        /// <summary>The first decision's title on the card, or null when hidden.</summary>
+        public string ShownTitle => gameObject.activeSelf && _title != null ? _title.text : null;
+
+        /// <summary>The card's button, or null when hidden.</summary>
+        public string ShownButton => gameObject.activeSelf && _label != null ? _label.text : null;
 
         public void Bind(System.Action<RegisterTab> open) => _open = open;
+
+        /// <summary>The small-capitals line: what kind of decision, how long it stands, and how many wait.</summary>
+        public static string KickerText(Decision first, int count)
+        {
+            string kind = first.Kind switch
+            {
+                DecisionKind.Trader => "Trader",
+                DecisionKind.Treaty => "Treaty offer",
+                _ => "Decision",
+            };
+            string text = string.IsNullOrEmpty(first.TimeLeft) ? kind : kind + "  ·  " + first.TimeLeft + " left";
+            return count > 1 ? text + "  ·  1 of " + count.ToString(CultureInfo.InvariantCulture) : text;
+        }
+
+        /// <summary>The card's one button for a decision of <paramref name="kind"/>.</summary>
+        public static string ButtonText(DecisionKind kind) => kind switch
+        {
+            DecisionKind.Trader => "Meet the trader",
+            DecisionKind.Treaty => "See the offer",
+            _ => "Read and decide",
+        };
 
         public void Build()
         {
             if (_button != null) return;
-            _button = UiStyle.CreateButton("Waiting", transform, UiStyle.Copper, UiStyle.Plaster, out _label);
-            UiStyle.Stretch((RectTransform)_button.transform, 0f);
-            _label.fontStyle = FontStyle.Bold;
+            UiStyle.DecorateCard(gameObject, fitContent: true);
+            var stack = GetComponent<VerticalLayoutGroup>();
+            int pad = Mathf.RoundToInt(UiStyle.Padding * 1.5f);
+            stack.padding = new RectOffset(pad, pad, Mathf.RoundToInt(UiStyle.Padding), Mathf.RoundToInt(UiStyle.Padding));
+            stack.childAlignment = TextAnchor.UpperCenter;
+
+            _kicker = UiStyle.CreateText("Kicker", transform, UiStyle.SmallSize, UiStyle.AccentInk, FontStyles.Bold | FontStyles.UpperCase);
+            _kicker.alignment = TextAlignmentOptions.Center;
+            _kicker.characterSpacing = 4f;
+            _title = UiStyle.CreateText("Title", transform, UiStyle.TitleSize, UiStyle.CardInk);
+            _title.alignment = TextAlignmentOptions.Center;
+
+            RectTransform row = UiStyle.CreateRect("Actions", transform);
+            HorizontalLayoutGroup run = UiStyle.AddHorizontalRun(row.gameObject, 0f, UiStyle.Spacing);
+            run.childAlignment = TextAnchor.MiddleCenter;
+            UiStyle.Size(row.gameObject, -1f, 30f);
+            _button = UiStyle.CreateButton("Open", row, UiStyle.Accent, UiStyle.TimberDark, out _label);
+            UiStyle.Size(_button.gameObject, 180f, 28f);
             _label.fontSize = UiStyle.SmallSize;
             UiLever.Tag(_button, Lever.ShowDecision);
             _button.onClick.AddListener(Open);
@@ -182,17 +234,23 @@ namespace SimWorldHost.UI
         /// <summary>Opens the first waiting decision's screen, as the button does.</summary>
         public void Open() => _open?.Invoke(_first);
 
-        /// <summary>Shows the count of <paramref name="pending"/>. True when that changed whether it shows.</summary>
-        public bool Render(IReadOnlyList<Decision> pending)
+        /// <summary>Shows the first of <paramref name="pending"/>. True when that changed whether the card shows.</summary>
+        public bool Render(IReadOnlyList<Decision> pending, bool pageOpen = false)
         {
             Build();
-            string chip = DecisionWatch.ChipText(pending.Count);
             bool was = gameObject.activeSelf;
-            gameObject.SetActive(chip != null);
-            if (chip != null)
+            // A register page stands where the card does: the card waits for the map (the Letters badge still counts).
+            bool show = pending.Count > 0 && !pageOpen;
+            gameObject.SetActive(show);
+            if (show)
             {
-                _first = pending[0].Tab;
-                if (_label.text != chip) _label.text = chip;
+                Decision first = pending[0];
+                _first = first.Tab;
+                string kicker = KickerText(first, pending.Count);
+                if (_kicker.text != kicker) _kicker.text = kicker;
+                if (_title.text != first.Label) _title.text = first.Label;
+                string button = ButtonText(first.Kind);
+                if (_label.text != button) _label.text = button;
             }
             return was != gameObject.activeSelf;
         }

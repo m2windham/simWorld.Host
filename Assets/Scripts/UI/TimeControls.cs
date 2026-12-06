@@ -1,6 +1,7 @@
 using System.Globalization;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 namespace SimWorldHost.UI
 {
@@ -27,15 +28,15 @@ namespace SimWorldHost.UI
         /// <summary>Below this share of the asked rate the label shows what the game really runs at.</summary>
         public const float BehindShare = 0.9f;
 
-        private const float ButtonHeight = 28f;
+        private const float ButtonHeight = 24f;
 
         private ITickPacer _pacer;
         private float _baseRate;
 
-        private Text _pauseLabel;
+        private TextMeshProUGUI _pauseLabel;
         private Image[] _speedFills;
-        private Text[] _speedLabels;
-        private Text _state;
+        private TextMeshProUGUI[] _speedLabels;
+        private TextMeshProUGUI _state;
 
         /// <summary>The state as the status bar shows it.</summary>
         public string StateLabel
@@ -91,23 +92,28 @@ namespace SimWorldHost.UI
         {
             if (_state != null) return;
 
-            RectTransform inner = UiStyle.DecoratePanel(gameObject, UiStyle.PanelFill, fitContent: true);
-            HorizontalLayoutGroup run = UiStyle.AddHorizontalRun(inner.gameObject, UiStyle.Padding, UiStyle.Spacing);
-            int pad = Mathf.RoundToInt(UiStyle.Padding * 0.5f);
-            run.padding = new RectOffset(Mathf.RoundToInt(UiStyle.Padding), Mathf.RoundToInt(UiStyle.Padding), pad, pad);
+            // A run of small buttons in the clock card (SettlementStatusBar.ClockSlot): pause, then the five speeds.
+            // The one in effect is filled with the accent; the rest are quiet on the dark card.
+            Transform inner = transform;
+            HorizontalLayoutGroup run = UiStyle.AddHorizontalRun(gameObject, 0f, UiStyle.Spacing);
+            run.childAlignment = TextAnchor.MiddleRight;
+            run.childForceExpandHeight = false;
 
-            Button pause = UiStyle.CreateButton("Pause", inner, UiStyle.Plank, UiStyle.Plaster, out _pauseLabel);
+            Button pause = UiStyle.CreateButton("Pause", inner, Quiet, UiStyle.CardInk, out _pauseLabel);
+            _pauseLabel.fontSize = UiStyle.SmallSize;
             UiStyle.Size(pause.gameObject, 64f, ButtonHeight);
             UiLever.Tag(pause, Lever.Pause);
             pause.onClick.AddListener(TogglePause);
+            _pauseFill = (Image)pause.targetGraphic;
 
             _speedFills = new Image[SpeedMultipliers.Length];
-            _speedLabels = new Text[SpeedMultipliers.Length];
+            _speedLabels = new TextMeshProUGUI[SpeedMultipliers.Length];
             for (int i = 0; i < SpeedMultipliers.Length; i++)
             {
                 int speed = i; // captured per button
-                Button button = UiStyle.CreateButton("Speed" + (i + 1), inner, UiStyle.Thatch, UiStyle.TimberDark, out Text label);
+                Button button = UiStyle.CreateButton("Speed" + (i + 1), inner, Quiet, UiStyle.CardInk, out TextMeshProUGUI label);
                 label.text = (i + 1).ToString(CultureInfo.InvariantCulture);
+                label.fontSize = UiStyle.SmallSize;
                 UiStyle.Size(button.gameObject, 26f, ButtonHeight);
                 UiLever.Tag(button, Lever.TickRate);
                 button.onClick.AddListener(() => SetSpeed(speed));
@@ -115,13 +121,17 @@ namespace SimWorldHost.UI
                 _speedLabels[i] = label;
             }
 
-            // Small type, one line: at body size "Speed 5" and "Paused" wrapped in this slot and lost their second
-            // line ("Speed", "Pause"). The slot cannot grow: the alerts strip starts where this panel ends.
-            _state = UiStyle.CreateText("State", inner, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Bold);
-            _state.horizontalOverflow = HorizontalWrapMode.Overflow;
-            _state.verticalOverflow = VerticalWrapMode.Truncate;
-            UiStyle.Size(_state.gameObject, 64f, ButtonHeight);
+            // The state is drawn by the clock beside the date (SettlementStatusBar.ShowTime); kept here, hidden, as
+            // the read-back of the narrow form.
+            _state = UiStyle.CreateText("State", inner, UiStyle.SmallSize, UiStyle.CardInk, FontStyles.Bold);
+            _state.textWrappingMode = TextWrappingModes.NoWrap;
+            _state.gameObject.SetActive(false);
         }
+
+        /// <summary>An unselected button on a dark card: a faint lift of whatever the card is.</summary>
+        private static readonly Color Quiet = new Color(1f, 1f, 1f, 0.10f);
+
+        private Image _pauseFill;
 
         /// <summary>Attaches the pacer. Its current rate becomes speed 1.</summary>
         public void Bind(ITickPacer pacer)
@@ -167,12 +177,13 @@ namespace SimWorldHost.UI
             if (_pacer == null) return;
             _pauseLabel.text = _pacer.Paused ? "Play" : "Pause";
             int current = _pacer.Paused ? -1 : CurrentSpeed;
+            _pauseFill.color = _pacer.Paused ? UiStyle.Accent : Quiet;
+            _pauseLabel.color = _pacer.Paused ? UiStyle.TimberDark : UiStyle.CardInk;
             for (int i = 0; i < _speedFills.Length; i++)
             {
-                // The running speed is the dark button: plaster on plank is 5.02:1, where timber on copper
-                // would be 3.57:1, under AA at this size.
-                _speedFills[i].color = i == current ? UiStyle.Plank : UiStyle.Thatch;
-                _speedLabels[i].color = i == current ? UiStyle.Plaster : UiStyle.TimberDark;
+                // The running speed is filled with the accent, dark ink on it (4.6:1 stone to 7.7:1 dusk).
+                _speedFills[i].color = i == current ? UiStyle.Accent : Quiet;
+                _speedLabels[i].color = i == current ? UiStyle.TimberDark : UiStyle.CardInk;
             }
             // The panel's slot is narrow: the state without "(behind)", which the status bar's own slot carries.
             string state = StateLabel;

@@ -172,11 +172,13 @@ namespace SimWorldHost.Tests
             Canvas.ForceUpdateCanvases();
             Rect notice = ScreenRect((RectTransform)shell.Notice.transform);
             Rect stock = ScreenRect((RectTransform)shell.Stock.transform);
-            Rect menu = ScreenRect((RectTransform)shell.Menu.transform);
+            Rect dock = ScreenRect((RectTransform)shell.RegisterTabs.transform);
+            Rect page = ScreenRect((RectTransform)shell.Register.transform);
             Assert.IsTrue(shell.Stock.gameObject.activeSelf, "Precondition: the stock is on screen.");
-            Assert.AreEqual(menu.yMax, notice.yMax, 0.5f, $"Over the game menu: notice {notice}, menu {menu}.");
-            Assert.AreEqual(menu.xMin, notice.xMin, 0.5f, "In the left column.");
-            Assert.Greater(notice.yMax, stock.yMax, "Not at the column's foot over the stock.");
+            // Bottom left over the page's last rows: never its headers, never the stock (bottom right) or the dock.
+            Assert.Less(notice.xMax, stock.xMin, $"Clear of the stock: notice {notice}, stock {stock}.");
+            Assert.GreaterOrEqual(notice.yMin, dock.yMax - 0.5f, "Over the dock, not on it.");
+            Assert.Less(notice.yMin, page.center.y, "In the page's lower half, away from its headers.");
         }
 
         [Test]

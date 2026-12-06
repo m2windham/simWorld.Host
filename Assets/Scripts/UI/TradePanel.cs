@@ -4,6 +4,7 @@ using SimWorld.God.View;
 using SimWorld.Sim;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 namespace SimWorldHost.UI
 {
@@ -47,8 +48,8 @@ namespace SimWorldHost.UI
         private readonly List<string> _shownHeaders = new List<string>();
         private RectTransform _list;
         private GameObject _feedbackRow;
-        private Text _feedback;
-        private Text _empty;
+        private TextMeshProUGUI _feedback;
+        private TextMeshProUGUI _empty;
 
         /// <summary>Lines as drawn: "settlement | good | trader has | settlement holds | buy | sell | gift all | controls".</summary>
         public IReadOnlyList<string> ShownRows => _shownRows;
@@ -150,11 +151,11 @@ namespace SimWorldHost.UI
 
             _feedbackRow = UiStyle.CreateRect("FeedbackRow", transform).gameObject;
             UiStyle.AddVerticalStack(_feedbackRow, UiStyle.Padding, 0f);
-            _feedback = UiStyle.CreateText("Feedback", _feedbackRow.transform, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Italic);
+            _feedback = UiStyle.CreateText("Feedback", _feedbackRow.transform, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Italic);
             _feedbackRow.SetActive(false);
 
             _list = UiScroll.Create(transform, horizontal: false, padding: UiStyle.Padding, spacing: UiStyle.Spacing * 3f);
-            _empty = UiStyle.CreateText("Empty", _list, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Italic);
+            _empty = UiStyle.CreateText("Empty", _list, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Italic);
             _empty.text = NoCaravan;
         }
 
@@ -236,9 +237,9 @@ namespace SimWorldHost.UI
             RectTransform band = UiStyle.CreateRect("Header", root);
             UiStyle.AddFill(band.gameObject, UiStyle.Copper).raycastTarget = false;
             UiStyle.AddVerticalStack(band.gameObject, UiStyle.Padding * 0.5f, 0f);
-            block.Title = UiStyle.CreateText("Title", band, UiStyle.BodySize, UiStyle.Plaster, FontStyle.Bold);
+            block.Title = UiStyle.CreateText("Title", band, UiStyle.BodySize, UiStyle.Plaster, FontStyles.Bold);
             block.Details = UiStyle.CreateText("Details", root, UiStyle.SmallSize, UiStyle.Ink);
-            block.Trust = UiStyle.CreateText("Trust", root, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Bold);
+            block.Trust = UiStyle.CreateText("Trust", root, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Bold);
             block.NoTrade = UiStyle.CreateText("NoTrade", root, UiStyle.SmallSize, UiStyle.RefusalInk);
 
             block.SilverRun = Run("SilverGift", root).gameObject;
@@ -253,24 +254,24 @@ namespace SimWorldHost.UI
             }
 
             RectTransform columns = Run("Columns", root);
-            Cell(columns, "Good", GoodWidth, UiStyle.MutedInk, FontStyle.Bold);
-            Cell(columns, "Caravan", NumberWidth, UiStyle.MutedInk, FontStyle.Bold);
-            Cell(columns, "Ours", NumberWidth, UiStyle.MutedInk, FontStyle.Bold);
-            Cell(columns, "Buy at", NumberWidth, UiStyle.MutedInk, FontStyle.Bold);
-            Cell(columns, "Sell at", NumberWidth, UiStyle.MutedInk, FontStyle.Bold);
-            Cell(columns, "Gift all", NumberWidth, UiStyle.MutedInk, FontStyle.Bold);
+            Cell(columns, "Good", GoodWidth, UiStyle.MutedInk, FontStyles.Bold);
+            Cell(columns, "Caravan", NumberWidth, UiStyle.MutedInk, FontStyles.Bold);
+            Cell(columns, "Ours", NumberWidth, UiStyle.MutedInk, FontStyles.Bold);
+            Cell(columns, "Buy at", NumberWidth, UiStyle.MutedInk, FontStyles.Bold);
+            Cell(columns, "Sell at", NumberWidth, UiStyle.MutedInk, FontStyles.Bold);
+            Cell(columns, "Gift all", NumberWidth, UiStyle.MutedInk, FontStyles.Bold);
             return block;
         }
 
         private Line CreateLine(Block block)
         {
             var line = new Line { Root = Run("Line", block.Root.transform).gameObject };
-            line.Good = Cell(line.Root.transform, "", GoodWidth, UiStyle.Ink, FontStyle.Bold);
-            line.TraderHas = Cell(line.Root.transform, "", NumberWidth, UiStyle.Ink, FontStyle.Normal);
-            line.SettlementHas = Cell(line.Root.transform, "", NumberWidth, UiStyle.Ink, FontStyle.Normal);
-            line.Buy = Cell(line.Root.transform, "", NumberWidth, UiStyle.Ink, FontStyle.Normal);
-            line.Sell = Cell(line.Root.transform, "", NumberWidth, UiStyle.Ink, FontStyle.Normal);
-            line.GiftAll = Cell(line.Root.transform, "", NumberWidth, UiStyle.Ink, FontStyle.Normal);
+            line.Good = Cell(line.Root.transform, "", GoodWidth, UiStyle.Ink, FontStyles.Bold);
+            line.TraderHas = Cell(line.Root.transform, "", NumberWidth, UiStyle.Ink, FontStyles.Normal);
+            line.SettlementHas = Cell(line.Root.transform, "", NumberWidth, UiStyle.Ink, FontStyles.Normal);
+            line.Buy = Cell(line.Root.transform, "", NumberWidth, UiStyle.Ink, FontStyles.Normal);
+            line.Sell = Cell(line.Root.transform, "", NumberWidth, UiStyle.Ink, FontStyles.Normal);
+            line.GiftAll = Cell(line.Root.transform, "", NumberWidth, UiStyle.Ink, FontStyles.Normal);
 
             line.BuySteps = new Button[Steps.Length];
             line.SellSteps = new Button[Steps.Length];
@@ -298,7 +299,7 @@ namespace SimWorldHost.UI
 
         private static Button Step(Transform parent, string text, Color fill, Color ink, Lever lever, UnityEngine.Events.UnityAction action)
         {
-            Button button = UiStyle.CreateButton(text, parent, fill, ink, out Text label);
+            Button button = UiStyle.CreateButton(text, parent, fill, ink, out TextMeshProUGUI label);
             label.text = text;
             label.fontSize = UiStyle.SmallSize;
             UiStyle.Size(button.gameObject, StepWidth, RowHeight);
@@ -315,11 +316,11 @@ namespace SimWorldHost.UI
             return run;
         }
 
-        private static Text Cell(Transform parent, string text, float width, Color ink, FontStyle style)
+        private static TextMeshProUGUI Cell(Transform parent, string text, float width, Color ink, FontStyles style)
         {
-            Text cell = UiStyle.CreateText("Cell", parent, UiStyle.SmallSize, ink, style);
+            TextMeshProUGUI cell = UiStyle.CreateText("Cell", parent, UiStyle.SmallSize, ink, style);
             cell.text = text;
-            cell.verticalOverflow = VerticalWrapMode.Truncate;
+            cell.overflowMode = TextOverflowModes.Truncate;
             UiStyle.Size(cell.gameObject, width, RowHeight);
             return cell;
         }
@@ -381,12 +382,12 @@ namespace SimWorldHost.UI
         {
             public GameObject Root;
             public int Tile;
-            public Text Title;
-            public Text Details;
-            public Text Trust;
-            public Text NoTrade;
+            public TextMeshProUGUI Title;
+            public TextMeshProUGUI Details;
+            public TextMeshProUGUI Trust;
+            public TextMeshProUGUI NoTrade;
             public GameObject SilverRun;
-            public Text SilverText;
+            public TextMeshProUGUI SilverText;
             public readonly List<Button> SilverSteps = new List<Button>();
             public readonly List<Line> Lines = new List<Line>();
         }
@@ -394,12 +395,12 @@ namespace SimWorldHost.UI
         private sealed class Line
         {
             public GameObject Root;
-            public Text Good;
-            public Text TraderHas;
-            public Text SettlementHas;
-            public Text Buy;
-            public Text Sell;
-            public Text GiftAll;
+            public TextMeshProUGUI Good;
+            public TextMeshProUGUI TraderHas;
+            public TextMeshProUGUI SettlementHas;
+            public TextMeshProUGUI Buy;
+            public TextMeshProUGUI Sell;
+            public TextMeshProUGUI GiftAll;
             public Button[] BuySteps;
             public Button[] SellSteps;
             public Button[] GiftSteps;

@@ -14,6 +14,7 @@ using SimWorld.Things;
 using SimWorldHost.UI;
 using UnityEngine;
 using Object = UnityEngine.Object;
+using TMPro;
 
 namespace SimWorldHost.Tests
 {
@@ -447,9 +448,9 @@ namespace SimWorldHost.Tests
             CanvasFor(shell, 1280f, 720f);
             Component chip = ChipLabel(shell);
             if (chip == null) Assert.Inconclusive("No alert up in a new settlement.");
-            Assert.IsTrue((bool)chip.GetType().GetProperty("resizeTextForBestFit").GetValue(chip),
+            Assert.IsTrue((bool)chip.GetType().GetProperty("enableAutoSizing").GetValue(chip),
                 "A label too long for the chip shrinks rather than losing its end ('Citizen needs' twice).");
-            Assert.AreEqual(AlertsStrip.MinLabelSize, (int)chip.GetType().GetProperty("resizeTextMinSize").GetValue(chip));
+            Assert.AreEqual(AlertsStrip.MinLabelSize, (float)chip.GetType().GetProperty("fontSizeMin").GetValue(chip), 0.01f);
         }
 
         [Test]
@@ -464,11 +465,9 @@ namespace SimWorldHost.Tests
             shell.RefreshInspector();
             Assert.IsTrue(shell.Inspector.Orders.gameObject.activeInHierarchy, "Precondition: the orders beside the inspector.");
             Canvas.ForceUpdateCanvases();
-            shell.PlaceRecenter();
-            Canvas.ForceUpdateCanvases();
 
             Rect orders = RectIn(canvas, shell.Inspector.Orders.transform);
-            Rect recenter = RectIn(canvas, canvas.Find("Recenter"));
+            Rect recenter = RectIn(canvas, canvas.Find("BottomRight/Recenter"));
             Assert.IsFalse(orders.Overlaps(recenter), $"Back to settlement {recenter} is over the orders {orders}.");
         }
 
@@ -561,7 +560,7 @@ namespace SimWorldHost.Tests
                 if (tag.Lever != Lever.ViewAlerts || tag.name != "Alert") continue;
                 foreach (Component c in tag.GetComponentsInChildren<Component>(true))
                 {
-                    if (c.GetType().FullName == "UnityEngine.UI.Text") return c;
+                    if (c.GetType().FullName == "TMPro.TextMeshProUGUI") return c;
                 }
             }
             return null;
@@ -569,7 +568,7 @@ namespace SimWorldHost.Tests
 
         private static float TextWidth(Transform text)
         {
-            Component c = text.GetComponents<Component>().First(x => x.GetType().FullName == "UnityEngine.UI.Text");
+            Component c = text.GetComponents<Component>().First(x => x.GetType().FullName == "TMPro.TextMeshProUGUI");
             return (float)c.GetType().GetProperty("preferredWidth").GetValue(c);
         }
 

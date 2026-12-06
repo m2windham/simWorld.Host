@@ -6,6 +6,7 @@ using SimWorldHost;
 using SimWorldHost.UI;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 namespace SimWorldHost.Tests
 {
@@ -73,7 +74,7 @@ namespace SimWorldHost.Tests
             {
                 float headerX = panel.InverseTransformPoint(headers[i].TransformPoint(headers[i].rect.center)).x;
                 float cellX = panel.InverseTransformPoint(cells[i].TransformPoint(cells[i].rect.center)).x;
-                Assert.AreEqual(cellX, headerX, 0.5f, $"Column {i} ({headers[i].GetComponent<Text>().text}) is over its cells.");
+                Assert.AreEqual(cellX, headerX, 0.5f, $"Column {i} ({headers[i].GetComponent<TextMeshProUGUI>().text}) is over its cells.");
             }
         }
 
@@ -170,7 +171,11 @@ namespace SimWorldHost.Tests
 
                 Assert.IsTrue(pacer.Paused, "A new decision pauses.");
                 Assert.AreEqual(RegisterTab.Letters, shell.Register.Open, "And its letter is open.");
-                Assert.AreEqual("Waiting for you (1)", shell.DecisionChip.ShownChip);
+                Assert.IsNull(shell.DecisionChip.ShownChip, "The page stands where the card does: the card waits.");
+                shell.RegisterTabs.Click(RegisterTab.Letters);
+                Assert.AreEqual(RegisterTab.None, shell.Register.Open, "Closed unanswered.");
+                StringAssert.StartsWith("Decision", shell.DecisionChip.ShownChip, "Back on the map, the decision card names what waits.");
+                Assert.IsNotEmpty(shell.DecisionChip.ShownTitle);
 
                 GodCommandsResolve(letter);
                 shell.Refresh();

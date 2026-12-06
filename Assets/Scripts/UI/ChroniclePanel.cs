@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using SimWorld.God.View;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 namespace SimWorldHost.UI
 {
@@ -77,7 +78,7 @@ namespace SimWorldHost.UI
         private readonly List<Row> _rows = new List<Row>();
         private readonly List<string> _shown = new List<string>();
         private RectTransform _list;
-        private Text _empty;
+        private TextMeshProUGUI _empty;
 
         public ChronicleFeed Feed => _feed;
 
@@ -89,7 +90,7 @@ namespace SimWorldHost.UI
             if (_list != null) return;
             UiStyle.AddVerticalStack(gameObject, 0f, 0f);
             _list = UiScroll.Create(transform, horizontal: false, padding: UiStyle.Padding, spacing: UiStyle.Spacing);
-            _empty = UiStyle.CreateText("Empty", _list, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Italic);
+            _empty = UiStyle.CreateText("Empty", _list, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Italic);
             _empty.text = "Nothing has been recorded yet.";
         }
 
@@ -125,7 +126,7 @@ namespace SimWorldHost.UI
                     row.When.text = LettersPanel.WhenText(entry.Tick);
                     row.Text.text = entry.Text;
                 }
-                row.Text.fontStyle = entry.IsMoment ? FontStyle.Bold : FontStyle.Normal;
+                row.Text.fontStyle = entry.IsMoment ? FontStyles.Bold : FontStyles.Normal;
                 _shown.Add(row.When.text + " | " + entry.Text);
             }
         }
@@ -138,10 +139,10 @@ namespace SimWorldHost.UI
             run.childAlignment = TextAnchor.UpperLeft;
             row.Root = root.gameObject;
             row.When = UiStyle.CreateText("When", root, UiStyle.SmallSize, UiStyle.MutedInk);
-            row.When.alignment = TextAnchor.UpperLeft;
+            row.When.alignment = TextAlignmentOptions.TopLeft;
             UiStyle.Size(row.When.gameObject, WhenWidth, -1f);
             row.Text = UiStyle.CreateText("Text", root, UiStyle.SmallSize, UiStyle.Ink);
-            row.Text.alignment = TextAnchor.UpperLeft;
+            row.Text.alignment = TextAlignmentOptions.TopLeft;
             UiStyle.Size(row.Text.gameObject, -1f, -1f).flexibleWidth = 1f;
             return row;
         }
@@ -149,8 +150,8 @@ namespace SimWorldHost.UI
         private sealed class Row
         {
             public GameObject Root;
-            public Text When;
-            public Text Text;
+            public TextMeshProUGUI When;
+            public TextMeshProUGUI Text;
             public int Tick;
             public string Source;
         }

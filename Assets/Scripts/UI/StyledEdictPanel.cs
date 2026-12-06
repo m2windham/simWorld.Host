@@ -3,6 +3,7 @@ using System.Globalization;
 using SimWorld.God.View;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 namespace SimWorldHost.UI
 {
@@ -75,12 +76,12 @@ namespace SimWorldHost.UI
         private GameObject _view;
         private GameObject _feedbackRow;
         private ScrollRect _scroll;
-        private Text _feedback;
-        private Text _title;
-        private Text _newsText;
-        private Text _toggleText;
+        private TextMeshProUGUI _feedback;
+        private TextMeshProUGUI _title;
+        private TextMeshProUGUI _newsText;
+        private TextMeshProUGUI _toggleText;
         private Button _foldButton;
-        private Text _foldText;
+        private TextMeshProUGUI _foldText;
         private LayoutElement _size;
         private LayoutElement _spacer;
         private bool _open;
@@ -299,10 +300,10 @@ namespace SimWorldHost.UI
             HorizontalLayoutGroup run = UiStyle.AddHorizontalRun(header.gameObject, UiStyle.Padding, UiStyle.Padding);
             run.childForceExpandWidth = false;
             UiStyle.Size(header.gameObject, -1f, HeaderHeight);
-            _title = UiStyle.CreateText("Title", header, UiStyle.TitleSize, UiStyle.HeaderInk, FontStyle.Bold);
+            _title = UiStyle.CreateText("Title", header, UiStyle.TitleSize, UiStyle.HeaderInk, FontStyles.Bold);
             _title.text = "Edicts";
             UiStyle.Size(_title.gameObject, -1f, -1f).flexibleWidth = 1f;
-            _newsText = UiStyle.CreateText("News", header, UiStyle.SmallSize, UiStyle.Thatch, FontStyle.Bold);
+            _newsText = UiStyle.CreateText("News", header, UiStyle.SmallSize, UiStyle.Thatch, FontStyles.Bold);
             _newsText.gameObject.SetActive(false);
             _toggleText = UiStyle.CreateText("Toggle", header, UiStyle.SmallSize, UiStyle.HeaderInk);
             Button toggle = header.gameObject.AddComponent<Button>();
@@ -315,7 +316,7 @@ namespace SimWorldHost.UI
             // it sits in is unpadded (the header band runs edge to edge).
             _feedbackRow = UiStyle.CreateRect("FeedbackRow", inner).gameObject;
             UiStyle.AddVerticalStack(_feedbackRow, UiStyle.Padding, 0f);
-            _feedback = UiStyle.CreateText("Feedback", _feedbackRow.transform, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Italic);
+            _feedback = UiStyle.CreateText("Feedback", _feedbackRow.transform, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Italic);
             _feedbackRow.SetActive(false);
 
             // The view takes the height the header and the answer leave, and clips the rows to it. It carries
@@ -637,10 +638,10 @@ namespace SimWorldHost.UI
             row.Stripe.raycastTarget = false;
             UiStyle.Size(stripe.gameObject, StripeWidth, ButtonHeight);
 
-            row.Label = UiStyle.CreateText("Label", top, UiStyle.BodySize, UiStyle.Ink, FontStyle.Bold);
+            row.Label = UiStyle.CreateText("Label", top, UiStyle.BodySize, UiStyle.Ink, FontStyles.Bold);
             UiStyle.Size(row.Label.gameObject, -1f, -1f).flexibleWidth = 1f;
 
-            Button button = UiStyle.CreateButton("Action", top, UiStyle.Thatch, UiStyle.TimberDark, out Text actionLabel);
+            Button button = UiStyle.CreateButton("Action", top, UiStyle.Thatch, UiStyle.TimberDark, out TextMeshProUGUI actionLabel);
             UiStyle.Size(button.gameObject, ButtonWidth, ButtonHeight);
             row.Action = button.gameObject;
             row.Button = button;
@@ -654,7 +655,7 @@ namespace SimWorldHost.UI
 
             row.Description = UiStyle.CreateText("Description", root, UiStyle.SmallSize, UiStyle.MutedInk);
             row.Effects = UiStyle.CreateText("Effects", root, UiStyle.SmallSize, UiStyle.Ink);
-            row.Reason = UiStyle.CreateText("Reason", root, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Bold);
+            row.Reason = UiStyle.CreateText("Reason", root, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Bold);
             row.Time = UiStyle.CreateText("Time", root, UiStyle.SmallSize, UiStyle.MutedInk);
 
             // The time bar: a daub track, filled from the left by what is left.
@@ -749,18 +750,18 @@ namespace SimWorldHost.UI
         {
             public GameObject Root;
             public Image Stripe;
-            public Text Label;
-            public Text Description;
-            public Text Effects;
-            public Text Reason;
-            public Text Time;
+            public TextMeshProUGUI Label;
+            public TextMeshProUGUI Description;
+            public TextMeshProUGUI Effects;
+            public TextMeshProUGUI Reason;
+            public TextMeshProUGUI Time;
             public GameObject Bar;
             public RectTransform BarFill;
             public Image BarFillImage;
             public GameObject Action;
             public Button Button;
             public Image ActionFill;
-            public Text ActionLabel;
+            public TextMeshProUGUI ActionLabel;
             public string DefName;
             public EdictControl Control;
         }

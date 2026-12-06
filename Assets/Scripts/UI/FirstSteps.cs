@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 namespace SimWorldHost.UI
 {
@@ -49,10 +50,10 @@ namespace SimWorldHost.UI
             HorizontalLayoutGroup run = UiStyle.AddHorizontalRun(header.gameObject, UiStyle.Padding, UiStyle.Padding);
             run.childForceExpandWidth = false;
             UiStyle.Size(header.gameObject, -1f, 26f);
-            Text title = UiStyle.CreateText("Title", header, UiStyle.TitleSize, UiStyle.HeaderInk, FontStyle.Bold);
+            TextMeshProUGUI title = UiStyle.CreateText("Title", header, UiStyle.TitleSize, UiStyle.HeaderInk, FontStyles.Bold);
             title.text = "First steps";
             UiStyle.Size(title.gameObject, -1f, -1f).flexibleWidth = 1f;
-            Button close = UiStyle.CreateButton("Close", header, UiStyle.Daub, UiStyle.Ink, out Text closeLabel);
+            Button close = UiStyle.CreateButton("Close", header, UiStyle.Daub, UiStyle.Ink, out TextMeshProUGUI closeLabel);
             closeLabel.text = "Got it";
             closeLabel.fontSize = UiStyle.SmallSize;
             UiStyle.Size(close.gameObject, 72f, 22f);
@@ -67,11 +68,11 @@ namespace SimWorldHost.UI
                 HorizontalLayoutGroup line = UiStyle.AddHorizontalRun(row.gameObject, 0f, UiStyle.Padding);
                 line.childForceExpandWidth = false;
                 line.childAlignment = TextAnchor.MiddleLeft;
-                Text text = UiStyle.CreateText("Text", row, UiStyle.SmallSize, UiStyle.Ink);
+                TextMeshProUGUI text = UiStyle.CreateText("Text", row, UiStyle.SmallSize, UiStyle.Ink);
                 text.text = Steps[i].text;
                 UiStyle.Size(text.gameObject, -1f, -1f).flexibleWidth = 1f;
                 _lines.Add(Steps[i].text);
-                Button button = UiStyle.CreateButton("Open", row, UiStyle.Thatch, UiStyle.TimberDark, out Text label);
+                Button button = UiStyle.CreateButton("Open", row, UiStyle.Thatch, UiStyle.TimberDark, out TextMeshProUGUI label);
                 label.text = Steps[i].button;
                 label.fontSize = UiStyle.SmallSize;
                 UiStyle.Size(button.gameObject, ButtonWidth, ButtonHeight);

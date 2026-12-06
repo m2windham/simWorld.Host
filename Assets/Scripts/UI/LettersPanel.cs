@@ -4,6 +4,7 @@ using SimWorld.God.View;
 using SimWorld.Sim;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 namespace SimWorldHost.UI
 {
@@ -50,8 +51,8 @@ namespace SimWorldHost.UI
         private readonly List<string> _shown = new List<string>();
         private RectTransform _list;
         private GameObject _feedbackRow;
-        private Text _feedback;
-        private Text _empty;
+        private TextMeshProUGUI _feedback;
+        private TextMeshProUGUI _empty;
         private System.Func<JumpSpot, bool> _jump;
 
         /// <summary>What "Jump to" does: the shell opens the place and pans the camera to it.</summary>
@@ -262,11 +263,11 @@ namespace SimWorldHost.UI
 
             _feedbackRow = UiStyle.CreateRect("FeedbackRow", transform).gameObject;
             UiStyle.AddVerticalStack(_feedbackRow, UiStyle.Padding, 0f);
-            _feedback = UiStyle.CreateText("Feedback", _feedbackRow.transform, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Italic);
+            _feedback = UiStyle.CreateText("Feedback", _feedbackRow.transform, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Italic);
             _feedbackRow.SetActive(false);
 
             _list = UiScroll.Create(transform, horizontal: false, padding: UiStyle.Padding, spacing: UiStyle.Spacing * 3f);
-            _empty = UiStyle.CreateText("Empty", _list, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Italic);
+            _empty = UiStyle.CreateText("Empty", _list, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Italic);
             _empty.text = "No letters.";
         }
 
@@ -384,13 +385,13 @@ namespace SimWorldHost.UI
             RectTransform top = UiStyle.CreateRect("Top", root);
             UiStyle.AddHorizontalRun(top.gameObject, 0f, UiStyle.Padding);
 
-            row.Label = UiStyle.CreateText("Label", top, UiStyle.BodySize, UiStyle.Ink, FontStyle.Bold);
+            row.Label = UiStyle.CreateText("Label", top, UiStyle.BodySize, UiStyle.Ink, FontStyles.Bold);
             UiStyle.Size(row.Label.gameObject, -1f, -1f).flexibleWidth = 1f;
             row.When = UiStyle.CreateText("When", top, UiStyle.SmallSize, UiStyle.MutedInk);
-            row.When.horizontalOverflow = HorizontalWrapMode.Overflow;
+            row.When.textWrappingMode = TextWrappingModes.NoWrap;
             UiStyle.Size(row.When.gameObject, -1f, -1f);
 
-            row.Dismiss = UiStyle.CreateButton("Dismiss", top, UiStyle.Plank, UiStyle.Plaster, out Text dismiss);
+            row.Dismiss = UiStyle.CreateButton("Dismiss", top, UiStyle.Plank, UiStyle.Plaster, out TextMeshProUGUI dismiss);
             dismiss.text = "Dismiss";
             dismiss.fontSize = UiStyle.SmallSize;
             UiStyle.Size(row.Dismiss.gameObject, DismissWidth, ButtonHeight);
@@ -402,7 +403,7 @@ namespace SimWorldHost.UI
                 if (result != null) Show(result);
             });
 
-            row.Jump = UiStyle.CreateButton("JumpTo", top, UiStyle.Thatch, UiStyle.TimberDark, out Text jump);
+            row.Jump = UiStyle.CreateButton("JumpTo", top, UiStyle.Thatch, UiStyle.TimberDark, out TextMeshProUGUI jump);
             jump.text = "Jump to";
             jump.fontSize = UiStyle.SmallSize;
             UiStyle.Size(row.Jump.gameObject, JumpWidth, ButtonHeight);
@@ -426,7 +427,7 @@ namespace SimWorldHost.UI
             var choice = new Choice();
             choice.Button = UiStyle.CreateButton("Choice", row.ChoiceRun.transform, UiStyle.Thatch, UiStyle.TimberDark, out choice.Label);
             choice.Label.fontSize = UiStyle.SmallSize;
-            choice.Label.horizontalOverflow = HorizontalWrapMode.Overflow;
+            choice.Label.textWrappingMode = TextWrappingModes.NoWrap;
             UiStyle.Size(choice.Button.gameObject, 150f, ButtonHeight);
             UiLever.Tag(choice.Button, Lever.ResolveLetterChoice);
             choice.Button.onClick.AddListener(() => Show(GodCommands.ResolveLetterChoice(row.LetterID, choice.Index)));
@@ -444,7 +445,7 @@ namespace SimWorldHost.UI
 
         /// <summary>Holds the date at the width of its text, so the row's layout shrinks the title (which wraps) and
         /// never the date. Public for an EditMode test.</summary>
-        public static void FitWhen(Text when)
+        public static void FitWhen(TextMeshProUGUI when)
         {
             LayoutElement size = when.GetComponent<LayoutElement>();
             float w = Mathf.Ceil(when.preferredWidth);
@@ -488,9 +489,9 @@ namespace SimWorldHost.UI
             public Image Icon;
             public Button Jump;
             public JumpSpot? Spot;
-            public Text Label;
-            public Text When;
-            public Text Text;
+            public TextMeshProUGUI Label;
+            public TextMeshProUGUI When;
+            public TextMeshProUGUI Text;
             public Button Dismiss;
             public GameObject ChoiceRun;
             public readonly List<Choice> Choices = new List<Choice>();
@@ -501,7 +502,7 @@ namespace SimWorldHost.UI
         private sealed class Choice
         {
             public Button Button;
-            public Text Label;
+            public TextMeshProUGUI Label;
             public int Index;
         }
     }

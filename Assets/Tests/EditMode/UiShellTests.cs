@@ -137,24 +137,21 @@ namespace SimWorldHost.Tests
         }
 
         [Test]
-        public void StatusBarFillStretchesAcrossTheWholeBar()
+        public void TheTopCardsStandAtTheCornersAndNothingResizesTheBar()
         {
             var go = new GameObject("StatusBarTest", typeof(RectTransform));
             _created.Add(go);
             go.AddComponent<SettlementStatusBar>().Build();
 
-            // The cream fill must span the bar inside its trim, at any width. A size fitter on the fill, or
-            // on the bar, would size it to its text run instead and leave the right of the bar bare trim.
-            var fill = (RectTransform)go.transform.Find("Fill");
-            Assert.IsNotNull(fill, "The bar should build its inner 'Fill' rect.");
-            Assert.AreEqual(Vector2.zero, fill.anchorMin);
-            Assert.AreEqual(Vector2.one, fill.anchorMax);
-            Assert.AreEqual(new Vector2(UiStyle.TrimWidth, UiStyle.TrimWidth), fill.offsetMin);
-            Assert.AreEqual(new Vector2(-UiStyle.TrimWidth, -UiStyle.TrimWidth), fill.offsetMax);
-            // Unity's == rather than Assert.IsNull: in the Editor a missing component can come back as a
-            // fake-null object that only Unity's operator treats as null.
+            // The badge and the figures hold the top left, the clock the top right, at any width; a size fitter on
+            // the bar would size it to its text and drag the clock off its corner.
+            var badge = (RectTransform)go.transform.Find("Badge");
+            var clock = (RectTransform)go.transform.Find("Clock");
+            Assert.IsNotNull(badge, "The bar should build its badge card.");
+            Assert.IsNotNull(clock, "The bar should build its clock card.");
+            Assert.AreEqual(new Vector2(0f, 1f), badge.anchorMin);
+            Assert.AreEqual(new Vector2(1f, 1f), clock.anchorMin);
             Assert.IsTrue(go.GetComponent("ContentSizeFitter") == null, "Nothing may resize the bar to its content.");
-            Assert.IsTrue(fill.GetComponent("ContentSizeFitter") == null, "Nothing may resize the fill to its content.");
         }
 
         private StyledEdictPanel NewEdictPanel()

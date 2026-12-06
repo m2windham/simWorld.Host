@@ -16,7 +16,7 @@ namespace SimWorldHost.UI
     /// <para/><b>Icon folders</b>, one per kind of handle, since an era and an item can share a defName:
     /// <c>Things</c> (<c>StockLine.DefName</c>, plus <c>Nutrition</c>), <c>Needs</c> (NeedDef), <c>Mood</c>
     /// (<c>Mood_*</c>, <c>Break_*</c>, <c>MentalState</c>, <c>Health_*</c>), <c>Alerts</c>
-    /// (<c>AlertView.DefName</c>), <c>Eras</c> (EraDef), <c>Letters</c> (LetterDef), <c>Speed</c>.
+    /// (<c>AlertView.DefName</c>), <c>Eras</c> (EraDef), <c>Letters</c> (LetterDef), <c>Speed</c>, <c>Dock</c> (the dock's labels).
     /// </summary>
     public static class UiArt
     {
@@ -27,6 +27,10 @@ namespace SimWorldHost.UI
         public const string Eras = "Eras";
         public const string Letters = "Letters";
         public const string Speed = "Speed";
+
+        /// <summary>The dock's buttons, by label: People, Build, Work, Research, Letters, Realm, Chronicle
+        /// (requested in docs/requests/ui-dusk-icons.md; a button draws its initial until one arrives).</summary>
+        public const string Dock = "Dock";
 
         private static readonly Dictionary<string, Sprite> Cache = new Dictionary<string, Sprite>();
 
