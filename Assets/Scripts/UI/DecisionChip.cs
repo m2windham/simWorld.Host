@@ -69,20 +69,28 @@ namespace SimWorldHost.UI
         /// <summary>Every decision waiting now, in <see cref="Collect"/>'s order.</summary>
         public IReadOnlyList<Decision> Pending => _pending;
 
-        /// <summary>The decisions <paramref name="snapshot"/> holds: question letters, then traders, then
-        /// civilizations with a treaty ready to sign.</summary>
+        /// <summary>The decisions <paramref name="snapshot"/> holds: the core's own list first
+        /// (<see cref="GodViewSnapshot.PendingDecisions"/>: choice letters and quests, traders, treaties about to lapse,
+        /// soonest to lapse first, with its titles and time left), then civilizations with a new treaty ready to sign,
+        /// which that list does not carry.</summary>
         public static void Collect(GodViewSnapshot snapshot, List<Decision> into)
         {
             into.Clear();
-            foreach (PendingLetterView p in snapshot.PendingLetters)
+            foreach (PendingDecisionView d in snapshot.PendingDecisions)
             {
-                if (p.Choices.Count > 0) into.Add(new Decision(DecisionKind.Letter, "letter:" + p.LetterID, p.Label, p.Quest?.TimeLeftText));
-            }
-            foreach (VisitingTraderView t in snapshot.VisitingTraders)
-            {
-                into.Add(new Decision(DecisionKind.Trader,
-                    "trader:" + t.SettlementTile.ToString(CultureInfo.InvariantCulture) + ":" + t.ArrivalTick.ToString(CultureInfo.InvariantCulture),
-                    TraderLabel(t.TraderKindLabel, t.SettlementName)));
+                switch (d.Kind)
+                {
+                    case SimWorld.God.View.DecisionKind.Quest:
+                    case SimWorld.God.View.DecisionKind.Letter:
+                        into.Add(new Decision(DecisionKind.Letter, "letter:" + d.LetterID, d.Title, d.TimeLeftText));
+                        break;
+                    case SimWorld.God.View.DecisionKind.Trader:
+                        into.Add(new Decision(DecisionKind.Trader, TraderKey(snapshot, d), d.Title, d.TimeLeftText));
+                        break;
+                    case SimWorld.God.View.DecisionKind.TreatyLapsing:
+                        into.Add(new Decision(DecisionKind.Treaty, "lapse:" + d.CivilizationId + ":" + d.TreatyDefName, d.Title, d.TimeLeftText));
+                        break;
+                }
             }
             foreach (FactionRelationView c in snapshot.Civilizations)
             {
@@ -94,6 +102,15 @@ namespace SimWorldHost.UI
                     break;
                 }
             }
+        }
+
+        // A caravan's key is its settlement and arrival tick, so the next caravan at the same place is news again.
+        private static string TraderKey(GodViewSnapshot snapshot, PendingDecisionView d)
+        {
+            string key = "trader:" + d.SettlementTile.GetValueOrDefault().ToString(CultureInfo.InvariantCulture);
+            foreach (VisitingTraderView t in snapshot.VisitingTraders)
+                if (t.SettlementTile == d.SettlementTile) return key + ":" + t.ArrivalTick.ToString(CultureInfo.InvariantCulture);
+            return key;
         }
 
         public static string TraderLabel(string kind, string settlement) =>

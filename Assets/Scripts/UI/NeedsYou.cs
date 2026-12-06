@@ -1,50 +1,19 @@
 using System.Collections.Generic;
 using System.Globalization;
 using SimWorld.God.View;
-using SimWorld.MindState;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace SimWorldHost.UI
 {
-    /// <summary>How pressing a Needs-you line is: the colour of its dot.</summary>
-    public enum NeedTone
-    {
-        Bad,
-        Warn,
-        Quiet,
-    }
-
-    /// <summary>One citizen who needs the player, and why, in a line.</summary>
-    public readonly struct AttentionLine
-    {
-        public AttentionLine(int thingId, string name, string reason, NeedTone tone)
-        {
-            ThingId = thingId;
-            Name = name;
-            Reason = reason;
-            Tone = tone;
-        }
-
-        public int ThingId { get; }
-        public string Name { get; }
-        public string Reason { get; }
-        public NeedTone Tone { get; }
-
-        public override string ToString() => Name + " | " + Reason;
-    }
-
     /// <summary>
     /// "Needs you", bottom left over the map (B3 "Nightwatch", 2026-12-06): only the citizens the player should look
-    /// at now, worst first, up to <see cref="MaxRows"/>, from the focused settlement's roster
-    /// (<see cref="GodViewSnapshot.CitizensOf"/>): downed, in a mental break, sick, at risk of breaking (the core's
-    /// <c>MoodBand</c>), in low mood, or idle (the core's own idle alert names them). Each line is a coloured dot,
-    /// the name, the reason in a few words and "Go", which pans the camera to them. The header counts them against
-    /// everyone ("2 of 23 · all people"), and "all people" opens the full roster.
-    ///
-    /// <para/>Nothing is derived that the core does not say: the reasons are its flags and bands, the mood its number.
-    /// The one threshold the host sets is <see cref="LowMood"/>, a reading of the core's level, not a rule.
+    /// at now, as the core ranks them (<see cref="GodViewSnapshot.NeedsYou"/>, most severe first), up to
+    /// <see cref="MaxRows"/>. Each line is a dot in its severity's colour, the name, the core's reason in a few words
+    /// and "Go", which pans the camera to them. The header counts them against everyone ("2 of 23 · all people"),
+    /// and "all people" opens the full roster. Who is listed, why and how badly are the core's; the host only words
+    /// the reason short enough for a row (<see cref="ReasonText"/>).
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class NeedsYou : MonoBehaviour
@@ -52,25 +21,18 @@ namespace SimWorldHost.UI
         public const float Width = 300f;
         public const int MaxRows = 4;
 
-        /// <summary>Below this mood (0-1) a citizen not yet in a break band is listed as in low mood.</summary>
-        public const float LowMood = 0.35f;
-
-        /// <summary>The core's idle alert (<c>Alert.DefName</c> is its type name): its culprits are the idle.</summary>
-        public const string IdleAlert = "Alert_ColonistsIdle";
-
         private readonly List<Row> _rows = new List<Row>();
-        private readonly List<AttentionLine> _lines = new List<AttentionLine>();
-        private readonly HashSet<int> _idle = new HashSet<int>();
+        private readonly List<string> _lines = new List<string>();
         private TextMeshProUGUI _count;
         private TextMeshProUGUI _calm;
         private RectTransform _list;
         private System.Action<int> _go;
         private System.Action _roster;
 
-        /// <summary>The lines on the card, worst first.</summary>
-        public IReadOnlyList<AttentionLine> ShownLines => _lines;
+        /// <summary>The lines on the card, worst first: "Name | reason".</summary>
+        public IReadOnlyList<string> ShownLines => _lines;
 
-        /// <summary>True once a roster has been drawn and until the card is told there is none.</summary>
+        /// <summary>True once a list has been drawn and until the card is told there is no settlement.</summary>
         public bool HasRoster { get; private set; }
 
         /// <summary>The header's count, "2 of 23".</summary>
@@ -116,102 +78,62 @@ namespace SimWorldHost.UI
             _calm.gameObject.SetActive(false);
         }
 
-        /// <summary>
-        /// Why <paramref name="c"/> needs the player, worst reason first, or null when nothing does. Idle comes from
-        /// <paramref name="idle"/> (the idle alert's culprits).
-        /// </summary>
-        public static bool TryReason(CitizenLine c, bool idle, out string reason, out NeedTone tone)
+        /// <summary>The core's reason in a few words, for a row that already shows the name (the core's own sentence,
+        /// <c>AttentionLine.Text</c>, names them again).</summary>
+        public static string ReasonText(AttentionReason reason)
         {
-            if (c.Dead) { reason = null; tone = NeedTone.Quiet; return false; }
-            if (c.Downed) { reason = "Downed, needs rescue"; tone = NeedTone.Bad; return true; }
-            if (!string.IsNullOrEmpty(c.MentalStateDefName)) { reason = "Not in their right mind"; tone = NeedTone.Bad; return true; }
-            if (c.MoodBand.HasValue && c.MoodBand.Value >= MentalBreakIntensity.Major)
+            switch (reason)
             {
-                reason = RosterPanel.BreakBandText(c.MoodBand.Value) + MoodSuffix(c);
-                tone = NeedTone.Bad;
-                return true;
+                case AttentionReason.Downed: return "Down, can't get up";
+                case AttentionReason.MentalBreak: return "Having a break";
+                case AttentionReason.Starving: return "Starving";
+                case AttentionReason.BreakRisk: return "Mood low enough to break";
+                case AttentionReason.Sick: return "Sick";
+                case AttentionReason.Hungry: return "Very hungry";
+                case AttentionReason.NoWorkAllowed: return "All work switched off";
+                default: return reason.ToString();
             }
-            if (c.Sick) { reason = "Sick"; tone = NeedTone.Warn; return true; }
-            if (c.MoodBand.HasValue && c.MoodBand.Value != MentalBreakIntensity.None)
-            {
-                reason = RosterPanel.BreakBandText(c.MoodBand.Value) + MoodSuffix(c);
-                tone = NeedTone.Warn;
-                return true;
-            }
-            if (c.MoodLevel.HasValue && c.MoodFidelity != CitizenFidelity.NotTracked && c.MoodLevel.Value < LowMood)
-            {
-                reason = "Low mood" + MoodSuffix(c);
-                tone = NeedTone.Warn;
-                return true;
-            }
-            if (idle) { reason = "Idle"; tone = NeedTone.Quiet; return true; }
-            reason = null;
-            tone = NeedTone.Quiet;
-            return false;
         }
 
-        private static string MoodSuffix(CitizenLine c) =>
-            c.MoodLevel.HasValue && c.MoodFidelity != CitizenFidelity.NotTracked
-                ? ", " + Mathf.RoundToInt(c.MoodLevel.Value * 100f).ToString(CultureInfo.InvariantCulture) + "%"
-                : "";
+        /// <summary>The dot for a severity: High in the bad colour, Medium in the accent, Low muted.</summary>
+        public static Color DotFor(AttentionSeverity severity) =>
+            severity == AttentionSeverity.High ? UiStyle.CardBad : severity == AttentionSeverity.Medium ? UiStyle.Accent : UiStyle.CardMuted;
 
         /// <summary>The header's count: how many need the player of how many there are.</summary>
         public static string CountText(int needing, int all) =>
             needing.ToString(CultureInfo.InvariantCulture) + " of " + all.ToString(CultureInfo.InvariantCulture);
 
-        /// <summary>Draws the card for <paramref name="roster"/> with <paramref name="alerts"/> naming the idle; hides it
-        /// with no roster.</summary>
-        public void Render(SettlementRoster roster, IReadOnlyList<AlertView> alerts)
+        /// <summary>Draws the card for <paramref name="lines"/> (the core's, most severe first) of <paramref name="people"/>
+        /// living citizens; hides it when <paramref name="lines"/> is null (no settlement open).</summary>
+        public void Render(IReadOnlyList<AttentionLine> lines, int people)
         {
             Build();
             _lines.Clear();
-            HasRoster = roster != null;
-            if (roster == null)
+            HasRoster = lines != null;
+            if (lines == null)
             {
                 gameObject.SetActive(false);
                 return;
             }
 
-            _idle.Clear();
-            if (alerts != null)
-            {
-                foreach (AlertView a in alerts)
-                {
-                    if (a.DefName != IdleAlert) continue;
-                    foreach (int id in a.CulpritThingIds) _idle.Add(id);
-                }
-            }
-
-            int needing = 0;
-            // Worst tone first, then the roster's order; the count is of everyone who needs the player.
-            for (int pass = 0; pass < 3; pass++)
-            {
-                foreach (CitizenLine c in roster.Citizens)
-                {
-                    if (!TryReason(c, _idle.Contains(c.ThingId), out string reason, out NeedTone tone) || (int)tone != pass) continue;
-                    needing++;
-                    if (_lines.Count < MaxRows) _lines.Add(new AttentionLine(c.ThingId, c.Name, reason, tone));
-                }
-            }
-
-            int all = 0;
-            foreach (CitizenLine c in roster.Citizens) if (!c.Dead) all++;
-            _count.text = CountText(needing, all);
-
-            while (_rows.Count < _lines.Count) _rows.Add(CreateRow());
+            int shown = Mathf.Min(lines.Count, MaxRows);
+            _count.text = CountText(lines.Count, people);
+            while (_rows.Count < shown) _rows.Add(CreateRow());
             for (int i = 0; i < _rows.Count; i++)
             {
                 Row row = _rows[i];
-                bool on = i < _lines.Count;
+                bool on = i < shown;
                 row.Root.SetActive(on);
                 if (!on) continue;
-                AttentionLine line = _lines[i];
+                AttentionLine line = lines[i];
+                string reason = ReasonText(line.Reason);
                 row.Id = line.ThingId;
-                row.Dot.color = line.Tone == NeedTone.Bad ? UiStyle.CardBad : line.Tone == NeedTone.Warn ? UiStyle.Accent : UiStyle.CardMuted;
+                row.Dot.color = DotFor(line.Severity);
                 row.Name.text = line.Name;
-                row.Reason.text = line.Reason;
+                row.Reason.text = reason;
+                _lines.Add(line.Name + " | " + reason);
             }
-            _calm.gameObject.SetActive(_lines.Count == 0);
+            _calm.gameObject.SetActive(shown == 0);
             gameObject.SetActive(true);
         }
 

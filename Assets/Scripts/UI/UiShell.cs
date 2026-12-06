@@ -233,7 +233,7 @@ namespace SimWorldHost.UI
             GodViewSnapshot snapshot = GodViewSnapshot.Capture();
             LatestSnapshot = snapshot;
             // The era's chrome, before anything is drawn in the old one.
-            UiTheme theme = UiTheme.ForEra(snapshot.ContentLoaded && snapshot.Era != null ? snapshot.Era.CurrentEraDefName : null);
+            UiTheme theme = UiTheme.ForEra(snapshot.ContentLoaded && snapshot.Era != null ? snapshot.Era.CurrentEraOrder : -1);
             if (theme != UiStyle.Theme)
             {
                 UiStyle.SetTheme(theme, _canvas.transform);
@@ -459,13 +459,17 @@ namespace SimWorldHost.UI
         {
             if (!snapshot.ContentLoaded || !settlementOpen)
             {
-                _needs.Render(null, null);
+                _needs.Render(null, 0);
                 return;
             }
             if (Time.unscaledTime >= _nextNeeds || _needs.ShownCount == null)
             {
                 _nextNeeds = Time.unscaledTime + 2f;
-                _needs.Render(GodViewSnapshot.CitizensOf(snapshot.FocusedSettlementTile.Value), snapshot.Alerts);
+                int tile = snapshot.FocusedSettlementTile.Value;
+                SettlementRoster roster = GodViewSnapshot.CitizensOf(tile);
+                int people = 0;
+                if (roster != null) foreach (CitizenLine c in roster.Citizens) if (!c.Dead) people++;
+                _needs.Render(GodViewSnapshot.NeedsYou(tile), people);
             }
             UpdateNeedsVisibility();
         }
