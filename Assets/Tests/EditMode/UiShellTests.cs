@@ -183,6 +183,20 @@ namespace SimWorldHost.Tests
             return null;
         }
 
+        /// <summary>The theme by the core's era order (EraOutlook.CurrentEraOrder): Stone before Bronze, Dusk from
+        /// Bronze to Medieval, Slate from Industrial; Dusk with no era loaded.</summary>
+        [TestCase(-1, "Dusk")]
+        [TestCase(0, "Stone")]
+        [TestCase(1, "Stone")]
+        [TestCase(2, "Dusk")]
+        [TestCase(4, "Dusk")]
+        [TestCase(5, "Slate")]
+        [TestCase(7, "Slate")]
+        public void TheThemeFollowsTheEraOrder(int order, string theme)
+        {
+            Assert.AreEqual(theme, UiTheme.ForEra(order).Name);
+        }
+
         /// <summary>WCAG AA (4.5:1) for every text pairing a theme draws: its inks on its card composited over a light
         /// sandstone map (the worst ground a translucent card stands on), dark ink on its accent buttons, and the
         /// parchment page's inks on the page.</summary>

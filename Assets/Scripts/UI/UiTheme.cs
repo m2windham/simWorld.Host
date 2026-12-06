@@ -100,26 +100,21 @@ namespace SimWorldHost.UI
         public static readonly UiTheme Slate = Make("Slate", Hex(0x1E2328), 0.90f, Hex(0xC8A64B), Hex(0xC9A74C), Hex(0x6E5A1E),
             Hex(0xDDE4EA), Hex(0x93A0AB), Hex(0xE8907A), Hex(0x8DBF7A), Barlow, true, 0, 0, UiBorder.Solid);
 
+        /// <summary>The first era on the core's ladder drawn in Dusk (Bronze) and the first in Slate (Industrial), by
+        /// <c>EraOutlook.CurrentEraOrder</c> (<c>Data/Core/Defs/EraDefs/Eras.xml</c>, order 0-7).</summary>
+        public const int DuskFromOrder = 2;
+        public const int SlateFromOrder = 5;
+
         /// <summary>
-        /// The theme for the era the core reports (<c>EraOutlook.CurrentEraDefName</c>), by the core's own era
-        /// defNames (<c>Data/Core/Defs/EraDefs/Eras.xml</c>, order 0-7). The view carries no era order, so the
-        /// bands are named here; an era the core adds later, or none, is Dusk until it is placed (a core request
-        /// asks for the order on the view so the band can follow it instead).
+        /// The theme for the era the core reports, by its place on the ladder (<c>EraOutlook.CurrentEraOrder</c>):
+        /// before Bronze is Stone, Bronze to Medieval is Dusk, Industrial and later is Slate. No era loaded (-1)
+        /// is Dusk. Banding by order means an era the core adds or renames lands in a band without a host edit.
         /// </summary>
-        public static UiTheme ForEra(string eraDefName)
+        public static UiTheme ForEra(int eraOrder)
         {
-            switch (eraDefName)
-            {
-                case "SticksAndStones":
-                case "Agrarian":
-                    return Stone;
-                case "Industrial":
-                case "Information":
-                case "Exotic":
-                    return Slate;
-                default:
-                    return Dusk;
-            }
+            if (eraOrder < 0) return Dusk;
+            if (eraOrder < DuskFromOrder) return Stone;
+            return eraOrder < SlateFromOrder ? Dusk : Slate;
         }
 
         private static UiTheme Make(string name, Color panel, float alpha, Color accent, Color accentInk, Color strong,

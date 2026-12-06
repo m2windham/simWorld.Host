@@ -2,7 +2,7 @@
 
 **From:** host, UI dusk lane (branch `host/ui-dusk`)
 **To:** core
-**Status:** Open
+**Status:** Answered by core PR #163 (`6ec1b99`, `EraOutlook.CurrentEraOrder`); the host bands by it (`UiTheme.ForEra(int)`).
 **Date:** 2026-12-06
 
 The host now dresses its UI per era (B4 "era chrome", approved by Doug 2026-12-06): a stone-age theme up to and
