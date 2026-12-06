@@ -215,6 +215,9 @@ namespace SimWorldHost.UI
         /// <summary><see cref="HostOptions.DayNight"/>: how the host lights the hour, not simulation state.</summary>
         SetDayNight,
 
+        /// <summary><see cref="Audio.AudioVolumes.Set"/>: a sound group's volume, per user, not simulation state.</summary>
+        SetVolume,
+
         /// <summary><see cref="GameMenu.ChooseAutosave"/>: which autosave Load uses, host only.</summary>
         ChooseAutosave,
 
@@ -275,6 +278,16 @@ namespace SimWorldHost.UI
                 tag = button.gameObject.AddComponent<UiLever>();
                 button.onClick.AddListener(Deselect);
             }
+            tag._lever = lever;
+            return tag;
+        }
+
+        /// <summary>Tags <paramref name="slider"/> with the call it makes, as <see cref="Tag(UnityEngine.UI.Button, Lever)"/>
+        /// does a button.</summary>
+        public static UiLever Tag(UnityEngine.UI.Slider slider, Lever lever)
+        {
+            UiLever tag = slider.gameObject.GetComponent<UiLever>();
+            if (tag == null) tag = slider.gameObject.AddComponent<UiLever>();
             tag._lever = lever;
             return tag;
         }
@@ -351,6 +364,7 @@ namespace SimWorldHost.UI
                 case Lever.ShowDecision: return (typeof(UiShell), nameof(UiShell.ShowNextDecision));
                 case Lever.SetPauseOnDecisions: return (typeof(HostOptions), nameof(HostOptions.PauseOnDecisions));
                 case Lever.SetDayNight: return (typeof(HostOptions), nameof(HostOptions.DayNight));
+                case Lever.SetVolume: return (typeof(Audio.AudioVolumes), nameof(Audio.AudioVolumes.Set));
                 case Lever.ChooseAutosave: return (typeof(GameMenu), nameof(GameMenu.ChooseAutosave));
                 case Lever.ShowEdicts: return (typeof(StyledEdictPanel), nameof(StyledEdictPanel.ToggleOpen));
                 case Lever.CloseFirstSteps: return (typeof(FirstSteps), nameof(FirstSteps.Close));

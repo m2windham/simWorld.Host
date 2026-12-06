@@ -356,6 +356,54 @@ namespace SimWorldHost.UI
         /// same fill darkened (the fill's sprite is a white shape, tinted). Kept as an outer rect and its inner
         /// "Fill", the target graphic, as before; the outer draws nothing.
         /// </summary>
+        /// <summary>
+        /// A horizontal 0-1 slider in the theme: a muted track, an accent fill and a round handle, built in code like
+        /// every other control. <paramref name="width"/> and <paramref name="height"/> are its layout size.
+        /// </summary>
+        public static Slider CreateSlider(string name, Transform parent, float width, float height)
+        {
+            RectTransform root = CreateRect(name, parent);
+            Size(root.gameObject, width, height);
+
+            RectTransform track = CreateRect("Track", root);
+            track.anchorMin = new Vector2(0f, 0.5f);
+            track.anchorMax = new Vector2(1f, 0.5f);
+            track.sizeDelta = new Vector2(-height, 4f);
+            AddFill(track.gameObject, new Color(1f, 1f, 1f, 0.18f)).raycastTarget = false;
+
+            RectTransform fillArea = CreateRect("FillArea", root);
+            fillArea.anchorMin = new Vector2(0f, 0.5f);
+            fillArea.anchorMax = new Vector2(1f, 0.5f);
+            fillArea.sizeDelta = new Vector2(-height, 4f);
+            RectTransform fill = CreateRect("Fill", fillArea);
+            Stretch(fill, 0f);
+            Image fillImage = AddFill(fill.gameObject, Accent);
+            fillImage.raycastTarget = false;
+
+            RectTransform handleArea = CreateRect("HandleArea", root);
+            Stretch(handleArea, 0f);
+            handleArea.offsetMin = new Vector2(height * 0.5f, 0f);
+            handleArea.offsetMax = new Vector2(-height * 0.5f, 0f);
+            RectTransform handle = CreateRect("Handle", handleArea);
+            handle.sizeDelta = new Vector2(height, 0f);
+            Image knob = handle.gameObject.AddComponent<Image>();
+            knob.sprite = UiSprites.Disc(32);
+            knob.color = Accent;
+
+            // A hit area over the whole control, so a click anywhere on the track moves it.
+            Image hit = AddFill(root.gameObject, new Color(0f, 0f, 0f, 0f));
+            hit.raycastTarget = true;
+
+            Slider slider = root.gameObject.AddComponent<Slider>();
+            slider.fillRect = fill;
+            slider.handleRect = handle;
+            slider.targetGraphic = knob;
+            slider.direction = Slider.Direction.LeftToRight;
+            slider.minValue = 0f;
+            slider.maxValue = 1f;
+            return slider;
+        }
+
         /// <summary>Gives <paramref name="button"/> the UI's click and hover sounds (<see cref="UiButtonSound"/>);
         /// <see cref="CreateButton"/> does this for every button it makes.</summary>
         public static UiButtonSound Voice(Button button)

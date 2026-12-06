@@ -27,6 +27,7 @@ namespace SimWorldHost.Tests
         [Test]
         public void APlainPressClicksAndAPressWithItsOwnSoundDoesNot()
         {
+            UiCues.Flush(); // a frame ends: whatever an earlier test played no longer stands for a press
             UiCues.Play(UiCue.Hover);
             UiCues.Click();
             UiCues.Flush();
@@ -84,6 +85,32 @@ namespace SimWorldHost.Tests
                 UiButtonSound sound = button.GetComponent<UiButtonSound>();
                 Assert.IsNotNull(sound, $"'{button.name}' makes no sound.");
                 Assert.IsFalse(sound.Silent, $"'{button.name}' is silent.");
+            }
+        }
+
+        [Test]
+        public void TheMenuHasAVolumeForEachGroupAndSetsIt()
+        {
+            var go = new GameObject("UiSoundTests.Menu", typeof(RectTransform));
+            _created.Add(go);
+            GameMenu menu = go.AddComponent<GameMenu>();
+            menu.Build();
+
+            Slider[] sliders = go.GetComponentsInChildren<Slider>(true);
+            Assert.AreEqual(AudioVolumes.BusCount, sliders.Length, "Master, Music, Ambience, World, UI.");
+            foreach (Slider slider in sliders)
+                Assert.AreEqual(Lever.SetVolume, slider.GetComponent<UiLever>().Lever, $"'{slider.transform.parent.name}' is untagged.");
+
+            float before = AudioVolumes.Get(AudioBus.Music);
+            try
+            {
+                menu.SetVolume(AudioBus.Music, 0.25f);
+                Assert.AreEqual(0.25f, AudioVolumes.Get(AudioBus.Music), 1e-4f);
+                Assert.AreEqual("25%", menu.ShownVolume(AudioBus.Music));
+            }
+            finally
+            {
+                AudioVolumes.Set(AudioBus.Music, before);
             }
         }
     }

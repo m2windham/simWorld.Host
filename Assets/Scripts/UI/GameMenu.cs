@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.IO;
 using SimWorld.God.View;
+using SimWorldHost.Audio;
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
@@ -189,6 +190,7 @@ namespace SimWorldHost.UI
             _dayNight = AddButton(options, "", 160f, UiStyle.Daub, UiStyle.TimberDark, Lever.SetDayNight, ToggleDayNight, RowHeight);
             _dayNight.GetComponentInChildren<TextMeshProUGUI>(true).fontSize = UiStyle.SmallSize;
             ShowOptions();
+            BuildVolumes(inner);
 
             // The report: one line, always there, so the menu keeps its height whatever it says.
             _feedback = UiStyle.CreateText("Feedback", inner, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Italic);
@@ -307,6 +309,53 @@ namespace SimWorldHost.UI
 
         private Button _pauseOnDecisions;
         private Button _dayNight;
+        private readonly Slider[] _volumes = new Slider[AudioVolumes.BusCount];
+        private readonly TextMeshProUGUI[] _volumeTexts = new TextMeshProUGUI[AudioVolumes.BusCount];
+
+        /// <summary>The five sound groups' sliders, in <see cref="AudioBus"/> order, named as the player reads them.</summary>
+        public static readonly string[] VolumeNames = { "Master", "Music", "Ambience", "World", "UI" };
+
+        // One row a group: its name, a slider and the value, read from and written to AudioVolumes (per user).
+        private void BuildVolumes(RectTransform inner)
+        {
+            RectTransform box = UiStyle.CreateRect("Volumes", inner);
+            UiStyle.AddVerticalStack(box.gameObject, UiStyle.Padding * 0.5f, 2f);
+            for (int i = 0; i < AudioVolumes.BusCount; i++)
+            {
+                var bus = (AudioBus)i;
+                RectTransform row = UiStyle.CreateRect("Volume_" + VolumeNames[i], box);
+                UiStyle.AddHorizontalRun(row.gameObject, 0f, UiStyle.Spacing);
+                UiStyle.Size(row.gameObject, -1f, RowHeight - 4f);
+                TextMeshProUGUI name = UiStyle.CreateText("Name", row, UiStyle.SmallSize, UiStyle.Ink);
+                name.text = VolumeNames[i];
+                UiStyle.Size(name.gameObject, 76f, -1f);
+                Slider slider = UiStyle.CreateSlider("Slider", row, 180f, RowHeight - 8f);
+                UiLever.Tag(slider, Lever.SetVolume);
+                slider.SetValueWithoutNotify(AudioVolumes.Get(bus));
+                slider.onValueChanged.AddListener(value => SetVolume(bus, value));
+                _volumes[i] = slider;
+                _volumeTexts[i] = UiStyle.CreateText("Value", row, UiStyle.SmallSize, UiStyle.MutedInk);
+                UiStyle.Size(_volumeTexts[i].gameObject, 44f, -1f);
+                _volumeTexts[i].text = VolumeText(AudioVolumes.Get(bus));
+            }
+        }
+
+        /// <summary>"80%".</summary>
+        public static string VolumeText(float value) =>
+            Mathf.RoundToInt(Mathf.Clamp01(value) * 100f).ToString(CultureInfo.InvariantCulture) + "%";
+
+        /// <summary>Sets <paramref name="bus"/>'s volume, as its slider does.</summary>
+        public void SetVolume(AudioBus bus, float value)
+        {
+            AudioVolumes.Set(bus, value);
+            int i = (int)bus;
+            if (_volumes[i] == null) return;
+            _volumes[i].SetValueWithoutNotify(AudioVolumes.Get(bus));
+            _volumeTexts[i].text = VolumeText(AudioVolumes.Get(bus));
+        }
+
+        /// <summary>The value shown beside <paramref name="bus"/>'s slider.</summary>
+        public string ShownVolume(AudioBus bus) => _volumeTexts[(int)bus] != null ? _volumeTexts[(int)bus].text : null;
 
         public const string PauseOnDecisionsName = "Pause on decisions";
         public const string DayNightName = "Day and night";
