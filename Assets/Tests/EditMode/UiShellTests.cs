@@ -183,6 +183,16 @@ namespace SimWorldHost.Tests
             return null;
         }
 
+        /// <summary>The clock's weather line, from GodViewSnapshot.AmbienceAt: season, weather (none without a map),
+        /// the outdoor air rounded.</summary>
+        [TestCase("Winter", "Rain", -3.6f, "Winter  ·  Rain  ·  -4 °C")]
+        [TestCase("Summer", null, 21.2f, "Summer  ·  21 °C")]
+        [TestCase(null, "Clear", 0f, "Clear  ·  0 °C")]
+        public void TheWeatherLineSaysSeasonWeatherAndAir(string season, string weather, float celsius, string expected)
+        {
+            Assert.AreEqual(expected, SettlementStatusBar.WeatherText(season, weather, celsius));
+        }
+
         /// <summary>The theme by the core's era order (EraOutlook.CurrentEraOrder): Stone before Bronze, Dusk from
         /// Bronze to Medieval, Slate from Industrial; Dusk with no era loaded.</summary>
         [TestCase(-1, "Dusk")]

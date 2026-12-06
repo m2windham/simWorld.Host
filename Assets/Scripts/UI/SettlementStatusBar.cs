@@ -43,7 +43,10 @@ namespace SimWorldHost.UI
 
         public const float BadgeWidth = 300f;
         public const float StatsWidth = 210f;
-        public const float ClockWidth = 360f;
+        public const float ClockWidth = 400f;
+
+        /// <summary>The weather line, bottom left of the clock beside the speed buttons.</summary>
+        public const float WeatherWidth = 170f;
         private const float Ring = 48f;
 
         private readonly StringBuilder _builder = new StringBuilder(128);
@@ -51,6 +54,7 @@ namespace SimWorldHost.UI
         private TextMeshProUGUI _place;
         private TextMeshProUGUI _era;
         private TextMeshProUGUI _date;
+        private TextMeshProUGUI _weather;
         private TextMeshProUGUI _time;
         private readonly TextMeshProUGUI[] _stats = new TextMeshProUGUI[4];
         private string _eraFull, _eraShort;
@@ -74,6 +78,9 @@ namespace SimWorldHost.UI
         /// <summary>The four stats as one line: "People 23   Food 86 d   Mood 62%   Health 100%".</summary>
         public string ShownNeeds => _shownNeeds;
         public string ShownDate => _date != null ? _date.text : null;
+
+        /// <summary>The weather line under the date: "Winter · Rain · 4 °C".</summary>
+        public string ShownWeather => _weather != null ? _weather.text : null;
         public string ShownTime => _time != null ? _time.text : null;
         public string ShownEra => _era != null ? _era.text : null;
 
@@ -251,6 +258,17 @@ namespace SimWorldHost.UI
             _clockSlot.pivot = new Vector2(0.5f, 0f);
             _clockSlot.offsetMin = new Vector2(UiStyle.Padding * 0.5f, UiStyle.Spacing);
             _clockSlot.offsetMax = new Vector2(-UiStyle.Padding * 0.5f, Height * 0.5f - 2f);
+            // The open settlement's season and weather (GodViewSnapshot.AmbienceAt), left of the right-aligned speeds.
+            _weather = UiStyle.CreateText("Weather", clock, UiStyle.SmallSize, UiStyle.CardMuted);
+            var weather = (RectTransform)_weather.transform;
+            weather.anchorMin = weather.anchorMax = new Vector2(0f, 0f);
+            weather.pivot = new Vector2(0f, 0f);
+            weather.anchoredPosition = new Vector2(UiStyle.Padding, UiStyle.Spacing);
+            weather.sizeDelta = new Vector2(WeatherWidth, Height * 0.5f - 2f - UiStyle.Spacing);
+            _weather.textWrappingMode = TextWrappingModes.NoWrap;
+            _weather.overflowMode = TextOverflowModes.Ellipsis;
+            _weather.alignment = TextAlignmentOptions.MidlineLeft;
+            _weather.raycastTarget = false;
 
             // The era panel hangs under the badge, over everything built after the bar.
             RectTransform gates = UiStyle.CreateRect("EraGates", transform);
@@ -316,6 +334,7 @@ namespace SimWorldHost.UI
                 _gates.SetActive(false);
                 _lastSnapshot = null;
                 _date.text = string.Empty;
+                _weather.text = string.Empty;
                 _eraFull = _eraShort = null;
                 _era.text = string.Empty;
                 return;
@@ -338,6 +357,18 @@ namespace SimWorldHost.UI
                 ShortEraText(era.CurrentEraLabel, era.NextEraLabel, era.Progress),
                 snapshot.DateTimeLabel);
             FormatStats(snapshot);
+            AmbienceView ambience = snapshot.FocusedSettlementTile.HasValue ? GodViewSnapshot.AmbienceAt(snapshot.FocusedSettlementTile.Value) : null;
+            _weather.text = ambience == null ? string.Empty : WeatherText(ambience.SeasonLabel, ambience.WeatherLabel, ambience.OutdoorTemperature);
+        }
+
+        /// <summary>The weather line in the core's words: its season, its weather (none without a map) and the outdoor
+        /// air, rounded: "Winter · Rain · -4 °C".</summary>
+        public static string WeatherText(string season, string weather, float celsius)
+        {
+            string text = Mathf.RoundToInt(celsius).ToString(CultureInfo.InvariantCulture) + " °C";
+            if (!string.IsNullOrEmpty(weather)) text = weather + "  ·  " + text;
+            if (!string.IsNullOrEmpty(season)) text = season + "  ·  " + text;
+            return text;
         }
 
         /// <summary>Lays the cards out for these values (<see cref="Render"/>'s, or a test's longest ones).
