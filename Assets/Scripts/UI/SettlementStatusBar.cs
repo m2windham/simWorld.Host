@@ -164,6 +164,7 @@ namespace SimWorldHost.UI
             // ---- the badge ----
             RectTransform badge = Card("Badge", new Vector2(0f, 1f), 0f, BadgeWidth);
             Button badgeButton = badge.gameObject.AddComponent<Button>();
+            UiStyle.Voice(badgeButton);
             badgeButton.transition = Selectable.Transition.None;
             UiLever.Tag(badgeButton, Lever.ViewEra);
             badgeButton.onClick.AddListener(ToggleGates);

@@ -103,6 +103,7 @@ namespace SimWorldHost.UI
             _pauseLabel.fontSize = UiStyle.SmallSize;
             UiStyle.Size(pause.gameObject, 64f, ButtonHeight);
             UiLever.Tag(pause, Lever.Pause);
+            pause.GetComponent<UiButtonSound>().Silence(); // the audio director voices pause and speed changes
             pause.onClick.AddListener(TogglePause);
             _pauseFill = (Image)pause.targetGraphic;
 
@@ -116,6 +117,7 @@ namespace SimWorldHost.UI
                 label.fontSize = UiStyle.SmallSize;
                 UiStyle.Size(button.gameObject, 26f, ButtonHeight);
                 UiLever.Tag(button, Lever.TickRate);
+                button.GetComponent<UiButtonSound>().Silence();
                 button.onClick.AddListener(() => SetSpeed(speed));
                 _speedFills[i] = (Image)button.targetGraphic;
                 _speedLabels[i] = label;

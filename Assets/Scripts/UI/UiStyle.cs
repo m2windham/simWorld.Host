@@ -356,6 +356,15 @@ namespace SimWorldHost.UI
         /// same fill darkened (the fill's sprite is a white shape, tinted). Kept as an outer rect and its inner
         /// "Fill", the target graphic, as before; the outer draws nothing.
         /// </summary>
+        /// <summary>Gives <paramref name="button"/> the UI's click and hover sounds (<see cref="UiButtonSound"/>);
+        /// <see cref="CreateButton"/> does this for every button it makes.</summary>
+        public static UiButtonSound Voice(Button button)
+        {
+            UiButtonSound sound = button.gameObject.AddComponent<UiButtonSound>();
+            button.onClick.AddListener(sound.Pressed);
+            return sound;
+        }
+
         public static Button CreateButton(string name, Transform parent, Color fill, Color ink, out TextMeshProUGUI label)
         {
             RectTransform outer = CreateRect(name, parent);
@@ -376,6 +385,7 @@ namespace SimWorldHost.UI
             colours.selectedColor = Color.white;
             colours.fadeDuration = 0f;
             button.colors = colours;
+            Voice(button);
 
             label = CreateText("Text", inner, BodySize, ink, FontStyles.Bold);
             label.alignment = TextAlignmentOptions.Center;

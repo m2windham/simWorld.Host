@@ -307,6 +307,7 @@ namespace SimWorldHost.UI
             _newsText.gameObject.SetActive(false);
             _toggleText = UiStyle.CreateText("Toggle", header, UiStyle.SmallSize, UiStyle.HeaderInk);
             Button toggle = header.gameObject.AddComponent<Button>();
+            UiStyle.Voice(toggle);
             toggle.targetGraphic = headerFill;
             toggle.transition = Selectable.Transition.None;
             UiLever.Tag(toggle, Lever.ShowEdicts);
@@ -744,6 +745,7 @@ namespace SimWorldHost.UI
             _feedbackRow.SetActive(_open);
             _feedback.text = result.Reason;
             _feedback.color = result.Outcome == GodCommandOutcome.Done ? UiStyle.Ink : UiStyle.RefusalInk;
+            UiCues.Answer(result.Outcome == GodCommandOutcome.Done);
         }
 
         private sealed class Row

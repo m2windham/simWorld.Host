@@ -246,6 +246,7 @@ namespace SimWorldHost.UI
             Image band = UiStyle.AddFill(root.gameObject, new Color(UiStyle.Daub.r, UiStyle.Daub.g, UiStyle.Daub.b, index % 2 == 1 ? 0.35f : 0f));
             var line = new Line { Root = root.gameObject };
             Button button = root.gameObject.AddComponent<Button>();
+            UiStyle.Voice(button);
             button.targetGraphic = band;
             button.transition = Selectable.Transition.None;
             UiLever.Tag(button, Lever.ViewCitizen);

@@ -345,6 +345,7 @@ namespace SimWorldHost.UI
             _feedback.gameObject.SetActive(true);
             _feedback.text = result.Reason;
             _feedback.color = result.Changed ? UiStyle.Ink : UiStyle.RefusalInk;
+            if (!(result.Changed)) UiCues.Play(Audio.UiCue.Refuse);
             return result;
         }
 

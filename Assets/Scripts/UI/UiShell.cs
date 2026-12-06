@@ -165,6 +165,8 @@ namespace SimWorldHost.UI
             Refresh();
         }
 
+        private void LateUpdate() => UiCues.Flush();
+
         private void Update()
         {
             HandleKeys();
@@ -413,6 +415,7 @@ namespace SimWorldHost.UI
 
         public void SetBuildOpen(bool open)
         {
+            if (open != _buildOpen) UiCues.Play(open ? Audio.UiCue.Open : Audio.UiCue.Close);
             _buildOpen = open;
             if (open && _register.Open != RegisterTab.None) _tabs.Click(_register.Open);
             if (!open && _build.Active) _build.EndMode();
@@ -434,6 +437,7 @@ namespace SimWorldHost.UI
         public void SetMenuOpen(bool open)
         {
             if (_menuWindow.activeSelf == open) return;
+            UiCues.Play(open ? Audio.UiCue.Open : Audio.UiCue.Close);
             _menuWindow.SetActive(open);
             if (!open)
             {
@@ -546,9 +550,15 @@ namespace SimWorldHost.UI
             PlaceNotice(_register.Open != RegisterTab.None);
         }
 
+        private RegisterTab _soundedTab;
+
         private void RegisterChanged()
         {
             bool open = _register.Open != RegisterTab.None;
+            // One sound for the change: a page opening, closing, or turning to another of its tabs.
+            if (_register.Open != _soundedTab)
+                UiCues.Play(!open ? Audio.UiCue.Close : _soundedTab == RegisterTab.None ? Audio.UiCue.Open : Audio.UiCue.Tab);
+            _soundedTab = _register.Open;
             if (open && _build.Active) _build.EndMode();
             if (open) _buildOpen = false;
             PlaceColumns();

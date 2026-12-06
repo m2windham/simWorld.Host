@@ -177,6 +177,7 @@ namespace SimWorldHost.UI
             }
 
             Button button = root.gameObject.AddComponent<Button>();
+            UiStyle.Voice(button); // a click for Build; a page's Open, Close or Tab replaces it for the others
             button.targetGraphic = fill;
             ColorBlock colours = ColorBlock.defaultColorBlock;
             colours.highlightedColor = new Color(0.85f, 0.85f, 0.85f, 1f);

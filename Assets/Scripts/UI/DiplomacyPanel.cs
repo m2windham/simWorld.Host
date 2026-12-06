@@ -245,6 +245,7 @@ namespace SimWorldHost.UI
             _feedbackRow.SetActive(true);
             _feedback.text = result.Reason;
             _feedback.color = result.Outcome == GodCommandOutcome.Done ? UiStyle.Ink : UiStyle.RefusalInk;
+            UiCues.Answer(result.Outcome == GodCommandOutcome.Done);
             GodViewSnapshot after = GodViewSnapshot.Capture();
             Render(after.Civilizations, GodViewSnapshot.CurrentIdeology(), _treaties);
         }

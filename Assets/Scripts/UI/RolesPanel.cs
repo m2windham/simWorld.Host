@@ -197,6 +197,7 @@ namespace SimWorldHost.UI
             _feedbackRow.SetActive(true);
             _feedback.text = result.Reason;
             _feedback.color = result.Outcome == GodCommandOutcome.Done ? UiStyle.Ink : UiStyle.RefusalInk;
+            if (!(result.Outcome == GodCommandOutcome.Done)) UiCues.Play(Audio.UiCue.Refuse);
             Render(_tile, RoleCatalogue.Roles(), _tile.HasValue ? GodViewSnapshot.CitizensOf(_tile.Value) : null);
         }
 
