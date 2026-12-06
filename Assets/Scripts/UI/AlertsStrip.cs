@@ -235,7 +235,7 @@ namespace SimWorldHost.UI
                 chip.Dot.color = dot;
                 chip.Label.color = ink;
                 // The alert's icon, where there is one, stands in the dot's place in the dot's colour.
-                Sprite icon = UiArt.Icon(UiArt.Alerts, alert.DefName);
+                Sprite icon = UiArt.Icon(UiArt.Alerts, alert.DefName, true);
                 chip.Icon.sprite = icon;
                 chip.Icon.color = dot;
                 chip.Icon.gameObject.SetActive(icon != null);

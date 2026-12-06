@@ -52,6 +52,18 @@ namespace SimWorldHost.UI
             return Load("Icons/" + folder + "/" + handle);
         }
 
+        /// <summary>
+        /// As <see cref="Icon(string, string)"/>, but on a dark panel (<paramref name="dark"/>) the <c>Dusk/</c>
+        /// variant first: the parchment icons' dark outline is lost on Dusk (REQ_008 §1). Glyph folders there are
+        /// white, for tinting through <c>Image.color</c>; <c>Dusk/Things</c> keeps its colours with a pale rim.
+        /// Falls back to the parchment icon where there is no dark one.
+        /// </summary>
+        public static Sprite Icon(string folder, string handle, bool dark)
+        {
+            if (!dark || string.IsNullOrEmpty(handle)) return Icon(folder, handle);
+            return Load("Icons/Dusk/" + folder + "/" + handle) ?? Icon(folder, handle);
+        }
+
         private static Sprite Load(string path)
         {
             // Misses are cached too, so a panel asking every refresh for an icon that does not exist pays once.

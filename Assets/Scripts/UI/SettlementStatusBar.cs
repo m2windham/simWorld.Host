@@ -323,8 +323,10 @@ namespace SimWorldHost.UI
             _place.color = UiStyle.CardInk;
             EraOutlook era = snapshot.Era;
             _lastSnapshot = snapshot;
-            Sprite icon = UiArt.Icon(UiArt.Eras, era.CurrentEraDefName);
+            Sprite icon = UiArt.Icon(UiArt.Eras, era.CurrentEraDefName, true);
             _eraIcon.sprite = icon;
+            // The Dusk glyph is white, drawn in the era's accent; a parchment icon (no glyph yet) in its own colours.
+            _eraIcon.color = icon != null && icon != UiArt.Icon(UiArt.Eras, era.CurrentEraDefName) ? UiStyle.Accent : Color.white;
             _eraIcon.gameObject.SetActive(icon != null);
             _ring.fillAmount = Mathf.Clamp01(era.NextEraLabel == null ? 1f : era.Progress);
             if (_gates.activeSelf) _eraPanel.Render(snapshot.Era, snapshot.Edicts);

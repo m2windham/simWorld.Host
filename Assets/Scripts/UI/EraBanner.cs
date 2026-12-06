@@ -103,8 +103,10 @@ namespace SimWorldHost.UI
 
         private void Show(EraOutlook era, float now)
         {
-            Sprite icon = UiArt.Icon(UiArt.Eras, era.CurrentEraDefName);
+            Sprite icon = UiArt.Icon(UiArt.Eras, era.CurrentEraDefName, true);
             _icon.sprite = icon;
+            // The Dusk glyph is white, drawn in the era's accent; a parchment icon (no glyph yet) in its own colours.
+            _icon.color = icon != null && icon != UiArt.Icon(UiArt.Eras, era.CurrentEraDefName) ? UiStyle.Accent : Color.white;
             _icon.gameObject.SetActive(icon != null);
             _title.text = TitleText(era.CurrentEraLabel ?? era.CurrentEraDefName);
             string opens = OpensText(era.NewInThisEra);

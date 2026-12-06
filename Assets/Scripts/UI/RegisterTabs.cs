@@ -127,7 +127,7 @@ namespace SimWorldHost.UI
             if (art != null)
             {
                 icon.sprite = art;
-                icon.color = Color.white;
+                icon.color = UiStyle.CardInk; // a white glyph, inked as the label is (ShowOpen)
             }
             else
             {
@@ -187,7 +187,7 @@ namespace SimWorldHost.UI
             UiLever.Tag(button, lever);
             if (tab == RegisterTab.None) button.onClick.AddListener(() => _build?.Invoke());
             else button.onClick.AddListener(() => ClickDockTab(tab));
-            _tabs.Add(new Tab { Which = tab, Fill = fill, Label = label, Glyph = glyph, Button = button, Badge = badge, BadgeText = badgeText });
+            _tabs.Add(new Tab { Which = tab, Fill = fill, Label = label, Glyph = glyph, Icon = art != null ? icon : null, Button = button, Badge = badge, BadgeText = badgeText });
         }
 
         /// <summary>An unselected dock button: a faint lift of the card.</summary>
@@ -259,6 +259,7 @@ namespace SimWorldHost.UI
                 tab.Fill.color = on ? UiStyle.Accent : Quiet;
                 tab.Label.color = on ? UiStyle.TimberDark : UiStyle.CardInk;
                 if (tab.Glyph != null) tab.Glyph.color = on ? UiStyle.TimberDark : UiStyle.CardInk;
+                if (tab.Icon != null) tab.Icon.color = on ? UiStyle.TimberDark : UiStyle.CardInk;
             }
         }
 
@@ -268,6 +269,7 @@ namespace SimWorldHost.UI
             public Image Fill;
             public TextMeshProUGUI Label;
             public TextMeshProUGUI Glyph;
+            public Image Icon;
             public Button Button;
             public GameObject Badge;
             public TextMeshProUGUI BadgeText;

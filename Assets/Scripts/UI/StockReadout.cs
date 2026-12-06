@@ -164,7 +164,7 @@ namespace SimWorldHost.UI
             if (i >= _rows.Count) _rows.Add(CreateRow());
             Line row = _rows[i];
             row.Root.SetActive(true);
-            Sprite icon = UiArt.Icon(UiArt.Things, defName);
+            Sprite icon = UiArt.Icon(UiArt.Things, defName, true);
             row.Icon.sprite = icon;
             // A clear well where there is no icon, so the names still line up.
             row.Icon.color = icon != null ? Color.white : Color.clear;
