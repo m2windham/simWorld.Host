@@ -2,7 +2,7 @@
 
 > **From:** host audio lane (`host/audio`, 2026-12-06)
 > **To:** core (`simWorld`)
-> **Status:** open
+> **Status:** Answered by core PR #163 (`GodViewSnapshot.AmbienceAt`); the rain bed follows `RainRate`.
 
 ## What the host needs
 

@@ -48,7 +48,8 @@ over 0.8 s. When all 12 voices are busy, a cue steals the least important one if
 
 Ambience: birds and breeze by day, crickets on a warm night (`TimeOfDay.TargetHour`, so with day and night off it
 stays day), a winter wind below about 5 C, wind rising with ViewSize 12 to 60 and with a `Flashstorm`. Rain is built
-and mixed but waits for the core to expose weather (`docs/requests/REQ_audio_weather.md`).
+and mixed, and follows `GodViewSnapshot.AmbienceAt(tile).RainRate` (core PR #163), read with the map every 4 s;
+snow is silent (the bed is drops on a hiss).
 
 ## Adding a cue
 

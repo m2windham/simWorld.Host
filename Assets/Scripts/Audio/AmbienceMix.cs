@@ -30,7 +30,7 @@ namespace SimWorldHost.Audio
     /// Chooses the ambience from what the player can see: the hour the light shows (birds by day, crickets on a
     /// warm night), the outdoor air (a hollow winter wind below freezing, no insects), the camera's height (wind
     /// rises and the ground-level life fades as the view pulls back), a storm, and rain when the core exposes
-    /// weather (it does not yet: see <c>docs/requests/REQ_audio_weather.md</c>; the director passes 0). Pure.
+    /// weather (the director passes <c>GodViewSnapshot.AmbienceAt(tile).RainRate</c>, read every few seconds). Pure.
     /// </summary>
     public static class AmbienceMix
     {

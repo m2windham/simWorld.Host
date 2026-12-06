@@ -61,6 +61,7 @@ namespace SimWorldHost.Audio
         private bool _loaded;
         private float _hour = TimeOfDay.BaselineHour;
         private bool _storm;
+        private float _rain;
         private float _outdoor = float.NaN;
         private float _nextMapRead;
         private int _builtTile = -1;
@@ -165,7 +166,7 @@ namespace SimWorldHost.Audio
             }
 
             float viewSize = _iso != null ? _iso.ViewSize : 0f;
-            AmbienceLevels target = AmbienceMix.Compute(_loaded, _hour, _outdoor, viewSize, 0f, _storm);
+            AmbienceLevels target = AmbienceMix.Compute(_loaded, _hour, _outdoor, viewSize, _rain, _storm);
             for (int i = 0; i < _beds.Length; i++)
             {
                 _bedLevel[i] = Mathf.MoveTowards(_bedLevel[i], target.Get((LoopBed)i), BedFadePerSecond * dt);
@@ -218,9 +219,15 @@ namespace SimWorldHost.Audio
             {
                 _builtTile = -1;
                 _outdoor = float.NaN;
+                _rain = 0f;
                 return;
             }
             int tile = god.FocusedSettlementTile.Value;
+
+            // The weather the core now exposes (GodViewSnapshot.AmbienceAt, REQ_audio_weather): the rain bed follows
+            // RainRate. Snow stays quiet: the bed is drops on a hiss, which snow is not. 0 without a map.
+            AmbienceView ambience = GodViewSnapshot.AmbienceAt(tile);
+            _rain = ambience == null ? 0f : Mathf.Clamp01(ambience.RainRate);
 
             CellTemperatureView air = MapViewSnapshot.TemperatureAt(tile, new IntVec3(0, 0, 0));
             _outdoor = air.HasMap ? air.OutdoorTemperature : float.NaN;
