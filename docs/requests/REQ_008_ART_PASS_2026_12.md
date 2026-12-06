@@ -18,7 +18,7 @@ round stroke. Their sources and contact sheets are in `simWorld.Model/icons/dusk
 
 | Folder under `Assets/Art/Icons/Resources/Icons/` | Handles | Use |
 | --- | --- | --- |
-| `Dock/` | People, Build, Work, Research, Letters, Realm, Chronicle | `UiArt.Dock` already loads these. The dock should show them as soon as they import, replacing the placeholder initial |
+| `Dock/` | People, Build, Work, Research, Letters, Realm, Chronicle | serves `docs/requests/ui-dusk-icons.md` (host/ui-dusk) as asked: white on transparent, 64 x 64, for 22 px. `UiArt.Dock` already loads these, so the dock should show them as soon as they import, replacing the placeholder initial |
 | `Dusk/Alerts/` | the 10 `Alert_*` handles in `Alerts/` | on dark panels |
 | `Dusk/Mood/` | the 11 handles in `Mood/` | on dark panels |
 | `Dusk/Needs/` | the 8 handles in `Needs/` | on dark panels |
