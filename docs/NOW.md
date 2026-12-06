@@ -41,8 +41,16 @@ _Updated 2026-12-06._
   errors; zero errors and warnings in the console over a play run of the playtest-4 Bronze save. Captures, before
   and after, at 1280 and 1920: `docs/baseline/2026-12-06_dusk_{before,after}_*.png` (hud with a citizen pinned,
   roster, decision, letters; after also stone, bronze, industrial, forced by `tools/unity/StageDusk.cs`).
-- **Left**: theme frame sprites; the dead scene canvas and `EdictPanel` (not removed); bind to the core's
-  `PendingDecisions`, `NeedsYou` and era order (core PR #163).
+- **Core PR #163 bound** (core `6ec1b99`): the theme bands by `EraOutlook.CurrentEraOrder` (REQ_009 answered);
+  "Needs you" is `GodViewSnapshot.NeedsYou(tile)` as the core ranks it (the host only shortens the reason); the
+  decision card reads `PendingDecisions` (letters, quests, traders, lapsing treaties, with the core's titles and
+  time left) plus the signable-treaty offers that list does not carry. EditMode 846/846. Play: no game errors
+  (one pipeline-bridge timeout logged by a polling eval during load). "Needs you" no longer lists low mood outside
+  a break band (playtest-4 save: 0 of 23, where the host's own rule had listed Ivorine at 34%).
+- **Left**: theme frame sprites; the dead scene canvas and `EdictPanel` (not removed); `AmbienceAt` (a weather
+  line by the date) and the stock's priority order (`SettlementSummary.Stock`) not used yet. The Editor's bridge
+  wedged twice after a full EditMode run (the runner logs the run as cancelled); closing the Editor with
+  WM_CLOSE and `unity open --non-interactive` recovered it both times.
 
 ## Core views: build catalogue, buildings, food days, rock (2026-11-25, branch `host/core-views`, core `6345600`)
 
