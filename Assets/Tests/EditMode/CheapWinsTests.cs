@@ -176,6 +176,8 @@ namespace SimWorldHost.Tests
                 Assert.AreEqual(RegisterTab.None, shell.Register.Open, "Closed unanswered.");
                 StringAssert.StartsWith("Decision", shell.DecisionChip.ShownChip, "Back on the map, the decision card names what waits.");
                 Assert.IsNotEmpty(shell.DecisionChip.ShownTitle);
+                float cardHeight = ((RectTransform)shell.DecisionChip.transform).rect.height;
+                Assert.Greater(shell.CitizenCard.TopMargin, cardHeight, "A pinned citizen card keeps under the decision card.");
 
                 GodCommandsResolve(letter);
                 shell.Refresh();

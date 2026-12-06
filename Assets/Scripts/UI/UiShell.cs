@@ -497,6 +497,8 @@ namespace SimWorldHost.UI
         /// <summary>Starts the alerts strip after the "Waiting for you" chip while it shows. Only on a change.</summary>
         private void MakeRoomForDecisions()
         {
+            // The pinned citizen card keeps under the decision card while it shows (captures: it rode up over it).
+            _card.TopMargin = UnderDecision();
             PlaceNotice(_register.Open != RegisterTab.None);
         }
 
@@ -550,7 +552,7 @@ namespace SimWorldHost.UI
             UpdateNeedsVisibility();
             // The first-steps card is for the map; a register screen is under it (the next refresh brings it back).
             if (open) _firstSteps.gameObject.SetActive(false);
-            _decisionChip.Render(_decisions.Pending, open);
+            if (_decisionChip.Render(_decisions.Pending, open)) _card.TopMargin = UnderDecision();
             PlaceNotice(open);
             _register.Render(GodViewSnapshot.Capture());
         }
