@@ -32,15 +32,16 @@ namespace SimWorldHost.UI
         /// <summary>A command's outcome: Confirm when the core did it, Refuse when it said why not.</summary>
         public static void Answer(bool done) => Play(done ? UiCue.Confirm : UiCue.Refuse);
 
+        /// <summary>The end of a frame: the held click sounds unless a cue stood for it. Clears both marks.</summary>
         public static void Flush()
         {
-            if (_clickFrame < 0) return;
-            if (_cueFrame != _clickFrame)
+            if (_clickFrame >= 0 && _cueFrame != _clickFrame)
             {
                 Last = UiCue.Click;
                 UiSound.Play(UiCue.Click);
             }
             _clickFrame = -1;
+            _cueFrame = -1;
         }
     }
 
