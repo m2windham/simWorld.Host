@@ -29,6 +29,7 @@ using SimWorldHost.UI;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 public static class StageGearView
 {
@@ -257,8 +258,8 @@ public static class StageGearView
         {
             var row = (RectTransform)content.GetChild(i);
             if (!row.gameObject.activeSelf) continue;
-            Text label = row.GetComponentInChildren<Text>();
-            if (label != null && label.text == heading && label.fontStyle == FontStyle.Bold) return row;
+            TextMeshProUGUI label = row.GetComponentInChildren<TextMeshProUGUI>();
+            if (label != null && label.text == heading && label.fontStyle == FontStyles.Bold) return row;
         }
         return null;
     }
@@ -313,7 +314,7 @@ public static class StageGearView
     {
         foreach (Button b in root.GetComponentsInChildren<Button>(false))
         {
-            Text t = b.GetComponentInChildren<Text>();
+            TextMeshProUGUI t = b.GetComponentInChildren<TextMeshProUGUI>();
             if (t == null || t.text != label) continue;
             b.onClick.Invoke();
             return true;

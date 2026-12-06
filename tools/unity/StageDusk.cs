@@ -22,7 +22,7 @@ using UnityEngine;
 
 public static class StageDusk
 {
-    private static readonly string[] AllScenes = { "hud", "roster", "decision", "letters" };
+    private static readonly string[] AllScenes = { "hud", "roster", "decision", "letters", "stone", "bronze", "industrial" };
     private static string[] Scenes = AllScenes;
     private static readonly Vector2Int[] Sizes = { new Vector2Int(1280, 720), new Vector2Int(1920, 1080) };
     private const string SizeName = "dusk720";
@@ -121,6 +121,7 @@ public static class StageDusk
     {
         EditorApplication.update -= Tick;
         if (_harness != null) _harness.Paused = true;
+        HoldTheme(false);
         if (_oldSizeIndex >= 0) SelectSize(_oldSizeIndex);
         RemoveAddedSize();
         if (_outDir != null) File.WriteAllText(Path.Combine(_outDir, $"{_label}_notes.txt"), Notes.ToString());
@@ -142,8 +143,12 @@ public static class StageDusk
 
     private static void SetScene(string scene)
     {
+        HoldTheme(false);
         _shell.ClearSelection();
         _shell.Menu.CancelAsk();
+        _shell.SetMenuOpen(false);
+        _shell.SetBuildOpen(false);
+        _shell.CitizenCard.Close();
         _shell.Citizen.Close();
         _shell.MakeRoomForCitizen();
         if (_shell.Register.Open != RegisterTab.None) _shell.RegisterTabs.Click(_shell.Register.Open);
@@ -158,15 +163,17 @@ public static class StageDusk
         switch (scene)
         {
             case "hud":
+            case "stone":
+            case "bronze":
+            case "industrial":
                 foreach (PawnView p in map.Pawns)
                 {
                     if (p.ThingId != _citizen) continue;
-                    UiSelection.SelectedCell = new Vector3Int(p.Position.x, 0, p.Position.z);
-                    _cam.Pivot = new Vector3(p.Position.x + 0.5f, 0f, p.Position.z + 0.5f);
+                    // The pawn a little left of centre, so the card pinned to its right has the room.
+                    _cam.Pivot = new Vector3(p.Position.x + 3.5f, 0f, p.Position.z - 2.5f);
                     _cam.ViewSize = 10f;
+                    _shell.PinCitizen(_citizen, new Vector2Int(p.Position.x, p.Position.z));
                 }
-                _shell.ShowCitizen(_citizen);
-                _shell.MakeRoomForCitizen();
                 break;
             case "roster":
                 _shell.OpenTab(RegisterTab.Citizens);
@@ -179,7 +186,41 @@ public static class StageDusk
                 break;
         }
         _shell.Refresh();
+        // A new decision opens its letter; the decision scene is the card on the map, as after closing it.
+        if (scene == "decision" && _shell.Register.Open != RegisterTab.None) _shell.RegisterTabs.Click(_shell.Register.Open);
         _shell.RefreshInspector();
+        // A theme other than the era's: held against the shell's refresh until the capture is taken.
+        UiTheme forced = scene == "stone" ? UiTheme.Stone : scene == "bronze" ? UiTheme.Dusk : scene == "industrial" ? UiTheme.Slate : null;
+        if (forced != null)
+        {
+            HoldTheme(true);
+            UiStyle.SetTheme(forced, _shell.transform);
+            _shell.RegisterTabs.ShowOpen();
+        }
+    }
+
+    // The shell sets the era's theme at each refresh; a long refresh interval keeps a forced one on screen.
+    private static float _heldRefresh = -1f;
+
+    private static void HoldTheme(bool hold)
+    {
+        if (_shell == null) return;
+        FieldInfo field = typeof(UiShell).GetField("_refreshSeconds", BindingFlags.Instance | BindingFlags.NonPublic);
+        if (hold && _heldRefresh < 0f)
+        {
+            _heldRefresh = (float)field.GetValue(_shell);
+            field.SetValue(_shell, 100000f);
+            // The refresh just taken already booked the next one at the old interval: push that one out too.
+            typeof(UiShell).GetField("_nextRefresh", BindingFlags.Instance | BindingFlags.NonPublic)
+                .SetValue(_shell, float.MaxValue);
+        }
+        else if (!hold && _heldRefresh >= 0f)
+        {
+            field.SetValue(_shell, _heldRefresh);
+            typeof(UiShell).GetField("_nextRefresh", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(_shell, 0f);
+            _heldRefresh = -1f;
+            _shell.Refresh();
+        }
     }
 
     /// <summary>The storyteller's own quest offer (IncidentWorker_GiveQuest), forced on the open settlement's map,
@@ -215,7 +256,9 @@ public static class StageDusk
             case "letters":
                 return string.Join(" // ", _shell.Register.Letters.ShownRows);
             default:
-                return "era " + _shell.StatusBar.ShownEra + " :: decisions " + _shell.Decisions.Pending.Count;
+                return "theme " + UiStyle.Theme.Name + " :: era " + _shell.StatusBar.ShownEra + " :: decisions " + _shell.Decisions.Pending.Count
+                    + " :: card " + _shell.CitizenCard.ShownName + " " + string.Join(" / ", _shell.CitizenCard.ShownReasons)
+                    + " :: needs " + _shell.NeedsYou.ShownCount;
         }
     }
 

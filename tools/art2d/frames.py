@@ -241,6 +241,11 @@ def make_all() -> None:
         {"name": k, "left": v[0], "top": v[1], "right": v[2], "bottom": v[3]}
         for k, v in sorted(BORDERS.items())
     ]
+    # The era-theme frames (Themes/<Theme>/<Name>) are drawn by the art lane in simWorld.Model, not here: keep
+    # their entries as delivered (REQ 008, 2026-12-06) rather than dropping them on every rewrite.
+    if slices.exists():
+        kept = json.loads(slices.read_text(encoding="utf-8")).get("items", [])
+        items += sorted((i for i in kept if i["name"].startswith("Themes/")), key=lambda i: i["name"])
     slices.write_text(
         json.dumps({"pixelsPerUnit": 200, "items": items}, indent=2) + "\n",
         encoding="utf-8",
