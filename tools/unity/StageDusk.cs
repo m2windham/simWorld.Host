@@ -1,0 +1,280 @@
+// The UI-dusk round's screens, drawn by the real shell in a live Editor in play mode, each at 1280x720 and 1920x1080:
+//   unity command run_script --file tools/unity/StageDusk.cs --entry StageDusk.Run --args '["<outDir>","<label>","<scene,scene or empty for all>"]'
+//   then poll: unity command eval 'return System.AppDomain.CurrentDomain.GetData("StageDusk");'
+// Load a game first (the playtest-4 Bronze save, H:/dev/_builds/playtest4/playtest4-slot3-bronze.xml). Scenes:
+//   hud        the first citizen's cell selected and their card open, as a click on them does (VS 10)
+//   roster     the Citizens screen
+//   decision   the map after a quest offer arrived through the storyteller's own GiveQuest incident
+//   letters    the Letters screen with that offer waiting
+// One-shot actions (the quest offer) are done once, before the first size. Captures <outDir>/<label>_<scene>_<w>.png
+// and writes what each scene showed to <label>_notes.txt. Adds a "dusk720" Game view size while it runs and removes it.
+// Not compiled into the project: run_script compiles it in memory.
+using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+using System.Text;
+using SimWorld.God.View;
+using SimWorld.Map.View;
+using SimWorldHost;
+using SimWorldHost.UI;
+using UnityEditor;
+using UnityEngine;
+
+public static class StageDusk
+{
+    private static readonly string[] AllScenes = { "hud", "roster", "decision", "letters" };
+    private static string[] Scenes = AllScenes;
+    private static readonly Vector2Int[] Sizes = { new Vector2Int(1280, 720), new Vector2Int(1920, 1080) };
+    private const string SizeName = "dusk720";
+
+    private static string _outDir, _label;
+    private static int _citizen;
+    private static UiShell _shell;
+    private static SimHarness _harness;
+    private static IsoCamera _cam;
+    private static int _scene, _size, _phase, _frame, _oldSizeIndex, _addedIndex = -1;
+    private static readonly StringBuilder Notes = new StringBuilder();
+    private static readonly HashSet<string> Done = new HashSet<string>();
+
+    public static string Run(string outDir, string label, string only)
+    {
+        Scenes = string.IsNullOrEmpty(only) ? AllScenes : only.Split(',');
+        if (!Application.isPlaying) return "not in play mode";
+        _shell = Object.FindAnyObjectByType<UiShell>();
+        _harness = Object.FindAnyObjectByType<SimHarness>();
+        _cam = Object.FindAnyObjectByType<IsoCamera>();
+        if (_shell == null || _harness == null || _cam == null) return "no shell yet";
+        MapViewSnapshot map = MapViewSnapshot.Capture();
+        SettlementRoster roster = map.HasMap ? GodViewSnapshot.CitizensOf(map.Tile) : null;
+        if (roster == null || roster.Citizens.Count < 2) return "no settlement with two citizens open";
+        _citizen = roster.Citizens[0].ThingId;
+        _outDir = outDir;
+        _label = label;
+        Directory.CreateDirectory(outDir);
+        Notes.Clear();
+        Done.Clear();
+        _harness.AutosaveOn = false;
+        _harness.Paused = true;
+        _oldSizeIndex = SelectedSize();
+        _scene = 0;
+        _size = 0;
+        _phase = 0;
+        EditorApplication.update -= Tick;
+        EditorApplication.update += Tick;
+        Report("running");
+        return "started on citizen " + _citizen;
+    }
+
+    private static void Report(string state) => System.AppDomain.CurrentDomain.SetData("StageDusk", state);
+
+    private static void Tick()
+    {
+        if (!Application.isPlaying) { Finish("play mode ended"); return; }
+        try { Step(); }
+        catch (System.Exception e) { Finish("failed in " + Scenes[_scene] + ": " + e); }
+    }
+
+    private static void Step()
+    {
+        string scene = Scenes[_scene];
+        Vector2Int size = Sizes[_size];
+        switch (_phase)
+        {
+            case 0:
+                SetSize(size.x, size.y);
+                _frame = Time.frameCount;
+                _phase = 1;
+                return;
+            case 1:
+                if (Time.frameCount - _frame < 10) return;
+                if (Done.Add(scene)) Once(scene);
+                SetScene(scene);
+                _frame = Time.frameCount;
+                _phase = 2;
+                return;
+            case 2: // the shell settles over a few refreshes
+                if (Time.frameCount - _frame < 40) return;
+                _shell.FirstSteps.gameObject.SetActive(false);
+                _shell.Notice.gameObject.SetActive(false);
+                _frame = Time.frameCount;
+                _phase = 3;
+                return;
+            case 3:
+                if (Time.frameCount - _frame < 10) return;
+                ScreenCapture.CaptureScreenshot(Path.Combine(_outDir, $"{_label}_{scene}_{size.x}.png"));
+                Notes.AppendLine($"{scene} {size.x}x{size.y} (screen {Screen.width}x{Screen.height}): {Describe(scene)}");
+                _frame = Time.frameCount;
+                _phase = 4;
+                return;
+            case 4:
+                if (Time.frameCount - _frame < 5) return;
+                _phase = 0;
+                if (++_size < Sizes.Length) return;
+                _size = 0;
+                if (++_scene < Scenes.Length) return;
+                Finish("done");
+                return;
+        }
+    }
+
+    private static void Finish(string state)
+    {
+        EditorApplication.update -= Tick;
+        if (_harness != null) _harness.Paused = true;
+        if (_oldSizeIndex >= 0) SelectSize(_oldSizeIndex);
+        RemoveAddedSize();
+        if (_outDir != null) File.WriteAllText(Path.Combine(_outDir, $"{_label}_notes.txt"), Notes.ToString());
+        Report(state);
+    }
+
+    // ---- the scenes ----
+
+    private static void Once(string scene)
+    {
+        switch (scene)
+        {
+            case "decision":
+            case "letters":
+                if (!Done.Contains("decision") || scene == "decision") Notes.AppendLine("quest: " + OfferQuest());
+                break;
+        }
+    }
+
+    private static void SetScene(string scene)
+    {
+        _shell.ClearSelection();
+        _shell.Menu.CancelAsk();
+        _shell.Citizen.Close();
+        _shell.MakeRoomForCitizen();
+        if (_shell.Register.Open != RegisterTab.None) _shell.RegisterTabs.Click(_shell.Register.Open);
+        _shell.Edicts.SetOpen(false);
+        if (_shell.StatusBar.GatesOpen) _shell.StatusBar.ToggleGates();
+        _shell.EraBanner.gameObject.SetActive(false);
+        _shell.BuildPanel.EndMode();
+        _harness.Paused = true;
+        MapRenderer.RoofsHidden = false;
+
+        MapViewSnapshot map = MapViewSnapshot.Capture();
+        switch (scene)
+        {
+            case "hud":
+                foreach (PawnView p in map.Pawns)
+                {
+                    if (p.ThingId != _citizen) continue;
+                    UiSelection.SelectedCell = new Vector3Int(p.Position.x, 0, p.Position.z);
+                    _cam.Pivot = new Vector3(p.Position.x + 0.5f, 0f, p.Position.z + 0.5f);
+                    _cam.ViewSize = 10f;
+                }
+                _shell.ShowCitizen(_citizen);
+                _shell.MakeRoomForCitizen();
+                break;
+            case "roster":
+                _shell.OpenTab(RegisterTab.Citizens);
+                break;
+            case "decision":
+                _cam.Recenter();
+                break;
+            case "letters":
+                _shell.OpenTab(RegisterTab.Letters);
+                break;
+        }
+        _shell.Refresh();
+        _shell.RefreshInspector();
+    }
+
+    /// <summary>The storyteller's own quest offer (IncidentWorker_GiveQuest), forced on the open settlement's map,
+    /// so the letter is the core's real text. Falls back to saying why when no quest script can run.</summary>
+    private static string OfferQuest()
+    {
+        var def = SimWorld.Defs.DefDatabase<SimWorld.Director.IncidentDef>.GetNamed("GiveQuest_Random");
+        SimWorld.Director.IIncidentTarget civ = null;
+        foreach (SimWorld.Director.IIncidentTarget t in SimWorld.Sim.Find.Storyteller.AllIncidentTargets)
+        {
+            if (t is SimWorld.Director.CivilizationTarget) { civ = t; break; }
+        }
+        if (civ == null) return "no civilization target";
+        foreach (float points in new[] { 300f, 600f, 1200f, 2500f })
+        {
+            var parms = new SimWorld.Director.IncidentParms { target = civ, points = points, forced = true };
+            if (def.Worker.TryExecute(parms))
+            {
+                var pending = GodViewSnapshot.Capture().PendingLetters;
+                return $"offered at {points} points; pending letters {pending.Count}"
+                    + (pending.Count > 0 ? ": " + pending[pending.Count - 1].Label : "");
+            }
+        }
+        return "no quest script could run";
+    }
+
+    private static string Describe(string scene)
+    {
+        switch (scene)
+        {
+            case "roster":
+                return string.Join(" / ", _shell.Register.Roster.ShownRows);
+            case "letters":
+                return string.Join(" // ", _shell.Register.Letters.ShownRows);
+            default:
+                return "era " + _shell.StatusBar.ShownEra + " :: decisions " + _shell.Decisions.Pending.Count;
+        }
+    }
+
+    // ---- the Game view's size, through the Editor's own size list ----
+
+    private static readonly Assembly EditorAsm = typeof(Editor).Assembly;
+    private const BindingFlags Any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+
+    private static object Group()
+    {
+        System.Type sizes = EditorAsm.GetType("UnityEditor.GameViewSizes");
+        object inst = typeof(ScriptableSingleton<>).MakeGenericType(sizes).GetProperty("instance").GetValue(null);
+        object groupType = sizes.GetProperty("currentGroupType").GetValue(inst);
+        return sizes.GetMethod("GetGroup").Invoke(inst, new[] { groupType });
+    }
+
+    private static int SelectedSize()
+    {
+        System.Type gv = EditorAsm.GetType("UnityEditor.GameView");
+        foreach (Object w in Resources.FindObjectsOfTypeAll(gv)) return (int)gv.GetProperty("selectedSizeIndex", Any).GetValue(w);
+        return -1;
+    }
+
+    private static void SelectSize(int index)
+    {
+        System.Type gv = EditorAsm.GetType("UnityEditor.GameView");
+        foreach (Object w in Resources.FindObjectsOfTypeAll(gv)) gv.GetProperty("selectedSizeIndex", Any).SetValue(w, index);
+    }
+
+    private static void SetSize(int w, int h)
+    {
+        object group = Group();
+        System.Type gt = group.GetType();
+        int total = (int)gt.GetMethod("GetTotalCount").Invoke(group, null);
+        int index = -1;
+        for (int i = 0; i < total && index < 0; i++)
+        {
+            object size = gt.GetMethod("GetGameViewSize").Invoke(group, new object[] { i });
+            System.Type st = size.GetType();
+            if ((int)st.GetProperty("width").GetValue(size) == w && (int)st.GetProperty("height").GetValue(size) == h
+                && st.GetProperty("sizeType").GetValue(size).ToString() == "FixedResolution") index = i;
+        }
+        if (index < 0)
+        {
+            System.Type sizeType = EditorAsm.GetType("UnityEditor.GameViewSize");
+            System.Type kind = EditorAsm.GetType("UnityEditor.GameViewSizeType");
+            object size = System.Activator.CreateInstance(sizeType, System.Enum.Parse(kind, "FixedResolution"), w, h, SizeName);
+            gt.GetMethod("AddCustomSize").Invoke(group, new[] { size });
+            index = total;
+            _addedIndex = index;
+        }
+        SelectSize(index);
+    }
+
+    private static void RemoveAddedSize()
+    {
+        if (_addedIndex < 0) return;
+        object group = Group();
+        group.GetType().GetMethod("RemoveCustomSize").Invoke(group, new object[] { _addedIndex });
+        _addedIndex = -1;
+    }
+}
