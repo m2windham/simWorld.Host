@@ -182,5 +182,35 @@ namespace SimWorldHost.Tests
             Assert.Fail($"'{defName}' is not in the snapshot's edict list.");
             return null;
         }
+
+        /// <summary>WCAG AA (4.5:1) for every text pairing a theme draws: its inks on its card composited over a light
+        /// sandstone map (the worst ground a translucent card stands on), dark ink on its accent buttons, and the
+        /// parchment page's inks on the page.</summary>
+        [TestCase("Stone")]
+        [TestCase("Dusk")]
+        [TestCase("Slate")]
+        public void EveryThemesTextClearsAAOnItsOwnGround(string name)
+        {
+            UiTheme theme = name == "Stone" ? UiTheme.Stone : name == "Slate" ? UiTheme.Slate : UiTheme.Dusk;
+            Color map = new Color32(0xD8, 0xC8, 0xA8, 0xFF);
+            Color card = Color.Lerp(map, theme.Frame, theme.Panel.a);
+            foreach ((string what, Color ink) in new[] { ("ink", theme.Ink), ("muted", theme.Muted), ("bad", theme.Bad), ("good", theme.Good), ("accent ink", theme.AccentInk) })
+                Assert.GreaterOrEqual(Contrast(ink, card), 4.5f, $"{name}: {what} on the card.");
+            Assert.GreaterOrEqual(Contrast(theme.PageInk, theme.Accent), 4.5f, $"{name}: dark ink on the accent.");
+            foreach ((string what, Color ink) in new[] { ("ink", theme.PageInk), ("muted", theme.PageMuted), ("bad", theme.PageBad), ("good", theme.PageGood) })
+                Assert.GreaterOrEqual(Contrast(ink, theme.Page), 4.5f, $"{name}: {what} on the page.");
+        }
+
+        private static float Contrast(Color a, Color b)
+        {
+            float la = Luminance(a), lb = Luminance(b);
+            return (Mathf.Max(la, lb) + 0.05f) / (Mathf.Min(la, lb) + 0.05f);
+        }
+
+        private static float Luminance(Color c)
+        {
+            static float Lin(float v) => v <= 0.04045f ? v / 12.92f : Mathf.Pow((v + 0.055f) / 1.055f, 2.4f);
+            return 0.2126f * Lin(c.r) + 0.7152f * Lin(c.g) + 0.0722f * Lin(c.b);
+        }
     }
 }

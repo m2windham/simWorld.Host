@@ -4,7 +4,45 @@ This is the one file that changes as the work moves. `AGENTS.md` is the standing
 brief. It does not change often, and its §4 table is a snapshot from before lane
 zero, so do not plan from it. Plan from this file.
 
-_Updated 2026-10-07._
+_Updated 2026-12-06._
+
+## Dusk UI: TextMeshPro, era themes, the Nightwatch HUD (2026-12-06, branch `host/ui-dusk`, core `dd543aa`)
+
+- **Stack**: TextMeshPro on the code-built uGUI (TMP ships in `com.unity.ugui` in Unity 6; essentials imported).
+  Every `Text` under `Assets/Scripts/UI` is a `TextMeshProUGUI`. OFL faces with their licences in
+  `Assets/Art/Fonts/` (Marcellus, Source Sans 3 regular/bold/italic, Barlow Condensed); TMP assets in
+  `Resources/UiFonts/`, built by `tools/unity/MakeUiFonts.cs`, which also freezes them Static (no dynamic-atlas
+  churn in git) and gives Source Sans a 1.18 em line box.
+- **Themes** (`UiTheme`, set through `UiStyle.SetTheme`, swapped live on an era change by `UiShell.Refresh`): Stone
+  (before Bronze), Dusk (Bronze to Medieval), Slate (Industrial on). Colours, display face, caps, corner radii and
+  border feel per theme; the parchment page colours are shared. `UiStyle.Retheme` carries every graphic across by
+  colour role, so nothing holds a stale colour. Corner and frame sprites are generated (`UiSprites`). AA 4.5:1 for
+  every pairing, cards composited over a light map: `UiShellTests.EveryThemesTextClearsAAOnItsOwnGround`.
+  The era bands are named by defName here; REQ_009 asked for the order on the view.
+- **HUD (B3 Nightwatch)**: badge (name, era line, progress ring, era glyph) and 2x2 stats top left; date, pause and
+  speeds top right; the decision card top centre (`DecisionChip`: kicker with days left, title, one button; hidden
+  while a page stands where it would; a new decision still opens its page, and pauses with "Pause on decisions");
+  alert chips down the right edge; the pinned citizen card (`CitizenCard`: mood, role and activity, top three
+  thoughts signed, Order / Full sheet / Close; follows the pawn, flips and clamps, keeps under the decision card,
+  falls back to the right side off screen); "Needs you" bottom left (`NeedsYou`: up to four, Go recentres, "all
+  people" opens the roster); the dock bottom centre (`RegisterTabs`: People, Build, Work, Research, Letters with
+  its count, Realm, Chronicle); stock bottom right (`StockReadout`, top four, "all N" expands). Edicts and Menu sit
+  as two small buttons left of the clock; Esc, F5 and F9 as before. Roles, Trade and Story are ledger tabs on
+  their page's frame (`RegisterWindow`). Clicking a citizen pins the card instead of the inspector.
+- **Pages (B2 Hearth)**: dark frame, thin accent edge, parchment page, ledger tabs on the frame. Map cards are dark
+  at the theme's opacity.
+- **Art pass merged** (`assets/art-pass`, REQ_008): Dusk glyphs on the dark cards through
+  `UiArt.Icon(folder, handle, dark)` (falls back to the parchment icon), tinted by the theme; dock glyphs inked like
+  their labels. The theme frame sprites are not used yet (the generated ones carry the radii). Rocks and healroot
+  import onto `M_VertexColour` (colour on every vertex, no UVs, normals Import); `MapRendererTests` now picks a baked
+  model by matrix and accepts `M_VertexColour` for UV-less rocks. `frames.py make_all` keeps the 36 `Themes/`
+  slices (checked).
+- **Proof**: EditMode 836/836 (round 8, before the contrast test; its 3 cases pass on their own). Zero compile
+  errors; zero errors and warnings in the console over a play run of the playtest-4 Bronze save. Captures, before
+  and after, at 1280 and 1920: `docs/baseline/2026-12-06_dusk_{before,after}_*.png` (hud with a citizen pinned,
+  roster, decision, letters; after also stone, bronze, industrial, forced by `tools/unity/StageDusk.cs`).
+- **Left**: theme frame sprites; the dead scene canvas and `EdictPanel` (not removed); bind to the core's
+  `PendingDecisions`, `NeedsYou` and era order (core PR #163).
 
 ## Core views: build catalogue, buildings, food days, rock (2026-11-25, branch `host/core-views`, core `6345600`)
 
