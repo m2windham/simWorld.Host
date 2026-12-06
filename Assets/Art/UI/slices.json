@@ -156,6 +156,258 @@
       "bottom": 10
     },
     {
+      "name": "Themes/Dusk/Button_Active",
+      "left": 14,
+      "top": 14,
+      "right": 14,
+      "bottom": 14
+    },
+    {
+      "name": "Themes/Dusk/Button_Disabled",
+      "left": 14,
+      "top": 14,
+      "right": 14,
+      "bottom": 14
+    },
+    {
+      "name": "Themes/Dusk/Button_Hover",
+      "left": 14,
+      "top": 14,
+      "right": 14,
+      "bottom": 14
+    },
+    {
+      "name": "Themes/Dusk/Button_Normal",
+      "left": 14,
+      "top": 14,
+      "right": 14,
+      "bottom": 14
+    },
+    {
+      "name": "Themes/Dusk/Button_Pressed",
+      "left": 14,
+      "top": 14,
+      "right": 14,
+      "bottom": 14
+    },
+    {
+      "name": "Themes/Dusk/Card",
+      "left": 20,
+      "top": 20,
+      "right": 20,
+      "bottom": 20
+    },
+    {
+      "name": "Themes/Dusk/Chip",
+      "left": 19,
+      "top": 19,
+      "right": 19,
+      "bottom": 19
+    },
+    {
+      "name": "Themes/Dusk/Divider",
+      "left": 12,
+      "top": 0,
+      "right": 12,
+      "bottom": 0
+    },
+    {
+      "name": "Themes/Dusk/Page",
+      "left": 16,
+      "top": 16,
+      "right": 16,
+      "bottom": 16
+    },
+    {
+      "name": "Themes/Dusk/Panel",
+      "left": 16,
+      "top": 16,
+      "right": 16,
+      "bottom": 16
+    },
+    {
+      "name": "Themes/Dusk/PanelInset",
+      "left": 12,
+      "top": 12,
+      "right": 12,
+      "bottom": 12
+    },
+    {
+      "name": "Themes/Dusk/Tooltip",
+      "left": 10,
+      "top": 10,
+      "right": 10,
+      "bottom": 10
+    },
+    {
+      "name": "Themes/Industrial/Button_Active",
+      "left": 14,
+      "top": 14,
+      "right": 14,
+      "bottom": 14
+    },
+    {
+      "name": "Themes/Industrial/Button_Disabled",
+      "left": 14,
+      "top": 14,
+      "right": 14,
+      "bottom": 14
+    },
+    {
+      "name": "Themes/Industrial/Button_Hover",
+      "left": 14,
+      "top": 14,
+      "right": 14,
+      "bottom": 14
+    },
+    {
+      "name": "Themes/Industrial/Button_Normal",
+      "left": 14,
+      "top": 14,
+      "right": 14,
+      "bottom": 14
+    },
+    {
+      "name": "Themes/Industrial/Button_Pressed",
+      "left": 14,
+      "top": 14,
+      "right": 14,
+      "bottom": 14
+    },
+    {
+      "name": "Themes/Industrial/Card",
+      "left": 20,
+      "top": 20,
+      "right": 20,
+      "bottom": 20
+    },
+    {
+      "name": "Themes/Industrial/Chip",
+      "left": 19,
+      "top": 19,
+      "right": 19,
+      "bottom": 19
+    },
+    {
+      "name": "Themes/Industrial/Divider",
+      "left": 12,
+      "top": 0,
+      "right": 12,
+      "bottom": 0
+    },
+    {
+      "name": "Themes/Industrial/Page",
+      "left": 16,
+      "top": 16,
+      "right": 16,
+      "bottom": 16
+    },
+    {
+      "name": "Themes/Industrial/Panel",
+      "left": 16,
+      "top": 16,
+      "right": 16,
+      "bottom": 16
+    },
+    {
+      "name": "Themes/Industrial/PanelInset",
+      "left": 12,
+      "top": 12,
+      "right": 12,
+      "bottom": 12
+    },
+    {
+      "name": "Themes/Industrial/Tooltip",
+      "left": 10,
+      "top": 10,
+      "right": 10,
+      "bottom": 10
+    },
+    {
+      "name": "Themes/Stone/Button_Active",
+      "left": 14,
+      "top": 14,
+      "right": 14,
+      "bottom": 14
+    },
+    {
+      "name": "Themes/Stone/Button_Disabled",
+      "left": 14,
+      "top": 14,
+      "right": 14,
+      "bottom": 14
+    },
+    {
+      "name": "Themes/Stone/Button_Hover",
+      "left": 14,
+      "top": 14,
+      "right": 14,
+      "bottom": 14
+    },
+    {
+      "name": "Themes/Stone/Button_Normal",
+      "left": 14,
+      "top": 14,
+      "right": 14,
+      "bottom": 14
+    },
+    {
+      "name": "Themes/Stone/Button_Pressed",
+      "left": 14,
+      "top": 14,
+      "right": 14,
+      "bottom": 14
+    },
+    {
+      "name": "Themes/Stone/Card",
+      "left": 20,
+      "top": 20,
+      "right": 20,
+      "bottom": 20
+    },
+    {
+      "name": "Themes/Stone/Chip",
+      "left": 19,
+      "top": 19,
+      "right": 19,
+      "bottom": 19
+    },
+    {
+      "name": "Themes/Stone/Divider",
+      "left": 12,
+      "top": 0,
+      "right": 12,
+      "bottom": 0
+    },
+    {
+      "name": "Themes/Stone/Page",
+      "left": 16,
+      "top": 16,
+      "right": 16,
+      "bottom": 16
+    },
+    {
+      "name": "Themes/Stone/Panel",
+      "left": 16,
+      "top": 16,
+      "right": 16,
+      "bottom": 16
+    },
+    {
+      "name": "Themes/Stone/PanelInset",
+      "left": 12,
+      "top": 12,
+      "right": 12,
+      "bottom": 12
+    },
+    {
+      "name": "Themes/Stone/Tooltip",
+      "left": 10,
+      "top": 10,
+      "right": 10,
+      "bottom": 10
+    },
+    {
       "name": "Tint/Fill",
       "left": 8,
       "top": 8,
