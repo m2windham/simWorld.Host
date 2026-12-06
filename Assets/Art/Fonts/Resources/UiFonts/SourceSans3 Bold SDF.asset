@@ -20,12 +20,12 @@ MonoBehaviour:
     m_PointSize: 64
     m_Scale: 1
     m_UnitsPerEM: 1000
-    m_LineHeight: 84.864
-    m_AscentLine: 64
+    m_LineHeight: 75.52
+    m_AscentLine: 60.16
     m_CapLine: 42
     m_MeanLine: 32
     m_Baseline: 0
-    m_DescentLine: -20.864
+    m_DescentLine: -15.36
     m_SuperscriptOffset: 64
     m_SuperscriptSize: 0.5
     m_SubscriptOffset: -20.864
@@ -56,9 +56,9 @@ MonoBehaviour:
     fontStyleModifier: 0
     renderMode: 0
     includeFontFeatures: 0
-  m_SourceFontFile: {fileID: 12800000, guid: c0fb4e23b3219d24d94ed854c7289cf4, type: 3}
+  m_SourceFontFile: {fileID: 0}
   m_SourceFontFilePath: 
-  m_AtlasPopulationMode: 1
+  m_AtlasPopulationMode: 0
   InternalDynamicOS: 0
   m_GlyphTable:
   - m_Index: 1

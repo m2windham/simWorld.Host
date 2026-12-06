@@ -9,6 +9,7 @@ using System.Text;
 using TMPro;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.TextCore;
 using UnityEngine.TextCore.LowLevel;
 
 public static class MakeUiFonts
@@ -41,6 +42,51 @@ public static class MakeUiFonts
             EditorUtility.SetDirty(f);
         }
         EditorUtility.SetDirty(regular);
+        AssetDatabase.SaveAssets();
+        log.Append(Tighten());
+        log.Append(Freeze());
+        return log.ToString();
+    }
+
+    // A dynamic atlas rewrites its asset whenever a glyph is added or its dynamic data is cleared (a play session, a
+    // test run), which churned 26,000 lines of these files in git. Once pre-filled they are frozen to static atlases;
+    // a glyph outside the pre-fill comes from TMP's own dynamic fallback (LiberationSans SDF - Fallback).
+    //   unity command run_script --file tools/unity/MakeUiFonts.cs --entry MakeUiFonts.Freeze
+    public static string Freeze()
+    {
+        var log = new StringBuilder();
+        foreach (string name in new[] { "SourceSans3 SDF", "SourceSans3 Bold SDF", "SourceSans3 Italic SDF", "Marcellus SDF", "BarlowCondensed SDF" })
+        {
+            var asset = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(Out + name + ".asset");
+            if (asset == null) { log.AppendLine("missing " + name); continue; }
+            asset.atlasPopulationMode = AtlasPopulationMode.Static;
+            EditorUtility.SetDirty(asset);
+            log.AppendLine($"{name}: static, {asset.characterTable.Count} glyphs");
+        }
+        AssetDatabase.SaveAssets();
+        return log.ToString();
+    }
+
+    // Source Sans 3's own line box is 1.33 em (ascender 1.0, descender 0.33): a third taller per line than the
+    // LiberationSans/Arial the panels were laid out for, which pushed fixed-height lists out of their room. The body
+    // faces get a 1.18 em box (ascent 0.94, descent 0.24), Liberation's; the glyphs are untouched.
+    //   unity command run_script --file tools/unity/MakeUiFonts.cs --entry MakeUiFonts.Tighten
+    public static string Tighten()
+    {
+        var log = new StringBuilder();
+        foreach (string name in new[] { "SourceSans3 SDF", "SourceSans3 Bold SDF", "SourceSans3 Italic SDF" })
+        {
+            var asset = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(Out + name + ".asset");
+            if (asset == null) { log.AppendLine("missing " + name); continue; }
+            FaceInfo face = asset.faceInfo;
+            float em = face.pointSize;
+            face.ascentLine = em * 0.94f;
+            face.descentLine = -em * 0.24f;
+            face.lineHeight = em * 1.18f;
+            asset.faceInfo = face;
+            EditorUtility.SetDirty(asset);
+            log.AppendLine($"{name}: line {face.lineHeight / em:0.00} em");
+        }
         AssetDatabase.SaveAssets();
         return log.ToString();
     }
