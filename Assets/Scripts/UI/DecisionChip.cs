@@ -18,6 +18,10 @@ namespace SimWorldHost.UI
 
         /// <summary>A civilization a treaty can now be signed with (<see cref="TreatyOfferView.CanSign"/>).</summary>
         Treaty,
+
+        /// <summary>The next research to pick (<see cref="ResearchOverview.AwaitingResearchPick"/>): answered on the
+        /// research notice, not a register screen.</summary>
+        Research,
     }
 
     /// <summary>One decision waiting for the player: a stable key, what to call it, and its kind.</summary>
@@ -43,6 +47,7 @@ namespace SimWorldHost.UI
         {
             DecisionKind.Letter => RegisterTab.Letters,
             DecisionKind.Trader => RegisterTab.Trade,
+            DecisionKind.Research => RegisterTab.Research,
             _ => RegisterTab.Diplomacy,
         };
     }
@@ -89,6 +94,9 @@ namespace SimWorldHost.UI
                         break;
                     case SimWorld.God.View.DecisionKind.TreatyLapsing:
                         into.Add(new Decision(DecisionKind.Treaty, "lapse:" + d.CivilizationId + ":" + d.TreatyDefName, d.Title, d.TimeLeftText));
+                        break;
+                    case SimWorld.God.View.DecisionKind.Research:
+                        into.Add(new Decision(DecisionKind.Research, "research:" + d.ResearchDefName, d.Title, d.TimeLeftText));
                         break;
                 }
             }
@@ -149,6 +157,18 @@ namespace SimWorldHost.UI
             foreach (Decision d in current) if (!_seen.Contains(d.Key)) _pending.Add(d);
         }
 
+        /// <summary>The player has the decisions of <paramref name="kind"/> in front of them (the research pick on its
+        /// notice): they stop waiting on the card.</summary>
+        public void Acknowledge(DecisionKind kind)
+        {
+            for (int i = _pending.Count - 1; i >= 0; i--)
+            {
+                if (_pending[i].Kind != kind) continue;
+                _seen.Add(_pending[i].Key);
+                _pending.RemoveAt(i);
+            }
+        }
+
         /// <summary>The player is looking at <paramref name="open"/>: a treaty offer shown there has been seen.</summary>
         public void Acknowledge(RegisterTab open)
         {
@@ -186,8 +206,8 @@ namespace SimWorldHost.UI
         private TextMeshProUGUI _kicker;
         private TextMeshProUGUI _title;
         private TextMeshProUGUI _label;
-        private System.Action<RegisterTab> _open;
-        private RegisterTab _first;
+        private System.Action<Decision> _open;
+        private Decision _first;
 
         /// <summary>The card's small-capitals line as written (drawn in capitals), or null when hidden.</summary>
         public string ShownChip => gameObject.activeSelf && _kicker != null ? _kicker.text : null;
@@ -198,7 +218,7 @@ namespace SimWorldHost.UI
         /// <summary>The card's button, or null when hidden.</summary>
         public string ShownButton => gameObject.activeSelf && _label != null ? _label.text : null;
 
-        public void Bind(System.Action<RegisterTab> open) => _open = open;
+        public void Bind(System.Action<Decision> open) => _open = open;
 
         /// <summary>The small-capitals line: what kind of decision, how long it stands, and how many wait.</summary>
         public static string KickerText(Decision first, int count)
@@ -207,6 +227,7 @@ namespace SimWorldHost.UI
             {
                 DecisionKind.Trader => "Trader",
                 DecisionKind.Treaty => "Treaty offer",
+                DecisionKind.Research => "Research",
                 _ => "Decision",
             };
             string text = string.IsNullOrEmpty(first.TimeLeft) ? kind : kind + "  ·  " + first.TimeLeft + " left";
@@ -218,6 +239,7 @@ namespace SimWorldHost.UI
         {
             DecisionKind.Trader => "Meet the trader",
             DecisionKind.Treaty => "See the offer",
+            DecisionKind.Research => "Choose research",
             _ => "Read and decide",
         };
 
@@ -262,7 +284,7 @@ namespace SimWorldHost.UI
             if (show)
             {
                 Decision first = pending[0];
-                _first = first.Tab;
+                _first = first;
                 string kicker = KickerText(first, pending.Count);
                 if (_kicker.text != kicker) _kicker.text = kicker;
                 if (_title.text != first.Label) _title.text = first.Label;

@@ -336,9 +336,10 @@ namespace SimWorldHost.UI
                 if (_decisionsArrived.Count > 0)
                 {
                     if (DecisionWatch.ShouldPause(HostOptions.PauseOnDecisions, _time.Paused, _decisionsArrived.Count)) _time.Pause();
-                    OpenTab(_decisionsArrived[0].Tab);
+                    OpenDecision(_decisionsArrived[0]);
                 }
                 _decisions.Acknowledge(_register.Open);
+                if (_notice.PickOpen) _decisions.Acknowledge(DecisionKind.Research);
                 if (_decisionChip.Render(_decisions.Pending, _register.Open != RegisterTab.None)) MakeRoomForDecisions();
             }
             else if (_decisionChip.Render(System.Array.Empty<Decision>()))
@@ -427,7 +428,20 @@ namespace SimWorldHost.UI
         /// <summary>The "Waiting for you" chip's button: the first waiting decision's screen.</summary>
         public void ShowNextDecision()
         {
-            if (_decisions.Pending.Count > 0) OpenTab(_decisions.Pending[0].Tab);
+            if (_decisions.Pending.Count > 0) OpenDecision(_decisions.Pending[0]);
+        }
+
+        /// <summary>Where <paramref name="d"/> is answered: the research pick on the research notice, the rest on
+        /// their register screens.</summary>
+        public void OpenDecision(Decision d)
+        {
+            if (d.Kind != DecisionKind.Research) { OpenTab(d.Tab); return; }
+            if (_register.Open != RegisterTab.None) _tabs.Click(_register.Open);
+            GodViewSnapshot snapshot = GodViewSnapshot.Capture();
+            if (!_notice.ShowPick(snapshot, Time.unscaledTime)) { OpenTab(RegisterTab.Research); return; }
+            _decisions.Acknowledge(DecisionKind.Research);
+            if (_decisionChip.Render(_decisions.Pending, false)) MakeRoomForDecisions();
+            PlaceNotice(false);
         }
 
         /// <summary>Opens the full sheet of the citizen with thing id <paramref name="thingId"/> (the card makes way).</summary>
@@ -1148,7 +1162,7 @@ namespace SimWorldHost.UI
             waiting.sizeDelta = new Vector2(DecisionChip.Width, 0f);
             _decisionChip = waiting.gameObject.AddComponent<DecisionChip>();
             _decisionChip.Build();
-            _decisionChip.Bind(OpenTab);
+            _decisionChip.Bind(OpenDecision);
 
             // The citizen's full sheet: down the right under the top cards, over the alerts and the register's right
             // edge. Built after them so it draws over both.
