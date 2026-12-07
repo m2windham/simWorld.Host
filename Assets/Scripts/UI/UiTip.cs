@@ -67,8 +67,7 @@ namespace SimWorldHost.UI
         {
             // Destroyed without OnDestroy (an EditMode shell): let go of the theme.
             if (_fill == null) { UiStyle.ThemeChanged -= Opaque; return; }
-            Color c = UiStyle.CardFill;
-            _fill.color = new Color(c.r, c.g, c.b, 0.97f);
+            _fill.color = UiStyle.CardTint(0.97f);
         }
 
         private void OnDestroy()

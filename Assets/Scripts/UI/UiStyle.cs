@@ -146,12 +146,21 @@ namespace SimWorldHost.UI
                 [ButtonSprite(old)] = ButtonSprite(next),
                 [EdgeSprite(old)] = EdgeSprite(next),
             };
+            Sprite oldArt = CardArt(old), newArt = CardArt(next);
             TMP_FontAsset oldDisplay = LoadFont(old.DisplayFont), newDisplay = LoadFont(next.DisplayFont);
             foreach (Graphic g in root.GetComponentsInChildren<Graphic>(true))
             {
                 int role = RoleOf(g.color, from);
                 if (role >= 0) g.color = new Color(to[role].r, to[role].g, to[role].b, g.color.a);
-                if (g is Image image && image.sprite != null && sprites.TryGetValue(image.sprite, out Sprite swap)) image.sprite = swap;
+                if (g is Image image && image.sprite != null && sprites.TryGetValue(image.sprite, out Sprite swap))
+                {
+                    // A card moving onto or off the art: the art is drawn white over its own colours, a shape in the fill.
+                    bool wasArt = oldArt != null && image.sprite == oldArt;
+                    float a = image.color.a;
+                    image.sprite = swap;
+                    if (newArt != null && swap == newArt) image.color = new Color(1f, 1f, 1f, wasArt ? a : next.Panel.a);
+                    else if (wasArt) image.color = next.Panel;
+                }
                 if (g is TMP_Text text && text.font == oldDisplay)
                 {
                     text.font = newDisplay;
@@ -172,7 +181,32 @@ namespace SimWorldHost.UI
             return -1;
         }
 
-        private static Sprite CardSprite(UiTheme t) => UiSprites.Fill(t.CardRadius, t.Border);
+        private static Sprite CardSprite(UiTheme t) => CardArt(t) ?? UiSprites.Fill(t.CardRadius, t.Border);
+
+        private static readonly Dictionary<string, Sprite> CardArts = new Dictionary<string, Sprite>();
+
+        /// <summary>The art pass's card for <paramref name="t"/> (Assets/Art/UI, Resources UI/Themes): Stone's chamfered
+        /// card with its ochre rim and Slate's riveted brass one, which read better than a plain shape; null for Dusk,
+        /// whose drawn card is the same rounded rectangle as the code's. Drawn in its own colours, not tinted.</summary>
+        public static Sprite CardArt(UiTheme t)
+        {
+            string folder = t.Name == "Stone" ? "Stone" : t.Name == "Slate" ? "Industrial" : null;
+            if (folder == null) return null;
+            if (!CardArts.TryGetValue(folder, out Sprite art) || art == null)
+            {
+                art = Resources.Load<Sprite>("UI/Themes/" + folder + "/Card");
+                CardArts[folder] = art;
+            }
+            return art;
+        }
+
+        /// <summary>What a card's image is tinted: white at the theme's panel alpha over the art's own colours, the
+        /// theme's card fill over a plain shape. <paramref name="alpha"/> overrides the alpha (a tooltip is opaque).</summary>
+        public static Color CardTint(float alpha = -1f)
+        {
+            Color c = CardArt(_theme) != null ? Color.white : CardFill;
+            return new Color(c.r, c.g, c.b, alpha >= 0f ? alpha : _theme.Panel.a);
+        }
         private static Sprite FrameSprite(UiTheme t) => UiSprites.Fill(t.FrameRadius, t.Border);
         private static Sprite ButtonSprite(UiTheme t) => UiSprites.Fill(Mathf.Min(t.CardRadius, 4), UiBorder.Solid);
         private static Sprite EdgeSprite(UiTheme t) => UiSprites.Ring(t.FrameRadius, 1, t.Border);
@@ -270,7 +304,7 @@ namespace SimWorldHost.UI
         /// </summary>
         public static Image DecorateCard(GameObject go, bool fitContent)
         {
-            Image card = AddFill(go, CardFill);
+            Image card = AddFill(go, CardTint());
             Sliced(card, CardSprite(_theme));
             if (!fitContent) return card;
             AddVerticalStack(go, Padding, Spacing);
