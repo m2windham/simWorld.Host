@@ -202,6 +202,14 @@ namespace SimWorldHost.Tests
             }
         }
 
+        [TestCase(1280f, 0f, false)]
+        [TestCase(1280f, 388f, true)]
+        [TestCase(1920f, 388f, false)]
+        public void TheStockCardRisesOverTheDockOnlyWhenTheBuildColumnPushesItThere(float width, float shift, bool raised)
+        {
+            Assert.AreEqual(raised, UiShell.StockOverDock(width, shift));
+        }
+
         [Test]
         public void EveryKindPausesByDefaultButAResearchPick()
         {

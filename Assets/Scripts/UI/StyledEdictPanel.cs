@@ -308,8 +308,7 @@ namespace SimWorldHost.UI
             _toggleText = UiStyle.CreateText("Toggle", header, UiStyle.SmallSize, UiStyle.HeaderInk);
             Button toggle = header.gameObject.AddComponent<Button>();
             UiStyle.Voice(toggle);
-            toggle.targetGraphic = headerFill;
-            toggle.transition = Selectable.Transition.None;
+            UiStyle.HoverTint(toggle, headerFill);
             UiLever.Tag(toggle, Lever.ShowEdicts);
             toggle.onClick.AddListener(ToggleOpen);
 

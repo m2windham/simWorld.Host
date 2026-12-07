@@ -447,6 +447,24 @@ namespace SimWorldHost.UI
             return sound;
         }
 
+        /// <summary>
+        /// Hover and press feedback on a control that is not one of <see cref="CreateButton"/>'s (a badge, a row, a
+        /// header): <paramref name="target"/> dims a little under the pointer and more while pressed, and does not stay
+        /// dimmed once clicked (polish 2026-12-07: these had no feedback at all).
+        /// </summary>
+        public static void HoverTint(Selectable control, Graphic target, float hover = 0.9f, float pressed = 0.78f)
+        {
+            control.targetGraphic = target;
+            control.transition = Selectable.Transition.ColorTint;
+            ColorBlock colours = ColorBlock.defaultColorBlock;
+            colours.normalColor = Color.white;
+            colours.highlightedColor = new Color(hover, hover, hover, 1f);
+            colours.pressedColor = new Color(pressed, pressed, pressed, 1f);
+            colours.selectedColor = Color.white;
+            colours.fadeDuration = 0f;
+            control.colors = colours;
+        }
+
         public static Button CreateButton(string name, Transform parent, Color fill, Color ink, out TextMeshProUGUI label)
         {
             RectTransform outer = CreateRect(name, parent);
@@ -459,7 +477,7 @@ namespace SimWorldHost.UI
             hit.raycastTarget = true;
 
             Button button = outer.gameObject.AddComponent<Button>();
-            button.targetGraphic = face;
+            HoverTint(button, face);
             ColorBlock colours = ColorBlock.defaultColorBlock;
             colours.normalColor = Color.white;
             colours.highlightedColor = new Color(0.90f, 0.90f, 0.90f, 1f);

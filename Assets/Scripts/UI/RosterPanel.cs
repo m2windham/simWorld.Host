@@ -243,7 +243,7 @@ namespace SimWorldHost.UI
                 t.color = UiStyle.TimberDark;
                 t.raycastTarget = true;
                 Button sortButton = t.gameObject.AddComponent<Button>();
-                sortButton.transition = Selectable.Transition.None;
+                UiStyle.HoverTint(sortButton, t, 0.75f, 0.6f);
                 UiStyle.Voice(sortButton);
                 UiLever.Tag(sortButton, Lever.SortRoster);
                 var column = (RosterSort)i;
@@ -383,8 +383,7 @@ namespace SimWorldHost.UI
             var line = new Line { Root = root.gameObject };
             Button button = root.gameObject.AddComponent<Button>();
             UiStyle.Voice(button);
-            button.targetGraphic = band;
-            button.transition = Selectable.Transition.None;
+            UiStyle.HoverTint(button, band, 0.88f, 0.78f);
             UiLever.Tag(button, Lever.ViewCitizen);
             button.onClick.AddListener(() => ClickRow(line.ThingId));
             Columns(root, UiStyle.Ink, FontStyles.Normal, out line.Name, out line.Job, out line.Mood, out line.Health,

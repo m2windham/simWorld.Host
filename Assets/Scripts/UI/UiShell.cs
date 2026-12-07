@@ -61,6 +61,10 @@ namespace SimWorldHost.UI
         /// <summary>From the top of the screen to under the top cards.</summary>
         private const float TopBelow = 2f * Margin + SettlementStatusBar.Height;
 
+        // The register window starts under the badge with its path line, which it covered ("Path: ...", polish
+        // 2026-12-07). Only the window: the right-hand column and cards are clear of the badge.
+        private const float RegisterTop = TopBelow + SettlementStatusBar.PathLine;
+
         /// <summary>The dock's height, and from the bottom of the screen to over it.</summary>
         private const float DockHeight = RegisterTabs.ButtonHeight + 2f * UiStyle.Spacing;
         private const float DockAbove = 2f * Margin + DockHeight;
@@ -359,7 +363,7 @@ namespace SimWorldHost.UI
                 _decisions.Acknowledge(_register.Open);
                 if (_notice.PickOpen) _decisions.Acknowledge(DecisionKind.Research);
                 if (_eraPath.Open) _decisions.Acknowledge(DecisionKind.EraPath);
-                if (_decisionChip.Render(_decisions.Pending, _register.Open != RegisterTab.None)) MakeRoomForDecisions();
+                if (_decisionChip.Render(_decisions.Pending, _register.Open != RegisterTab.None || _eraPath.Open)) MakeRoomForDecisions();
             }
             else if (_decisionChip.Render(System.Array.Empty<Decision>()))
             {
@@ -388,13 +392,14 @@ namespace SimWorldHost.UI
             // The path page replaces the new-era card: it carries the age's name and what it opens.
             if (_eraPath.Open && _eraBanner.gameObject.activeSelf) _eraBanner.Close();
             _eraPath.Refresh(snapshot.ContentLoaded ? snapshot.Era : null);
+            PlaceColumns();
             RenderObjective(snapshot.ContentLoaded && settlementOpen ? snapshot.Era : null);
         }
 
         // The objective shows over the map only: the build column and a page stand where it does.
         private void RenderObjective(EraOutlook era)
         {
-            bool room = !_buildOpen && _register.Open == RegisterTab.None;
+            bool room = !_buildOpen && _register.Open == RegisterTab.None && !_roomForCitizen;
             _objective.Render(room ? era : null, room && era != null ? LatestSnapshot.Research : null);
             PlaceAlerts();
         }
@@ -477,7 +482,8 @@ namespace SimWorldHost.UI
             _eraBanner.Close();
             if (!_eraPath.Show(snapshot.Era)) return;
             _decisions.Acknowledge(DecisionKind.EraPath);
-            if (_decisionChip.Render(_decisions.Pending, false)) MakeRoomForDecisions();
+            // The page stands where the decision card does: any other decision waits behind it, as behind a register page.
+            if (_decisionChip.Render(_decisions.Pending, true)) MakeRoomForDecisions();
         }
 
         /// <summary>Opens the full sheet of the citizen with thing id <paramref name="thingId"/> (the card makes way).</summary>
@@ -568,13 +574,31 @@ namespace SimWorldHost.UI
         private void PlaceColumns()
         {
             bool column = _buildOpen && _register.Open == RegisterTab.None;
-            _rightColumn.SetActive(column);
             float shift = column ? Margin + StyledEdictPanel.Width : 0f;
+            var corner = (RectTransform)_bottomRight.transform;
+            float width = ((RectTransform)corner.parent).rect.width;
+            // On a narrow screen (1280) the shifted stock card would sit over the dock's right end: it rises above it.
+            bool raised = StockOverDock(width, shift);
+            if (column == _placedColumn && raised == _placedRaised) return;
+            _placedColumn = column;
+            _placedRaised = raised;
+            _rightColumn.SetActive(column);
             var alerts = (RectTransform)_alerts.transform;
             alerts.offsetMin = new Vector2(-Margin - shift - AlertsStrip.ChipWidth, alerts.offsetMin.y);
             alerts.offsetMax = new Vector2(-Margin - shift, alerts.offsetMax.y);
-            ((RectTransform)_bottomRight.transform).anchoredPosition = new Vector2(-Margin - shift, Margin);
+            corner.anchoredPosition = new Vector2(-Margin - shift, raised ? DockAbove : Margin);
         }
+
+        private bool? _placedColumn;
+        private bool _placedRaised;
+
+        /// <summary>Whether the stock card, <paramref name="shift"/> left of the right margin on a canvas
+        /// <paramref name="width"/> wide, would reach over the dock (centred at the bottom).</summary>
+        public static bool StockOverDock(float width, float shift) =>
+            width - Margin - shift - StockReadout.Width < (width + RegisterTabs.Width) * 0.5f + UiStyle.Spacing;
+
+        /// <summary>The stock corner's lower edge above the screen's: raised over the dock, or at the margin.</summary>
+        public float StockCornerBottom => ((RectTransform)_bottomRight.transform).anchoredPosition.y;
 
         private void RenderNeeds(GodViewSnapshot snapshot, bool settlementOpen)
         {
@@ -650,6 +674,9 @@ namespace SimWorldHost.UI
             bool open = _citizen.CitizenId.HasValue && _citizen.gameObject.activeSelf;
             if (open == _roomForCitizen) return;
             _roomForCitizen = open;
+            // The sheet stands where the stock card and the objective do (polish 2026-12-07: both covered its ends).
+            _bottomRight.SetActive(!open);
+            if (open) { _objective.gameObject.SetActive(false); PlaceAlerts(); }
             var rect = (RectTransform)_register.transform;
             rect.offsetMax = new Vector2(open ? -2f * Margin - CitizenPanel.Width : RegisterRight, rect.offsetMax.y);
         }
@@ -1124,7 +1151,7 @@ namespace SimWorldHost.UI
             column.anchorMin = new Vector2(0f, 1f);
             column.anchorMax = new Vector2(0f, 1f);
             column.pivot = new Vector2(0f, 1f);
-            column.anchoredPosition = new Vector2(Margin, -TopBelow);
+            column.anchoredPosition = new Vector2(Margin, -RegisterTop);
             column.sizeDelta = new Vector2(LeftColumnWidth, 0f);
             UiStyle.AddVerticalStack(column.gameObject, 0f, Margin);
             column.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
@@ -1172,6 +1199,7 @@ namespace SimWorldHost.UI
             UiStyle.Stretch((RectTransform)_recenter.transform, 0f);
             UiLever.Tag(_recenter, Lever.RecenterView);
             _recenter.onClick.AddListener(Recenter);
+            UiTip.Set(_recenter, "Bring the view back over the open settlement.");
 
             RectTransform stock = UiStyle.CreateRect("StockReadout", corner);
             stock.sizeDelta = new Vector2(StockReadout.Width, 0f);
@@ -1184,7 +1212,7 @@ namespace SimWorldHost.UI
             register.anchorMin = Vector2.zero;
             register.anchorMax = Vector2.one;
             register.offsetMin = new Vector2(Margin, DockAbove);
-            register.offsetMax = new Vector2(RegisterRight, -TopBelow);
+            register.offsetMax = new Vector2(RegisterRight, -RegisterTop);
             _register = register.gameObject.AddComponent<RegisterWindow>();
             _register.Build();
 

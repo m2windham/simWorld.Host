@@ -15,7 +15,11 @@ namespace SimWorldHost.UI
     {
         [SerializeField] private string _text;
 
-        public string Text => _text;
+        public string Text
+        {
+            get => _text;
+            set => _text = value;
+        }
 
         /// <summary>Puts <paramref name="text"/> on <paramref name="target"/>'s hover, making a text readout take the
         /// pointer so it can be hovered. Null or empty: no tip.</summary>

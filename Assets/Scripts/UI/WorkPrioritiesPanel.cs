@@ -272,7 +272,8 @@ namespace SimWorldHost.UI
                 if (!on) continue;
                 _headers[c].text = table.WorkTypes[c].LabelShort;
                 // Staggered, as RimWorld's work tab does, so short columns can carry longer names.
-                _headers[c].alignment = c % 2 == 0 ? TextAlignmentOptions.Top : TextAlignmentOptions.Bottom;
+                // The first starts at its column's left edge: centred, a long name ran under the frozen corner ("ire watch").
+                _headers[c].alignment = c == 0 ? TextAlignmentOptions.TopLeft : c % 2 == 0 ? TextAlignmentOptions.Top : TextAlignmentOptions.Bottom;
             }
 
             int rows = table != null ? table.Rows.Count : 0;

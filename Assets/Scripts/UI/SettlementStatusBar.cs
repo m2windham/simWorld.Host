@@ -59,6 +59,8 @@ namespace SimWorldHost.UI
         private System.Action _openPath;
         private TextMeshProUGUI _date;
         private TextMeshProUGUI _weather;
+        private UiTip _weatherTip;
+        private const string WeatherTip = "The season, the weather and the air outside, at the open settlement.";
         private TextMeshProUGUI _time;
         private readonly TextMeshProUGUI[] _stats = new TextMeshProUGUI[4];
         private string _eraFull, _eraShort;
@@ -242,6 +244,8 @@ namespace SimWorldHost.UI
             _place.textWrappingMode = TextWrappingModes.NoWrap;
             _place.overflowMode = TextOverflowModes.Ellipsis;
             _era = UiStyle.CreateText("Era", words, UiStyle.SmallSize, UiStyle.CardMuted);
+            // The badge answers the pointer through its name.
+            UiStyle.HoverTint(badge.GetComponent<Button>(), _place, 0.8f, 0.65f);
             _era.textWrappingMode = TextWrappingModes.NoWrap;
             _era.overflowMode = TextOverflowModes.Ellipsis;
             // The era's civic path, under the era: its own button, so a click reads the paths rather than the gates.
@@ -250,7 +254,7 @@ namespace SimWorldHost.UI
             _path.overflowMode = TextOverflowModes.Ellipsis;
             _path.raycastTarget = true;
             Button pathButton = _path.gameObject.AddComponent<Button>();
-            pathButton.transition = Selectable.Transition.None;
+            UiStyle.HoverTint(pathButton, _path, 0.8f, 0.65f);
             UiStyle.Voice(pathButton);
             UiLever.Tag(pathButton, Lever.ShowEraPath);
             pathButton.onClick.AddListener(() => _openPath?.Invoke());
@@ -294,6 +298,8 @@ namespace SimWorldHost.UI
             _time.textWrappingMode = TextWrappingModes.NoWrap;
             _time.overflowMode = TextOverflowModes.Ellipsis;
             _time.alignment = TextAlignmentOptions.Right;
+            UiTip.Set(_date, "The day, season, year and hour in the world.");
+            UiTip.Set(_time, "Whether the world runs, and how fast (Space pauses; 1-5 set the speed).");
             _clockSlot = UiStyle.CreateRect("Controls", clock);
             _clockSlot.anchorMin = new Vector2(0f, 0f);
             _clockSlot.anchorMax = new Vector2(1f, 0f);
@@ -310,7 +316,7 @@ namespace SimWorldHost.UI
             _weather.textWrappingMode = TextWrappingModes.NoWrap;
             _weather.overflowMode = TextOverflowModes.Ellipsis;
             _weather.alignment = TextAlignmentOptions.MidlineLeft;
-            UiTip.Set(_weather, "The season, the weather and the air outside, at the open settlement.");
+            _weatherTip = UiTip.Set(_weather, WeatherTip);
 
             // The era panel hangs under the badge, over everything built after the bar.
             RectTransform gates = UiStyle.CreateRect("EraGates", transform);
@@ -403,7 +409,13 @@ namespace SimWorldHost.UI
             FormatStats(snapshot);
             ShowPath(PathText(era.Path));
             AmbienceView ambience = snapshot.FocusedSettlementTile.HasValue ? GodViewSnapshot.AmbienceAt(snapshot.FocusedSettlementTile.Value) : null;
-            _weather.text = ambience == null ? string.Empty : WeatherText(ambience.SeasonLabel, ambience.WeatherLabel, ambience.OutdoorTemperature);
+            string weather = ambience == null ? string.Empty : WeatherText(ambience.SeasonLabel, ambience.WeatherLabel, ambience.OutdoorTemperature);
+            if (weather != _weather.text)
+            {
+                _weather.text = weather;
+                // The line is cut short when long ("Permanent summer · ..."): the tip says it whole.
+                _weatherTip.Text = weather.Length == 0 ? WeatherTip : weather + "\n" + WeatherTip;
+            }
         }
 
         /// <summary>The weather line in the core's words: its season, its weather (none without a map) and the outdoor

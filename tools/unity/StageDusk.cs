@@ -184,6 +184,7 @@ public static class StageDusk
         _shell.EraBanner.gameObject.SetActive(false);
         _shell.EraPath.Close();
         _shell.BuildPanel.EndMode();
+        if (_shell.Stock.Full) _shell.Stock.ToggleFull();
         _harness.Paused = true;
         MapRenderer.RoofsHidden = false;
 
@@ -247,6 +248,23 @@ public static class StageDusk
                 break;
             case "letters":
                 _shell.OpenTab(RegisterTab.Letters);
+                break;
+            case "sheet":
+                _shell.ShowCitizen(_citizen);
+                break;
+            case "build":
+                _shell.SetBuildOpen(true);
+                break;
+            case "edicts":
+                _shell.ToggleEdicts();
+                break;
+            case "stock":
+                if (!_shell.Stock.Full) _shell.Stock.ToggleFull();
+                break;
+            default:
+                // "tab-Work", "tab-Chronicle", ...: any register screen, for the polish walk.
+                if (scene.StartsWith("tab-", System.StringComparison.Ordinal))
+                    _shell.OpenTab((RegisterTab)System.Enum.Parse(typeof(RegisterTab), scene.Substring(4)));
                 break;
         }
         _shell.Refresh();
