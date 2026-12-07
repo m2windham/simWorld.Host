@@ -61,6 +61,38 @@ namespace SimWorldHost.UI
     }
 
     /// <summary>
+    /// Whether a raid or other threat has just arrived: a <c>ThreatBig</c> or <c>ThreatSmall</c> letter newer than any
+    /// seen before. Not a decision (nothing waits on the card), but news the player may want the game paused for
+    /// (<see cref="PauseKind.Raid"/>). As with <see cref="DecisionWatch"/>, a game's first read is its baseline.
+    /// </summary>
+    public sealed class ThreatWatch
+    {
+        private int _newest = int.MinValue;
+        private bool _baselined;
+
+        public static bool IsThreat(string letterDefName) => letterDefName == "ThreatBig" || letterDefName == "ThreatSmall";
+
+        /// <summary>True when <paramref name="letters"/> holds a threat that arrived after every one seen so far.</summary>
+        public bool Read(IReadOnlyList<LetterView> letters)
+        {
+            int newest = int.MinValue;
+            for (int i = 0; i < letters.Count; i++)
+                if (IsThreat(letters[i].DefName) && letters[i].ArrivalTick > newest) newest = letters[i].ArrivalTick;
+            bool arrived = _baselined && newest > _newest;
+            if (newest > _newest) _newest = newest;
+            _baselined = true;
+            return arrived;
+        }
+
+        /// <summary>Another game: the next read is its baseline.</summary>
+        public void Forget()
+        {
+            _newest = int.MinValue;
+            _baselined = false;
+        }
+    }
+
+    /// <summary>
     /// Which decisions are waiting, and which of them have just arrived (UX plan 2.1, 2.4, 5.4). The first read
     /// of a game (a new game, a load) is its baseline: what is already there waits, but has not "arrived", so
     /// it neither pauses nor opens anything. A question letter waits until it is answered and a trader until
@@ -143,6 +175,37 @@ namespace SimWorldHost.UI
 
         /// <summary>The pause rule: an arrival pauses a running game when the player has the option on.</summary>
         public static bool ShouldPause(bool option, bool paused, int arrivals) => option && !paused && arrivals > 0;
+
+        /// <summary>The pause option a decision of <paramref name="kind"/> answers to. A tribute demand or a quest is a
+        /// letter.</summary>
+        public static PauseKind PauseKindOf(DecisionKind kind) => kind switch
+        {
+            DecisionKind.Trader => PauseKind.Trader,
+            DecisionKind.Treaty => PauseKind.Treaty,
+            DecisionKind.Research => PauseKind.Research,
+            DecisionKind.EraPath => PauseKind.EraPath,
+            _ => PauseKind.Letter,
+        };
+
+        /// <summary>Whether any of <paramref name="arrived"/> is of a kind the player pauses for.</summary>
+        public static bool AnyPauses(IReadOnlyList<Decision> arrived)
+        {
+            for (int i = 0; i < arrived.Count; i++)
+                if (HostOptions.PauseOn(PauseKindOf(arrived[i].Kind))) return true;
+            return false;
+        }
+
+        /// <summary>The arrival to open on its screen: the first, except that a research pick the player does not pause
+        /// for only waits on the card (the scholars pick within a day). Null when there is none to open.</summary>
+        public static Decision? ToOpen(IReadOnlyList<Decision> arrived)
+        {
+            for (int i = 0; i < arrived.Count; i++)
+            {
+                if (arrived[i].Kind == DecisionKind.Research && !HostOptions.PauseOn(PauseKind.Research)) continue;
+                return arrived[i];
+            }
+            return null;
+        }
 
         /// <summary>
         /// Takes <paramref name="current"/> (from <see cref="Collect"/>) as what is there now. Fills

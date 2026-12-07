@@ -48,8 +48,23 @@ namespace SimWorldHost.Tests
         }
 
         [Test]
+        public void ByDefaultAPickOnlyWaitsOnTheCard()
+        {
+            using (new PausePrefsScope())
+            {
+                UiShell shell = _world.StartedShell(out int _);
+                OpenAPick();
+                shell.Refresh();
+                Assert.IsFalse(shell.Notice.PickOpen, "The scholars pick within a day: nothing opens over the map.");
+                Assert.IsTrue(shell.Decisions.Pending.Any(p => p.Kind == HostDecisionKind.Research), "The card names it.");
+            }
+        }
+
+        [Test]
         public void APickOpensItsNoticeAndKeepConfirmsTheScholarsChoice()
         {
+            using var prefs = new PausePrefsScope();
+            HostOptions.SetPauseOn(PauseKind.Research, true);
             UiShell shell = _world.StartedShell(out int _);
             ResearchOverview research = OpenAPick();
             shell.Refresh();

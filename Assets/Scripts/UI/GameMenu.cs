@@ -189,9 +189,26 @@ namespace SimWorldHost.UI
             // One under the other: side by side they ran past the menu's right edge (it stands at the screen's).
             RectTransform options = UiStyle.CreateRect("Options", inner);
             UiStyle.AddVerticalStack(options.gameObject, UiStyle.Padding * 0.5f, UiStyle.Spacing);
-            _pauseOnDecisions = AddButton(options, "", 200f, UiStyle.Daub, UiStyle.TimberDark, Lever.SetPauseOnDecisions,
-                TogglePauseOnDecisions, RowHeight);
-            _pauseOnDecisions.GetComponentInChildren<TextMeshProUGUI>(true).fontSize = UiStyle.SmallSize;
+            // What pauses the game, kind by kind, two to a row.
+            TextMeshProUGUI pauseHead = UiStyle.CreateText("PauseHead", options, UiStyle.SmallSize, UiStyle.MutedInk);
+            pauseHead.text = "Pause the game for";
+            RectTransform pauses = UiStyle.CreateRect("PauseKinds", options);
+            GridLayoutGroup grid = pauses.gameObject.AddComponent<GridLayoutGroup>();
+            grid.cellSize = new Vector2(PauseCellWidth, RowHeight);
+            grid.spacing = new Vector2(UiStyle.Spacing, UiStyle.Spacing);
+            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            grid.constraintCount = 2;
+            UiStyle.Size(pauses.gameObject, 2f * PauseCellWidth + UiStyle.Spacing,
+                3f * RowHeight + 2f * UiStyle.Spacing);
+            foreach (PauseKind kind in PauseKinds)
+            {
+                PauseKind k = kind;
+                Button b = AddButton(pauses, "", PauseCellWidth, UiStyle.Daub, UiStyle.TimberDark, Lever.SetPauseOnDecisions,
+                    () => TogglePause(k), RowHeight);
+                b.GetComponentInChildren<TextMeshProUGUI>(true).fontSize = UiStyle.SmallSize;
+                UiTip.Set(b, PauseTip(k));
+                _pauseButtons[(int)k] = b;
+            }
             _dayNight = AddButton(options, "", 160f, UiStyle.Daub, UiStyle.TimberDark, Lever.SetDayNight, ToggleDayNight, RowHeight);
             _dayNight.GetComponentInChildren<TextMeshProUGUI>(true).fontSize = UiStyle.SmallSize;
             ShowOptions();
@@ -313,7 +330,6 @@ namespace SimWorldHost.UI
 
         // ---- options ----
 
-        private Button _pauseOnDecisions;
         private Button _dayNight;
         private readonly Slider[] _volumes = new Slider[AudioVolumes.BusCount];
         private readonly TextMeshProUGUI[] _volumeTexts = new TextMeshProUGUI[AudioVolumes.BusCount];
@@ -364,6 +380,47 @@ namespace SimWorldHost.UI
         public string ShownVolume(AudioBus bus) => _volumeTexts[(int)bus] != null ? _volumeTexts[(int)bus].text : null;
 
         public const string PauseOnDecisionsName = "Pause on decisions";
+        private const float PauseCellWidth = 128f;
+
+        /// <summary>The kinds in the menu's order.</summary>
+        public static readonly PauseKind[] PauseKinds =
+            { PauseKind.Raid, PauseKind.Letter, PauseKind.Treaty, PauseKind.EraPath, PauseKind.Trader, PauseKind.Research };
+
+        private readonly Button[] _pauseButtons = new Button[6];
+
+        /// <summary>A kind's short name on its toggle: "Raids: on".</summary>
+        public static string PauseName(PauseKind kind) => kind switch
+        {
+            PauseKind.Raid => "Raids",
+            PauseKind.Letter => "Letters",
+            PauseKind.Trader => "Traders",
+            PauseKind.Treaty => "Treaties",
+            PauseKind.Research => "Research",
+            PauseKind.EraPath => "Era path",
+            _ => kind.ToString(),
+        };
+
+        public static string PauseTip(PauseKind kind) => kind switch
+        {
+            PauseKind.Raid => "Pause when raiders or another threat arrive.",
+            PauseKind.Letter => "Pause when a letter asks something of you: a quest, a tribute demand, any other choice.",
+            PauseKind.Trader => "Pause when a caravan arrives at one of your settlements.",
+            PauseKind.Treaty => "Pause when a treaty can be signed, or one is about to lapse.",
+            PauseKind.Research => "Pause when a project finishes and the next is yours to pick. Off by default: the scholars pick for themselves within a day, and the card waits on the map.",
+            PauseKind.EraPath => "Pause when a new age asks you to choose its path.",
+            _ => string.Empty,
+        };
+
+        /// <summary>A kind's toggle as drawn, or null before the menu is built.</summary>
+        public string ShownPause(PauseKind kind) =>
+            _pauseButtons[(int)kind] != null ? _pauseButtons[(int)kind].GetComponentInChildren<TextMeshProUGUI>(true).text : null;
+
+        /// <summary>Flips whether <paramref name="kind"/> pauses the game, as its button does.</summary>
+        public void TogglePause(PauseKind kind)
+        {
+            HostOptions.SetPauseOn(kind, !HostOptions.PauseOn(kind));
+            ShowOptions();
+        }
         public const string DayNightName = "Day and night";
 
         public string ShownDayNight => _dayNight != null ? _dayNight.GetComponentInChildren<TextMeshProUGUI>(true).text : null;
@@ -375,18 +432,10 @@ namespace SimWorldHost.UI
             ShowOptions();
         }
 
-        public string ShownPauseOnDecisions => _pauseOnDecisions != null ? _pauseOnDecisions.GetComponentInChildren<TextMeshProUGUI>(true).text : null;
-
-        /// <summary>Flips <see cref="HostOptions.PauseOnDecisions"/>, as its button does.</summary>
-        public void TogglePauseOnDecisions()
-        {
-            HostOptions.PauseOnDecisions = !HostOptions.PauseOnDecisions;
-            ShowOptions();
-        }
-
         private void ShowOptions()
         {
-            _pauseOnDecisions.GetComponentInChildren<TextMeshProUGUI>(true).text = HostOptions.ToggleText(PauseOnDecisionsName, HostOptions.PauseOnDecisions);
+            foreach (PauseKind k in PauseKinds)
+                _pauseButtons[(int)k].GetComponentInChildren<TextMeshProUGUI>(true).text = HostOptions.ToggleText(PauseName(k), HostOptions.PauseOn(k));
             _dayNight.GetComponentInChildren<TextMeshProUGUI>(true).text = HostOptions.ToggleText(DayNightName, HostOptions.DayNight);
         }
 

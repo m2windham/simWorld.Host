@@ -91,6 +91,7 @@ namespace SimWorldHost.UI
         private ResearchNotice _notice;
         private DecisionChip _decisionChip;
         private readonly DecisionWatch _decisions = new DecisionWatch();
+        private readonly ThreatWatch _threats = new ThreatWatch();
         private readonly System.Collections.Generic.List<Decision> _decisionsNow = new System.Collections.Generic.List<Decision>();
         private readonly System.Collections.Generic.List<Decision> _decisionsArrived = new System.Collections.Generic.List<Decision>();
         private IsoCamera _iso;
@@ -344,12 +345,16 @@ namespace SimWorldHost.UI
                 DecisionWatch.Collect(snapshot, _decisionsNow);
                 PawnMarks.SetHostile(snapshot.Civilizations);
                 _decisions.Read(_decisionsNow, _decisionsArrived);
+                // A measured run (-verify, -framecost) keeps its clock: a pause there stalls the run, as a research
+                // pick did to the 2026-12-06 release verify (tick 23,135 of 3,660,000 in four hours).
+                if (_threats.Read(snapshot.Letters) && !_measured && !_time.Paused && HostOptions.PauseOn(PauseKind.Raid))
+                    _time.Pause();
                 if (_decisionsArrived.Count > 0)
                 {
-                    // A measured run (-verify, -framecost) keeps its clock: a pause there stalls the run, as a research
-                    // pick did to the 2026-12-06 release verify (tick 23,135 of 3,660,000 in four hours).
-                    if (!_measured && DecisionWatch.ShouldPause(HostOptions.PauseOnDecisions, _time.Paused, _decisionsArrived.Count)) _time.Pause();
-                    OpenDecision(_decisionsArrived[0]);
+                    if (!_measured && DecisionWatch.ShouldPause(DecisionWatch.AnyPauses(_decisionsArrived), _time.Paused, _decisionsArrived.Count))
+                        _time.Pause();
+                    Decision? open = DecisionWatch.ToOpen(_decisionsArrived);
+                    if (open.HasValue) OpenDecision(open.Value);
                 }
                 _decisions.Acknowledge(_register.Open);
                 if (_notice.PickOpen) _decisions.Acknowledge(DecisionKind.Research);
@@ -745,6 +750,7 @@ namespace SimWorldHost.UI
             _register.Chronicle.Reset();
             _notice.Forget();
             _decisions.Forget();
+            _threats.Forget();
             _eraBanner.Forget();
             _eraPath.Close();
             _ceremony.Finish();

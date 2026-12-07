@@ -209,7 +209,8 @@ namespace SimWorldHost.UI
         /// <summary><see cref="UiShell.ShowNextDecision"/>: opens the register where a waiting decision is answered.</summary>
         ShowDecision,
 
-        /// <summary><see cref="HostOptions.PauseOnDecisions"/>: a host option, not simulation state.</summary>
+        /// <summary><see cref="HostOptions.SetPauseOn"/>: whether one kind of news pauses the game. A host option, not
+        /// simulation state.</summary>
         SetPauseOnDecisions,
 
         /// <summary><see cref="HostOptions.DayNight"/>: how the host lights the hour, not simulation state.</summary>
@@ -377,7 +378,7 @@ namespace SimWorldHost.UI
                 case Lever.ChooseNewGameStoryteller: return (typeof(GodCommands), nameof(GodCommands.SetStoryteller));
                 case Lever.ChooseNewGameDifficulty: return (typeof(GodCommands), nameof(GodCommands.SetDifficulty));
                 case Lever.ShowDecision: return (typeof(UiShell), nameof(UiShell.ShowNextDecision));
-                case Lever.SetPauseOnDecisions: return (typeof(HostOptions), nameof(HostOptions.PauseOnDecisions));
+                case Lever.SetPauseOnDecisions: return (typeof(HostOptions), nameof(HostOptions.SetPauseOn));
                 case Lever.SetDayNight: return (typeof(HostOptions), nameof(HostOptions.DayNight));
                 case Lever.SetVolume: return (typeof(Audio.AudioVolumes), nameof(Audio.AudioVolumes.Set));
                 case Lever.ChooseAutosave: return (typeof(GameMenu), nameof(GameMenu.ChooseAutosave));
