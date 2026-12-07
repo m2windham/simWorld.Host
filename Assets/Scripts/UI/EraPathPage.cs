@@ -87,7 +87,8 @@ namespace SimWorldHost.UI
 
         /// <summary>The effect lines as drawn, one bullet each: a gain (<paramref name="sides"/> +1) in
         /// <paramref name="good"/>, a cost (-1) in <paramref name="bad"/>, anything else (or no sides at all) in
-        /// <paramref name="ink"/>. The words are the core's.</summary>
+        /// <paramref name="ink"/>. The words are the core's. Rich text: the label drawing it needs
+        /// <c>richText</c> on.</summary>
         public static string EffectText(IReadOnlyList<string> lines, IReadOnlyList<int> sides, Color ink, Color good, Color bad)
         {
             var text = new System.Text.StringBuilder();
@@ -96,8 +97,9 @@ namespace SimWorldHost.UI
                 if (i > 0) text.Append('\n');
                 int side = sides != null && i < sides.Count ? sides[i] : 0;
                 Color colour = side > 0 ? good : side < 0 ? bad : ink;
-                text.Append("<color=#").Append(ColorUtility.ToHtmlStringRGB(colour)).Append(">•  ")
-                    .Append(lines[i]).Append("</color>");
+                // The core's words inside <noparse>, so nothing in them is read as a tag.
+                text.Append("<color=#").Append(ColorUtility.ToHtmlStringRGB(colour)).Append(">•  <noparse>")
+                    .Append(lines[i]).Append("</noparse></color>");
             }
             return text.ToString();
         }
@@ -223,6 +225,7 @@ namespace SimWorldHost.UI
                 TextMeshProUGUI head = UiStyle.CreateText("ChangesHead", card, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.SmallCaps);
                 head.text = "What it changes";
                 TextMeshProUGUI lines = UiStyle.CreateText("Changes", card, UiStyle.SmallSize, UiStyle.Ink);
+                lines.richText = true;
                 lines.text = EffectText(o.Effects, EffectSides(o), UiStyle.Ink, UiStyle.GoodInk, UiStyle.RefusalInk);
             }
 

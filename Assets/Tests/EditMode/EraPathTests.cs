@@ -34,10 +34,10 @@ namespace SimWorldHost.Tests
             string sided = EraPathPage.EffectText(lines, new[] { 1, -1, 0 }, ink, good, bad);
             string[] drawn = sided.Split('\n');
             Assert.AreEqual(3, drawn.Length, "One line each.");
-            StringAssert.StartsWith("<color=#00FF00>•  One more edict", drawn[0], "A gain in the good ink.");
-            StringAssert.StartsWith("<color=#FF0000>•  Research speed", drawn[1], "A cost in the bad.");
-            StringAssert.StartsWith("<color=#000000>•  Pain shock", drawn[2], "Neutral in the ink.");
-            StringAssert.Contains("Research speed -15%.</color>", sided, "The core's words, whole.");
+            StringAssert.StartsWith("<color=#00FF00>•  <noparse>One more edict", drawn[0], "A gain in the good ink.");
+            StringAssert.StartsWith("<color=#FF0000>•  <noparse>Research speed", drawn[1], "A cost in the bad.");
+            StringAssert.StartsWith("<color=#000000>•  <noparse>Pain shock", drawn[2], "Neutral in the ink.");
+            StringAssert.Contains("<noparse>Research speed -15%.</noparse></color>", sided, "The core's words, whole and untouched.");
 
             string plain = EraPathPage.EffectText(lines, null, ink, good, bad);
             Assert.AreEqual(3, plain.Split('\n').Count(l => l.StartsWith("<color=#000000>")), "No sides: all in the ink.");
