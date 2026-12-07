@@ -269,7 +269,46 @@ namespace SimWorldHost.UI
             _list = UiScroll.Create(transform, horizontal: false, padding: UiStyle.Padding, spacing: UiStyle.Spacing * 3f);
             _empty = UiStyle.CreateText("Empty", _list, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Italic);
             _empty.text = "No letters.";
+
+            _older = UiStyle.CreateButton("Older", _list, UiStyle.Daub, UiStyle.TimberDark, out _olderLabel);
+            _olderLabel.fontSize = UiStyle.SmallSize;
+            UiStyle.Size(_older.gameObject, 240f, 26f);
+            UiLever.Tag(_older, Lever.ShowOlderLetters);
+            UiTip.Set(_older, "The letters before these, a page at a time.");
+            _older.onClick.AddListener(ShowOlder);
+            _older.gameObject.SetActive(false);
         }
+
+        /// <summary>
+        /// Cards drawn at once, newest first: the letter stack keeps every letter until it is dismissed, so a long game
+        /// would otherwise build a row for each (soak 2026-12-07: the page's rows grew with the letters). The rest
+        /// stay a click away (<see cref="ShowOlder"/>); the page starts at one page again each time it opens.
+        /// </summary>
+        public const int PageSize = 40;
+
+        private int _limit = PageSize;
+        private Button _older;
+        private TextMeshProUGUI _olderLabel;
+        private int _olderShown = -1;
+
+        /// <summary>How many cards the page draws now.</summary>
+        public int Limit => _limit;
+
+        /// <summary>The older-letters button's face, or null when every card is drawn.</summary>
+        public string ShownOlder => _older != null && _older.gameObject.activeSelf ? _olderLabel.text : null;
+
+        /// <summary>The button's face: "Older letters (12 more)".</summary>
+        public static string OlderText(int more) => "Older letters (" + more.ToString(System.Globalization.CultureInfo.InvariantCulture) + " more)";
+
+        /// <summary>Draws the next page of older letters at the next render, as the button under the cards does.</summary>
+        public void ShowOlder()
+        {
+            _limit += PageSize;
+            _olderShown = -1;
+        }
+
+        /// <summary>Back to one page: the window does this when the page is left.</summary>
+        public void FirstPage() => _limit = PageSize;
 
         public void Render(IReadOnlyList<LetterView> letters, IReadOnlyList<PendingLetterView> pending)
         {
@@ -278,14 +317,26 @@ namespace SimWorldHost.UI
 
             List<List<LetterView>> cards = Cards(letters);
             _empty.gameObject.SetActive(cards.Count == 0);
-            while (_rows.Count < cards.Count) _rows.Add(CreateRow());
+            int shown = Mathf.Min(cards.Count, _limit);
+            while (_rows.Count < shown) _rows.Add(CreateRow());
 
             for (int i = 0; i < _rows.Count; i++)
             {
                 Row row = _rows[i];
-                row.Root.SetActive(i < cards.Count);
-                if (i < cards.Count) Apply(row, cards[i], ChoicesFor(cards[i][cards[i].Count - 1].LetterID, pending));
+                row.Root.SetActive(i < shown);
+                if (i < shown) Apply(row, cards[i], ChoicesFor(cards[i][cards[i].Count - 1].LetterID, pending));
             }
+
+            int more = cards.Count - shown;
+            if (_older.gameObject.activeSelf != more > 0) _older.gameObject.SetActive(more > 0);
+            if (more > 0 && more != _olderShown)
+            {
+                _olderShown = more;
+                _olderLabel.text = OlderText(more);
+            }
+            // Under the cards, which are added after it as the page grows.
+            if (more > 0 && _older.transform.GetSiblingIndex() != _older.transform.parent.childCount - 1)
+                _older.transform.SetAsLastSibling();
         }
 
         private void Apply(Row row, List<LetterView> card, IReadOnlyList<PendingLetterChoiceView> choices)

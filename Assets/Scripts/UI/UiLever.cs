@@ -250,6 +250,10 @@ namespace SimWorldHost.UI
         /// <summary><see cref="StockReadout.ToggleFull"/>: the stock card shows every kind or its first few. Host layout.</summary>
         ShowFullStock,
 
+        /// <summary><see cref="LettersPanel.ShowOlder"/>: the Letters page shows the next page of older letters. Host
+        /// layout.</summary>
+        ShowOlderLetters,
+
         /// <summary><see cref="IsoCamera.FocusCell"/>: "Go" on a Needs-you row pans the camera to that citizen. Host
         /// camera, not simulation state.</summary>
         FocusCitizen,
@@ -391,6 +395,7 @@ namespace SimWorldHost.UI
                 case Lever.QuitGame: return (typeof(TitleScreen), nameof(TitleScreen.Quit));
                 case Lever.SortRoster: return (typeof(RosterPanel), nameof(RosterPanel.SortBy));
                 case Lever.ShowFullStock: return (typeof(StockReadout), nameof(StockReadout.ToggleFull));
+                case Lever.ShowOlderLetters: return (typeof(LettersPanel), nameof(LettersPanel.ShowOlder));
                 case Lever.FocusCitizen: return (typeof(IsoCamera), nameof(IsoCamera.FocusCell));
                 case Lever.ShowOrders: return (typeof(UiShell), nameof(UiShell.OrderCitizen));
                 case Lever.ChooseEraPath: return (typeof(GodCommands), nameof(GodCommands.ChooseEraPath));

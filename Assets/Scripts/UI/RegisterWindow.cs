@@ -167,6 +167,7 @@ namespace SimWorldHost.UI
         /// <summary>Opens <paramref name="tab"/>, or closes the window for <see cref="RegisterTab.None"/>.</summary>
         public void Show(RegisterTab tab)
         {
+            if (tab != RegisterTab.Letters) _letters.FirstPage();
             Open = tab;
             gameObject.SetActive(tab != RegisterTab.None);
             _roster.gameObject.SetActive(tab == RegisterTab.Citizens);
