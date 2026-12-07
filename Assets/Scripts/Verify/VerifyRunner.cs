@@ -831,7 +831,9 @@ namespace SimWorldHost.Verify
             }
 
             r.Group("demography", "seam").Set("births", _births).Set("deaths", _deaths).Set("households", _households.Count)
-                .Gate("births", 1).Gate("deaths", 1);
+                .Gate("births", 1)
+                .Note = "Deaths are information, not a gate (core verdict 2026-12-07): a healthy solo town without raids often "
+                + "loses nobody in 61 days; the death path is covered by the core suite and by the populated run's chronicle.";
             VerifyGroup demo = r.Find("demography");
             foreach (KeyValuePair<string, long> kv in _deathsByCause) demo.Set("deaths." + kv.Key, kv.Value);
 
