@@ -65,6 +65,8 @@ namespace SimWorldHost.UI
         // Nearly opaque: a tip is read over whatever it covers.
         private void Opaque()
         {
+            // Destroyed without OnDestroy (an EditMode shell): let go of the theme.
+            if (_fill == null) { UiStyle.ThemeChanged -= Opaque; return; }
             Color c = UiStyle.CardFill;
             _fill.color = new Color(c.r, c.g, c.b, 0.97f);
         }
