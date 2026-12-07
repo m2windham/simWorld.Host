@@ -243,6 +243,9 @@ namespace SimWorldHost.UI
         /// <summary><see cref="TitleScreen.Quit"/>: the title's Quit ends the program. Host only.</summary>
         QuitGame,
 
+        /// <summary><see cref="RosterPanel.SortBy"/>: orders the People page by a column. Host view.</summary>
+        SortRoster,
+
         /// <summary><see cref="StockReadout.ToggleFull"/>: the stock card shows every kind or its first few. Host layout.</summary>
         ShowFullStock,
 
@@ -376,6 +379,7 @@ namespace SimWorldHost.UI
                 case Lever.ShowBuild: return (typeof(UiShell), nameof(UiShell.ToggleBuild));
                 case Lever.ShowGameMenu: return (typeof(UiShell), nameof(UiShell.ToggleMenu));
                 case Lever.QuitGame: return (typeof(TitleScreen), nameof(TitleScreen.Quit));
+                case Lever.SortRoster: return (typeof(RosterPanel), nameof(RosterPanel.SortBy));
                 case Lever.ShowFullStock: return (typeof(StockReadout), nameof(StockReadout.ToggleFull));
                 case Lever.FocusCitizen: return (typeof(IsoCamera), nameof(IsoCamera.FocusCell));
                 case Lever.ShowOrders: return (typeof(UiShell), nameof(UiShell.OrderCitizen));

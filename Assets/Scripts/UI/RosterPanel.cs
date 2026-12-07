@@ -31,6 +31,9 @@ namespace SimWorldHost.UI
         public override string ToString() => Name + " | " + Job + " | " + Mood + " | " + Health;
     }
 
+    /// <summary>What the roster is ordered by: a column, lowest first unless turned.</summary>
+    public enum RosterSort { Mood, Health, Name, Doing }
+
     /// <summary>
     /// The Citizens screen of the <see cref="RegisterWindow"/>: one row per citizen of the focused settlement
     /// (<see cref="GodViewSnapshot.CitizensOf"/>), with what they are doing, their mood and their health, in
@@ -41,13 +44,18 @@ namespace SimWorldHost.UI
     /// (<see cref="CitizenFidelity.NotTracked"/>) prints as a dash, and a coarse or sampled one carries a
     /// tilde, so an estimate is never shown as a reading. Citizens folded into a cohort are not listed one by
     /// one; the footer says how many there are.
+    ///
+    /// <para/><b>Order and bars</b> (round 2). Lowest mood first, so who needs the player is at the top; a click on a
+    /// column's head orders by it, a second click turns it. Mood and health each carry a slim bar beside the number
+    /// (none where the value is not tracked). Untracked values and the dead go last in any order.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class RosterPanel : MonoBehaviour
     {
         private const float NameWidth = 190f;
-        private const float MoodWidth = 220f;
-        private const float HealthWidth = 150f;
+        private const float MoodWidth = 240f;
+        private const float HealthWidth = 170f;
+        private const float BarWidth = 48f;
 
         /// <summary>The least each column gives up to when the screen is narrow (the citizen panel open beside it at
         /// 1280): the fixed columns shrink toward these before "Doing" goes below <see cref="MinJobWidth"/>.</summary>
@@ -63,6 +71,63 @@ namespace SimWorldHost.UI
         private RectTransform _list;
         private TextMeshProUGUI _footer;
         private System.Action<int> _open;
+        private RosterSort _sort = RosterSort.Mood;
+        private bool _descending;
+        private readonly List<int> _order = new List<int>();
+        private readonly TextMeshProUGUI[] _heads = new TextMeshProUGUI[4];
+        private SettlementRoster _lastRoster;
+        private static readonly string[] HeadNames = { "Mood", "Health", "Name", "Doing" };
+
+        /// <summary>The order in force, and whether it is turned.</summary>
+        public RosterSort Sort => _sort;
+        public bool Descending => _descending;
+
+        /// <summary>A column head's click: orders by <paramref name="sort"/>, or turns the order when it is already
+        /// by that.</summary>
+        public void SortBy(RosterSort sort)
+        {
+            _descending = sort == _sort && !_descending;
+            _sort = sort;
+            ShowHeads();
+            if (_lastRoster != null) Render(_lastRoster);
+        }
+
+        /// <summary>A column head's text: its name, and an arrow on the one in force (up: lowest first).</summary>
+        public static string HeadText(RosterSort column, RosterSort sort, bool descending) =>
+            HeadNames[(int)column] + (column != sort ? "" : descending ? "  ↓" : "  ↑");
+
+        /// <summary>The citizens' indexes in <paramref name="citizens"/> ordered by <paramref name="sort"/>: lowest first
+        /// (turned when <paramref name="descending"/>), the untracked and the dead after the rest, ties in the seam's
+        /// order.</summary>
+        public static void Order(IReadOnlyList<CitizenLine> citizens, RosterSort sort, bool descending, List<int> into)
+        {
+            into.Clear();
+            for (int i = 0; i < citizens.Count; i++) into.Add(i);
+            into.Sort((a, b) =>
+            {
+                CitizenLine x = citizens[a], y = citizens[b];
+                int last = Last(x, sort).CompareTo(Last(y, sort));
+                if (last != 0) return last;
+                int c = sort switch
+                {
+                    RosterSort.Mood => (x.MoodLevel ?? 0f).CompareTo(y.MoodLevel ?? 0f),
+                    RosterSort.Health => x.HealthFraction.CompareTo(y.HealthFraction),
+                    RosterSort.Name => string.CompareOrdinal(x.Name, y.Name),
+                    _ => string.CompareOrdinal(JobText(x.ActivityLabel, x.CurrentJobDefName), JobText(y.ActivityLabel, y.CurrentJobDefName)),
+                };
+                if (descending) c = -c;
+                return c != 0 ? c : a.CompareTo(b);
+            });
+        }
+
+        // 1 for a citizen who goes after the rest whatever the order: the dead, and an untracked value.
+        private static int Last(CitizenLine c, RosterSort sort)
+        {
+            if (c.Dead) return 2;
+            if (sort == RosterSort.Mood && (!c.MoodLevel.HasValue || c.MoodFidelity == CitizenFidelity.NotTracked)) return 1;
+            if (sort == RosterSort.Health && c.HealthFidelity == CitizenFidelity.NotTracked) return 1;
+            return 0;
+        }
 
         /// <summary>What a click on a row does: the shell opens that citizen's <see cref="CitizenPanel"/>.</summary>
         public void Bind(System.Action<int> open) => _open = open;
@@ -163,12 +228,26 @@ namespace SimWorldHost.UI
 
             RectTransform head = UiStyle.CreateRect("Columns", transform);
             UiStyle.AddFill(head.gameObject, UiStyle.Daub);
-            Columns(head, UiStyle.MutedInk, FontStyles.Bold, out TextMeshProUGUI n, out TextMeshProUGUI j, out TextMeshProUGUI m, out TextMeshProUGUI h);
-            n.text = "Name";
-            j.text = "Doing";
-            m.text = "Mood";
-            h.text = "Health";
-            n.color = j.color = m.color = h.color = UiStyle.TimberDark;
+            Columns(head, UiStyle.MutedInk, FontStyles.Bold, out TextMeshProUGUI n, out TextMeshProUGUI j, out TextMeshProUGUI m, out TextMeshProUGUI h,
+                out _, out _);
+            _heads[(int)RosterSort.Name] = n;
+            _heads[(int)RosterSort.Doing] = j;
+            _heads[(int)RosterSort.Mood] = m;
+            _heads[(int)RosterSort.Health] = h;
+            for (int i = 0; i < _heads.Length; i++)
+            {
+                TextMeshProUGUI t = _heads[i];
+                t.color = UiStyle.TimberDark;
+                t.raycastTarget = true;
+                Button sortButton = t.gameObject.AddComponent<Button>();
+                sortButton.transition = Selectable.Transition.None;
+                UiStyle.Voice(sortButton);
+                UiLever.Tag(sortButton, Lever.SortRoster);
+                var column = (RosterSort)i;
+                sortButton.onClick.AddListener(() => SortBy(column));
+                UiTip.Set(t, "Order by " + HeadNames[i].ToLowerInvariant() + "; click again to turn the order.");
+            }
+            ShowHeads();
 
             _list = UiScroll.Create(transform, horizontal: false, padding: 0f, spacing: 0f);
 
@@ -178,14 +257,60 @@ namespace SimWorldHost.UI
             _footer.gameObject.SetActive(false);
         }
 
-        private static void Columns(Transform row, Color ink, FontStyles style, out TextMeshProUGUI name, out TextMeshProUGUI job, out TextMeshProUGUI mood, out TextMeshProUGUI health)
+        private void ShowHeads()
+        {
+            for (int i = 0; i < _heads.Length; i++)
+                if (_heads[i] != null) _heads[i].text = HeadText((RosterSort)i, _sort, _descending);
+        }
+
+        private static void Columns(Transform row, Color ink, FontStyles style, out TextMeshProUGUI name, out TextMeshProUGUI job,
+            out TextMeshProUGUI mood, out TextMeshProUGUI health, out Image moodBar, out Image healthBar)
         {
             UiStyle.AddHorizontalRun(row.gameObject, UiStyle.Padding, UiStyle.Padding);
             UiStyle.Size(row.gameObject, -1f, RowHeight);
             name = Cell(row, "Name", NameWidth, MinNameWidth, ink, FontStyles.Bold);
             job = Cell(row, "Job", -1f, MinJobWidth, ink, style);
-            mood = Cell(row, "Mood", MoodWidth, MinMoodWidth, ink, style);
-            health = Cell(row, "Health", HealthWidth, MinHealthWidth, ink, style);
+            mood = BarCell(row, "Mood", MoodWidth, MinMoodWidth, ink, style, out moodBar);
+            health = BarCell(row, "Health", HealthWidth, MinHealthWidth, ink, style, out healthBar);
+        }
+
+        // A column holding a slim bar and the value's words beside it.
+        private static TextMeshProUGUI BarCell(Transform row, string name, float width, float min, Color ink, FontStyles style, out Image bar)
+        {
+            RectTransform cell = UiStyle.CreateRect(name + "Cell", row);
+            HorizontalLayoutGroup run = UiStyle.AddHorizontalRun(cell.gameObject, 0f, UiStyle.Spacing * 1.5f);
+            run.childAlignment = TextAnchor.MiddleLeft;
+            run.childForceExpandWidth = false;
+            LayoutElement size = UiStyle.Size(cell.gameObject, width, RowHeight);
+            size.minWidth = min;
+            RectTransform track = UiStyle.CreateRect("Bar", cell);
+            LayoutElement trackSize = UiStyle.Size(track.gameObject, BarWidth, 6f);
+            trackSize.minWidth = 0f;
+            trackSize.flexibleWidth = 0f;
+            Image back = UiStyle.AddFill(track.gameObject, new Color(UiStyle.MutedInk.r, UiStyle.MutedInk.g, UiStyle.MutedInk.b, 0.25f));
+            back.raycastTarget = false;
+            RectTransform fillRect = UiStyle.CreateRect("Fill", track);
+            UiStyle.Stretch(fillRect, 0f);
+            bar = UiStyle.AddFill(fillRect.gameObject, UiStyle.GoodInk);
+            bar.sprite = UiSprites.Fill(0, UiBorder.Solid);
+            bar.type = Image.Type.Filled;
+            bar.fillMethod = Image.FillMethod.Horizontal;
+            bar.raycastTarget = false;
+            TextMeshProUGUI text = Cell(cell, name, -1f, 0f, ink, style);
+            return text;
+        }
+
+        /// <summary>A bar's colour for a 0-1 value: the refusal ink in the danger band, the good ink otherwise.</summary>
+        public static Color BarColour(float value, bool danger) => danger ? UiStyle.RefusalInk : value < 0.5f ? UiStyle.MutedInk : UiStyle.GoodInk;
+
+        private static void ShowBar(Image bar, float? value, bool danger)
+        {
+            bool on = value.HasValue;
+            Transform track = bar.transform.parent;
+            if (track.gameObject.activeSelf != on) track.gameObject.SetActive(on);
+            if (!on) return;
+            bar.fillAmount = Mathf.Clamp01(value.Value);
+            bar.color = BarColour(value.Value, danger);
         }
 
         /// <summary>A column of <paramref name="width"/> (-1: the rest of the row) that may shrink to
@@ -209,8 +334,10 @@ namespace SimWorldHost.UI
         {
             Build();
             _shown.Clear();
+            _lastRoster = roster;
 
             int count = roster != null ? roster.Citizens.Count : 0;
+            if (roster != null) Order(roster.Citizens, _sort, _descending, _order);
             while (_lines.Count < count) _lines.Add(CreateLine(_lines.Count));
 
             for (int i = 0; i < _lines.Count; i++)
@@ -222,14 +349,20 @@ namespace SimWorldHost.UI
                     continue;
                 }
                 line.Root.SetActive(true);
-                line.ThingId = roster.Citizens[i].ThingId;
-                RosterRow row = Describe(roster.Citizens[i]);
+                CitizenLine c = roster.Citizens[_order[i]];
+                line.ThingId = c.ThingId;
+                RosterRow row = Describe(c);
                 line.Name.text = row.Name;
                 line.Job.text = row.Job;
                 line.Mood.text = row.Mood;
                 line.Health.text = row.Health;
                 Color ink = row.Alarm ? UiStyle.RefusalInk : UiStyle.Ink;
                 line.Name.color = line.Job.color = line.Mood.color = line.Health.color = ink;
+                bool moodTracked = c.MoodLevel.HasValue && c.MoodFidelity != CitizenFidelity.NotTracked;
+                ShowBar(line.MoodBar, moodTracked && !c.Dead ? c.MoodLevel : null,
+                    c.MoodBand.HasValue && c.MoodBand.Value >= MentalBreakIntensity.Minor);
+                ShowBar(line.HealthBar, c.HealthFidelity != CitizenFidelity.NotTracked && !c.Dead ? c.HealthFraction : (float?)null,
+                    c.Downed || c.Sick || c.HealthFraction < 0.5f);
                 _shown.Add(row.ToString());
             }
 
@@ -251,7 +384,8 @@ namespace SimWorldHost.UI
             button.transition = Selectable.Transition.None;
             UiLever.Tag(button, Lever.ViewCitizen);
             button.onClick.AddListener(() => ClickRow(line.ThingId));
-            Columns(root, UiStyle.Ink, FontStyles.Normal, out line.Name, out line.Job, out line.Mood, out line.Health);
+            Columns(root, UiStyle.Ink, FontStyles.Normal, out line.Name, out line.Job, out line.Mood, out line.Health,
+                out line.MoodBar, out line.HealthBar);
             return line;
         }
 
@@ -262,6 +396,8 @@ namespace SimWorldHost.UI
             public TextMeshProUGUI Job;
             public TextMeshProUGUI Mood;
             public TextMeshProUGUI Health;
+            public Image MoodBar;
+            public Image HealthBar;
             public int ThingId;
         }
     }
