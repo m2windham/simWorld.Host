@@ -101,8 +101,8 @@ public static class StageDusk
                 return;
             case 2: // the shell settles over a few refreshes
                 if (Time.frameCount - _frame < 40) return;
-                if (scene != "guide") _shell.FirstSteps.gameObject.SetActive(false);
                 if (scene != "pick") _shell.Notice.gameObject.SetActive(false);
+                if (scene != "guide") _shell.FirstSteps.gameObject.SetActive(false);
                 else UiTips.ShowNow(UiTip.Set(_shell.StatusBar.transform.Find("Stats/Food"), SettlementStatusBar.StatTips[1]),
                     RectTransformUtility.WorldToScreenPoint(null, _shell.StatusBar.transform.Find("Stats/Food").position));
                 _frame = Time.frameCount;
@@ -129,9 +129,19 @@ public static class StageDusk
     private static bool? _guideDone;
     private static int _guideStep;
 
+    // The player's own guide progress back, after the guide scene.
+    private static void RestoreGuide()
+    {
+        if (!_guideDone.HasValue) return;
+        HostOptions.FirstStepsDone = _guideDone.Value;
+        HostOptions.GuideStep = _guideStep;
+        _guideDone = null;
+        if (_shell != null) _shell.FirstSteps.gameObject.SetActive(false);
+    }
+
     private static void Finish(string state)
     {
-        if (_guideDone.HasValue) { HostOptions.FirstStepsDone = _guideDone.Value; HostOptions.GuideStep = _guideStep; _guideDone = null; }
+        RestoreGuide();
         EditorApplication.update -= Tick;
         if (_harness != null) _harness.Paused = true;
         HoldTheme(false);
@@ -157,6 +167,8 @@ public static class StageDusk
     private static void SetScene(string scene)
     {
         HoldTheme(false);
+        RestoreGuide();
+        UiTips.Leave(UiTip.Set(_shell.StatusBar.transform.Find("Stats/Food"), SettlementStatusBar.StatTips[1]));
         _shell.CloseTitle();
         _shell.ClearSelection();
         _shell.Menu.CancelAsk();

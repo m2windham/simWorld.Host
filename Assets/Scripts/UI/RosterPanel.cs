@@ -229,7 +229,10 @@ namespace SimWorldHost.UI
             RectTransform head = UiStyle.CreateRect("Columns", transform);
             UiStyle.AddFill(head.gameObject, UiStyle.Daub);
             Columns(head, UiStyle.MutedInk, FontStyles.Bold, out TextMeshProUGUI n, out TextMeshProUGUI j, out TextMeshProUGUI m, out TextMeshProUGUI h,
-                out _, out _);
+                out Image headMood, out Image headHealth);
+            // The heads keep the bars' room, unseen, so each name stands over its numbers.
+            foreach (Image bar in new[] { headMood, headHealth })
+                foreach (Image part in bar.transform.parent.GetComponentsInChildren<Image>(true)) part.enabled = false;
             _heads[(int)RosterSort.Name] = n;
             _heads[(int)RosterSort.Doing] = j;
             _heads[(int)RosterSort.Mood] = m;
