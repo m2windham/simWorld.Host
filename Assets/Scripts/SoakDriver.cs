@@ -177,7 +177,8 @@ namespace SimWorldHost
         {
             Directory.CreateDirectory(_outDir);
             _log = new StreamWriter(Path.Combine(_outDir, "soak_minutes.tsv"), false) { AutoFlush = true };
-            _log.WriteLine("minute\twall_s\ttick\tframe_med_ms\tframe_p90_ms\tmono_used_mb\tgc_heap_mb\tnative_alloc_mb\treserved_mb\texceptions\terrors\tresumes\tachieved_tps");
+            _log.WriteLine("minute\twall_s\ttick\tframe_med_ms\tframe_p90_ms\tmono_used_mb\tgc_heap_mb\tnative_alloc_mb\treserved_mb\texceptions\terrors\tresumes\tachieved_tps"
+                + "\tmono_after_gc_mb\tgameobjects\ttmp_texts\ttextures\tmeshes\tmaterials\tpawns\tthings\tletters");
             _runStart = now;
             _nextMinute = now + 60f;
             _startTick = MapViewSnapshot.Capture().TicksGame;
@@ -229,11 +230,29 @@ namespace SimWorldHost
         {
             _minute++;
             _nextMinute += 60f;
+            MapViewSnapshot map = MapViewSnapshot.Capture();
+            long mono = Profiler.GetMonoUsedSizeLong();
+            long gcHeap = GC.GetTotalMemory(false);
+            // The leak check (2026-12-07): the heap after a full collection, so garbage not yet collected does not
+            // read as growth, beside coarse counts of what the host makes (scene objects, TMP texts, and loaded
+            // textures, meshes and materials, which a per-frame `new Texture2D` would swell) and of the world itself.
+            // Once a minute: the collection and the scans cost a hitch, which lands in that minute's frame times.
+            long afterGc = GC.GetTotalMemory(true);
+            int things = 0;
+            for (int i = 0; i < map.Chunks.Count; i++) things += map.Chunks[i].Things.Count;
             _log.WriteLine(string.Join("\t",
-                _minute, F(now - _runStart), MapViewSnapshot.Capture().TicksGame,
+                _minute, F(now - _runStart), map.TicksGame,
                 F(Quantile(_frameMinute, 0.5f)), F(Quantile(_frameMinute, 0.9f)),
-                Mb(Profiler.GetMonoUsedSizeLong()), Mb(GC.GetTotalMemory(false)), Mb(Profiler.GetTotalAllocatedMemoryLong()), Mb(Profiler.GetTotalReservedMemoryLong()),
-                _exceptions, _errors, _resumes, F(_harness.AchievedTicksPerSecond)));
+                Mb(mono), Mb(gcHeap), Mb(Profiler.GetTotalAllocatedMemoryLong()), Mb(Profiler.GetTotalReservedMemoryLong()),
+                _exceptions, _errors, _resumes, F(_harness.AchievedTicksPerSecond),
+                Mb(afterGc),
+                UnityEngine.Object.FindObjectsByType<GameObject>(FindObjectsInactive.Include).Length,
+                UnityEngine.Object.FindObjectsByType<TMPro.TMP_Text>(FindObjectsInactive.Include).Length,
+                Resources.FindObjectsOfTypeAll<Texture>().Length,
+                Resources.FindObjectsOfTypeAll<Mesh>().Length,
+                Resources.FindObjectsOfTypeAll<Material>().Length,
+                map.Pawns.Count, things,
+                SimWorld.God.View.GodViewSnapshot.Capture().Letters.Count));
             Array.Clear(_frameMinute, 0, Bins);
         }
 
