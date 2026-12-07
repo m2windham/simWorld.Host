@@ -48,6 +48,10 @@ namespace SimWorldHost.UI
         private TextMeshProUGUI _slotInfo;
 
         private GameObject _setup;
+        private GameObject _setupWarning;
+
+        /// <summary>Called after Load or New game has put a world in place: the title closes on it.</summary>
+        public Action WorldChanged;
         private TMP_InputField _seed;
         private TextMeshProUGUI _tellerLabel;
         private TextMeshProUGUI _levelLabel;
@@ -182,8 +186,9 @@ namespace SimWorldHost.UI
             _slotInfo.alignment = TextAlignmentOptions.Left;
 
             // The player's options, each a button that says its state and flips it.
+            // One under the other: side by side they ran past the menu's right edge (it stands at the screen's).
             RectTransform options = UiStyle.CreateRect("Options", inner);
-            UiStyle.AddHorizontalRun(options.gameObject, UiStyle.Padding * 0.5f, UiStyle.Spacing);
+            UiStyle.AddVerticalStack(options.gameObject, UiStyle.Padding * 0.5f, UiStyle.Spacing);
             _pauseOnDecisions = AddButton(options, "", 200f, UiStyle.Daub, UiStyle.TimberDark, Lever.SetPauseOnDecisions,
                 TogglePauseOnDecisions, RowHeight);
             _pauseOnDecisions.GetComponentInChildren<TextMeshProUGUI>(true).fontSize = UiStyle.SmallSize;
@@ -222,12 +227,12 @@ namespace SimWorldHost.UI
 
         private void BuildSetup()
         {
-            // Beside the menu, outside its layout and over everything, so opening it moves nothing.
+            // Beside the menu (to its left: the menu stands at the right edge), outside its layout and over everything, so opening it moves nothing.
             RectTransform box = UiStyle.CreateRect("NewGameSetup", transform);
             box.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-            box.anchorMin = box.anchorMax = new Vector2(1f, 1f);
-            box.pivot = new Vector2(0f, 1f);
-            box.anchoredPosition = new Vector2(UiStyle.Spacing, 0f);
+            box.anchorMin = box.anchorMax = new Vector2(0f, 1f);
+            box.pivot = new Vector2(1f, 1f);
+            box.anchoredPosition = new Vector2(-UiStyle.Spacing, 0f);
             box.sizeDelta = new Vector2(SetupWidth, 0f);
             Canvas over = box.gameObject.AddComponent<Canvas>();
             over.overrideSorting = true;
@@ -239,6 +244,7 @@ namespace SimWorldHost.UI
             TextMeshProUGUI title = UiStyle.CreateText("Title", inner, UiStyle.BodySize, UiStyle.Ink, FontStyles.Bold);
             title.text = "Start a new world?";
             TextMeshProUGUI warn = UiStyle.CreateText("Warning", inner, UiStyle.SmallSize, UiStyle.RefusalInk);
+            _setupWarning = warn.gameObject;
             warn.text = "The running world ends. Save it first if you want it back.";
 
             RectTransform seedRow = UiStyle.CreateRect("SeedRow", inner);
@@ -329,7 +335,7 @@ namespace SimWorldHost.UI
                 TextMeshProUGUI name = UiStyle.CreateText("Name", row, UiStyle.SmallSize, UiStyle.Ink);
                 name.text = VolumeNames[i];
                 UiStyle.Size(name.gameObject, 76f, -1f);
-                Slider slider = UiStyle.CreateSlider("Slider", row, 180f, RowHeight - 8f);
+                Slider slider = UiStyle.CreateSlider("Slider", row, 140f, RowHeight - 8f);
                 UiLever.Tag(slider, Lever.SetVolume);
                 slider.SetValueWithoutNotify(AudioVolumes.Get(bus));
                 slider.onValueChanged.AddListener(value => SetVolume(bus, value));
@@ -426,9 +432,9 @@ namespace SimWorldHost.UI
         {
             RectTransform box = UiStyle.CreateRect("Confirm", transform);
             box.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-            box.anchorMin = box.anchorMax = new Vector2(1f, 1f);
-            box.pivot = new Vector2(0f, 1f);
-            box.anchoredPosition = new Vector2(UiStyle.Spacing, 0f);
+            box.anchorMin = box.anchorMax = new Vector2(0f, 1f);
+            box.pivot = new Vector2(1f, 1f);
+            box.anchoredPosition = new Vector2(-UiStyle.Spacing, 0f);
             box.sizeDelta = new Vector2(SetupWidth, 0f);
             Canvas over = box.gameObject.AddComponent<Canvas>();
             over.overrideSorting = true;
@@ -506,6 +512,7 @@ namespace SimWorldHost.UI
             bool ok = _harness.LoadGame(SavePath);
             if (ok) Reframe();
             Show(ok);
+            if (ok) WorldChanged?.Invoke();
         }
 
         // ---- new game ----
@@ -597,6 +604,59 @@ namespace SimWorldHost.UI
             Show(true);
             if (teller != null) Keep(GodCommands.SetStoryteller(teller));
             if (level != null) Keep(GodCommands.SetDifficulty(level));
+            WorldChanged?.Invoke();
+        }
+
+        /// <summary>Whether the setup box warns that the running world ends. Off on the title, where the world
+        /// behind it is only the backdrop.</summary>
+        public void ShowSetupWarning(bool show)
+        {
+            Build();
+            _setupWarning.SetActive(show);
+        }
+
+        // ---- continue ----
+
+        /// <summary>The newest of <paramref name="savedAt"/> (null for no file), by index; -1 when there is none.</summary>
+        public static int Newest(DateTime?[] savedAt)
+        {
+            int best = -1;
+            for (int i = 0; i < savedAt.Length; i++)
+                if (savedAt[i].HasValue && (best < 0 || savedAt[i].Value > savedAt[best].Value)) best = i;
+            return best;
+        }
+
+        /// <summary>The newest save among the slots and the autosaves, as a slot index (autosaves from
+        /// <see cref="SlotCount"/> on); -1 for none.</summary>
+        public int NewestSlot()
+        {
+            var at = new DateTime?[SlotCount + SimHarness.AutosaveCount];
+            for (int i = 0; i < at.Length; i++)
+            {
+                string path = i < SlotCount ? SlotPath(i) : _harness != null ? _harness.AutosavePath(i - SlotCount) : null;
+                if (path != null && File.Exists(path)) at[i] = File.GetLastWriteTime(path);
+            }
+            return Newest(at);
+        }
+
+        /// <summary>The title's line about what Continue loads, or null when there is nothing to continue.</summary>
+        public string ContinueInfo()
+        {
+            int slot = NewestSlot();
+            if (slot < 0) return null;
+            string path = slot < SlotCount ? SlotPath(slot) : _harness.AutosavePath(slot - SlotCount);
+            return SlotInfoText(SlotName(slot), File.GetLastWriteTime(path), DateTime.Now);
+        }
+
+        /// <summary>Continue: chooses the newest save and loads it, as Load does. False when there is none.</summary>
+        public bool Continue()
+        {
+            Build();
+            int slot = NewestSlot();
+            if (slot < 0) return false;
+            if (slot < SlotCount) ChooseSlot(slot); else ChooseAutosave(slot - SlotCount);
+            Load();
+            return true;
         }
 
         /// <summary>Adds the core's answer to a carried-over choice to the report; "already" says nothing new.</summary>
