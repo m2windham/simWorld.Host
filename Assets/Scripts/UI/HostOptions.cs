@@ -23,6 +23,19 @@ namespace SimWorldHost.UI
         }
 
         public const string FirstStepsDoneKey = "simworld.firstStepsDone";
+        public const string GuideStepKey = "simworld.guideStep";
+
+        /// <summary>The first-steps guide's step, 0-based (<see cref="FirstSteps"/>), so a player picks it up where they
+        /// left it.</summary>
+        public static int GuideStep
+        {
+            get => PlayerPrefs.GetInt(GuideStepKey, 0);
+            set
+            {
+                PlayerPrefs.SetInt(GuideStepKey, value);
+                PlayerPrefs.Save();
+            }
+        }
 
         /// <summary>The player closed the first-steps card (<see cref="FirstSteps"/>); it is not shown again.</summary>
         public static bool FirstStepsDone

@@ -27,13 +27,17 @@ namespace SimWorldHost.UI
     /// <summary>One decision waiting for the player: a stable key, what to call it, and its kind.</summary>
     public readonly struct Decision
     {
-        public Decision(DecisionKind kind, string key, string label, string timeLeft = null)
+        public Decision(DecisionKind kind, string key, string label, string timeLeft = null, string summary = null)
         {
             Kind = kind;
             Key = key;
             Label = label;
             TimeLeft = timeLeft;
+            Summary = summary;
         }
+
+        /// <summary>What it is about, in the core's words (<see cref="PendingDecisionView.Summary"/>), or null.</summary>
+        public string Summary { get; }
 
         public DecisionKind Kind { get; }
         public string Key { get; }
@@ -87,16 +91,16 @@ namespace SimWorldHost.UI
                 {
                     case SimWorld.God.View.DecisionKind.Quest:
                     case SimWorld.God.View.DecisionKind.Letter:
-                        into.Add(new Decision(DecisionKind.Letter, "letter:" + d.LetterID, d.Title, d.TimeLeftText));
+                        into.Add(new Decision(DecisionKind.Letter, "letter:" + d.LetterID, d.Title, d.TimeLeftText, d.Summary));
                         break;
                     case SimWorld.God.View.DecisionKind.Trader:
-                        into.Add(new Decision(DecisionKind.Trader, TraderKey(snapshot, d), d.Title, d.TimeLeftText));
+                        into.Add(new Decision(DecisionKind.Trader, TraderKey(snapshot, d), d.Title, d.TimeLeftText, d.Summary));
                         break;
                     case SimWorld.God.View.DecisionKind.TreatyLapsing:
-                        into.Add(new Decision(DecisionKind.Treaty, "lapse:" + d.CivilizationId + ":" + d.TreatyDefName, d.Title, d.TimeLeftText));
+                        into.Add(new Decision(DecisionKind.Treaty, "lapse:" + d.CivilizationId + ":" + d.TreatyDefName, d.Title, d.TimeLeftText, d.Summary));
                         break;
                     case SimWorld.God.View.DecisionKind.Research:
-                        into.Add(new Decision(DecisionKind.Research, "research:" + d.ResearchDefName, d.Title, d.TimeLeftText));
+                        into.Add(new Decision(DecisionKind.Research, "research:" + d.ResearchDefName, d.Title, d.TimeLeftText, d.Summary));
                         break;
                 }
             }
@@ -290,6 +294,7 @@ namespace SimWorldHost.UI
                 if (_title.text != first.Label) _title.text = first.Label;
                 string button = ButtonText(first.Kind);
                 if (_label.text != button) _label.text = button;
+                UiTip.Set(_button, first.Summary);
             }
             return was != gameObject.activeSelf;
         }

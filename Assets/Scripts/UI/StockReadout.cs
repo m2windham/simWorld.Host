@@ -80,6 +80,7 @@ namespace SimWorldHost.UI
             Button toggle = UiStyle.CreateButton("Header", inner, new Color(1f, 1f, 1f, 0f), UiStyle.CardInk, out TextMeshProUGUI title);
             UiStyle.Size(toggle.gameObject, -1f, 22f);
             title.text = "Stock";
+            UiTip.Set(toggle, "The settlement's stores. Click for every kind, or the first few.");
             title.alignment = TextAlignmentOptions.Left;
             title.fontStyle = FontStyles.Bold;
             title.fontSize = UiStyle.SmallSize;

@@ -372,6 +372,9 @@ namespace SimWorldHost.UI
 
         public BuildMode Mode => _current;
 
+        /// <summary>How many stockpiles and fields this panel has marked: the guide's "place a zone" step.</summary>
+        public int ZonesMarked { get; private set; }
+
         /// <summary>The list on screen.</summary>
         public BuildSection Section => _section;
 
@@ -894,7 +897,9 @@ namespace SimWorldHost.UI
             UiSelection.PendingRect = null;
             Vector3Int a = rect.Value.a, b = rect.Value.b;
             ClampToOpenMap(ref a, ref b);
-            return Show(RectCommand(_current, _defName, CellsBetween(a, b)));
+            MapCommandResult result = Show(RectCommand(_current, _defName, CellsBetween(a, b)));
+            if (result.Changed && (_current == BuildMode.Stockpile || _current == BuildMode.GrowingZone)) ZonesMarked++;
+            return result;
         }
 
         /// <summary>Whether <paramref name="mode"/> takes a rectangle of cells rather than one.</summary>

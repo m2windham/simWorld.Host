@@ -243,6 +243,12 @@ namespace SimWorldHost.UI
             return known;
         }
 
+        private static string DescriptionOf(ResearchOverview research, string defName)
+        {
+            foreach (ResearchProjectOption o in research.Projects) if (o.DefName == defName) return o.Description;
+            return null;
+        }
+
         private static string Label(ResearchOverview research, string defName)
         {
             if (defName == null) return "nothing";
@@ -281,6 +287,7 @@ namespace SimWorldHost.UI
                 _pickDefs.Add(picks[i].DefName);
                 string text = PickText(picks[i]);
                 _buttons[i].GetComponentInChildren<TextMeshProUGUI>(true).text = text;
+                UiTip.Set(_buttons[i], DescriptionOf(snapshot.Research, picks[i].DefName));
                 _shownPicks.Add(text);
             }
         }

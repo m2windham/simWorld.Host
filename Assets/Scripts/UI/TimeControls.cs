@@ -25,6 +25,13 @@ namespace SimWorldHost.UI
     {
         public static readonly float[] SpeedMultipliers = { 1f, 3f, 6f, 1000f / 30f, 3000f / 30f };
 
+        /// <summary>A speed button's tooltip: its key and how fast, against the first.</summary>
+        public static string SpeedTip(int speed)
+        {
+            string key = "Speed " + (speed + 1).ToString(CultureInfo.InvariantCulture) + " (key " + (speed + 1).ToString(CultureInfo.InvariantCulture) + ")";
+            return speed == 0 ? key + ": the normal pace." : key + ": about " + Mathf.RoundToInt(SpeedMultipliers[speed]).ToString(CultureInfo.InvariantCulture) + " times the normal pace.";
+        }
+
         /// <summary>Below this share of the asked rate the label shows what the game really runs at.</summary>
         public const float BehindShare = 0.9f;
 
@@ -105,6 +112,7 @@ namespace SimWorldHost.UI
             UiLever.Tag(pause, Lever.Pause);
             pause.GetComponent<UiButtonSound>().Silence(); // the audio director voices pause and speed changes
             pause.onClick.AddListener(TogglePause);
+            UiTip.Set(pause, "Pause or run the world (Space).");
             _pauseFill = (Image)pause.targetGraphic;
 
             _speedFills = new Image[SpeedMultipliers.Length];
@@ -119,6 +127,7 @@ namespace SimWorldHost.UI
                 UiLever.Tag(button, Lever.TickRate);
                 button.GetComponent<UiButtonSound>().Silence();
                 button.onClick.AddListener(() => SetSpeed(speed));
+                UiTip.Set(button, SpeedTip(i));
                 _speedFills[i] = (Image)button.targetGraphic;
                 _speedLabels[i] = label;
             }

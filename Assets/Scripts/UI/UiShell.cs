@@ -373,7 +373,7 @@ namespace SimWorldHost.UI
         private void RenderObjective(EraOutlook era)
         {
             bool room = !_buildOpen && _register.Open == RegisterTab.None;
-            _objective.Render(room ? era : null);
+            _objective.Render(room ? era : null, room && era != null ? LatestSnapshot.Research : null);
             PlaceAlerts();
         }
 
@@ -624,6 +624,7 @@ namespace SimWorldHost.UI
         /// the inspector or a citizen (playtest: it kept coming back over the inspector). Acts only on a change.</summary>
         public void ShowFirstSteps()
         {
+            FollowGuide();
             bool reading = _inspector.gameObject.activeSelf || (_citizen.CitizenId.HasValue && _citizen.gameObject.activeSelf);
             bool steps = FirstSteps.ShowsFor(_settlementOpen && _register.Open == RegisterTab.None, HostOptions.FirstStepsDone, reading);
             if (_firstSteps.gameObject.activeSelf == steps) return;
@@ -632,6 +633,31 @@ namespace SimWorldHost.UI
         }
 
         private RegisterTab _soundedTab;
+
+        // The guide's step ticks off when the player has done it, by whatever way they did it.
+        private void FollowGuide()
+        {
+            if (HostOptions.FirstStepsDone) return;
+            ResearchOverview research = LatestSnapshot != null && LatestSnapshot.ContentLoaded ? LatestSnapshot.Research : null;
+            _firstSteps.Follow(new FirstSteps.State
+            {
+                CitizenSelected = _card.CitizenId.HasValue || _citizen.CitizenId.HasValue,
+                BuildOpen = _buildOpen,
+                ZonesMarked = _build.ZonesMarked,
+                ResearchProject = research?.CurrentProjectDefName,
+                Running = !_time.Paused,
+            });
+        }
+
+        // The guide's first step: the camera to one of our people, their card pinned.
+        private void ShowSomeone()
+        {
+            int? tile = LatestSnapshot != null ? LatestSnapshot.FocusedSettlementTile : null;
+            SettlementRoster roster = tile.HasValue ? GodViewSnapshot.CitizensOf(tile.Value) : null;
+            if (roster == null) return;
+            foreach (CitizenLine c in roster.Citizens)
+                if (!c.Dead && FocusCitizen(c.ThingId)) return;
+        }
 
         private void RegisterChanged()
         {
@@ -1017,8 +1043,10 @@ namespace SimWorldHost.UI
             topStack.childForceExpandHeight = true;
             Button edictsButton = TopButton(topButtons, "Edicts", Lever.ShowEdicts);
             edictsButton.onClick.AddListener(ToggleEdicts);
+            UiTip.Set(edictsButton, "Edicts: standing orders that set what everyone works at for days.");
             Button menuButton = TopButton(topButtons, "Menu", Lever.ShowGameMenu);
             menuButton.onClick.AddListener(ToggleMenu);
+            UiTip.Set(menuButton, "New game, save (F5), load (F9), options and volume (Esc).");
 
             // The build column, from under the top cards to the bottom margin, while Build is on: Edicts above,
             // Build below. Build takes its own height and Edicts takes what is left, scrolling its rows inside it,
@@ -1195,9 +1223,11 @@ namespace SimWorldHost.UI
             _firstSteps.Build();
             _firstSteps.gameObject.SetActive(false);
             _firstSteps.Bind(
-                () => { if (!_buildOpen || !_edicts.IsOpen) ToggleEdicts(); },
+                ShowSomeone,
+                () => SetBuildOpen(true),
+                () => { SetBuildOpen(true); _build.BeginStockpile(); },
                 () => OpenTab(RegisterTab.Research),
-                () => { if (!_statusBar.GatesOpen) _statusBar.ToggleGates(); });
+                () => _time.SetSpeed(0));
 
             // A finished project's notice, top centre under the first-steps card.
             RectTransform notice = UiStyle.CreateRect("ResearchNotice", canvasGo.transform);
@@ -1252,6 +1282,9 @@ namespace SimWorldHost.UI
             titleOver.sortingOrder = 20;
             title.gameObject.AddComponent<GraphicRaycaster>();
             title.gameObject.AddComponent<CanvasGroup>().ignoreParentGroups = true;
+            // The one tooltip card, over everything.
+            UiStyle.CreateRect("Tips", canvasGo.transform).gameObject.AddComponent<UiTips>().Build((RectTransform)canvasGo.transform);
+
             _title = title.gameObject.AddComponent<TitleScreen>();
             _title.Build();
             _title.Bind(TitleContinue, TitleNewWorld, () => SetMenuOpen(true), () => SetMenuOpen(true));

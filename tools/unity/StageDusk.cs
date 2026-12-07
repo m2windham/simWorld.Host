@@ -8,6 +8,8 @@
 //   letters    the Letters screen with that offer waiting
 //   title      the title screen over the world (round 2)
 //   newworld   the title with New world's setup box open
+//   guide      the first-steps guide at its first step, and the Food figure's tooltip (the player's own
+//              guide progress is put back after)
 //   menu       the game menu open, with its volume sliders (round 2)
 // One-shot actions (the quest offer) are done once, before the first size. Captures <outDir>/<label>_<scene>_<w>.png
 // and writes what each scene showed to <label>_notes.txt. Adds a "dusk720" Game view size while it runs and removes it.
@@ -25,7 +27,7 @@ using UnityEngine;
 
 public static class StageDusk
 {
-    private static readonly string[] AllScenes = { "hud", "roster", "decision", "letters", "stone", "bronze", "industrial", "title", "newworld", "menu" };
+    private static readonly string[] AllScenes = { "hud", "roster", "decision", "letters", "stone", "bronze", "industrial", "title", "newworld", "menu", "guide" };
     private static string[] Scenes = AllScenes;
     private static readonly Vector2Int[] Sizes = { new Vector2Int(1280, 720), new Vector2Int(1920, 1080) };
     private const string SizeName = "dusk720";
@@ -97,7 +99,9 @@ public static class StageDusk
                 return;
             case 2: // the shell settles over a few refreshes
                 if (Time.frameCount - _frame < 40) return;
-                _shell.FirstSteps.gameObject.SetActive(false);
+                if (scene != "guide") _shell.FirstSteps.gameObject.SetActive(false);
+                else UiTips.ShowNow(UiTip.Set(_shell.StatusBar.transform.Find("Stats/Food"), SettlementStatusBar.StatTips[1]),
+                    RectTransformUtility.WorldToScreenPoint(null, _shell.StatusBar.transform.Find("Stats/Food").position));
                 _shell.Notice.gameObject.SetActive(false);
                 _frame = Time.frameCount;
                 _phase = 3;
@@ -120,8 +124,12 @@ public static class StageDusk
         }
     }
 
+    private static bool? _guideDone;
+    private static int _guideStep;
+
     private static void Finish(string state)
     {
+        if (_guideDone.HasValue) { HostOptions.FirstStepsDone = _guideDone.Value; HostOptions.GuideStep = _guideStep; _guideDone = null; }
         EditorApplication.update -= Tick;
         if (_harness != null) _harness.Paused = true;
         HoldTheme(false);
@@ -174,6 +182,12 @@ public static class StageDusk
                 _shell.ShowTitle();
                 _shell.SetMenuOpen(true);
                 _shell.Menu.OpenSetup();
+                return;
+            case "guide":
+                if (_guideDone == null) { _guideDone = HostOptions.FirstStepsDone; _guideStep = HostOptions.GuideStep; }
+                HostOptions.FirstStepsDone = false;
+                HostOptions.GuideStep = 0;
+                _shell.Refresh();
                 return;
             case "menu":
                 _shell.SetMenuOpen(true);

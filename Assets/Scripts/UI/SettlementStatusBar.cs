@@ -72,6 +72,15 @@ namespace SimWorldHost.UI
 
         private static readonly string[] StatNames = { "People", "Food", "Mood", "Health" };
 
+        /// <summary>The four figures' tooltips, in <see cref="StatNames"/> order.</summary>
+        public static readonly string[] StatTips =
+        {
+            "Everyone living here.",
+            "How many days the food in store would feed everyone. Red under five days.",
+            "How everyone feels, on average. Red under 35%: some may break.",
+            "How healthy everyone is, on average. Red under 50%.",
+        };
+
         // Read-back of what is drawn, for a test assembly that does not reference UnityEngine.UI.
         public string ShownPlace => _place != null ? _place.text : null;
 
@@ -175,6 +184,7 @@ namespace SimWorldHost.UI
             badgeButton.transition = Selectable.Transition.None;
             UiLever.Tag(badgeButton, Lever.ViewEra);
             badgeButton.onClick.AddListener(ToggleGates);
+            UiTip.Set(badgeButton, "Your settlement and its era. The ring fills toward the next era; click for what it still needs.");
 
             RectTransform ringRect = UiStyle.CreateRect("Ring", badge);
             ringRect.anchorMin = ringRect.anchorMax = new Vector2(0f, 0.5f);
@@ -233,6 +243,7 @@ namespace SimWorldHost.UI
                 name.textWrappingMode = TextWrappingModes.NoWrap;
                 _stats[i] = UiStyle.CreateText("Value", cell, UiStyle.SmallSize, UiStyle.CardInk, FontStyles.Bold);
                 _stats[i].textWrappingMode = TextWrappingModes.NoWrap;
+                UiTip.Set(cell, StatTips[i]);
             }
 
             // ---- the clock ----
@@ -268,7 +279,7 @@ namespace SimWorldHost.UI
             _weather.textWrappingMode = TextWrappingModes.NoWrap;
             _weather.overflowMode = TextOverflowModes.Ellipsis;
             _weather.alignment = TextAlignmentOptions.MidlineLeft;
-            _weather.raycastTarget = false;
+            UiTip.Set(_weather, "The season, the weather and the air outside, at the open settlement.");
 
             // The era panel hangs under the badge, over everything built after the bar.
             RectTransform gates = UiStyle.CreateRect("EraGates", transform);

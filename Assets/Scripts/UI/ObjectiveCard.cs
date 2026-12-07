@@ -96,7 +96,7 @@ namespace SimWorldHost.UI
 
         /// <summary>Shows the objective for <paramref name="era"/> (null hides it). True when that changed whether
         /// the card shows.</summary>
-        public bool Render(EraOutlook era)
+        public bool Render(EraOutlook era, ResearchOverview research = null)
         {
             Build();
             bool was = gameObject.activeSelf;
@@ -121,7 +121,17 @@ namespace SimWorldHost.UI
             _line.text = next == null ? "Every gate met." : "Next: " + next;
             _line.color = UiStyle.CardInk;
             _study.gameObject.SetActive(_studyDef != null);
+            if (_studyDef != null) UiTip.Set(_study, DescriptionOf(research, _studyDef));
+            UiTip.Set(_goal, "The next era, and how many of its gates are done. Click the badge for the whole list.");
             return !was;
+        }
+
+        // A project's own description, in the core's words; null when it has none.
+        private static string DescriptionOf(ResearchOverview research, string defName)
+        {
+            if (research == null) return null;
+            foreach (ResearchProjectOption o in research.Projects) if (o.DefName == defName) return o.Description;
+            return null;
         }
 
         /// <summary>Study: asks the core to research the step's gate; a refusal shows its reason on the line.</summary>

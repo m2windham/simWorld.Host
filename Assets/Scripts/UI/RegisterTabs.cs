@@ -39,6 +39,19 @@ namespace SimWorldHost.UI
             ("Chronicle", RegisterTab.Chronicle, Lever.ViewChronicle),
         };
 
+        /// <summary>What a dock button's tooltip says it opens.</summary>
+        public static string TipFor(string label) => label switch
+        {
+            "People" => "Your people: who they are, what they do and how they feel. Their roles are on the same page.",
+            "Build" => "What you can raise, mark and order on the map, with the edicts above it.",
+            "Work" => "Who does which work first: each person's priorities.",
+            "Research" => "What your people study, and what each finished project opens.",
+            "Letters" => "News and questions from your realm and beyond; some ask you to choose.",
+            "Realm" => "The other peoples: treaties, tribute and the traders who visit.",
+            "Chronicle" => "Your settlement's history as it happened.",
+            _ => null,
+        };
+
         /// <summary>The screens a dock button's page holds, its first the one the button opens.</summary>
         public static RegisterTab[] GroupOf(RegisterTab tab)
         {
@@ -106,6 +119,7 @@ namespace SimWorldHost.UI
             RectTransform root = UiStyle.CreateRect("Tab_" + text, transform);
             UiStyle.Size(root.gameObject, ButtonWidth, ButtonHeight);
             Image hit = UiStyle.AddFill(root.gameObject, new Color(0f, 0f, 0f, 0f));
+            UiTip.Set(root, TipFor(text));
             RectTransform face = UiStyle.CreateRect("Fill", root);
             UiStyle.Stretch(face, 0f);
             Image fill = UiStyle.AddFill(face.gameObject, Quiet);

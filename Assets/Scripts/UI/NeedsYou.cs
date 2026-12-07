@@ -69,6 +69,7 @@ namespace SimWorldHost.UI
             allLabel.textWrappingMode = TextWrappingModes.NoWrap;
             UiStyle.Size(all.gameObject, 92f, 22f);
             UiLever.Tag(all, Lever.ViewRoster);
+            UiTip.Set(all, "Everyone, on the People page.");
             all.onClick.AddListener(() => _roster?.Invoke());
 
             _list = UiStyle.CreateRect("Lines", transform);
