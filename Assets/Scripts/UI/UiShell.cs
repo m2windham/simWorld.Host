@@ -163,6 +163,53 @@ namespace SimWorldHost.UI
 
             EnsureEventSystem();
             Refresh();
+            if (ShowsTitle(Application.isBatchMode, System.Environment.GetCommandLineArgs())) ShowTitle();
+        }
+
+        /// <summary>Whether play starts on the title: not in batch mode, a measured run, or with -noTitle.</summary>
+        public static bool ShowsTitle(bool batch, string[] args)
+        {
+            if (batch || SimHarness.IsMeasuredRun(args)) return false;
+            if (args != null) foreach (string a in args) if (a == "-noTitle") return false;
+            return true;
+        }
+
+        /// <summary>The title over the world: the shell's own cards hidden, the world paused, the camera drifting.</summary>
+        public void ShowTitle()
+        {
+            Build();
+            _title.ShowContinue(_menu.ContinueInfo());
+            _title.Show(_iso);
+            _hud.alpha = 0f;
+            _hud.blocksRaycasts = false;
+            _menu.ShowSetupWarning(false);
+            _time.Pause();
+        }
+
+        /// <summary>Leaves the title for the world now in place: paused, framed on the settlers, the cards back.</summary>
+        public void CloseTitle()
+        {
+            if (!TitleOpen) return;
+            _title.Close();
+            _hud.alpha = 1f;
+            _hud.blocksRaycasts = true;
+            _menu.ShowSetupWarning(true);
+            SetMenuOpen(false);
+            _time.Pause();
+            if (_iso != null) _iso.ReframeOnSettlement();
+        }
+
+        private void TitleContinue()
+        {
+            _menu.Continue();
+            // A load that failed leaves the title up; the menu shows the harness's reason.
+            if (TitleOpen) SetMenuOpen(true);
+        }
+
+        private void TitleNewWorld()
+        {
+            SetMenuOpen(true);
+            if (!_menu.SetupOpen) _menu.OpenSetup();
         }
 
         private void LateUpdate() => UiCues.Flush();
@@ -318,6 +365,25 @@ namespace SimWorldHost.UI
             RenderNeeds(snapshot, settlementOpen);
             _notice.Render(snapshot.ContentLoaded ? snapshot : null, Time.unscaledTime);
             _eraBanner.Render(snapshot.ContentLoaded ? snapshot.Era : null, Time.unscaledTime);
+            RenderObjective(snapshot.ContentLoaded && settlementOpen ? snapshot.Era : null);
+        }
+
+        // The objective shows over the map only: the build column and a page stand where it does.
+        private void RenderObjective(EraOutlook era)
+        {
+            bool room = !_buildOpen && _register.Open == RegisterTab.None;
+            _objective.Render(room ? era : null);
+            PlaceAlerts();
+        }
+
+        // The alert chips start under the objective while it shows.
+        private void PlaceAlerts()
+        {
+            bool shown = _objective.gameObject.activeSelf;
+            if (shown == _objectiveShown) return;
+            _objectiveShown = shown;
+            var alerts = (RectTransform)_alerts.transform;
+            alerts.offsetMax = new Vector2(alerts.offsetMax.x, -TopBelow - (shown ? ObjectiveCard.Height + Margin : 0f));
         }
 
         /// <summary>
@@ -421,6 +487,7 @@ namespace SimWorldHost.UI
             if (!open && _build.Active) _build.EndMode();
             PlaceColumns();
             _tabs.ShowOpen();
+            if (open) { _objective.gameObject.SetActive(false); PlaceAlerts(); }
         }
 
         /// <summary>The Edicts button: opens the build column with the edicts drawer open, or folds the drawer.</summary>
@@ -566,6 +633,7 @@ namespace SimWorldHost.UI
             UpdateNeedsVisibility();
             // The first-steps card is for the map; a register screen is under it (the next refresh brings it back).
             if (open) _firstSteps.gameObject.SetActive(false);
+            if (open) { _objective.gameObject.SetActive(false); PlaceAlerts(); }
             if (_decisionChip.Render(_decisions.Pending, open)) _card.TopMargin = UnderDecision();
             PlaceNotice(open);
             _register.Render(GodViewSnapshot.Capture());
@@ -592,7 +660,10 @@ namespace SimWorldHost.UI
         public void FollowMap(long session)
         {
             if (session == _mapSession) return;
+            bool first = _mapSession == 0;
             _mapSession = session;
+            // Another world under the title (a load from elsewhere): the title has done its job.
+            if (!first && TitleOpen) CloseTitle();
 
             ClearSelection();
             _citizen.Close();
@@ -690,6 +761,14 @@ namespace SimWorldHost.UI
         }
 
         private EraBanner _eraBanner;
+        private TitleScreen _title;
+        private ObjectiveCard _objective;
+        private CanvasGroup _hud;
+        private bool _objectiveShown;
+
+        public TitleScreen Title => _title;
+        public ObjectiveCard Objective => _objective;
+        public bool TitleOpen => _title != null && _title.Open;
 
         public EraBanner EraBanner => _eraBanner;
         private Button _recenter;
@@ -761,6 +840,17 @@ namespace SimWorldHost.UI
         private void HandleKeys()
         {
             if (!Input.anyKeyDown) return;
+            // On the title only Escape works, and only to fold the menu it opened.
+            if (TitleOpen)
+            {
+                if (Input.GetKeyDown(KeyCode.Escape))
+                {
+                    if (_menu.SetupOpen) _menu.CancelNewGame();
+                    else if (_menu.Asking) _menu.CancelAsk();
+                    else SetMenuOpen(false);
+                }
+                return;
+            }
             // Typing a seed is not pausing the game or saving it.
             if (TypingInUi())
             {
@@ -884,6 +974,8 @@ namespace SimWorldHost.UI
             scaler.matchWidthOrHeight = 0.5f;
 
             canvasGo.AddComponent<GraphicRaycaster>();
+            // Hides every card at once while the title is up; the title and the menu window ignore it.
+            _hud = canvasGo.AddComponent<CanvasGroup>();
 
             // The top cards: the badge and figures at the left, the clock at the right.
             RectTransform bar = UiStyle.CreateRect("StatusBar", canvasGo.transform);
@@ -1113,6 +1205,13 @@ namespace SimWorldHost.UI
             menu.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             _menu = UiStyle.CreateRect("GameMenu", menu).gameObject.AddComponent<GameMenu>();
             _menu.Build();
+            _menu.WorldChanged = CloseTitle;
+            // Over the title, which opens it for Load, Options and New world.
+            Canvas menuOver = menu.gameObject.AddComponent<Canvas>();
+            menuOver.overrideSorting = true;
+            menuOver.sortingOrder = 25;
+            menu.gameObject.AddComponent<GraphicRaycaster>();
+            menu.gameObject.AddComponent<CanvasGroup>().ignoreParentGroups = true;
             _menuWindow.SetActive(false);
 
             // The moment an era is reached, in the middle of the screen over everything.
@@ -1122,6 +1221,26 @@ namespace SimWorldHost.UI
             banner.sizeDelta = new Vector2(EraBanner.Width, 0f);
             _eraBanner = banner.gameObject.AddComponent<EraBanner>();
             _eraBanner.Build();
+
+            // The objective, under the clock at the right edge; the alert chips start under it.
+            RectTransform objective = UiStyle.CreateRect("Objective", canvasGo.transform);
+            objective.anchorMin = objective.anchorMax = new Vector2(1f, 1f);
+            objective.pivot = new Vector2(1f, 1f);
+            objective.anchoredPosition = new Vector2(-Margin, -TopBelow);
+            objective.sizeDelta = new Vector2(ObjectiveCard.Width, ObjectiveCard.Height);
+            _objective = objective.gameObject.AddComponent<ObjectiveCard>();
+            _objective.Build();
+
+            // The title, over everything but the menu window, at the start of play.
+            RectTransform title = UiStyle.CreateRect("Title", canvasGo.transform);
+            Canvas titleOver = title.gameObject.AddComponent<Canvas>();
+            titleOver.overrideSorting = true;
+            titleOver.sortingOrder = 20;
+            title.gameObject.AddComponent<GraphicRaycaster>();
+            title.gameObject.AddComponent<CanvasGroup>().ignoreParentGroups = true;
+            _title = title.gameObject.AddComponent<TitleScreen>();
+            _title.Build();
+            _title.Bind(TitleContinue, TitleNewWorld, () => SetMenuOpen(true), () => SetMenuOpen(true));
             _alerts.Bind(ShowCitizen);
         }
 
