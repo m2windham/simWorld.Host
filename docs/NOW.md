@@ -6,6 +6,60 @@ zero, so do not plan from it. Plan from this file.
 
 _Updated 2026-12-07._
 
+## Dusk UI, round four: pause by kind, memory soak, REQ_010, polish (2026-12-07, branch `host/ui-dusk`, core `c45ae5d`)
+
+- **Pause by kind** (`1d3c39b`). "Pause on decisions" is now six toggles in the game menu ("Pause the game for"):
+  Raids, Letters (quests, tribute, other choices), Treaties, Era path, Traders, Research. `HostOptions.PauseOn(kind)`
+  reads `simworld.pauseOn.<Kind>`. A player with no per-kind setting who saved the old `simworld.pauseOnDecisions`
+  keeps its meaning for every kind, research included. With no setting at all, everything pauses except a research
+  pick, which only waits on the decision card (the scholars pick within a day) and no longer opens the notice.
+  Raids are new: a `ThreatBig`/`ThreatSmall` letter newer than any seen pauses (`ThreatWatch`). Before this round a
+  raid never paused the game. Measured runs still never pause.
+- **Memory soak, 45 min** (`H:\dev\_builds\soak-2026-12-07\soak45`, build at `9b9e8ce`). Windowed 1920x1080,
+  vsync, launched without focus. 8.05M ticks (134 game days), 0 exceptions. Frame median 8.35 ms, p90 13.15, p99 21.45.
+  Each minute `SoakDriver` now also logs the heap after a full collection and counts of GameObjects, TMP texts,
+  textures, meshes, materials, pawns, things and letters.
+  - **Verdict: no leak.** The post-GC heap climbs in steps and is flat between them: 35 MB, 53 MB (minutes 4-13),
+    75 MB (15-20), then 83-88 MB from minute 21 to 45, while pawns grew 35 to 52 and letters 53 to 100.
+    GameObjects held at 2,288 and TMP texts at 880 from minute 33. Textures (149-169) and materials (110) were flat.
+    Native memory was 174 to 196 MB, flat after minute 21, and the working set held at about 880 MB.
+  - The steps are pages built the first time they open: a trader opened Trade at minute 15 (+396 objects) and a
+    quest opened Letters at minute 21 (+495). The pre-GC "mono used" figure swings 88-110 MB with uncollected
+    garbage, which is what last round's "late rise" was.
+  - The one list that grew with game time was the Letters page: one row per letter card, and the core keeps every
+    letter until it is dismissed. It now draws 40 cards, newest first, with an "Older letters (N more)" button for
+    the rest (`d0b2518`, `Lever.ShowOlderLetters`). The page goes back to 40 when it is left.
+- **REQ_010** (core PR #172). Effect lines on the era path page carry the core's side: "+" in the good ink, "−" in
+  the bad ink, a bullet in muted ink for neutral, so the side is not told by colour alone. The core's words go
+  inside `<noparse>`. `EraOutlook.PathHistory` shows as "Paths taken: Bronze age · Palace economy (default)" on the
+  page and on the badge's tooltip. Captures: `docs/baseline/2026-12-07_erapath_sides_{1280,1920}.png`.
+- **Demography gate** (core verdict). Deaths are information, not a gate (`VerifyRunner`, `8fb1f94`). Births stay
+  gated.
+- **Polish pass** (`a50dd3f`). Every register page, the sheet, build, edicts, stock, menu, era path, pick, title and
+  new world were captured at 1280 and 1920 (`StageDusk` gains `sheet`, `build`, `edicts`, `stock` and `tab-<Tab>`).
+  Fixed:
+  - Register pages covered the badge's "Path:" line: they now start under it (`RegisterTop`).
+  - The citizen sheet was covered by the objective card at its top and the stock card at its foot: both stand down
+    while the sheet is open.
+  - In build mode at 1280 the stock card sat on the dock: it rises above the dock when it would overlap
+    (`UiShell.StockOverDock`).
+  - The decision card peeked out behind the era path page: hidden while the page is open.
+  - The work grid's first header was cut ("ire watch"): left-aligned.
+  - No hover or press feedback on the badge, the path line, roster rows, roster sort heads and the edicts header:
+    `UiStyle.HoverTint`.
+  - Missing tips: the date, the run state, Back to settlement. The cut-off weather line ("Permanent summer · ...")
+    shows in full in its tip.
+  - Before and after captures: `docs/baseline/2026-12-07_polish_{before,after}_{sheet,build,roster,work,erapath}_{1280,1920}.png`,
+    plus the new pause toggles in `2026-12-07_polish_after_menu_*.png`.
+- **Release**: `H:\dev\_buildselease-2026-12-07\` at `d0b2518`, Mono, 140 MB, one warning (the expected "No
+  RuntimePipelineConfig"; the CS0618 warnings are gone).
+- **Proof**: EditMode 941 of 941 at `d0b2518` on core `c45ae5d`. Zero compile errors. `-verify` on the release
+  (`verifyB`, 877 s): combined report 25 of 25, exit 0, 0 exceptions. The solo scenario alone was 24 of 25: no
+  trader came in its 61 days, so economy was exercised only by the populated run (same on the `abcf275` build).
+  Deaths were 0 in both scenarios, now reported, not gated.
+- **Left**: the era path page still overlaps the stock card at 1280.
+  IL2CPP still needs its module.
+
 ## Dusk UI, round three: title polish, release build, soak, quit hang, era paths (2026-12-06, branch `host/ui-dusk`, core `b86cfa4`)
 
 - **Title polish**: while the title is up, `MapOverlays.Hidden` stops the zone hatching, designations, the drag
