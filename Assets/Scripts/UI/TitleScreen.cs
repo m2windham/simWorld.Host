@@ -21,6 +21,10 @@ namespace SimWorldHost.UI
         public const float OrbitRadius = 12f;
         public const float OrbitSeconds = 150f;
 
+        /// <summary>The title looks at the settlement this close: the houses and people read, and the far
+        /// map's pawn markers (above <see cref="PawnMarks.MarkViewSize"/>) stay off.</summary>
+        public const float BackdropViewSize = 16f;
+
         private Button _continue;
         private TextMeshProUGUI _continueInfo;
         private Action _onContinue, _onNewWorld, _onLoad, _onOptions;
@@ -119,6 +123,11 @@ namespace SimWorldHost.UI
             _camera = camera;
             _orbitStart = Time.unscaledTime;
             _orbitLast = Vector3.zero;
+            if (camera != null)
+            {
+                camera.ReframeOnSettlement();
+                camera.ViewSize = BackdropViewSize;
+            }
             gameObject.SetActive(true);
         }
 

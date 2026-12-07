@@ -179,6 +179,11 @@ namespace SimWorldHost.UI
             _hud.blocksRaycasts = false;
             _menu.ShowSetupWarning(false);
             _time.Pause();
+            // The backdrop is the settlement, not the player's plans over it: no zones, marks or selection.
+            MapOverlays.Hidden = true;
+            ClearSelection();
+            UiSelection.Pending = null;
+            UiSelection.PendingRect = null;
         }
 
         /// <summary>Leaves the title for the world now in place: paused, framed on the settlers, the cards back.</summary>
@@ -186,6 +191,7 @@ namespace SimWorldHost.UI
         {
             if (!TitleOpen) return;
             _title.Close();
+            MapOverlays.Hidden = false;
             _hud.alpha = 1f;
             _hud.blocksRaycasts = true;
             _menu.ShowSetupWarning(true);
@@ -244,6 +250,7 @@ namespace SimWorldHost.UI
             UiSelection.SelectedCell = null;
             UiSelection.Pending = null;
             UiSelection.PendingRect = null;
+            MapOverlays.Hidden = false;
             if (_canvas != null) Destroy(_canvas.gameObject);
         }
 

@@ -66,11 +66,16 @@ namespace SimWorldHost.Tests
             }
             Assert.AreEqual(5, tags, "Continue, New world, Load, Options, Quit.");
 
+            UiSelection.SelectedCell = new Vector3Int(3, 0, 4);
             shell.ShowTitle();
             Assert.IsTrue(shell.TitleOpen);
+            Assert.IsTrue(MapOverlays.Hidden, "The title's backdrop shows no zones, marks or drag rectangle.");
+            Assert.IsNull(UiSelection.SelectedCell, "Nor a selection.");
             shell.Menu.WorldChanged();
             Assert.IsFalse(shell.TitleOpen, "A world loaded or started closes the title.");
             Assert.IsFalse(shell.MenuOpen);
+            Assert.IsFalse(MapOverlays.Hidden, "The overlays come back with the world.");
+            Assert.Less(TitleScreen.BackdropViewSize, SimWorldHost.PawnMarks.MarkViewSize, "No far-map markers on the backdrop.");
         }
 
         [Test]

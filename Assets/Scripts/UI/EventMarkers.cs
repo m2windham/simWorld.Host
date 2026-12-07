@@ -130,7 +130,7 @@ namespace SimWorldHost.UI
                 Poll(now);
                 Rebuild();
             }
-            if (_spots.Count == 0) return;
+            if (MapOverlays.Hidden || _spots.Count == 0) return;
             if (_mesh == null && !Create()) return;
 
             // A slow pulse on the centres, so a new mark catches the eye without a particle system.
