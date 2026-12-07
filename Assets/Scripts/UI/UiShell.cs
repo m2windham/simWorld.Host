@@ -157,6 +157,7 @@ namespace SimWorldHost.UI
             _card.Bind((RectTransform)_canvas.transform, _camera, ShowCitizen, () => OrderCitizen());
 
             EnsureEventSystem();
+            _measured = SimHarness.IsMeasuredRun(System.Environment.GetCommandLineArgs());
             Refresh();
             if (ShowsTitle(Application.isBatchMode, System.Environment.GetCommandLineArgs())) ShowTitle();
         }
@@ -345,7 +346,9 @@ namespace SimWorldHost.UI
                 _decisions.Read(_decisionsNow, _decisionsArrived);
                 if (_decisionsArrived.Count > 0)
                 {
-                    if (DecisionWatch.ShouldPause(HostOptions.PauseOnDecisions, _time.Paused, _decisionsArrived.Count)) _time.Pause();
+                    // A measured run (-verify, -framecost) keeps its clock: a pause there stalls the run, as a research
+                    // pick did to the 2026-12-06 release verify (tick 23,135 of 3,660,000 in four hours).
+                    if (!_measured && DecisionWatch.ShouldPause(HostOptions.PauseOnDecisions, _time.Paused, _decisionsArrived.Count)) _time.Pause();
                     OpenDecision(_decisionsArrived[0]);
                 }
                 _decisions.Acknowledge(_register.Open);
@@ -836,6 +839,7 @@ namespace SimWorldHost.UI
         private EraPathPage _eraPath;
         private EraCeremony _ceremony;
         private int _eraOrderSeen = -1;
+        private bool _measured;
         private TitleScreen _title;
         private ObjectiveCard _objective;
         private CanvasGroup _hud;
