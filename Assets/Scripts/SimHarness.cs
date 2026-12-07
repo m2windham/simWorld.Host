@@ -28,7 +28,7 @@ namespace SimWorldHost
     }
 
     /// <summary>
-    /// Gives the renderer something to render. <see cref="GodViewBootstrap"/> deliberately never starts a
+    /// Gives the renderer something to render. The retired <c>GodViewBootstrap</c> deliberately never started a
     /// game — it reads the "nothing founded yet" state honestly rather than faking a save — which is right
     /// for the god view and leaves <see cref="MapRenderer"/> with no map at all. This starts one: found a
     /// civilization, open its settlement through <c>God/View</c>, then drive the tick loop.

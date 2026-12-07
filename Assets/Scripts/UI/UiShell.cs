@@ -10,19 +10,14 @@ namespace SimWorldHost.UI
     /// <summary>
     /// Builds the settlement-register UI in code, at runtime, so it needs no scene edit: one overlay canvas,
     /// the <see cref="SettlementStatusBar"/> across the top and the <see cref="StyledEdictPanel"/> down the
-    /// right, above <see cref="BuildPanel"/> in one column. Belongs on the scene's <c>GodView</c> GameObject,
-    /// beside <see cref="GodViewBootstrap"/> and <see cref="EdictPanel"/>, whose job it takes over.
+    /// right, above <see cref="BuildPanel"/> in one column. Belongs on the scene's <c>GodView</c> GameObject.
     ///
-    /// <para/><b>One capture per refresh, handed to both panels.</b> Each legacy component captured its own
-    /// snapshot on its own timer, so the label and the edict list could show two different ticks. Here the
-    /// shell captures once and both panels draw that one value.
+    /// <para/><b>One capture per refresh, handed to every panel.</b> The shell captures once and the panels draw
+    /// that one value, so no two show different ticks.
     ///
-    /// <para/><b>It retires the scene-authored UI it replaces.</b> The scene's <c>Canvas</c> holds the
-    /// legacy label and edict rows, driven by <see cref="GodViewBootstrap"/> and <see cref="EdictPanel"/>;
-    /// left running they would draw a second, unstyled edict list under this one and keep capturing
-    /// snapshots nobody reads. So on <c>Awake</c> the shell disables those two components and deactivates
-    /// every other screen-space root canvas. Removing them from the scene is the proper fix and needs the
-    /// Editor; until then this keeps the screen honest without touching the scene file.
+    /// <para/><b>The scene's own UI is gone.</b> The legacy label and edict rows (the scene's <c>Canvas</c>,
+    /// <c>GodViewBootstrap</c> and <c>EdictPanel</c>) were removed from the scene in the Editor on 2026-12-06. On
+    /// <c>Awake</c> the shell still deactivates any other screen-space root canvas, so a stray one cannot draw under it.
     ///
     /// <para/><b>The map first (B3 "Nightwatch", 2026-12-06).</b> No panel is open all the time. Across the top,
     /// <see cref="SettlementStatusBar"/>'s cards: the settlement badge with its era ring and the four figures at the
@@ -978,15 +973,6 @@ namespace SimWorldHost.UI
 
         private void RetireSceneUi()
         {
-            foreach (GodViewBootstrap legacy in FindObjectsByType<GodViewBootstrap>())
-            {
-                legacy.enabled = false;
-            }
-            foreach (EdictPanel legacy in FindObjectsByType<EdictPanel>())
-            {
-                legacy.enabled = false;
-            }
-
             // Before this shell's own canvas exists, so it cannot retire itself. World-space canvases
             // (nameplates, markers) are another lane's and are left alone.
             foreach (Canvas canvas in FindObjectsByType<Canvas>())
