@@ -22,6 +22,10 @@ namespace SimWorldHost.UI
         /// <summary>The next research to pick (<see cref="ResearchOverview.AwaitingResearchPick"/>): answered on the
         /// research notice, not a register screen.</summary>
         Research,
+
+        /// <summary>The new era's civic path (<see cref="EraPathView.AwaitingChoice"/>): answered on the era path page,
+        /// not a register screen.</summary>
+        EraPath,
     }
 
     /// <summary>One decision waiting for the player: a stable key, what to call it, and its kind.</summary>
@@ -101,6 +105,9 @@ namespace SimWorldHost.UI
                         break;
                     case SimWorld.God.View.DecisionKind.Research:
                         into.Add(new Decision(DecisionKind.Research, "research:" + d.ResearchDefName, d.Title, d.TimeLeftText, d.Summary));
+                        break;
+                    case SimWorld.God.View.DecisionKind.EraPath:
+                        into.Add(new Decision(DecisionKind.EraPath, "erapath:" + snapshot.Era.CurrentEraDefName, d.Title, d.TimeLeftText, d.Summary));
                         break;
                 }
             }
@@ -232,6 +239,7 @@ namespace SimWorldHost.UI
                 DecisionKind.Trader => "Trader",
                 DecisionKind.Treaty => "Treaty offer",
                 DecisionKind.Research => "Research",
+                DecisionKind.EraPath => "A new age",
                 _ => "Decision",
             };
             string text = string.IsNullOrEmpty(first.TimeLeft) ? kind : kind + "  ·  " + first.TimeLeft + " left";
@@ -244,6 +252,7 @@ namespace SimWorldHost.UI
             DecisionKind.Trader => "Meet the trader",
             DecisionKind.Treaty => "See the offer",
             DecisionKind.Research => "Choose research",
+            DecisionKind.EraPath => "Choose the path",
             _ => "Read and decide",
         };
 

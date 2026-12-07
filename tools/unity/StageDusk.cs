@@ -29,7 +29,7 @@ using UnityEngine;
 
 public static class StageDusk
 {
-    private static readonly string[] AllScenes = { "hud", "roster", "decision", "letters", "stone", "bronze", "industrial", "title", "newworld", "menu", "guide", "pick" };
+    private static readonly string[] AllScenes = { "hud", "roster", "decision", "letters", "stone", "bronze", "industrial", "title", "newworld", "menu", "guide", "pick", "erapath" };
     private static string[] Scenes = AllScenes;
     private static readonly Vector2Int[] Sizes = { new Vector2Int(1280, 720), new Vector2Int(1920, 1080) };
     private const string SizeName = "dusk720";
@@ -182,6 +182,7 @@ public static class StageDusk
         _shell.Edicts.SetOpen(false);
         if (_shell.StatusBar.GatesOpen) _shell.StatusBar.ToggleGates();
         _shell.EraBanner.gameObject.SetActive(false);
+        _shell.EraPath.Close();
         _shell.BuildPanel.EndMode();
         _harness.Paused = true;
         MapRenderer.RoofsHidden = false;
@@ -212,6 +213,15 @@ public static class StageDusk
                 }
                 _shell.Refresh();
                 _shell.OpenDecision(new Decision(SimWorldHost.UI.DecisionKind.Research, "stage", "Pick the next research"));
+                return;
+            case "erapath":
+                // The save predates era paths: open the era's choice as its turn would (the core's own handler).
+                EraPathView path = GodViewSnapshot.Capture().Era.Path;
+                if (path != null && !path.AwaitingChoice && !path.ChosenByPlayer)
+                    SimWorld.Sim.Find.God.EraPaths.Notify_EraReached(SimWorld.Sim.Find.ResearchManager.CurrentEra);
+                _shell.Refresh();
+                _shell.OpenEraPath();
+                Notes.AppendLine("erapath: " + (_shell.EraPath.Open ? string.Join(", ", _shell.EraPath.ShownPaths) : "no path page") + "; badge: " + _shell.StatusBar.ShownPath);
                 return;
             case "menu":
                 _shell.SetMenuOpen(true);

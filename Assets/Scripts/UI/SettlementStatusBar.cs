@@ -53,6 +53,10 @@ namespace SimWorldHost.UI
 
         private TextMeshProUGUI _place;
         private TextMeshProUGUI _era;
+        private TextMeshProUGUI _path;
+        private RectTransform _badge;
+        private RectTransform _gatesRect;
+        private System.Action _openPath;
         private TextMeshProUGUI _date;
         private TextMeshProUGUI _weather;
         private TextMeshProUGUI _time;
@@ -92,6 +96,20 @@ namespace SimWorldHost.UI
         public string ShownWeather => _weather != null ? _weather.text : null;
         public string ShownTime => _time != null ? _time.text : null;
         public string ShownEra => _era != null ? _era.text : null;
+
+        /// <summary>The badge's path line as drawn, or null when the era offers no path.</summary>
+        public string ShownPath => _path != null && _path.gameObject.activeSelf ? _path.text : null;
+
+        /// <summary>The badge grows by this much when it carries the era's path line.</summary>
+        public const float PathLine = 20f;
+
+        /// <summary>The badge's path line: "Path: Palace economy". While the choice is open the decision card and the page
+        /// carry the prompt and its time left; the badge has room for one short line.</summary>
+        public static string PathText(EraPathView path) =>
+            path == null ? null : "Path: " + (path.CurrentPathLabel ?? "none yet");
+
+        /// <summary>What the path line does when clicked: the shell opens the path page.</summary>
+        public void BindPath(System.Action openPath) => _openPath = openPath;
 
         /// <summary>The era's progress as the ring draws it, 0-1.</summary>
         public float ShownProgress => _ring != null ? _ring.fillAmount : 0f;
@@ -179,6 +197,7 @@ namespace SimWorldHost.UI
 
             // ---- the badge ----
             RectTransform badge = Card("Badge", new Vector2(0f, 1f), 0f, BadgeWidth);
+            _badge = badge;
             Button badgeButton = badge.gameObject.AddComponent<Button>();
             UiStyle.Voice(badgeButton);
             badgeButton.transition = Selectable.Transition.None;
@@ -225,6 +244,18 @@ namespace SimWorldHost.UI
             _era = UiStyle.CreateText("Era", words, UiStyle.SmallSize, UiStyle.CardMuted);
             _era.textWrappingMode = TextWrappingModes.NoWrap;
             _era.overflowMode = TextOverflowModes.Ellipsis;
+            // The era's civic path, under the era: its own button, so a click reads the paths rather than the gates.
+            _path = UiStyle.CreateText("Path", words, UiStyle.SmallSize, UiStyle.Accent);
+            _path.textWrappingMode = TextWrappingModes.NoWrap;
+            _path.overflowMode = TextOverflowModes.Ellipsis;
+            _path.raycastTarget = true;
+            Button pathButton = _path.gameObject.AddComponent<Button>();
+            pathButton.transition = Selectable.Transition.None;
+            UiStyle.Voice(pathButton);
+            UiLever.Tag(pathButton, Lever.ShowEraPath);
+            pathButton.onClick.AddListener(() => _openPath?.Invoke());
+            UiTip.Set(pathButton, "The path this age follows. Click to read the paths and, while the choice is open, choose.");
+            _path.gameObject.SetActive(false);
 
             // ---- the stats, two by two ----
             RectTransform stats = Card("Stats", new Vector2(0f, 1f), BadgeWidth + UiStyle.Padding, StatsWidth);
@@ -287,6 +318,7 @@ namespace SimWorldHost.UI
             gates.anchorMax = new Vector2(0f, 1f);
             gates.pivot = new Vector2(0f, 1f);
             gates.anchoredPosition = new Vector2(0f, -Height - UiStyle.Spacing);
+            _gatesRect = gates;
             gates.sizeDelta = new Vector2(EraPanel.Width, 0f);
             Canvas over = gates.gameObject.AddComponent<Canvas>();
             over.overrideSorting = true;
@@ -348,6 +380,7 @@ namespace SimWorldHost.UI
                 _weather.text = string.Empty;
                 _eraFull = _eraShort = null;
                 _era.text = string.Empty;
+                ShowPath(null);
                 return;
             }
 
@@ -368,6 +401,7 @@ namespace SimWorldHost.UI
                 ShortEraText(era.CurrentEraLabel, era.NextEraLabel, era.Progress),
                 snapshot.DateTimeLabel);
             FormatStats(snapshot);
+            ShowPath(PathText(era.Path));
             AmbienceView ambience = snapshot.FocusedSettlementTile.HasValue ? GodViewSnapshot.AmbienceAt(snapshot.FocusedSettlementTile.Value) : null;
             _weather.text = ambience == null ? string.Empty : WeatherText(ambience.SeasonLabel, ambience.WeatherLabel, ambience.OutdoorTemperature);
         }
@@ -380,6 +414,21 @@ namespace SimWorldHost.UI
             if (!string.IsNullOrEmpty(weather)) text = weather + "  ·  " + text;
             if (!string.IsNullOrEmpty(season)) text = season + "  ·  " + text;
             return text;
+        }
+
+        /// <summary>Shows <paramref name="line"/> under the era (null: no line) and sizes the badge and the gates under it.</summary>
+        public void ShowPath(string line)
+        {
+            Build();
+            bool shown = line != null;
+            if (shown) _path.text = line;
+            if (_path.gameObject.activeSelf != shown) _path.gameObject.SetActive(shown);
+            float height = Height + (shown ? PathLine : 0f);
+            if (_badge.sizeDelta.y != height)
+            {
+                _badge.sizeDelta = new Vector2(_badge.sizeDelta.x, height);
+                _gatesRect.anchoredPosition = new Vector2(0f, -height - UiStyle.Spacing);
+            }
         }
 
         /// <summary>Lays the cards out for these values (<see cref="Render"/>'s, or a test's longest ones).

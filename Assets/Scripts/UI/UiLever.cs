@@ -256,6 +256,15 @@ namespace SimWorldHost.UI
         /// <summary><see cref="UiShell.OrderCitizen"/>: the citizen card's Order selects their cell, which offers
         /// the orders (<see cref="MapCommands.OrderJob"/>) beside the inspector. Host selection.</summary>
         ShowOrders,
+
+        /// <summary><see cref="GodCommands.ChooseEraPath"/>: the era's civic path, one pick per era inside its window.</summary>
+        ChooseEraPath,
+
+        /// <summary><see cref="UiShell.OpenEraPath"/>: the badge's path line opens the era's path page. Host layout.</summary>
+        ShowEraPath,
+
+        /// <summary><see cref="EraPathPage.Close"/>: closes the path page; the town's path stands. Host layout.</summary>
+        CloseEraPath,
     }
 
     /// <summary>
@@ -383,6 +392,9 @@ namespace SimWorldHost.UI
                 case Lever.ShowFullStock: return (typeof(StockReadout), nameof(StockReadout.ToggleFull));
                 case Lever.FocusCitizen: return (typeof(IsoCamera), nameof(IsoCamera.FocusCell));
                 case Lever.ShowOrders: return (typeof(UiShell), nameof(UiShell.OrderCitizen));
+                case Lever.ChooseEraPath: return (typeof(GodCommands), nameof(GodCommands.ChooseEraPath));
+                case Lever.ShowEraPath: return (typeof(UiShell), nameof(UiShell.OpenEraPath));
+                case Lever.CloseEraPath: return (typeof(EraPathPage), nameof(EraPathPage.Close));
                 default: throw new ArgumentOutOfRangeException(nameof(lever), lever, "No seam call for this lever.");
             }
         }

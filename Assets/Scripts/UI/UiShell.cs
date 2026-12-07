@@ -243,6 +243,7 @@ namespace SimWorldHost.UI
         {
             if (now >= _nextInspectorRefresh) RefreshInspector();
             if (now >= _nextRefresh) Refresh();
+            _ceremony.Step(now);
         }
 
         private void OnDestroy()
@@ -283,21 +284,28 @@ namespace SimWorldHost.UI
 
             GodViewSnapshot snapshot = GodViewSnapshot.Capture();
             LatestSnapshot = snapshot;
+            // Which map is under the UI, by the seam's own account. Asked as changes since the last
+            // refresh, so it costs what changed rather than the whole map. Before the edicts and the era: a new game
+            // or a load is not news about them (it resets what the era was last seen as).
+            MapViewDelta map = MapViewSnapshot.CaptureChanges(_mapVersions);
+            _mapVersions = map.Versions;
+            FollowMap(map.SessionId);
+
             // The era's chrome, before anything is drawn in the old one.
-            UiTheme theme = UiTheme.ForEra(snapshot.ContentLoaded && snapshot.Era != null ? snapshot.Era.CurrentEraOrder : -1);
-            if (theme != UiStyle.Theme)
+            int eraOrder = snapshot.ContentLoaded && snapshot.Era != null ? snapshot.Era.CurrentEraOrder : -1;
+            UiTheme theme = UiTheme.ForEra(eraOrder);
+            if (EraCeremony.Celebrates(_eraOrderSeen, eraOrder))
+            {
+                // An era reached in this game: the camera eases to the settlement, the chrome crossfades (UX 4.4).
+                _ceremony.Begin(theme != UiStyle.Theme ? theme : null, _canvas.transform, _hud, _iso, Time.unscaledTime, _tabs.ShowOpen);
+            }
+            else if (theme != UiStyle.Theme && !_ceremony.Running)
             {
                 UiStyle.SetTheme(theme, _canvas.transform);
                 _tabs.ShowOpen();
             }
+            if (eraOrder >= 0) _eraOrderSeen = eraOrder;
             _statusBar.Render(snapshot);
-
-            // Which map is under the UI, by the seam's own account. Asked as changes since the last
-            // refresh, so it costs what changed rather than the whole map. Before the edicts: a new game or a
-            // load is not news about them.
-            MapViewDelta map = MapViewSnapshot.CaptureChanges(_mapVersions);
-            _mapVersions = map.Versions;
-            FollowMap(map.SessionId);
             // Where everyone stands, for the citizen card and Needs-you's Go: pawns come whole in every delta.
             _pawnCells.Clear();
             if (map.Pawns != null) foreach (PawnView p in map.Pawns) _pawnCells[p.ThingId] = new Vector2Int(p.Position.x, p.Position.z);
@@ -342,6 +350,7 @@ namespace SimWorldHost.UI
                 }
                 _decisions.Acknowledge(_register.Open);
                 if (_notice.PickOpen) _decisions.Acknowledge(DecisionKind.Research);
+                if (_eraPath.Open) _decisions.Acknowledge(DecisionKind.EraPath);
                 if (_decisionChip.Render(_decisions.Pending, _register.Open != RegisterTab.None)) MakeRoomForDecisions();
             }
             else if (_decisionChip.Render(System.Array.Empty<Decision>()))
@@ -368,6 +377,9 @@ namespace SimWorldHost.UI
             RenderNeeds(snapshot, settlementOpen);
             _notice.Render(snapshot.ContentLoaded ? snapshot : null, Time.unscaledTime);
             _eraBanner.Render(snapshot.ContentLoaded ? snapshot.Era : null, Time.unscaledTime);
+            // The path page replaces the new-era card: it carries the age's name and what it opens.
+            if (_eraPath.Open && _eraBanner.gameObject.activeSelf) _eraBanner.Close();
+            _eraPath.Refresh(snapshot.ContentLoaded ? snapshot.Era : null);
             RenderObjective(snapshot.ContentLoaded && settlementOpen ? snapshot.Era : null);
         }
 
@@ -437,6 +449,7 @@ namespace SimWorldHost.UI
         /// their register screens.</summary>
         public void OpenDecision(Decision d)
         {
+            if (d.Kind == DecisionKind.EraPath) { OpenEraPath(); return; }
             if (d.Kind != DecisionKind.Research) { OpenTab(d.Tab); return; }
             if (_register.Open != RegisterTab.None) _tabs.Click(_register.Open);
             GodViewSnapshot snapshot = GodViewSnapshot.Capture();
@@ -444,6 +457,19 @@ namespace SimWorldHost.UI
             _decisions.Acknowledge(DecisionKind.Research);
             if (_decisionChip.Render(_decisions.Pending, false)) MakeRoomForDecisions();
             PlaceNotice(false);
+        }
+
+        /// <summary>Opens the era's path page (the decision card, the badge's path line): the register makes way and the
+        /// new-era card closes, since the page names the age and what it opens. Nothing when the era offers no path.</summary>
+        public void OpenEraPath()
+        {
+            GodViewSnapshot snapshot = GodViewSnapshot.Capture();
+            if (!snapshot.ContentLoaded || snapshot.Era.Path == null) return;
+            if (_register.Open != RegisterTab.None) _tabs.Click(_register.Open);
+            _eraBanner.Close();
+            if (!_eraPath.Show(snapshot.Era)) return;
+            _decisions.Acknowledge(DecisionKind.EraPath);
+            if (_decisionChip.Render(_decisions.Pending, false)) MakeRoomForDecisions();
         }
 
         /// <summary>Opens the full sheet of the citizen with thing id <paramref name="thingId"/> (the card makes way).</summary>
@@ -717,6 +743,9 @@ namespace SimWorldHost.UI
             _notice.Forget();
             _decisions.Forget();
             _eraBanner.Forget();
+            _eraPath.Close();
+            _ceremony.Finish();
+            _eraOrderSeen = -1;
             _edicts.Forget();
             _build.Forget();
         }
@@ -785,6 +814,7 @@ namespace SimWorldHost.UI
             else if (_menu.Asking) _menu.CancelAsk();
             else if (MenuOpen) SetMenuOpen(false);
             else if (_eraBanner.gameObject.activeSelf) _eraBanner.Close();
+            else if (_eraPath.Open) _eraPath.Close();
             else if (_alerts.Collapse()) { }
             else if (_citizen.CitizenId.HasValue) _citizen.Close();
             else if (_inspector.gameObject.activeSelf) ClearSelection();
@@ -803,6 +833,9 @@ namespace SimWorldHost.UI
         }
 
         private EraBanner _eraBanner;
+        private EraPathPage _eraPath;
+        private EraCeremony _ceremony;
+        private int _eraOrderSeen = -1;
         private TitleScreen _title;
         private ObjectiveCard _objective;
         private CanvasGroup _hud;
@@ -813,6 +846,8 @@ namespace SimWorldHost.UI
         public bool TitleOpen => _title != null && _title.Open;
 
         public EraBanner EraBanner => _eraBanner;
+        public EraPathPage EraPath => _eraPath;
+        public EraCeremony Ceremony => _ceremony;
         private Button _recenter;
         private MarkLegend _legend;
         private FirstSteps _firstSteps;
@@ -1019,6 +1054,7 @@ namespace SimWorldHost.UI
             bar.offsetMax = new Vector2(-Margin, -Margin);
             _statusBar = bar.gameObject.AddComponent<SettlementStatusBar>();
             _statusBar.Build();
+            _statusBar.BindPath(OpenEraPath);
 
             RectTransform timeRect = UiStyle.CreateRect("TimeControls", _statusBar.ClockSlot);
             UiStyle.Stretch(timeRect, 0f);
@@ -1258,6 +1294,15 @@ namespace SimWorldHost.UI
             banner.sizeDelta = new Vector2(EraBanner.Width, 0f);
             _eraBanner = banner.gameObject.AddComponent<EraBanner>();
             _eraBanner.Build();
+
+            // The era's path, a framed page in the middle of the screen, over the banner's place.
+            RectTransform path = UiStyle.CreateRect("EraPath", canvasGo.transform);
+            path.anchorMin = path.anchorMax = new Vector2(0.5f, 0.5f);
+            path.pivot = new Vector2(0.5f, 0.5f);
+            path.sizeDelta = new Vector2(EraPathPage.Width, 0f);
+            _eraPath = path.gameObject.AddComponent<EraPathPage>();
+            _eraPath.Build();
+            _ceremony = canvasGo.AddComponent<EraCeremony>();
 
             // The objective, under the clock at the right edge; the alert chips start under it.
             RectTransform objective = UiStyle.CreateRect("Objective", canvasGo.transform);
