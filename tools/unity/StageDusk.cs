@@ -10,6 +10,8 @@
 //   newworld   the title with New world's setup box open
 //   guide      the first-steps guide at its first step, and the Food figure's tooltip (the player's own
 //              guide progress is put back after)
+//   pick       the research pick: the scholars' project finished in place and their next taken, as the works tick
+//              does, then the decision opened (changes the running game; autosave is off while staging)
 //   menu       the game menu open, with its volume sliders (round 2)
 // One-shot actions (the quest offer) are done once, before the first size. Captures <outDir>/<label>_<scene>_<w>.png
 // and writes what each scene showed to <label>_notes.txt. Adds a "dusk720" Game view size while it runs and removes it.
@@ -27,7 +29,7 @@ using UnityEngine;
 
 public static class StageDusk
 {
-    private static readonly string[] AllScenes = { "hud", "roster", "decision", "letters", "stone", "bronze", "industrial", "title", "newworld", "menu", "guide" };
+    private static readonly string[] AllScenes = { "hud", "roster", "decision", "letters", "stone", "bronze", "industrial", "title", "newworld", "menu", "guide", "pick" };
     private static string[] Scenes = AllScenes;
     private static readonly Vector2Int[] Sizes = { new Vector2Int(1280, 720), new Vector2Int(1920, 1080) };
     private const string SizeName = "dusk720";
@@ -100,9 +102,9 @@ public static class StageDusk
             case 2: // the shell settles over a few refreshes
                 if (Time.frameCount - _frame < 40) return;
                 if (scene != "guide") _shell.FirstSteps.gameObject.SetActive(false);
+                if (scene != "pick") _shell.Notice.gameObject.SetActive(false);
                 else UiTips.ShowNow(UiTip.Set(_shell.StatusBar.transform.Find("Stats/Food"), SettlementStatusBar.StatTips[1]),
                     RectTransformUtility.WorldToScreenPoint(null, _shell.StatusBar.transform.Find("Stats/Food").position));
-                _shell.Notice.gameObject.SetActive(false);
                 _frame = Time.frameCount;
                 _phase = 3;
                 return;
@@ -188,6 +190,16 @@ public static class StageDusk
                 HostOptions.FirstStepsDone = false;
                 HostOptions.GuideStep = 0;
                 _shell.Refresh();
+                return;
+            case "pick":
+                if (!GodViewSnapshot.Capture().Research.AwaitingResearchPick)
+                {
+                    var current = SimWorld.Research.ResearchAgenda.EnsureProject();
+                    if (current != null) SimWorld.Sim.Find.ResearchManager.FinishProject(current);
+                    SimWorld.Research.ResearchAgenda.EnsureProject();
+                }
+                _shell.Refresh();
+                _shell.OpenDecision(new Decision(SimWorldHost.UI.DecisionKind.Research, "stage", "Pick the next research"));
                 return;
             case "menu":
                 _shell.SetMenuOpen(true);

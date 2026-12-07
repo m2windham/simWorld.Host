@@ -404,7 +404,7 @@ namespace SimWorldHost.Tests
 
             Transform head = shell.Register.Roster.transform.Find("Columns");
             Rect job = RectIn(canvas, head.Find("Job"));
-            Rect health = RectIn(canvas, head.Find("Health"));
+            Rect health = RectIn(canvas, head.Find("HealthCell"));
             Rect window = RectIn(canvas, shell.Register.transform);
             Assert.GreaterOrEqual(job.width, RosterPanel.MinJobWidth - 0.5f, "Doing is squeezed out.");
             Assert.LessOrEqual(health.xMax, window.xMax + 0.5f, "The last column runs off the window.");
