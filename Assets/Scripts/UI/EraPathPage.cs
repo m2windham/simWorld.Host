@@ -31,6 +31,10 @@ namespace SimWorldHost.UI
         private TextMeshProUGUI _window;
         private RectTransform _cards;
         private TextMeshProUGUI _opens;
+        private TextMeshProUGUI _history;
+
+        /// <summary>The "Paths taken" line as drawn, or null while closed or when there is no history.</summary>
+        public string ShownHistory => Open && _history.gameObject.activeSelf ? _history.text : null;
         private TextMeshProUGUI _answer;
         private readonly List<string> _shownPaths = new List<string>();
         private readonly List<Button> _choose = new List<Button>();
@@ -78,16 +82,39 @@ namespace SimWorldHost.UI
         /// <summary>The button's face: Keep for the path in force, Choose otherwise.</summary>
         public static string ButtonText(EraPathOption o) => o.IsCurrent ? "Keep this path" : "Choose";
 
-        /// <summary>
-        /// Which way each of <paramref name="o"/>'s effect lines cuts, parallel to <see cref="EraPathOption.Effects"/>:
-        /// +1 a gain, -1 a cost, 0 neutral; null when the core does not say. It does not yet (REQ_010): when it does,
-        /// this returns its field and the lines take the good and bad inks with no other change.
-        /// </summary>
-        public static IReadOnlyList<int> EffectSides(EraPathOption o) => null;
+        /// <summary>Which way each of <paramref name="o"/>'s effect lines cuts, parallel to
+        /// <see cref="EraPathOption.Effects"/>: +1 a gain, -1 a cost, 0 neutral, as the core judges it
+        /// (<see cref="EraPathOption.EffectLines"/>, REQ_010).</summary>
+        public static IReadOnlyList<int> EffectSides(EraPathOption o)
+        {
+            var sides = new int[o.EffectLines.Count];
+            for (int i = 0; i < sides.Length; i++) sides[i] = (int)o.EffectLines[i].Side;
+            return sides;
+        }
 
-        /// <summary>The effect lines as drawn, one bullet each: a gain (<paramref name="sides"/> +1) in
-        /// <paramref name="good"/>, a cost (-1) in <paramref name="bad"/>, anything else (or no sides at all) in
-        /// <paramref name="ink"/>. The words are the core's. Rich text: the label drawing it needs
+        /// <summary>The paths of the run so far, oldest first, one per era: "Bronze age · Palace economy (default)",
+        /// "(default)" where the town's own pick stood. Empty when there is none.</summary>
+        /// <summary>The mark before an effect line: "+" a gain, "−" a cost, a bullet otherwise.</summary>
+        public static string EffectMark(int side) => side > 0 ? "+" : side < 0 ? "−" : "•";
+
+        public static string HistoryText(IReadOnlyList<EraPathTaken> history)
+        {
+            if (history == null || history.Count == 0) return string.Empty;
+            var text = new System.Text.StringBuilder();
+            for (int i = 0; i < history.Count; i++)
+            {
+                if (i > 0) text.Append(";  ");
+                EraPathTaken t = history[i];
+                text.Append(t.EraLabel).Append(" \u00B7 ").Append(t.PathLabel);
+                if (!t.ChosenByPlayer) text.Append(" (default)");
+            }
+            return text.ToString();
+        }
+
+        /// <summary>The effect lines as drawn: a gain (<paramref name="sides"/> +1) marked "+" in
+        /// <paramref name="good"/>, a cost (-1) marked "−" in <paramref name="bad"/>, anything else (or no sides at all)
+        /// with a bullet in <paramref name="ink"/>. The mark says the side as well as the colour, for a player who cannot
+        /// tell the two inks apart. The words are the core's. Rich text: the label drawing it needs
         /// <c>richText</c> on.</summary>
         public static string EffectText(IReadOnlyList<string> lines, IReadOnlyList<int> sides, Color ink, Color good, Color bad)
         {
@@ -98,7 +125,8 @@ namespace SimWorldHost.UI
                 int side = sides != null && i < sides.Count ? sides[i] : 0;
                 Color colour = side > 0 ? good : side < 0 ? bad : ink;
                 // The core's words inside <noparse>, so nothing in them is read as a tag.
-                text.Append("<color=#").Append(ColorUtility.ToHtmlStringRGB(colour)).Append(">•  <noparse>")
+                text.Append("<color=#").Append(ColorUtility.ToHtmlStringRGB(colour)).Append('>').Append(EffectMark(side))
+                    .Append("  <noparse>")
                     .Append(lines[i]).Append("</noparse></color>");
             }
             return text.ToString();
@@ -131,6 +159,8 @@ namespace SimWorldHost.UI
             _answer.gameObject.SetActive(false);
             _opens = UiStyle.CreateText("Opens", inner, UiStyle.SmallSize, UiStyle.MutedInk);
             _opens.alignment = TextAlignmentOptions.Center;
+            _history = UiStyle.CreateText("History", inner, UiStyle.SmallSize, UiStyle.MutedInk);
+            _history.alignment = TextAlignmentOptions.Center;
 
             Button close = UiStyle.CreateButton("Close", inner, UiStyle.Plank, UiStyle.Plaster, out TextMeshProUGUI label);
             label.text = "Decide later";
@@ -180,6 +210,9 @@ namespace SimWorldHost.UI
             string opens = EraBanner.OpensText(era.NewInThisEra);
             _opens.text = opens.Length == 0 ? string.Empty : "This age opens: " + opens.Replace("\n", "  ·  ");
             _opens.gameObject.SetActive(opens.Length > 0);
+            string history = HistoryText(era.PathHistory);
+            _history.text = history.Length == 0 ? string.Empty : "Paths taken: " + history;
+            _history.gameObject.SetActive(history.Length > 0);
 
             string key = path.CurrentPathDefName + "|" + path.AwaitingChoice;
             foreach (EraPathOption o in path.Options) key += "|" + o.DefName + ":" + o.CanChoose;
@@ -226,7 +259,7 @@ namespace SimWorldHost.UI
                 head.text = "What it changes";
                 TextMeshProUGUI lines = UiStyle.CreateText("Changes", card, UiStyle.SmallSize, UiStyle.Ink);
                 lines.richText = true;
-                lines.text = EffectText(o.Effects, EffectSides(o), UiStyle.Ink, UiStyle.GoodInk, UiStyle.RefusalInk);
+                lines.text = EffectText(o.Effects, EffectSides(o), UiStyle.MutedInk, UiStyle.GoodInk, UiStyle.RefusalInk);
             }
 
             // Pushes the button to the card's foot, so the buttons line up across cards of different lengths.

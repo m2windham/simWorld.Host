@@ -60,6 +60,12 @@ namespace SimWorldHost.UI
         private TextMeshProUGUI _date;
         private TextMeshProUGUI _weather;
         private UiTip _weatherTip;
+        private UiTip _badgeTip;
+        private string _historyShown = string.Empty;
+        private const string BadgeTip = "Your settlement and its era. The ring fills toward the next era; click for what it still needs.";
+
+        /// <summary>The badge's tooltip as it stands: what the badge is, then the paths taken, when there are any.</summary>
+        public string ShownBadgeTip => _badgeTip != null ? _badgeTip.Text : null;
         private const string WeatherTip = "The season, the weather and the air outside, at the open settlement.";
         private TextMeshProUGUI _time;
         private readonly TextMeshProUGUI[] _stats = new TextMeshProUGUI[4];
@@ -205,7 +211,7 @@ namespace SimWorldHost.UI
             badgeButton.transition = Selectable.Transition.None;
             UiLever.Tag(badgeButton, Lever.ViewEra);
             badgeButton.onClick.AddListener(ToggleGates);
-            UiTip.Set(badgeButton, "Your settlement and its era. The ring fills toward the next era; click for what it still needs.");
+            _badgeTip = UiTip.Set(badgeButton, BadgeTip);
 
             RectTransform ringRect = UiStyle.CreateRect("Ring", badge);
             ringRect.anchorMin = ringRect.anchorMax = new Vector2(0f, 0.5f);
@@ -408,6 +414,12 @@ namespace SimWorldHost.UI
                 snapshot.DateTimeLabel);
             FormatStats(snapshot);
             ShowPath(PathText(era.Path));
+            string history = EraPathPage.HistoryText(era.PathHistory);
+            if (history != _historyShown)
+            {
+                _historyShown = history;
+                _badgeTip.Text = history.Length == 0 ? BadgeTip : BadgeTip + "\nPaths taken: " + history;
+            }
             AmbienceView ambience = snapshot.FocusedSettlementTile.HasValue ? GodViewSnapshot.AmbienceAt(snapshot.FocusedSettlementTile.Value) : null;
             string weather = ambience == null ? string.Empty : WeatherText(ambience.SeasonLabel, ambience.WeatherLabel, ambience.OutdoorTemperature);
             if (weather != _weather.text)

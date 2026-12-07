@@ -34,8 +34,8 @@ namespace SimWorldHost.Tests
             string sided = EraPathPage.EffectText(lines, new[] { 1, -1, 0 }, ink, good, bad);
             string[] drawn = sided.Split('\n');
             Assert.AreEqual(3, drawn.Length, "One line each.");
-            StringAssert.StartsWith("<color=#00FF00>•  <noparse>One more edict", drawn[0], "A gain in the good ink.");
-            StringAssert.StartsWith("<color=#FF0000>•  <noparse>Research speed", drawn[1], "A cost in the bad.");
+            StringAssert.StartsWith("<color=#00FF00>+  <noparse>One more edict", drawn[0], "A gain in the good ink.");
+            StringAssert.StartsWith("<color=#FF0000>−  <noparse>Research speed", drawn[1], "A cost in the bad.");
             StringAssert.StartsWith("<color=#000000>•  <noparse>Pain shock", drawn[2], "Neutral in the ink.");
             StringAssert.Contains("<noparse>Research speed -15%.</noparse></color>", sided, "The core's words, whole and untouched.");
 
@@ -124,6 +124,17 @@ namespace SimWorldHost.Tests
             }
             Assert.IsTrue(shell.EraPath.Open);
             Assert.IsFalse(shell.Decisions.Pending.Any(p => p.Kind == HostDecisionKind.EraPath), "The page answers it, not the card.");
+
+            // The paths taken so far (REQ_010), on the page and on the badge's tip, the town's own picks marked.
+            var history = GodViewSnapshot.Capture().Era.PathHistory;
+            Assume.That(history.Count, Is.GreaterThan(0), "The era just reached has a path.");
+            string taken = EraPathPage.HistoryText(history);
+            Assert.AreEqual("Paths taken: " + taken, shell.EraPath.ShownHistory);
+            StringAssert.EndsWith("Paths taken: " + taken, shell.StatusBar.ShownBadgeTip);
+            StringAssert.Contains(path.CurrentPathLabel + " (default)", taken, "The town's own pick, not the player's.");
+            // Each effect line's side is the core's.
+            foreach (EraPathOption o in path.Options)
+                CollectionAssert.AreEqual(o.EffectLines.Select(e => (int)e.Side).ToList(), EraPathPage.EffectSides(o).ToList());
             Assert.AreEqual(EraPathPage.AgeText(era.CurrentEraLabel), shell.EraPath.ShownAge);
             Assert.AreEqual(EraPathPage.WindowText(path), shell.EraPath.ShownWindow);
             CollectionAssert.AreEqual(path.Options.Select(o => o.Label).ToList(), shell.EraPath.ShownPaths.ToList());

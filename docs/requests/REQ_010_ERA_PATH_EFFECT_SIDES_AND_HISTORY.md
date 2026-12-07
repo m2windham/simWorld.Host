@@ -2,7 +2,7 @@
 
 **From:** host, UI dusk lane (branch `host/ui-dusk`)
 **To:** core
-**Status:** Open
+**Status:** Done in core PR #172 (`c45ae5d`); wired in the host 2026-12-07
 **Date:** 2026-12-06
 
 The host's era path page (`Assets/Scripts/UI/EraPathPage.cs`, on core `b86cfa4`, PR #165) shows one card per
