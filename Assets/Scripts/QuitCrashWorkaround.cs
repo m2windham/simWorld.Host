@@ -19,10 +19,19 @@ namespace SimWorldHost
     /// the root again on the spot and sets the flag again.
     ///
     /// <para/>So at <see cref="Application.quitting"/>, while the module is still registered, this destroys the
-    /// main window itself, with a subclass in front of Unity's window procedure that answers root queries with
-    /// <c>DefWindowProc</c>. The callback runs, the flag stays clear, and the window is gone before the scripting
+    /// main window itself. The callback runs, the flag stays clear, and the window is gone before the scripting
     /// runtime is. Nothing renders after <c>quitting</c>, so the window is not missed. Launch with
     /// <c>-no-quit-workaround</c> to see the bug again (for example after a Unity upgrade).
+    ///
+    /// <para/>The subclass in front of Unity's window procedure, which answers root queries with
+    /// <c>DefWindowProc</c>, goes in at startup, not at quit (2026-12-06). Installed at quit it let the quit hang:
+    /// a client that had connected during play was still connected at <c>WM_DESTROY</c>, where Unity calls
+    /// <c>UiaDisconnectAllProviders</c>, and that waits on the client across processes. A dump of the release
+    /// soak's hung player (main thread in <c>DestroyWindow</c> -> Unity's window procedure ->
+    /// <c>UiaDisconnectAllProviders</c> -> <c>CoWaitForMultipleHandles</c>, process idle) showed it; the 2 in 6
+    /// probe hangs of 2026-11-24 stopped at the same line. With no provider ever handed out, no client connects,
+    /// so there is nothing to disconnect and nothing to wait on. The game uses none of Unity's accessibility
+    /// API; a client still gets the window's default (MSAA proxy) object from <c>DefWindowProc</c>.
     /// </summary>
     public static class QuitCrashWorkaround
     {
@@ -45,21 +54,21 @@ namespace SimWorldHost
         private static WndProc s_guard;
         private static IntPtr s_unityProc;
         private static int s_refused;
+        private static IntPtr s_guarded;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Install()
         {
             if (Application.isEditor || Application.platform != RuntimePlatform.WindowsPlayer) return;
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "-no-quit-workaround") >= 0) return;
+            IntPtr window = MainWindow();
+            if (window != IntPtr.Zero) Guard(window);
             Application.quitting += DestroyMainWindow;
         }
 
-        private static void DestroyMainWindow()
+        // The player window: the UnityWndClass window of the calling thread (the main thread owns it).
+        private static IntPtr MainWindow()
         {
-            // quitting runs on the main thread, which owns the player window; batchmode has none.
-            // Two of seven probe quits on 2026-11-24 hung before the line below the DestroyWindow call; these two
-            // lines say on which side of it the next one stops.
-            Debug.Log("[QuitCrashWorkaround] quitting: finding the main window.");
             IntPtr window = IntPtr.Zero;
             var name = new StringBuilder(32);
             EnumThreadWindows(GetCurrentThreadId(), (hwnd, _) =>
@@ -68,11 +77,28 @@ namespace SimWorldHost
                 if (name.ToString() == "UnityWndClass") window = hwnd;
                 return window == IntPtr.Zero;
             }, IntPtr.Zero);
-            if (window == IntPtr.Zero) return;
+            return window;
+        }
 
-            Debug.Log("[QuitCrashWorkaround] destroying the main window.");
+        private static void Guard(IntPtr window)
+        {
+            if (s_guarded == window) return;
             s_guard = RefuseRootQueries;
             s_unityProc = SetWindowLongPtrW(window, GWLP_WNDPROC, Marshal.GetFunctionPointerForDelegate(s_guard));
+            s_guarded = window;
+        }
+
+        private static void DestroyMainWindow()
+        {
+            // quitting runs on the main thread, which owns the player window; batchmode has none.
+            // Two of seven probe quits on 2026-11-24 hung before the line below the DestroyWindow call; these two
+            // lines say on which side of it the next one stops.
+            Debug.Log("[QuitCrashWorkaround] quitting: finding the main window.");
+            IntPtr window = MainWindow();
+            if (window == IntPtr.Zero) return;
+
+            Debug.Log($"[QuitCrashWorkaround] destroying the main window (guarded since startup: {s_guarded == window}).");
+            Guard(window);
             bool destroyed = DestroyWindow(window);
             Debug.Log($"[QuitCrashWorkaround] Main window destroyed before module cleanup: {destroyed}; refused {s_refused} UI Automation root queries.");
         }

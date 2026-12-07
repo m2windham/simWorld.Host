@@ -47,6 +47,9 @@ namespace SimWorldHost
         private int _startTick;
         private long _startMono;
         private long _startNative;
+        private float _nextCheck;
+        private float _fastTps;
+        private int _resumes;
         private int _exceptions;
         private int _errors;
         private readonly StringBuilder _firstProblems = new StringBuilder();
@@ -117,18 +120,40 @@ namespace SimWorldHost
                 case 3: // the new world is up and the title gone
                     if (_shell.TitleOpen || now - _stageAt < 2f) return;
                     _harness.AutosaveOn = false;
-                    string fastest = "Speed" + TimeControls.SpeedMultipliers.Length;
-                    foreach (Button b in _shell.TimeControls.GetComponentsInChildren<Button>(true))
-                        if (b.name == fastest) b.onClick.Invoke();
+                    PressFastest();
+                    _fastTps = _harness.TicksPerSecond;
                     Begin(now);
                     Next(now);
                     return;
                 case 4:
                     Sample();
+                    if (now >= _nextCheck) Check(now);
                     if (now >= _nextMinute) Minute(now);
                     if (now - _runStart >= _minutes * 60f) Finish(now);
                     return;
             }
+        }
+
+        private void PressFastest()
+        {
+            string fastest = "Speed" + TimeControls.SpeedMultipliers.Length;
+            foreach (Button b in _shell.TimeControls.GetComponentsInChildren<Button>(true))
+                if (b.name == fastest) b.onClick.Invoke();
+        }
+
+        // Once a second: a decision's pause (the shipped "Pause on decisions") or anything else that stopped or
+        // slowed the clock is logged with what was waiting, and the fastest speed pressed again, as a player
+        // who leaves the letters for later would.
+        private void Check(float now)
+        {
+            _nextCheck = now + 1f;
+            if (!_harness.Paused && _harness.TicksPerSecond >= _fastTps) return;
+            _resumes++;
+            var waiting = new StringBuilder();
+            foreach (SimWorld.God.View.PendingDecisionView d in SimWorld.God.View.GodViewSnapshot.Capture().PendingDecisions)
+                waiting.Append(d.Kind).Append(' ');
+            Debug.Log($"[Soak] clock {(_harness.Paused ? "paused" : "slowed")} at tick {MapViewSnapshot.Capture().TicksGame}, {_harness.TicksPerSecond:F0} ticks/s asked; waiting: {waiting}; pressing the fastest speed again");
+            PressFastest();
         }
 
         private void Next(float now)
@@ -152,7 +177,7 @@ namespace SimWorldHost
         {
             Directory.CreateDirectory(_outDir);
             _log = new StreamWriter(Path.Combine(_outDir, "soak_minutes.tsv"), false) { AutoFlush = true };
-            _log.WriteLine("minute\twall_s\ttick\tframe_med_ms\tframe_p90_ms\tmono_used_mb\tgc_heap_mb\tnative_alloc_mb\treserved_mb\texceptions\terrors");
+            _log.WriteLine("minute\twall_s\ttick\tframe_med_ms\tframe_p90_ms\tmono_used_mb\tgc_heap_mb\tnative_alloc_mb\treserved_mb\texceptions\terrors\tresumes\tachieved_tps");
             _runStart = now;
             _nextMinute = now + 60f;
             _startTick = MapViewSnapshot.Capture().TicksGame;
@@ -208,7 +233,7 @@ namespace SimWorldHost
                 _minute, F(now - _runStart), MapViewSnapshot.Capture().TicksGame,
                 F(Quantile(_frameMinute, 0.5f)), F(Quantile(_frameMinute, 0.9f)),
                 Mb(Profiler.GetMonoUsedSizeLong()), Mb(GC.GetTotalMemory(false)), Mb(Profiler.GetTotalAllocatedMemoryLong()), Mb(Profiler.GetTotalReservedMemoryLong()),
-                _exceptions, _errors));
+                _exceptions, _errors, _resumes, F(_harness.AchievedTicksPerSecond)));
             Array.Clear(_frameMinute, 0, Bins);
         }
 
@@ -222,6 +247,7 @@ namespace SimWorldHost
             sb.AppendLine($"frames: {Count(_frameAll)}; frame ms median {F(Quantile(_frameAll, 0.5f))}, p90 {F(Quantile(_frameAll, 0.9f))}, p99 {F(Quantile(_frameAll, 0.99f))}");
             sb.AppendLine($"cpu main ms (FrameTimingManager, {Count(_cpuAll)} frames): median {F(Quantile(_cpuAll, 0.5f))}, p90 {F(Quantile(_cpuAll, 0.9f))}");
             sb.AppendLine($"gpu ms ({Count(_gpuAll)} frames): median {F(Quantile(_gpuAll, 0.5f))}, p90 {F(Quantile(_gpuAll, 0.9f))}");
+            sb.AppendLine($"clock stopped or slowed and pressed on: {_resumes} times (see [Soak] lines in the log)");
             sb.AppendLine($"mono used MB: {Mb(_startMono)} -> {Mb(Profiler.GetMonoUsedSizeLong())}");
             sb.AppendLine($"native allocated MB: {Mb(_startNative)} -> {Mb(Profiler.GetTotalAllocatedMemoryLong())}");
             sb.AppendLine($"vSyncCount {QualitySettings.vSyncCount}, targetFrameRate {Application.targetFrameRate}, screen {Screen.width}x{Screen.height} {Screen.fullScreenMode}");
