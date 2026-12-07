@@ -4,7 +4,88 @@ This is the one file that changes as the work moves. `AGENTS.md` is the standing
 brief. It does not change often, and its §4 table is a snapshot from before lane
 zero, so do not plan from it. Plan from this file.
 
-_Updated 2026-12-06._
+_Updated 2026-12-07._
+
+## Dusk UI, round three: title polish, release build, soak, quit hang, era paths (2026-12-06, branch `host/ui-dusk`, core `b86cfa4`)
+
+- **Title polish**: while the title is up, `MapOverlays.Hidden` stops the zone hatching, designations, the drag
+  rectangle and event markers. They keep polling while hidden, so they are current when they come back. The
+  selection and any pending placement are cleared. The camera frames the settlement at ViewSize 16
+  (`TitleScreen.BackdropViewSize`), below the far map's pawn markers. The overlays come back when the title closes.
+  The streaks on the river are `MapRenderer`'s water glint (world art in another lane's file), not rain, so they
+  stay. Capture: `docs/baseline/2026-12-06_dusk3_after_title_*.png`.
+- **Release build**: `H:\dev\_builds\release-2026-12-06\` (Windows x64, Release, **Mono**), 140 MB.
+  - IL2CPP: the project could use it, but the Windows IL2CPP module is not installed in `H:\tools\Unity`
+    (`PlaybackEngines/windowsstandalonesupport/Variations` has only the Mono players).
+  - Time: about a minute for the first build; rebuilds take 3–17 s from the build cache.
+  - Warnings: three. The editor bridge's "No RuntimePipelineConfig" (expected: the bridge is off in players) and two
+    CS0618 obsolete `FindObjectsByType(FindObjectsSortMode)` at `Verify/VerifySession.cs:63`.
+  - The final build is at `757a972` (everything in this round). The soak ran on the `d71bcd6` build (kept at
+    `release-2026-12-06_d71bcd6`); since then only the era-path UI, the measured-run pause fix and the verify edict
+    fix have changed. Built with `H:/dev/_builds/ui-dusk/BuildReported.cs`, the same build as
+    `tools/unity/BuildPlayer.cs` but writing the BuildReport to `release-2026-12-06_build_report.txt`. The five
+    settings files the build rewrites were checked out again afterwards.
+- **Soak driver** (`Assets/Scripts/SoakDriver.cs`). With `-soak <dir> [-soak-minutes N]` it plays the shipped game
+  through its own buttons: title, New world, Start, then the fastest speed. Each minute it writes frame median and
+  p90, memory, tick and exceptions to `soak_minutes.tsv`, and `soak.txt` at the end. It presses the speed again when
+  a decision pauses the clock, and logs what was waiting. Autosave is off, so a soak never rotates the player's
+  autosaves. `-soak-quit` presses the title's Quit after three seconds. Neither flag counts as a measured run, so the
+  title shows.
+- **Soak** (`H:/dev/_builds/release-2026-12-06_runs/soak30b`; windowed 1920x1080, vsync on, 120 Hz display):
+  - 30.0 min wall, 5,299,375 ticks (88 game days), achieved ~3,000 ticks/s throughout.
+  - Frame time median 8.35 ms, p90 16.65, p99 33.35. Main-thread CPU median 6.45 ms, p90 12.45. GPU median 3.75, p90
+    4.45.
+  - Mono heap 41 to 104 MB. It was flat at 53–67 MB from minute 5 to 26, then rose to 102 MB over the last four
+    minutes; whether that is the world growing or a leak is not known yet (open item). Native 174 to 198 MB. Working
+    set (sampled from outside) 869 MB at minute 5, 892 MB at minute 25, 964 MB at the end.
+  - Exceptions 0, errors 0 in Player.log.
+  - The clock stopped 55 times. Most stops were research picks under "Pause on decisions": every finished project
+    pauses the game, about every 25,000 ticks early on (a UX question). The rest were quests and traders, and about
+    ten drops to 1x/3x with nothing waiting. Those drops were keys 1 and 2 reaching the player, which held the
+    foreground. Later launches use `SW_SHOWNOACTIVATE` (`H:/dev/_builds/ui-dusk/launch_noact.ps1`).
+- **Quit hang: found and fixed** (`QuitCrashWorkaround`). The first soak hung at quit after "destroying the main
+  window", with the process idle.
+  - A full dump (`soak30/hang_8408.dmp`, taken with `comsvcs.dll MiniDump` on that PID only) shows the main thread in
+    `DestroyWindow`, then Unity's window procedure at `WM_DESTROY`, then `UIAutomationCore!UiaDisconnectAllProviders`,
+    then `combase!CoWaitForMultipleHandles`. It was waiting on an out-of-process UI Automation client, of which this PC
+    runs several.
+  - The guard that refuses UIA root queries now goes on at startup instead of at quit, so no client ever connects.
+    That leaves nothing to disconnect and nothing to wait on. The second soak refused 45 queries over 30 minutes and
+    quit cleanly. Five title-Quit runs (`quit1..5`, `-soak-quit`) all exited in 9–10 s, with the full three-line
+    workaround log and no crash.
+  - The game uses none of Unity's accessibility API. A client still gets the window's default MSAA object.
+- **Verify on the release player** (`-batchmode -nographics -verify`, both scenarios, 61 days each):
+  - **First run: stalled.** `release-2026-12-06_runs/verify` reached tick 23,135 of 3,660,000 in four hours and
+    timed out. The shell paused the clock for the first research pick ("Pause on decisions", a per-user preference
+    that a batch player also reads). Fix: a measured run (`-verify`, `-framecost`) never pauses on a decision.
+  - **Second run** (`verifyB`): 23 of 25 groups. god failed because the runner rescinded its edict at the half-way
+    mark, when it had already lapsed ("Hunter's mandate was not in force"). The runner now rescinds a day after
+    issuing.
+  - **Final build** (`verifyC`, 755 s): **24 of 25 groups pass**, exit 2.
+    - Economy, combat and quests pass in populated.
+    - simcore's save, load, save round trip is equal in both scenarios.
+    - demography fails solo: 2 births and 0 deaths in 61 days. The gate wants one of each. populated saw 3 deaths
+      but does not judge the group.
+    - 0 exceptions.
+- **Era paths** (UX 2.5, 4.4; core PR #165 `b86cfa4`):
+  - **Decision card.** The core's `DecisionKind.EraPath` decision shows on the card ("A new age · 3 days left",
+    "Choose the path") and opens the path page.
+  - **Path page** (`EraPathPage`): a framed parchment page with the age by name and the path the town took, plus the
+    time to choose. It has one card per path: label, in-force and default tags, description, "What it changes" (the
+    core's `Effects` lines verbatim), and Choose or Keep (`GodCommands.ChooseEraPath`; refusals shown verbatim, and
+    a path that cannot be taken shows the core's reason). It replaces the new-era card while open and carries that
+    card's "This age opens" lines.
+  - **Badge.** It grows a "Path: X" line under the era; clicking it opens the page at any time.
+  - **Ceremony** (`EraCeremony`). When an era is reached within a game, the camera eases to the settlement (1.6 s,
+    keeping the zoom). When the era brings new chrome, the shell dims to 15%, takes the new theme and comes back
+    (0.75 s). A load or a new game swaps the theme at once as before. The era check now runs after `FollowMap`, so a
+    load into a later era is not celebrated.
+  - **Not done.** Gain and cost colouring of the effect lines, and a path history: the seam does not say which way a
+    line cuts, and past paths have no labels. Both are filed as `docs/requests/REQ_010_ERA_PATH_EFFECT_SIDES_AND_HISTORY.md`.
+  - Captures: `2026-12-06_dusk3_after_erapath_*.png` (the Bronze save predates paths, so staging opens the choice
+    with the core's own `EraPaths.Notify_EraReached`), and `_hud_*.png`.
+- **Proof**: EditMode 925/925 on core `b86cfa4`, including `EraPathTests` (7) and the title's overlay asserts, at `757a972`. Five more title-Quit runs on the final build exited cleanly too (`quitC1..5`). Zero
+  compile errors. Play runs with staging and the ceremony logged 0 errors and 0 warnings.
 
 ## Dusk UI, round two: sound, title, research pick, guide, polish (2026-12-06, branch `host/ui-dusk`, core `ba5b1a2`)
 
