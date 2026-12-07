@@ -78,6 +78,30 @@ namespace SimWorldHost.UI
         /// <summary>The button's face: Keep for the path in force, Choose otherwise.</summary>
         public static string ButtonText(EraPathOption o) => o.IsCurrent ? "Keep this path" : "Choose";
 
+        /// <summary>
+        /// Which way each of <paramref name="o"/>'s effect lines cuts, parallel to <see cref="EraPathOption.Effects"/>:
+        /// +1 a gain, -1 a cost, 0 neutral; null when the core does not say. It does not yet (REQ_010): when it does,
+        /// this returns its field and the lines take the good and bad inks with no other change.
+        /// </summary>
+        public static IReadOnlyList<int> EffectSides(EraPathOption o) => null;
+
+        /// <summary>The effect lines as drawn, one bullet each: a gain (<paramref name="sides"/> +1) in
+        /// <paramref name="good"/>, a cost (-1) in <paramref name="bad"/>, anything else (or no sides at all) in
+        /// <paramref name="ink"/>. The words are the core's.</summary>
+        public static string EffectText(IReadOnlyList<string> lines, IReadOnlyList<int> sides, Color ink, Color good, Color bad)
+        {
+            var text = new System.Text.StringBuilder();
+            for (int i = 0; i < lines.Count; i++)
+            {
+                if (i > 0) text.Append('\n');
+                int side = sides != null && i < sides.Count ? sides[i] : 0;
+                Color colour = side > 0 ? good : side < 0 ? bad : ink;
+                text.Append("<color=#").Append(ColorUtility.ToHtmlStringRGB(colour)).Append(">•  ")
+                    .Append(lines[i]).Append("</color>");
+            }
+            return text.ToString();
+        }
+
         public void Build()
         {
             if (_age != null) return;
@@ -199,7 +223,7 @@ namespace SimWorldHost.UI
                 TextMeshProUGUI head = UiStyle.CreateText("ChangesHead", card, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.SmallCaps);
                 head.text = "What it changes";
                 TextMeshProUGUI lines = UiStyle.CreateText("Changes", card, UiStyle.SmallSize, UiStyle.Ink);
-                lines.text = "•  " + string.Join("\n•  ", o.Effects);
+                lines.text = EffectText(o.Effects, EffectSides(o), UiStyle.Ink, UiStyle.GoodInk, UiStyle.RefusalInk);
             }
 
             // Pushes the button to the card's foot, so the buttons line up across cards of different lengths.
