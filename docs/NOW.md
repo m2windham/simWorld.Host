@@ -6,6 +6,41 @@ zero, so do not plan from it. Plan from this file.
 
 _Updated 2026-12-06._
 
+## Dusk UI, round two: sound, title, research pick, guide, polish (2026-12-06, branch `host/ui-dusk`, core `ba5b1a2`)
+
+- **Audio merged** (`host/audio`): one cue per press (`UiCues`: a press clicks unless its own cue sounds in that
+  frame; flushed in `UiShell.LateUpdate`). Tabs Tab, pages and the build column Open/Close, letter choices, edicts
+  and trade Confirm or Refuse on the core's answer, hover Hover. The speed buttons are silent (the director voices
+  them). Five volume sliders (Master, Music, Ambience, World, UI) in the game menu, through `AudioVolumes.Set`. The
+  rain bed follows `AmbienceAt(tile).RainRate` (snow stays silent: the clip is drops). The clock carries a season ·
+  weather · air line from `AmbienceAt`.
+- **Title screen** (UX 1.1, 1.2, 1.5; `TitleScreen`): at the start of play, over the world the harness generated, the
+  camera drifting in a slow circle (the pivot is moved; `IsoCamera` is untouched). Continue (the newest of the slots
+  and autosaves), New world (the menu's setup box), Load, Options, Quit. The HUD hides under it; a world started or
+  loaded closes it, paused and framed on the settlers. Not shown in batch mode, measured runs or with `-noTitle`.
+- **Objective card** (`ObjectiveCard`) under the clock: "Reach Classical: 14 of 16 · Next: Kingship" from
+  `EraOutlook`, with Study (`SetResearchProject`) when the next gate can start; the alert chips start under it.
+- **Research pick** (UX 2.2, core PR #164, `ba5b1a2`): the core's Research decision opens the research notice in pick
+  mode: the scholars' choice under Keep (confirms it), up to three alternatives with era gates first, and the time
+  left. It stays up until it is answered or the window closes; the decision card stands aside meanwhile.
+- **Guide and tooltips** (UX 1.3, 1.4): `FirstSteps` is a five-step guide (select a citizen, open Build, mark a
+  stockpile, pick research, set the speed), each step ticked off when the player does it their own way, with Skip
+  step and Skip guide, and its place kept per user (`HostOptions.GuideStep`). `UiTip`/`UiTips` put a tooltip on every
+  dock button, figure, time control, top button, the badge, the weather line, the stock and Needs-you heads, the
+  decision button (the core's summary) and the Study buttons (the project's own description).
+- **Polish**: the roster orders lowest mood first, a column head orders by it and a second click turns it (the
+  untracked and the dead last), with mood and health bars. The citizen card's leader line is there. Stone and Slate
+  cards use the art pass's frames (`Themes/Stone|Industrial/Card`); Dusk keeps the drawn one, which is the same shape.
+  The scene's dead canvas, `GodViewBootstrap` and `EdictPanel` are removed (in the Editor). Fixed on the way: the
+  menu's setup and confirm boxes had hung off screen since the menu moved to the right edge in round one.
+- **Proof**: EditMode 918/918 on core `ba5b1a2` (the FidelityLit test passes here too). Zero compile errors; a play
+  run over all staged scenes logged 0 errors and 0 warnings. Captures at 1280
+  and 1920: before `docs/baseline/2026-12-06_dusk2_before2_*.png`, after `2026-12-06_dusk2_after_*.png` (hud, roster,
+  decision, letters, stone, bronze, industrial, title, newworld, menu, guide, pick; `tools/unity/StageDusk.cs`).
+- **Left**: nothing from the round-two list. The staging notes file holds only the last partial run (guide, pick).
+  The Editor's bridge wedged twice more after full EditMode runs and
+  recovered the same way (WM_CLOSE, `unity open --non-interactive`).
+
 ## Dusk UI: TextMeshPro, era themes, the Nightwatch HUD (2026-12-06, branch `host/ui-dusk`, core `dd543aa`)
 
 - **Stack**: TextMeshPro on the code-built uGUI (TMP ships in `com.unity.ugui` in Unity 6; essentials imported).
