@@ -85,6 +85,31 @@ namespace SimWorldHost.UI
             }
         }
 
+        public const string HintsKey = "simworld.hints";
+        public const string HintsSeenKey = "simworld.hintsSeen";
+
+        /// <summary>The first-days hints (<see cref="FirstDaysHints"/>). On unless the player turned them off.</summary>
+        public static bool Hints
+        {
+            get => PlayerPrefs.GetInt(HintsKey, 1) != 0;
+            set
+            {
+                PlayerPrefs.SetInt(HintsKey, value ? 1 : 0);
+                PlayerPrefs.Save();
+            }
+        }
+
+        /// <summary>The hints already shown, one bit per <see cref="Hint"/>.</summary>
+        public static int HintsSeen
+        {
+            get => PlayerPrefs.GetInt(HintsSeenKey, 0);
+            set
+            {
+                PlayerPrefs.SetInt(HintsSeenKey, value);
+                PlayerPrefs.Save();
+            }
+        }
+
         public const string DayNightKey = "simworld.dayNight";
 
         private static bool? _dayNight;

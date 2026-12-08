@@ -128,10 +128,19 @@ public static class StageDusk
 
     private static bool? _guideDone;
     private static int _guideStep;
+    private static int? _hintsSeen;
+    private static bool _hintsOn;
 
     // The player's own guide progress back, after the guide scene.
     private static void RestoreGuide()
     {
+        if (_hintsSeen.HasValue)
+        {
+            HostOptions.HintsSeen = _hintsSeen.Value;
+            HostOptions.Hints = _hintsOn;
+            _hintsSeen = null;
+            if (_shell != null) _shell.Hints.Dismiss();
+        }
         if (!_guideDone.HasValue) return;
         HostOptions.FirstStepsDone = _guideDone.Value;
         HostOptions.GuideStep = _guideStep;
@@ -226,6 +235,18 @@ public static class StageDusk
                 return;
             case "menu":
                 _shell.SetMenuOpen(true);
+                return;
+            case "hint":
+                // A first-days hint at its moment: the first letter of the game, with no hint seen yet.
+                if (!_hintsSeen.HasValue) { _hintsSeen = HostOptions.HintsSeen; _hintsOn = HostOptions.Hints; }
+                HostOptions.HintsSeen = 0;
+                HostOptions.Hints = true;
+                _shell.Hints.Forget();
+                _shell.Refresh();
+                SimWorld.Sim.Find.LetterStack.ReceiveLetter(new SimWorld.Letters.StandardLetter
+                    { def = SimWorld.Letters.LetterDefOf.NeutralEvent, label = "Wanderers sighted", text = "Travellers pass along the river." });
+                _shell.Refresh();
+                Notes.AppendLine("hint: " + _shell.Hints.Showing);
                 return;
             case "hud":
             case "stone":

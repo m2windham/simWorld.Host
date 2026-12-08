@@ -375,6 +375,11 @@ namespace SimWorldHost.UI
         /// <summary>How many stockpiles and fields this panel has marked: the guide's "place a zone" step.</summary>
         public int ZonesMarked { get; private set; }
 
+        /// <summary>Stockpiles, fields and blueprints this panel has placed: the first-days hints' moments.</summary>
+        public int StockpilesMarked { get; private set; }
+        public int FieldsMarked { get; private set; }
+        public int BlueprintsPlaced { get; private set; }
+
         /// <summary>The list on screen.</summary>
         public BuildSection Section => _section;
 
@@ -869,7 +874,9 @@ namespace SimWorldHost.UI
             switch (_current)
             {
                 case BuildMode.Place:
-                    return Show(MapCommands.PlaceBlueprint(_defName, ToCore(cell), new Rot4(_rot), _stuff));
+                    MapCommandResult placed = Show(MapCommands.PlaceBlueprint(_defName, ToCore(cell), new Rot4(_rot), _stuff));
+                    if (placed.Changed) BlueprintsPlaced++;
+                    return placed;
 
                 case BuildMode.StockpileGoods:
                     return Show(MapCommands.SetStockpileFilter(ToCore(cell), GoodsFor(_defName)));
@@ -899,6 +906,8 @@ namespace SimWorldHost.UI
             ClampToOpenMap(ref a, ref b);
             MapCommandResult result = Show(RectCommand(_current, _defName, CellsBetween(a, b)));
             if (result.Changed && (_current == BuildMode.Stockpile || _current == BuildMode.GrowingZone)) ZonesMarked++;
+            if (result.Changed && _current == BuildMode.Stockpile) StockpilesMarked++;
+            if (result.Changed && _current == BuildMode.GrowingZone) FieldsMarked++;
             return result;
         }
 

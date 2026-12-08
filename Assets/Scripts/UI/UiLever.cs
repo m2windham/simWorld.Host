@@ -234,6 +234,13 @@ namespace SimWorldHost.UI
         /// <summary><see cref="FirstSteps.Close"/>: closes the first-steps card for good. A host option.</summary>
         CloseFirstSteps,
 
+        /// <summary><see cref="FirstDaysHints.Dismiss"/>: "Got it" closes a first-days hint. Host layout.</summary>
+        DismissHint,
+
+        /// <summary><see cref="HostOptions.Hints"/>: the first-days hints on or off. A host option, not simulation
+        /// state.</summary>
+        SetHints,
+
         /// <summary><see cref="UiShell.ToggleBuild"/>: the dock's Build opens or closes the build column (build and
         /// the edicts drawer). Host layout.</summary>
         ShowBuild,
@@ -388,6 +395,8 @@ namespace SimWorldHost.UI
                 case Lever.ChooseAutosave: return (typeof(GameMenu), nameof(GameMenu.ChooseAutosave));
                 case Lever.ShowEdicts: return (typeof(StyledEdictPanel), nameof(StyledEdictPanel.ToggleOpen));
                 case Lever.CloseFirstSteps: return (typeof(FirstSteps), nameof(FirstSteps.Close));
+                case Lever.DismissHint: return (typeof(FirstDaysHints), nameof(FirstDaysHints.Dismiss));
+                case Lever.SetHints: return (typeof(HostOptions), nameof(HostOptions.Hints));
                 case Lever.ShowOtherEraEdicts: return (typeof(StyledEdictPanel), nameof(StyledEdictPanel.ToggleOtherEras));
                 case Lever.SetHeritage: return (typeof(GodCommands), nameof(GodCommands.SetHeritage));
                 case Lever.ShowBuild: return (typeof(UiShell), nameof(UiShell.ToggleBuild));

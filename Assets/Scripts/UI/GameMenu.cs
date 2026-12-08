@@ -211,6 +211,10 @@ namespace SimWorldHost.UI
             }
             _dayNight = AddButton(options, "", 160f, UiStyle.Daub, UiStyle.TimberDark, Lever.SetDayNight, ToggleDayNight, RowHeight);
             _dayNight.GetComponentInChildren<TextMeshProUGUI>(true).fontSize = UiStyle.SmallSize;
+            _hints = AddButton(options, "", 160f, UiStyle.Daub, UiStyle.TimberDark, Lever.SetHints, ToggleHints, RowHeight);
+            _hints.GetComponentInChildren<TextMeshProUGUI>(true).fontSize = UiStyle.SmallSize;
+            UiTip.Set(_hints, "Short hints in the first days: your first stockpile, field and building, the first research "
+                + "pick, letter and caravan. Each comes once, and none pauses the game.");
             ShowOptions();
             BuildVolumes(inner);
 
@@ -422,6 +426,18 @@ namespace SimWorldHost.UI
             ShowOptions();
         }
         public const string DayNightName = "Day and night";
+        public const string HintsName = "Hints";
+
+        private Button _hints;
+
+        public string ShownHints => _hints != null ? _hints.GetComponentInChildren<TextMeshProUGUI>(true).text : null;
+
+        /// <summary>Flips <see cref="HostOptions.Hints"/>, as its button does.</summary>
+        public void ToggleHints()
+        {
+            HostOptions.Hints = !HostOptions.Hints;
+            ShowOptions();
+        }
 
         public string ShownDayNight => _dayNight != null ? _dayNight.GetComponentInChildren<TextMeshProUGUI>(true).text : null;
 
@@ -432,11 +448,13 @@ namespace SimWorldHost.UI
             ShowOptions();
         }
 
-        private void ShowOptions()
+        /// <summary>Redraws the option buttons from the saved settings (the hint card can turn hints off).</summary>
+        public void ShowOptions()
         {
             foreach (PauseKind k in PauseKinds)
                 _pauseButtons[(int)k].GetComponentInChildren<TextMeshProUGUI>(true).text = HostOptions.ToggleText(PauseName(k), HostOptions.PauseOn(k));
             _dayNight.GetComponentInChildren<TextMeshProUGUI>(true).text = HostOptions.ToggleText(DayNightName, HostOptions.DayNight);
+            _hints.GetComponentInChildren<TextMeshProUGUI>(true).text = HostOptions.ToggleText(HintsName, HostOptions.Hints);
         }
 
         // ---- slots ----
