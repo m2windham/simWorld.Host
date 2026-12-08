@@ -4,7 +4,55 @@ This is the one file that changes as the work moves. `AGENTS.md` is the standing
 brief. It does not change often, and its §4 table is a snapshot from before lane
 zero, so do not plan from it. Plan from this file.
 
-_Updated 2026-12-07._
+_Updated 2026-12-08._
+
+## Dusk UI, round five: first-days hints, era page room, IL2CPP release (2026-12-08, branch `host/ui-dusk`, core `419d4b4`)
+
+- **Core `419d4b4`.** The host compiles against it with 0 errors. The View has no new fields since `c45ae5d`: #169 (the
+  war party's name) only changes the words of `QuestOfferView.IfRefused`. The decision card now shows those words
+  under a demand's title ("If refused: ...") when the letter asks for silver (`dd9b764`, `DecisionChip.StakesOf`).
+  It is covered by a test but not yet seen with a real tribute demand in a capture.
+- **First-days hints** (`4676b7f`). A small Dusk card above the dock, one hint at a time, each shown once per player:
+  first stockpile, first field, first blueprint (counted by the build panel when the core accepts the command),
+  first research pick waiting, the first letter of a game (letters already in a save are the baseline), and the
+  first caravan. A hint never pauses. "Got it" closes it; "Hints off" turns all of them off, and the game menu has a
+  "Hints: on/off" button. Seen hints are a bit mask in PlayerPrefs (`simworld.hintsSeen`, `simworld.hints`), like the
+  first-steps guide, because a hint teaches the player, not the save. The card waits while a page, the title, the
+  era path page or the raised stock card is where it would be, and comes back afterwards. Levers `DismissHint` and
+  `SetHints`. Tests: `FirstDaysHintsTests` (3). Captures `docs/baseline/2026-12-08_hint_letter_{1280,1920}.png` and
+  `2026-12-08_menu_hints_*`.
+- **Era path page at 1280x720** (`45cf18e`). The page ran over the stock card and the objective card. While it is open
+  the stock corner (`PlaceCorner`) and the objective now stand down. Captures `2026-12-08_erapath_clear_*`.
+- **IL2CPP release** (`H:\dev\_builds\release-2026-12-07-il2cpp\`, build at `ea581d8`). IL2CPP x64 with Minimal
+  stripping. No `link.xml` was needed: no reflection or stripping failure showed up in verify or the soak.
+  - One IL2CPP failure: `QuitCrashWorkaround` passed a capturing lambda to `EnumThreadWindows`, and IL2CPP can only
+    marshal static `[MonoPInvokeCallback]` methods, so the quit guard never went in (a `NotSupportedException` at
+    startup). It is fixed in `ea581d8`, and the soak's player logged the guard working at quit and exited 0.
+  - `-verify` (733 s): the combined report passed 25 of 25 (exit 0, 0 exceptions). The populated run alone passed
+    25 of 25. The solo run alone passed 24 of 25, failing economy because no trader came, as on Mono in round four.
+  - Soak, 15 min windowed at 1920x1080 with vsync (`...il2cpp\soak15`): 0 exceptions, 0 errors, 2.69M ticks.
+    Compared with the Mono 45-minute soak of round four:
+
+    | | Mono | IL2CPP |
+    |---|---|---|
+    | Frame ms median / p90 / p99 | 8.35 / 13.15 / 21.45 (45 min) | 8.35 / 8.35 / 15.75 |
+    | Main-thread CPU ms median / p90 | 5.55 / 10.55 (45 min) | 4.15 / 6.75 |
+    | GPU ms median | 4.75 | 5.25 |
+    | Ticks/s at speed 5 (asks 3,000) | 2,999.5 (minutes 1-15) | 2,999.5 |
+    | Clock slowdowns, first 15 min | 6 | 4 |
+    | Post-GC managed heap at minute 15 | 75.1 MB | 67.2 MB |
+    | Native allocated at minute 15 | 189.0 MB | 154.1 MB |
+    | Working set, peak in 15 min | 828 MB | 836 MB |
+    | Shippable size | 141 MB | 155 MB |
+
+    Both builds keep up with the fastest speed, so ticks/s is capped at what the speed asks. The CPU time per frame
+    is where the difference shows. The Mono CPU and p99 figures cover 45 minutes, including the heavier late game,
+    so the comparison flatters IL2CPP a little.
+  - **IL2CPP is now the release default** (`bcaf471`: Standalone scripting backend IL2CPP, managed stripping Minimal,
+    set through the Editor). A full IL2CPP build takes about 3 minutes; an incremental one takes about 35 s. Do not
+    ship `simWorld_BackUpThisFolder_ButDontShipItWithYourGame` (1.2 GB of generated C++ and symbols) or the
+    `*_DoNotShip` folder.
+- EditMode at `bcaf471` (IL2CPP default set): 945 of 945 passed, 0 compile errors.
 
 ## Dusk UI, round four: pause by kind, memory soak, REQ_010, polish (2026-12-07, branch `host/ui-dusk`, core `c45ae5d`)
 
