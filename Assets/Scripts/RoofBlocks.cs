@@ -23,8 +23,8 @@ namespace SimWorldHost
     /// (<see cref="StyleFor"/>): a low hide roof on a windbreak hut, plaster on a town house, tile on a courtyard
     /// house, a steep slate gable on a stone town house, and so on up the ladder, each its own shape and swatch, so
     /// the rung a town has reached shows from the top. A roof on no plot (a dormitory, a workshop) and every earthen
-    /// roof keep the look of their roof def. There are no roof models in <c>Resources/Models</c> yet; the styles
-    /// are built here, from the same gable, hip and slab the roofs always used.
+    /// roof keep the look of their roof def. The styles are built here, from the same gable, hip and slab the roofs
+    /// always used; over a gable, <see cref="HouseKit"/> lays kit pieces (thatch, tile, slate) on top.
     /// </summary>
     public static class RoofBlocks
     {
@@ -76,7 +76,9 @@ namespace SimWorldHost
             default,
             new RoofStyle("House_Paleo", "hide", 0.85f, RoofShape.Gable, 0.22f, 0.9f),
             new RoofStyle("House_Chalco", "plaster", 0.78f, RoofShape.Hip, 0.10f, 0.45f),
-            new RoofStyle("House_Classical", "roof_tile", 0.85f, RoofShape.Hip, 0.22f, 1.0f),
+            // A gable, not a hip: the clay-tile courses of the house kit (HouseKit) lay over a gable, as on the
+            // pitched tile roofs of Roman and Mediterranean houses.
+            new RoofStyle("House_Classical", "roof_tile", 0.85f, RoofShape.Gable, 0.22f, 1.0f),
             new RoofStyle("House_Medieval", "granite", 0.8f, RoofShape.Gable, 0.55f, 2.4f),
             new RoofStyle("House_Industrial", "iron", 1.5f, RoofShape.Gable, 0.38f, 1.8f),
             new RoofStyle("House_Information", "street_asphalt", 0.9f, RoofShape.Hip, 0.12f, 0.5f),

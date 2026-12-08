@@ -64,8 +64,12 @@ namespace SimWorldHost.EditorTools
         /// <summary>Far LODs (MapRenderer.FarModelFolder) are art like any other model.</summary>
         private const string FarModelsRoot = "Assets/Resources/ModelsFar/";
 
+        /// <summary>The house kit's pieces (<see cref="SimWorldHost.HouseKit"/>): palette models like any other, kept out
+        /// of Resources/Models because a kit piece is not a defName.</summary>
+        private const string KitsRoot = "Assets/Resources/Kits/";
+
         private static bool InRoot(string path) =>
-            path.StartsWith(ModelsRoot) || path.StartsWith(FarModelsRoot) || path.StartsWith(FixturesRoot);
+            path.StartsWith(ModelsRoot) || path.StartsWith(FarModelsRoot) || path.StartsWith(FixturesRoot) || path.StartsWith(KitsRoot);
 
         private static bool IsCollisionHull(string name)
         {

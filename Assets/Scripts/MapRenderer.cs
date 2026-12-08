@@ -204,6 +204,7 @@ namespace SimWorldHost
         private int _roofCut = -1;                                      // the block lifted off over the selection
         private readonly List<RoofBlocks.Block> _roofShown = new List<RoofBlocks.Block>();
         private readonly List<Material> _roofBlockMats = new List<Material>(); // per roof palette entry
+        private readonly HouseKitLayer _houseKit = new HouseKitLayer(); // kit roofs, chimneys, windows (HouseKit)
         private readonly List<RoofBlocks.Block> _roofBlocks = new List<RoofBlocks.Block>();
         private readonly List<RoofBlocks.Plot> _plots = new List<RoofBlocks.Plot>(); // dwelling plots, for the berms
         private int _sizeX;
@@ -600,6 +601,7 @@ namespace SimWorldHost
             if (_roofTex != null) { Destroy(_roofTex); _roofTex = null; }
             if (_roofMesh != null) { Destroy(_roofMesh); _roofMesh = null; }
             _roofBlocks.Clear();
+            _houseKit.Clear();
             _roofLayer = null;
             _roofCut = -1;
             _plots.Clear();
@@ -1128,6 +1130,7 @@ namespace SimWorldHost
                 if (i != _roofCut) _roofShown.Add(_roofBlocks[i]);
             }
             _roofMesh = RoofBlocks.BuildMesh(_roofShown, _roofLayer.SizeX, _roofNatural.Length, _roofEarthen, _plots);
+            _houseKit.Rebuild(_roofShown, _roofEarthen, _plots);
         }
 
         private static void EnsureTexture(ref Texture2D tex, string name, int w, int h)
@@ -2092,6 +2095,7 @@ namespace SimWorldHost
             Vector3Int? selected = SimWorldHost.UI.UiSelection.SelectedCell;
             _cutting = selected.HasValue && viewSize <= CutawayMaxViewSize;
             if (_cutting) _cutFocus = new Vector2Int(selected.Value.x, selected.Value.z);
+            if (roofs && _roofMesh != null) _houseKit.Draw(bounds, viewSize, _cutting, _cutFocus);
 
             if (_drawThings)
             {

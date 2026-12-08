@@ -118,7 +118,7 @@ namespace SimWorldHost.Tests
             yield return new TestCaseData(0, 0).SetName("RoofTopMatchesMesh_ConstructedGable");
             yield return new TestCaseData(2, 0).SetName("RoofTopMatchesMesh_EarthenHip");
             yield return new TestCaseData(0, RoofBlocks.StyleFor("House_Medieval")).SetName("RoofTopMatchesMesh_MedievalGable");
-            yield return new TestCaseData(0, RoofBlocks.StyleFor("House_Classical")).SetName("RoofTopMatchesMesh_ClassicalHip");
+            yield return new TestCaseData(0, RoofBlocks.StyleFor("House_Chalco")).SetName("RoofTopMatchesMesh_ChalcoHip");
             yield return new TestCaseData(0, RoofBlocks.StyleFor("House_Exotic")).SetName("RoofTopMatchesMesh_ExoticFlat");
         }
 
