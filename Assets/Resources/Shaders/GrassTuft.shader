@@ -2,7 +2,9 @@
 //
 // The colour is the ground's own: the palette texel of the cell the tuft grows from (_SimCellTex, the texture
 // FidelityTerrain draws from, set as a global by GroundDressing), darker at the root where blades shade each
-// other and lighter, a little yellower, at the tip where they catch the sun, as real grass does. Lit with the
+// other and lighter, yellower, at the tip where they catch the sun and dry, as real grass does. That ramp is
+// what makes a tuft read against the meadow it grows from: the first version kept it mild and at ViewSize 12
+// the tufts vanished into the ground (DougPC, 2026-12-08). Lit with the
 // ground's normal (straight up), so a tuft never reads brighter or darker than the meadow it stands in, only
 // textured. It sways a little, the root still, the tip most. _SimTuftFade (1 close, 0 from ViewSize 26) lowers
 // the blades into the ground as the camera pulls back, so they leave without popping. Casts no shadow.
@@ -11,8 +13,8 @@ Shader "SimWorld/GrassTuft"
 {
     Properties
     {
-        _RootShade("Root shade", Range(0, 1)) = 0.6
-        _TipLift("Tip lift", Range(1, 1.6)) = 1.2
+        _RootShade("Root shade", Range(0, 1)) = 0.45
+        _TipLift("Tip lift", Range(1, 2)) = 1.45
         _Sway("Sway (cells at the tip)", Range(0, 0.2)) = 0.05
     }
 
@@ -102,7 +104,7 @@ Shader "SimWorld/GrassTuft"
                 int2 c = clamp(int2(floor(origin.xz)), int2(0, 0), int2(max(_SimMapSize.xy, 1.0)) - 1);
                 half3 ground = LOAD_TEXTURE2D_LOD(_SimCellTex, c, 0).rgb;
                 half vary = 0.9 + 0.2 * Hash(origin.xz);
-                half3 tip = ground * _TipLift * half3(1.06, 1.04, 0.86);
+                half3 tip = ground * _TipLift * half3(1.1, 1.06, 0.72);   // sun-bleached tips, a straw cast
                 o.albedo = lerp(ground * _RootShade, tip, h) * vary;
                 return o;
             }

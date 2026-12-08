@@ -54,7 +54,9 @@ namespace SimWorldHost
         private readonly NightGlow _glow = new NightGlow();
 
         private Texture2D _kindTex;
-        private byte[] _kinds;
+        private byte[] _kinds;      // the terrain's kinds
+        private byte[] _codes;      // what is drawn: the kinds, with roofed meadow turned to trodden earth
+        private bool[] _roofed;
         private int _sizeX, _sizeZ;
 
         private static Texture2DArray s_detailTex;
@@ -90,6 +92,7 @@ namespace SimWorldHost
             _renderer.TerrainRebuilt += OnTerrain;
             _renderer.ChunkViewChanged += OnChunk;
             _renderer.SceneDropped += OnDropped;
+            _renderer.RoofsRebuilt += OnRoofs;
             if (DetailOn && s_detailTex == null && s_detailBuild == null)
                 s_detailBuild = Task.Run(BuildAllLayers);
         }
@@ -101,6 +104,7 @@ namespace SimWorldHost
                 _renderer.TerrainRebuilt -= OnTerrain;
                 _renderer.ChunkViewChanged -= OnChunk;
                 _renderer.SceneDropped -= OnDropped;
+                _renderer.RoofsRebuilt -= OnRoofs;
             }
             ClearGlobals();
         }
@@ -126,7 +130,26 @@ namespace SimWorldHost
             _sizeX = layer.SizeX;
             _sizeZ = layer.SizeZ;
             _kinds = GroundKinds.CellKinds(layer.Palette, layer.Cells, _kinds);
+            Shader.SetGlobalVector(MapSizeId, new Vector4(_sizeX, _sizeZ, 0f, 0f));
+            if (_renderer.CellTexture != null) Shader.SetGlobalTexture(CellTexId, _renderer.CellTexture);
+            UploadCodes();
+            _diorama.SetMap(_sizeX, _sizeZ);
+        }
 
+        /// <summary>The roofs changed: which cells are under one, so nothing grows there.</summary>
+        private void OnRoofs(RoofLayer layer)
+        {
+            int n = layer.SizeX * layer.SizeZ;
+            if (_roofed == null || _roofed.Length != n) _roofed = new bool[n];
+            IReadOnlyList<int> cells = layer.Cells;
+            for (int i = 0; i < n && i < cells.Count; i++) _roofed[i] = cells[i] != RoofLayer.Unroofed;
+            if (_kinds != null) UploadCodes();
+        }
+
+        /// <summary>The kinds and the roofs, composed and handed to the terrain shader and the tufts.</summary>
+        private void UploadCodes()
+        {
+            _codes = GroundKinds.Compose(_kinds, _roofed, _codes);
             if (_kindTex == null || _kindTex.width != _sizeX || _kindTex.height != _sizeZ)
             {
                 if (_kindTex != null) Destroy(_kindTex);
@@ -137,14 +160,10 @@ namespace SimWorldHost
                     wrapMode = TextureWrapMode.Clamp,
                 };
             }
-            _kindTex.SetPixelData(_kinds, 0);
+            _kindTex.SetPixelData(_codes, 0);
             _kindTex.Apply(false);
             Shader.SetGlobalTexture(KindTexId, _kindTex);
-            Shader.SetGlobalVector(MapSizeId, new Vector4(_sizeX, _sizeZ, 0f, 0f));
-            if (_renderer.CellTexture != null) Shader.SetGlobalTexture(CellTexId, _renderer.CellTexture);
-
-            _grass.SetTerrain(_sizeX, _sizeZ, _kinds);
-            _diorama.SetMap(_sizeX, _sizeZ);
+            _grass.SetTerrain(_sizeX, _sizeZ, _codes);
         }
 
         private void OnChunk(MapViewChunk chunk)
@@ -159,6 +178,8 @@ namespace SimWorldHost
             _glow.Clear();
             _diorama.Clear();
             _sizeX = _sizeZ = 0;
+            _kinds = null;
+            _roofed = null;
             if (_kindTex != null) { Destroy(_kindTex); _kindTex = null; }
             Shader.SetGlobalFloat(DetailStrengthId, 0f);
         }
@@ -174,19 +195,20 @@ namespace SimWorldHost
 
             float darkness = NightGlow.Darkness(FindTimeOfDay());
             if (GrassOn) _grass.Draw(cam, _renderer.Snow);
-            if (DioramaOn) _diorama.Draw();
+            if (DioramaOn) _diorama.Draw(cam);
             if (NightGlowOn) _glow.Draw(cam, darkness);
         }
 
         private TimeOfDay _timeOfDay;
-        private bool _lookedForTime;
+        private float _nextLookForTime;
 
+        /// <summary>The scene's clock, looked for again every two seconds until found (it may come up after us).</summary>
         private TimeOfDay FindTimeOfDay()
         {
-            if (_timeOfDay == null && !_lookedForTime)
+            if (_timeOfDay == null && Time.unscaledTime >= _nextLookForTime)
             {
                 _timeOfDay = FindAnyObjectByType<TimeOfDay>();
-                _lookedForTime = true;
+                _nextLookForTime = Time.unscaledTime + 2f;
             }
             return _timeOfDay;
         }

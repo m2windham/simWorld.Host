@@ -4,14 +4,20 @@
 // stays dark, instead of a flat orange disc pasted on top. Light from a fire falls off fast and
 // flickers, so the pool is bright at the centre, gone at its edge, and breathes on a beat of its own (the
 // phase rides in the instance's unused y scale). _SimGlowStrength (0 by day, 1 at night, from the hour)
-// scales it all, squared so dusk only hints at it: by day the sun drowns firelight, as it does outdoors. Lives under Resources so Shader.Find
+// scales it all, squared so dusk only hints at it: by day the sun drowns firelight, as it does outdoors.
+//
+// The pool is pulled toward the camera along its view axis by _DepthLift. Under the orthographic god camera
+// that moves nothing on screen, only in depth, so the pool passes the depth test over whatever lies low on the
+// ground (a floor, a rug, filth, feet) and lights that too, as a fire lights a hall's floor. Without it a floor
+// drawn above the pool hid it, and a stove indoors threw no light. Lives under Resources so Shader.Find
 // resolves it in a player build too.
 Shader "SimWorld/NightGlow"
 {
     Properties
     {
         _GlowColor("Firelight", Color) = (1.0, 0.56, 0.24, 1)
-        _Intensity("Intensity (multiple of the night light at the centre)", Range(0, 4)) = 2.2
+        _Intensity("Intensity (multiple of the night light at the centre)", Range(0, 8)) = 4
+        _DepthLift("Depth lift toward the camera (world units)", Range(0, 1)) = 0.35
         _Flicker("Flicker", Range(0, 0.5)) = 0.18
     }
 
@@ -46,6 +52,7 @@ Shader "SimWorld/NightGlow"
                 half4 _GlowColor;
                 half _Intensity;
                 half _Flicker;
+                float _DepthLift;
             CBUFFER_END
 
             half _SimGlowStrength;
@@ -68,7 +75,9 @@ Shader "SimWorld/NightGlow"
             {
                 UNITY_SETUP_INSTANCE_ID(input);
                 Varyings o;
-                o.positionCS = TransformObjectToHClip(input.positionOS.xyz);
+                float3 ws = TransformObjectToWorld(input.positionOS.xyz);
+                ws -= GetViewForwardDir() * _DepthLift;   // toward the camera: same place on screen, nearer in depth
+                o.positionCS = TransformWorldToHClip(ws);
                 o.uv = input.uv;
                 float phase = frac(length(float3(UNITY_MATRIX_M._m01, UNITY_MATRIX_M._m11, UNITY_MATRIX_M._m21)) - 1.0) * 6.2831853;
                 float t = _Time.y;
@@ -82,7 +91,7 @@ Shader "SimWorld/NightGlow"
             {
                 float d = length(input.uv - 0.5) * 2.0;     // 0 at the fire, 1 at the pool's edge
                 half fall = saturate(1.0 - d);
-                fall = fall * fall * (0.35 + 0.65 * fall);  // steep near the fire, a long faint tail
+                fall = fall * fall;                         // bright near the fire, a long faint tail
                 half night = _SimGlowStrength * _SimGlowStrength;
                 half3 c = _GlowColor.rgb * (_Intensity * night * input.flicker * fall);
                 return half4(c, 0);

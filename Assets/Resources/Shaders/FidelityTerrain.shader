@@ -111,6 +111,8 @@ Shader "SimWorld/FidelityTerrain"
             return lerp(lerp(a, b, f.x), lerp(d, e, f.x), f.y);
         }
 
+        // A cell's code in _SimGroundKind: the GroundKind in the low seven bits, and the top bit set where ground
+        // that would grow grass is under a roof (GroundKinds.IndoorBit): a hall's floor is trodden earth.
         uint LoadKind(int2 c)
         {
             c = clamp(c, int2(0, 0), int2(_MapSize.xy) - 1);
@@ -122,14 +124,16 @@ Shader "SimWorld/FidelityTerrain"
         // taken outside any branch, so the mips are right where neighbouring pixels take different paths.
         half2 KindDetail(uint kind, float2 uvA, float2 uvB, float4 gradA, float4 gradB, half mixB)
         {
+            kind &= 127u;
             half2 a = SAMPLE_TEXTURE2D_ARRAY_GRAD(_SimGroundDetail, sampler_SimGroundDetail, uvA, kind, gradA.xy, gradA.zw).rg;
             half2 b = SAMPLE_TEXTURE2D_ARRAY_GRAD(_SimGroundDetail, sampler_SimGroundDetail, uvB, kind, gradB.xy, gradB.zw).rg;
             return lerp(a, b, mixB);
         }
 
         // The ground's detail at world xz, blended across cell edges with the same weights as the colour,
-        // so a meadow's blades fade into a road's stones along the same soft, irregular seam.
-        half2 GroundDetail(float2 xz)
+        // so a meadow's blades fade into a road's stones along the same soft, irregular seam. indoor is how far
+        // xz is into roofed ground that would otherwise grow grass, blended the same way.
+        half2 GroundDetail(float2 xz, out half indoor)
         {
             float tile = max(1.0, _SimGroundDetailTileCells);
             float2 uvA = xz / tile;
@@ -145,14 +149,20 @@ Shader "SimWorld/FidelityTerrain"
             uint k10 = LoadKind(c + int2(1, 0));
             uint k01 = LoadKind(c + int2(0, 1));
             uint k11 = LoadKind(c + int2(1, 1));
-            if (k00 == k10 && k00 == k01 && k00 == k11)
-                return KindDetail(k00, uvA, uvB, gradA, gradB, mixB);   // most pixels: one kind, two reads
+            half4 in4 = half4(k00 >= 128u, k10 >= 128u, k01 >= 128u, k11 >= 128u);
+            indoor = lerp(lerp(in4.x, in4.y, f.x), lerp(in4.z, in4.w, f.x), f.y);
 
-            half2 d00 = KindDetail(k00, uvA, uvB, gradA, gradB, mixB);
-            half2 d10 = KindDetail(k10, uvA, uvB, gradA, gradB, mixB);
-            half2 d01 = KindDetail(k01, uvA, uvB, gradA, gradB, mixB);
-            half2 d11 = KindDetail(k11, uvA, uvB, gradA, gradB, mixB);
-            return lerp(lerp(d00, d10, f.x), lerp(d01, d11, f.x), f.y);
+            // Most pixels: one kind, two reads. No early return, so every path assigns the result (an early
+            // return here drew D3D's "potentially uninitialized variable" warning, which fails the shader test).
+            half2 d = KindDetail(k00, uvA, uvB, gradA, gradB, mixB);
+            if (k00 != k10 || k00 != k01 || k00 != k11)
+            {
+                half2 d10 = KindDetail(k10, uvA, uvB, gradA, gradB, mixB);
+                half2 d01 = KindDetail(k01, uvA, uvB, gradA, gradB, mixB);
+                half2 d11 = KindDetail(k11, uvA, uvB, gradA, gradB, mixB);
+                d = lerp(lerp(d, d10, f.x), lerp(d01, d11, f.x), f.y);
+            }
+            return d;
         }
         ENDHLSL
 
@@ -213,6 +223,17 @@ Shader "SimWorld/FidelityTerrain"
                 half patch = Noise(xz * 0.075).b - 0.5;
                 half fine = Noise(xz * 1.7).a - 0.5;
                 half land = 1.0 - water;
+
+                // Ground detail per kind (read here, applied below), and whether this is a roofed floor.
+                half2 detail2 = half2(0.5, 0);
+                half indoor = 0;
+                if (_SimGroundDetailStrength > 0.001)
+                    detail2 = GroundDetail(xz, indoor);
+
+                // Under a roof nothing grows: a hall's floor is trodden earth, not the meadow it was built on.
+                albedo = lerp(albedo, half3(0.16, 0.115, 0.075), indoor * 0.85);
+                veg *= 1.0 - indoor;
+
                 albedo *= 1.0 + land * (patch * 2.0 * _PatchStrength + fine * 2.0 * _FineStrength);
 
                 // Vegetated ground: drier, yellower where the patch noise is high; lusher where low.
@@ -224,7 +245,7 @@ Shader "SimWorld/FidelityTerrain"
                 half wetness = 0;
                 if (_SimGroundDetailStrength > 0.001)
                 {
-                    half2 d = GroundDetail(xz);
+                    half2 d = detail2;
                     // Stronger close up, where a cell is many pixels across; a whisper of it far out, where the
                     // mips have averaged most of it away anyway.
                     half amp = _SimGroundDetailStrength * lerp(0.5, 1.0, _Detail);

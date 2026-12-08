@@ -11,16 +11,24 @@ namespace SimWorldHost
     /// on a table. Before this the map stopped at a flat dark colour, which read as the world ending; a
     /// diorama's edge reads as the edge of the model, which is what the god view is.
     ///
-    /// <para/>Three pieces in one mesh, told apart by UV.x (<see cref="Earth"/>, <see cref="PlinthTop"/>,
-    /// <see cref="PlinthSide"/>, <see cref="Table"/>), drawn in one call. Everything is lit by the same sun and
-    /// moon as the map, so the table goes dark at night with the land instead of glowing like a backdrop.
+    /// <para/>Told apart by UV.x (<see cref="Earth"/>, <see cref="PlinthTop"/>, <see cref="PlinthSide"/>,
+    /// <see cref="Table"/>). Everything is lit by the same sun and moon as the map, so the table goes dark at
+    /// night with the land instead of glowing like a backdrop.
+    ///
+    /// <para/><b>It costs nothing when it is not in view.</b> The base is cut into eight pieces, one per side of
+    /// the map (its earth face, plinth top and plinth side) and the table as four strips round the plinth, with
+    /// no table under the map at all. Each piece is drawn only when its box is in the camera's frustum, so close
+    /// up, with the edge off screen, nothing is drawn. It draws after the terrain (render queue 2010), so where
+    /// a piece is in view but behind the land, the depth test throws its pixels away before they are shaded.
+    /// The first version was one mesh with the table running under the whole map: about 0.55 ms a frame at every
+    /// zoom, the edge on screen or not (DougPC, 2026-12-08).
     /// </summary>
     public sealed class DioramaBase : IDisposable
     {
         public const string ShaderName = "SimWorld/DioramaBase";
 
         /// <summary>How deep the earth block is cut, in cells.</summary>
-        public const float EarthDepth = 2.6f;
+        public const float EarthDepth = 4f;
         /// <summary>How far the plinth stands out past the earth on every side.</summary>
         public const float PlinthMargin = 1.4f;
         /// <summary>How tall the plinth is.</summary>
@@ -35,36 +43,76 @@ namespace SimWorldHost
         /// <summary>The table's height: the plinth's foot.</summary>
         public static float TableY => -(EarthDepth + PlinthHeight);
 
-        private Mesh _mesh;
+        /// <summary>The pieces the base is cut into, each drawn only when in view: one per side of the map
+        /// (west, east, south, north: earth face, plinth top strip, plinth side), then the table's four strips.</summary>
+        public const int PieceCount = 8;
+        public const int West = 0, East = 1, South = 2, North = 3, TableWest = 4, TableEast = 5, TableSouth = 6, TableNorth = 7;
+
+        /// <summary>Drawn after the opaque terrain (2000), so land in front of the base hides it before shading.</summary>
+        public const int RenderQueue = 2010;
+
+        private readonly Mesh[] _pieces = new Mesh[PieceCount];
+        private readonly Plane[] _planes = new Plane[6];
         private Material _material;
         private int _sizeX, _sizeZ;
 
+        /// <summary>How many pieces the last <see cref="Draw"/> drew: 0 when the edge is off screen.</summary>
+        public int DrawnLastFrame { get; private set; }
+
+        /// <summary>The pieces' meshes, null before a map; for tests.</summary>
+        public IReadOnlyList<Mesh> Pieces => _pieces;
+
         public void SetMap(int sizeX, int sizeZ)
         {
-            if (sizeX == _sizeX && sizeZ == _sizeZ && _mesh != null) return;
+            if (sizeX == _sizeX && sizeZ == _sizeZ && _pieces[0] != null) return;
+            DestroyPieces();
             _sizeX = sizeX;
             _sizeZ = sizeZ;
-            if (_mesh != null) UnityEngine.Object.Destroy(_mesh);
-            _mesh = BuildMesh(sizeX, sizeZ);
+            Mesh[] built = BuildPieces(sizeX, sizeZ);
+            for (int i = 0; i < PieceCount; i++) _pieces[i] = built[i];
         }
 
         public void Clear()
         {
             _sizeX = _sizeZ = 0;
-            if (_mesh != null) UnityEngine.Object.Destroy(_mesh);
-            _mesh = null;
+            DestroyPieces();
+            DrawnLastFrame = 0;
         }
 
-        public void Draw()
+        /// <summary>Which pieces are in the frustum <paramref name="planes"/>, as a bit per piece.</summary>
+        public int VisibleMask(Plane[] planes)
         {
-            if (_mesh == null || !EnsureMaterial()) return;
-            var rp = new RenderParams(_material)
+            int mask = 0;
+            for (int i = 0; i < PieceCount; i++)
+                if (_pieces[i] != null && GeometryUtility.TestPlanesAABB(planes, _pieces[i].bounds)) mask |= 1 << i;
+            return mask;
+        }
+
+        /// <summary>The pieces in <paramref name="cam"/>'s view, as a bit per piece.</summary>
+        public int VisibleMask(Camera cam)
+        {
+            GeometryUtility.CalculateFrustumPlanes(cam, _planes);
+            return VisibleMask(_planes);
+        }
+
+        public void Draw(Camera cam)
+        {
+            DrawnLastFrame = 0;
+            if (_pieces[0] == null || cam == null) return;
+            int mask = VisibleMask(cam);
+            if (mask == 0 || !EnsureMaterial()) return;
+            for (int i = 0; i < PieceCount; i++)
             {
-                shadowCastingMode = ShadowCastingMode.Off,
-                receiveShadows = true,
-                worldBounds = _mesh.bounds,
-            };
-            Graphics.RenderMesh(rp, _mesh, 0, Matrix4x4.identity);
+                if ((mask & (1 << i)) == 0) continue;
+                var rp = new RenderParams(_material)
+                {
+                    shadowCastingMode = ShadowCastingMode.Off,
+                    receiveShadows = true,
+                    worldBounds = _pieces[i].bounds,
+                };
+                Graphics.RenderMesh(rp, _pieces[i], 0, Matrix4x4.identity);
+                DrawnLastFrame++;
+            }
         }
 
         private bool EnsureMaterial()
@@ -72,18 +120,36 @@ namespace SimWorldHost
             if (_material != null) return true;
             Shader shader = Shader.Find(ShaderName);
             if (shader == null) return false;
-            _material = new Material(shader) { name = "SimWorld/DioramaBase (runtime)" };
+            _material = new Material(shader) { name = "SimWorld/DioramaBase (runtime)", renderQueue = RenderQueue };
             _material.SetVector(ShapeId, new Vector4(EarthDepth, PlinthMargin, PlinthHeight, 0f));
             return true;
+        }
+
+        private void DestroyPieces()
+        {
+            for (int i = 0; i < PieceCount; i++)
+            {
+                DestroySafely(_pieces[i]);
+                _pieces[i] = null;
+            }
+        }
+
+        private static void DestroySafely(UnityEngine.Object o)
+        {
+            if (o == null) return;
+            if (Application.isPlaying) UnityEngine.Object.Destroy(o);
+            else UnityEngine.Object.DestroyImmediate(o);
         }
 
         /// <summary>The raw quads, for the mesh and for tests: corners A, B along the bottom, C, D above them.</summary>
         public readonly struct Quad
         {
-            public Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 normal, float part)
+            public Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 normal, float part, int piece = 0)
             {
-                A = a; B = b; C = c; D = d; Normal = normal; Part = part;
+                A = a; B = b; C = c; D = d; Normal = normal; Part = part; Piece = piece;
             }
+
+            public Quad InPiece(int piece) => new Quad(A, B, C, D, Normal, Part, piece);
 
             public Vector3 A { get; }
             public Vector3 B { get; }
@@ -91,6 +157,8 @@ namespace SimWorldHost
             public Vector3 D { get; }
             public Vector3 Normal { get; }
             public float Part { get; }
+            /// <summary>Which of the <see cref="PieceCount"/> pieces the quad is drawn in.</summary>
+            public int Piece { get; }
         }
 
         /// <summary>
@@ -106,27 +174,32 @@ namespace SimWorldHost
             float px0 = x0 - m, px1 = x1 + m, pz0 = z0 - m, pz1 = z1 + m;
 
             // The earth block's four faces, each from the ground down to the plinth.
-            quads.Add(SideX(x0, z0, z1, y0, y1, -1f, Earth));
-            quads.Add(SideX(x1, z0, z1, y0, y1, +1f, Earth));
-            quads.Add(SideZ(z0, x0, x1, y0, y1, -1f, Earth));
-            quads.Add(SideZ(z1, x0, x1, y0, y1, +1f, Earth));
+            quads.Add(SideX(x0, z0, z1, y0, y1, -1f, Earth).InPiece(West));
+            quads.Add(SideX(x1, z0, z1, y0, y1, +1f, Earth).InPiece(East));
+            quads.Add(SideZ(z0, x0, x1, y0, y1, -1f, Earth).InPiece(South));
+            quads.Add(SideZ(z1, x0, x1, y0, y1, +1f, Earth).InPiece(North));
 
             // The plinth's top: a frame round the earth block, as four strips that meet at the corners.
-            quads.Add(Flat(px0, x1 + m, pz0, z0, y1, PlinthTop));
-            quads.Add(Flat(px0, x1 + m, z1, pz1, y1, PlinthTop));
-            quads.Add(Flat(px0, x0, z0, z1, y1, PlinthTop));
-            quads.Add(Flat(x1, px1, z0, z1, y1, PlinthTop));
+            quads.Add(Flat(px0, px1, pz0, z0, y1, PlinthTop).InPiece(South));
+            quads.Add(Flat(px0, px1, z1, pz1, y1, PlinthTop).InPiece(North));
+            quads.Add(Flat(px0, x0, z0, z1, y1, PlinthTop).InPiece(West));
+            quads.Add(Flat(x1, px1, z0, z1, y1, PlinthTop).InPiece(East));
 
             // The plinth's sides.
-            quads.Add(SideX(px0, pz0, pz1, y1, y2, -1f, PlinthSide));
-            quads.Add(SideX(px1, pz0, pz1, y1, y2, +1f, PlinthSide));
-            quads.Add(SideZ(pz0, px0, px1, y1, y2, -1f, PlinthSide));
-            quads.Add(SideZ(pz1, px0, px1, y1, y2, +1f, PlinthSide));
+            quads.Add(SideX(px0, pz0, pz1, y1, y2, -1f, PlinthSide).InPiece(West));
+            quads.Add(SideX(px1, pz0, pz1, y1, y2, +1f, PlinthSide).InPiece(East));
+            quads.Add(SideZ(pz0, px0, px1, y1, y2, -1f, PlinthSide).InPiece(South));
+            quads.Add(SideZ(pz1, px0, px1, y1, y2, +1f, PlinthSide).InPiece(North));
 
-            // The table, under everything, out past any view.
+            // The table, round the plinth and out past any view: four strips, none of it under the map, where
+            // it would only ever be hidden.
             float r = TableReach + Mathf.Max(sizeX, sizeZ);
             float cx = sizeX * 0.5f, cz = sizeZ * 0.5f;
-            quads.Add(Flat(cx - r, cx + r, cz - r, cz + r, y2, Table));
+            float tx0 = cx - r, tx1 = cx + r, tz0 = cz - r, tz1 = cz + r;
+            quads.Add(Flat(tx0, px0, tz0, tz1, y2, Table).InPiece(TableWest));
+            quads.Add(Flat(px1, tx1, tz0, tz1, y2, Table).InPiece(TableEast));
+            quads.Add(Flat(px0, px1, tz0, pz0, y2, Table).InPiece(TableSouth));
+            quads.Add(Flat(px0, px1, pz1, tz1, y2, Table).InPiece(TableNorth));
             return quads;
         }
 
@@ -161,49 +234,54 @@ namespace SimWorldHost
         public static bool WoundToNormal(in Quad q) =>
             Vector3.Dot(Vector3.Cross(q.C - q.A, q.B - q.A), q.Normal) > 0f;
 
-        /// <summary>The base as one mesh: each quad two triangles, wound to face its normal.</summary>
-        public static Mesh BuildMesh(int sizeX, int sizeZ)
+        /// <summary>The base as <see cref="PieceCount"/> meshes: each quad two triangles, wound to face its normal.</summary>
+        public static Mesh[] BuildPieces(int sizeX, int sizeZ)
         {
             List<Quad> quads = Quads(sizeX, sizeZ);
-            var verts = new Vector3[quads.Count * 4];
-            var normals = new Vector3[verts.Length];
-            var uvs = new Vector2[verts.Length];
-            var tris = new int[quads.Count * 6];
-            for (int q = 0; q < quads.Count; q++)
+            var meshes = new Mesh[PieceCount];
+            var verts = new List<Vector3>();
+            var normals = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var tris = new List<int>();
+            for (int piece = 0; piece < PieceCount; piece++)
             {
-                Quad quad = quads[q];
-                int v = q * 4;
-                verts[v] = quad.A; verts[v + 1] = quad.B; verts[v + 2] = quad.C; verts[v + 3] = quad.D;
-                for (int k = 0; k < 4; k++)
+                verts.Clear(); normals.Clear(); uvs.Clear(); tris.Clear();
+                foreach (Quad quad in quads)
                 {
-                    normals[v + k] = quad.Normal;
-                    uvs[v + k] = new Vector2(quad.Part, 0f);
+                    if (quad.Piece != piece) continue;
+                    int v = verts.Count;
+                    verts.Add(quad.A); verts.Add(quad.B); verts.Add(quad.C); verts.Add(quad.D);
+                    for (int k = 0; k < 4; k++)
+                    {
+                        normals.Add(quad.Normal);
+                        uvs.Add(new Vector2(quad.Part, 0f));
+                    }
+                    if (WoundToNormal(quad))
+                    {
+                        tris.Add(v); tris.Add(v + 2); tris.Add(v + 1);
+                        tris.Add(v + 1); tris.Add(v + 2); tris.Add(v + 3);
+                    }
+                    else
+                    {
+                        tris.Add(v); tris.Add(v + 1); tris.Add(v + 2);
+                        tris.Add(v + 1); tris.Add(v + 3); tris.Add(v + 2);
+                    }
                 }
-                int t = q * 6;
-                if (WoundToNormal(quad))
-                {
-                    tris[t] = v; tris[t + 1] = v + 2; tris[t + 2] = v + 1;
-                    tris[t + 3] = v + 1; tris[t + 4] = v + 2; tris[t + 5] = v + 3;
-                }
-                else
-                {
-                    tris[t] = v; tris[t + 1] = v + 1; tris[t + 2] = v + 2;
-                    tris[t + 3] = v + 1; tris[t + 4] = v + 3; tris[t + 5] = v + 2;
-                }
+                var mesh = new Mesh { name = "SimWorld/DioramaBase " + piece };
+                mesh.SetVertices(verts);
+                mesh.SetNormals(normals);
+                mesh.SetUVs(0, uvs);
+                mesh.SetTriangles(tris, 0);
+                mesh.RecalculateBounds();
+                meshes[piece] = mesh;
             }
-            var mesh = new Mesh { name = "SimWorld/DioramaBase" };
-            mesh.vertices = verts;
-            mesh.normals = normals;
-            mesh.uv = uvs;
-            mesh.triangles = tris;
-            mesh.RecalculateBounds();
-            return mesh;
+            return meshes;
         }
 
         public void Dispose()
         {
             Clear();
-            if (_material != null) UnityEngine.Object.Destroy(_material);
+            DestroySafely(_material);
             _material = null;
         }
     }

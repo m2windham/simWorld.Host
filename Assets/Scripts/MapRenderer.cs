@@ -460,6 +460,9 @@ namespace SimWorldHost
         /// <summary>Raised when the scene is dropped (a load, a resync, the map gone).</summary>
         public event System.Action SceneDropped;
 
+        /// <summary>Raised when the roof layer is taken in: on open, and whenever roofs change.</summary>
+        public event System.Action<RoofLayer> RoofsRebuilt;
+
         /// <summary>
         /// Snow depth per cell (0..1, the core's cell index order) at <paramref name="version"/>; see
         /// <see cref="SnowOverlay.Apply"/>. The pump calls it with the seam's <c>SnowLayer</c> on first open and
@@ -954,6 +957,7 @@ namespace SimWorldHost
 
         private void RebuildRoofs(RoofLayer layer)
         {
+            RoofsRebuilt?.Invoke(layer);
             var palette = new Color32[layer.Palette.Count];
             for (int i = 0; i < palette.Length; i++)
             {

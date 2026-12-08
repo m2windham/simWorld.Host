@@ -56,6 +56,37 @@ namespace SimWorldHost
             return GroundKind.Dirt;
         }
 
+        /// <summary>
+        /// Set on a cell's code where ground that would grow grass is under a roof. Nothing grows under a roof:
+        /// a hall built on a meadow has a floor of trodden earth, so the code's kind becomes
+        /// <see cref="GroundKind.Dirt"/> and the shader browns the cell's colour. The low seven bits stay a kind.
+        /// </summary>
+        public const byte IndoorBit = 0x80;
+
+        /// <summary>The kind in a cell's code, without <see cref="IndoorBit"/>.</summary>
+        public static GroundKind KindOfCode(byte code) => (GroundKind)(code & 0x7F);
+
+        /// <summary>Whether a cell's code marks a roofed floor that would otherwise grow grass.</summary>
+        public static bool IsIndoor(byte code) => (code & IndoorBit) != 0;
+
+        /// <summary>
+        /// The codes the ground is drawn with: <paramref name="kinds"/>, with every growing cell that
+        /// <paramref name="roofed"/> covers turned to trodden earth and marked <see cref="IndoorBit"/>. With no
+        /// roofs (null, or the wrong size) the kinds pass through. Written into <paramref name="into"/> when it is
+        /// the right size.
+        /// </summary>
+        public static byte[] Compose(byte[] kinds, bool[] roofed, byte[] into = null)
+        {
+            byte[] result = into != null && into.Length == kinds.Length ? into : new byte[kinds.Length];
+            bool any = roofed != null && roofed.Length == kinds.Length;
+            for (int i = 0; i < kinds.Length; i++)
+            {
+                byte k = kinds[i];
+                result[i] = any && roofed[i] && Grows((GroundKind)k) ? (byte)((byte)GroundKind.Dirt | IndoorBit) : k;
+            }
+            return result;
+        }
+
         /// <summary>Whether grass tufts grow on this kind of ground: the grasses and the marsh's reeds.</summary>
         public static bool Grows(GroundKind kind) =>
             kind == GroundKind.Grass || kind == GroundKind.LushGrass || kind == GroundKind.Marsh;

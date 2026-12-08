@@ -11,10 +11,13 @@ namespace SimWorldHost
     /// smithy and wood-fired generator that is burning. By day the sun drowns it, as it does a real fire; from
     /// dusk it shows, and at night it is what you see a village by. It flickers, as firelight does.
     ///
-    /// <para/>Only the ground is lit, as an additive pool drawn just above it, so it costs one instanced draw
-    /// and no real lights (a URP point light per hearth would cost far more across a town). Things standing in
-    /// the pool hide it where they stand, which reads as their shadow. The electric heater is left out: it does
-    /// not throw firelight.
+    /// <para/>A pool drawn flat on the ground that brightens what is under it, so it costs one instanced draw
+    /// and no real lights (a URP point light per hearth would cost far more across a town). The shader pulls the
+    /// pool toward the camera in depth only, which under the orthographic camera does not move it on screen, so
+    /// it also lights what lies low on the ground: a floor, a rug, filth, a pawn's feet. Taller things stand
+    /// dark against the lit floor, which reads as their shadow. The first version sat at a fixed height and a
+    /// floor (drawn above it) hid it, so a stove on a hall's floor threw no light at all (DougPC, 2026-12-08).
+    /// The electric heater is left out: it does not throw firelight.
     /// </summary>
     public sealed class NightGlow : IDisposable
     {
@@ -35,13 +38,15 @@ namespace SimWorldHost
         {
             switch (defName)
             {
-                case "Campfire": return 4.5f;
-                case "Fire": return 3.5f;
+                // An open fire lights the ground usefully for five or six metres round it; a forge's mouth and a
+                // stove's door less, a generator's firebox least.
+                case "Campfire": return 6f;
+                case "Fire": return 5f;
                 case "SmeltingFurnace":
                 case "Bloomery":
-                case "Smithy": return 3.2f;
-                case "FueledStove": return 2.4f;
-                case "WoodFiredGenerator": return 2.4f;
+                case "Smithy": return 4f;
+                case "FueledStove": return 3f;
+                case "WoodFiredGenerator": return 2.5f;
                 default: return 0f;
             }
         }
@@ -83,10 +88,36 @@ namespace SimWorldHost
                 float cz = t.OccupiedMin.z + Mathf.Max(1, t.OccupiedSize.z) * 0.5f;
                 if (t.DefName == "Fire") { cx = t.Position.x + 0.5f; cz = t.Position.z + 0.5f; }
                 if (list == null) list = new List<Vector4>();
-                list.Add(new Vector4(cx, cz, r, t.ThingId));
+                list.Add(Source(cx, cz, r, t.ThingId));
             }
-            if (list == null) { if (_byChunk.Remove(chunk.Index)) _dirty = true; }
-            else { _byChunk[chunk.Index] = list; _dirty = true; }
+            SetChunkSources(chunk.Index, list);
+        }
+
+        /// <summary>A light source: centre (x, z), radius in cells, and the thing id that sets its flicker beat.</summary>
+        public static Vector4 Source(float x, float z, float radius, int thingId) => new Vector4(x, z, radius, thingId);
+
+        /// <summary>Chunk <paramref name="index"/>'s burning sources, or none (null or empty).</summary>
+        public void SetChunkSources(int index, List<Vector4> sources)
+        {
+            if (sources == null || sources.Count == 0) { if (_byChunk.Remove(index)) _dirty = true; }
+            else { _byChunk[index] = sources; _dirty = true; }
+        }
+
+        /// <summary>How many pools the next draw puts down: one per burning source on the map.</summary>
+        public int InstanceCount
+        {
+            get
+            {
+                if (_dirty) Rebuild();
+                return _count;
+            }
+        }
+
+        /// <summary>Pool <paramref name="i"/>'s matrix, as drawn; for tests.</summary>
+        public Matrix4x4 InstanceMatrix(int i)
+        {
+            if (_dirty) Rebuild();
+            return _matrices[i];
         }
 
         public void Clear()
@@ -160,10 +191,17 @@ namespace SimWorldHost
 
         public void Dispose()
         {
-            if (_material != null) UnityEngine.Object.Destroy(_material);
-            if (_quad != null) UnityEngine.Object.Destroy(_quad);
+            DestroySafely(_material);
+            DestroySafely(_quad);
             _material = null;
             _quad = null;
+        }
+
+        private static void DestroySafely(UnityEngine.Object o)
+        {
+            if (o == null) return;
+            if (Application.isPlaying) UnityEngine.Object.Destroy(o);
+            else UnityEngine.Object.DestroyImmediate(o);
         }
     }
 }

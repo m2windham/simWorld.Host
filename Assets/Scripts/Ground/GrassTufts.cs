@@ -33,7 +33,7 @@ namespace SimWorldHost
     public static class TuftPlacement
     {
         /// <summary>Most tufts one cell can hold.</summary>
-        public const int MaxPerCell = 3;
+        public const int MaxPerCell = 4;
 
         /// <summary>Smooth noise in [0,1], about five cells across: where the grass is thick.</summary>
         public static float Clump(int x, int z)
@@ -60,8 +60,8 @@ namespace SimWorldHost
             float f = Math.Max(0f, Math.Min(0.999f, clump + jitter));
             switch (kind)
             {
-                case GroundKind.Grass: return (int)(f * 3f);          // 0..2
-                case GroundKind.LushGrass: return 1 + (int)(f * 3f);  // 1..3
+                case GroundKind.Grass: return (int)(f * 4f);          // 0..3
+                case GroundKind.LushGrass: return 1 + (int)(f * 4f);  // 1..4
                 case GroundKind.Marsh: return (int)(f * 2.5f);        // 0..2 reeds
                 default: return 0;
             }
@@ -79,8 +79,9 @@ namespace SimWorldHost
                 float pz = z + 0.12f + 0.76f * GroundDetailTextures.Hash01(x, z, seed + 1);
                 float yaw = 360f * GroundDetailTextures.Hash01(x, z, seed + 2);
                 float s = GroundDetailTextures.Hash01(x, z, seed + 3);
-                float height = reeds ? 0.42f + 0.2f * s : (kind == GroundKind.LushGrass ? 0.25f : 0.21f) + 0.09f * s;
-                float width = reeds ? 0.26f + 0.08f * s : 0.34f + 0.14f * s;
+                // A tussock of meadow grass stands about knee high to a third of a metre, reeds near waist high.
+                float height = reeds ? 0.5f + 0.2f * s : (kind == GroundKind.LushGrass ? 0.33f : 0.28f) + 0.1f * s;
+                float width = reeds ? 0.3f + 0.08f * s : 0.48f + 0.16f * s;
                 into.Add(new TuftSpot(px, pz, yaw, height, width));
             }
             return n;
@@ -286,13 +287,13 @@ namespace SimWorldHost
         }
 
         /// <summary>
-        /// A tuft of five blades, one unit tall and about one across before its instance scale: each blade a
+        /// A tuft of seven blades, one unit tall and about one across before its instance scale: each blade a
         /// thin tapering triangle leaning out from the root, the way a tussock fans. UV.y is height up the blade
         /// (0 root, 1 tip), which the shader uses for the colour ramp and the sway.
         /// </summary>
         public static Mesh BuildTuftMesh()
         {
-            const int blades = 5;
+            const int blades = 7;
             var verts = new Vector3[blades * 3];
             var uvs = new Vector2[blades * 3];
             var normals = new Vector3[blades * 3];
@@ -302,13 +303,13 @@ namespace SimWorldHost
                 float a = (b / (float)blades + 0.13f * (b % 2)) * Mathf.PI * 2f;
                 var dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
                 var side = new Vector3(-dir.z, 0f, dir.x);
-                float root = 0.08f + 0.05f * (b % 3);
+                float root = 0.06f + 0.05f * (b % 3);
                 float lean = 0.28f + 0.1f * ((b * 7) % 3);
                 float tall = 0.75f + 0.25f * ((b * 3) % 4) / 3f;
                 Vector3 basePos = dir * root;
                 int v = b * 3;
-                verts[v] = basePos - side * 0.11f;
-                verts[v + 1] = basePos + side * 0.11f;
+                verts[v] = basePos - side * 0.13f;
+                verts[v + 1] = basePos + side * 0.13f;
                 verts[v + 2] = basePos + dir * lean + Vector3.up * tall;
                 uvs[v] = new Vector2(0f, 0f);
                 uvs[v + 1] = new Vector2(1f, 0f);

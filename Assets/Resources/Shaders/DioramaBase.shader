@@ -16,13 +16,13 @@ Shader "SimWorld/DioramaBase"
         _Topsoil("Topsoil", Color) = (0.27, 0.19, 0.12, 1)
         _Subsoil("Subsoil", Color) = (0.55, 0.41, 0.27, 1)
         _Stone("Stones", Color) = (0.56, 0.54, 0.5, 1)
-        _Bedrock("Bedrock", Color) = (0.42, 0.39, 0.36, 1)
+        _Bedrock("Bedrock", Color) = (0.40, 0.39, 0.40, 1)
         _Resin("Resin water", Color) = (0.1, 0.3, 0.32, 1)
         _Riverbed("Riverbed", Color) = (0.48, 0.43, 0.33, 1)
         _Timber("Plinth timber", Color) = (0.47, 0.32, 0.2, 1)
         _Trim("Plinth trim", Color) = (0.16, 0.1, 0.06, 1)
         _TableWood("Table", Color) = (0.2, 0.135, 0.085, 1)
-        _Shape("Earth depth, plinth margin, plinth height (set by DioramaBase.cs)", Vector) = (2.6, 1.4, 0.9, 0)
+        _Shape("Earth depth, plinth margin, plinth height (set by DioramaBase.cs)", Vector) = (4, 1.4, 0.9, 0)
     }
 
     SubShader
@@ -157,10 +157,10 @@ Shader "SimWorld/DioramaBase"
                 float lip = 0.07 + Noise1(e * 2.3) * 0.05;
                 if (!water && d < lip) return edge.rgb * 0.78;                                 // turf, the cell's own
 
-                float top = 0.55 + (Noise1(e * 0.35) - 0.5) * 0.35;
+                float top = 0.9 + (Noise1(e * 0.35) - 0.5) * 0.4;
                 if (d < top) return _Topsoil.rgb * (1.0 + grain * 0.3);
 
-                float sub = 1.75 + (Noise1(e * 0.22 + 17.0) - 0.5) * 0.6;
+                float sub = 2.7 + (Noise1(e * 0.22 + 17.0) - 0.5) * 0.7;
                 if (d < sub)
                 {
                     half3 soil = _Subsoil.rgb * (1.0 + grain * 0.22);

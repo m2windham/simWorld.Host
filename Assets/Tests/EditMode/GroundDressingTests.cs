@@ -241,7 +241,122 @@ namespace SimWorldHost.Tests
                 }
             }
             Assert.AreEqual(4, earth);
-            Assert.AreEqual(1, table);
+            Assert.AreEqual(4, table, "the table is four strips round the plinth");
+        }
+
+        /// <summary>No table under the map, where it would only ever be hidden but still cost its pixels.</summary>
+        [Test]
+        public void The_table_does_not_run_under_the_map()
+        {
+            const int sx = 50, sz = 30;
+            foreach (DioramaBase.Quad q in DioramaBase.Quads(sx, sz))
+            {
+                if (q.Part != DioramaBase.Table) continue;
+                float xa = Mathf.Min(q.A.x, q.D.x), xb = Mathf.Max(q.A.x, q.D.x);
+                float za = Mathf.Min(q.A.z, q.D.z), zb = Mathf.Max(q.A.z, q.D.z);
+                bool overlapsMap = xa < sx && xb > 0f && za < sz && zb > 0f;
+                Assert.IsFalse(overlapsMap, $"table strip {xa}..{xb} x {za}..{zb} runs under the map");
+            }
+        }
+
+        [Test]
+        public void Every_piece_of_the_base_has_something_in_it()
+        {
+            Mesh[] pieces = DioramaBase.BuildPieces(40, 40);
+            try
+            {
+                Assert.AreEqual(DioramaBase.PieceCount, pieces.Length);
+                foreach (Mesh m in pieces) Assert.That(m.vertexCount, Is.GreaterThan(0), m.name);
+            }
+            finally
+            {
+                foreach (Mesh m in pieces) UnityEngine.Object.DestroyImmediate(m);
+            }
+        }
+
+        /// <summary>
+        /// Close up over the middle of the map the edge is off screen, so nothing of the base is drawn (the
+        /// first version drew all of it at every zoom, about 0.55 ms a frame); zoomed out over a corner, it is.
+        /// The camera is set as IsoCamera sets it: orthographic, 30 degrees down, 500 back.
+        /// </summary>
+        [Test]
+        public void The_base_is_culled_close_up_and_drawn_at_the_edge()
+        {
+            var go = new GameObject("TestCamera");
+            var diorama = new DioramaBase();
+            try
+            {
+                Camera cam = go.AddComponent<Camera>();
+                cam.orthographic = true;
+                cam.nearClipPlane = 0.3f;
+                cam.farClipPlane = 2000f;
+                cam.aspect = 16f / 9f;
+                diorama.SetMap(200, 200);
+
+                Aim(cam, new Vector3(100f, 0f, 100f), 6f);
+                Assert.AreEqual(0, diorama.VisibleMask(cam), "close up over the middle, nothing of the base is in view");
+                Aim(cam, new Vector3(100f, 0f, 100f), 12f);
+                Assert.AreEqual(0, diorama.VisibleMask(cam), "nor at ViewSize 12");
+
+                Aim(cam, new Vector3(5f, 0f, 5f), 60f);
+                int mask = diorama.VisibleMask(cam);
+                Assert.That(mask & (1 << DioramaBase.West), Is.Not.EqualTo(0), "over the south-west corner the west side shows");
+                Assert.That(mask & (1 << DioramaBase.South), Is.Not.EqualTo(0), "and the south side");
+                Assert.That(mask & (1 << DioramaBase.North), Is.EqualTo(0), "but not the far north side");
+            }
+            finally
+            {
+                diorama.Dispose();
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        private static void Aim(Camera cam, Vector3 pivot, float viewSize)
+        {
+            cam.orthographicSize = viewSize;
+            Quaternion rot = Quaternion.Euler(30f, 0f, 0f);
+            cam.transform.rotation = rot;
+            cam.transform.position = pivot - rot * Vector3.forward * 500f;
+        }
+
+        [Test]
+        public void Roofed_meadow_is_drawn_as_trodden_earth_and_grows_nothing()
+        {
+            byte[] kinds = { (byte)GroundKind.Grass, (byte)GroundKind.LushGrass, (byte)GroundKind.Marsh, (byte)GroundKind.Sand, (byte)GroundKind.Grass };
+            bool[] roofed = { true, true, true, true, false };
+            byte[] codes = GroundKinds.Compose(kinds, roofed);
+            for (int i = 0; i < 3; i++)
+            {
+                Assert.IsTrue(GroundKinds.IsIndoor(codes[i]), $"cell {i} is a roofed floor");
+                Assert.AreEqual(GroundKind.Dirt, GroundKinds.KindOfCode(codes[i]), "trodden earth");
+                Assert.IsFalse(GroundKinds.Grows((GroundKind)codes[i]), "no tufts under a roof");
+            }
+            Assert.AreEqual((byte)GroundKind.Sand, codes[3], "sand under a roof stays sand");
+            Assert.AreEqual((byte)GroundKind.Grass, codes[4], "open meadow stays meadow");
+            CollectionAssert.AreEqual(kinds, GroundKinds.Compose(kinds, null), "with no roofs the kinds pass through");
+        }
+
+        [Test]
+        public void A_burning_campfire_puts_down_one_pool_of_light_round_it()
+        {
+            var glow = new NightGlow();
+            try
+            {
+                Assert.AreEqual(0, glow.InstanceCount);
+                glow.SetChunkSources(3, new List<Vector4> { NightGlow.Source(10.5f, 20.5f, NightGlow.RadiusFor("Campfire"), 77) });
+                Assert.AreEqual(1, glow.InstanceCount);
+                Matrix4x4 m = glow.InstanceMatrix(0);
+                Vector3 at = m.GetColumn(3);
+                Assert.AreEqual(10.5f, at.x, 1e-4);
+                Assert.AreEqual(20.5f, at.z, 1e-4);
+                Assert.AreEqual(NightGlow.RadiusFor("Campfire") * 2f, m.lossyScale.x, 1e-3, "the pool is as wide as the light reaches");
+                glow.SetChunkSources(3, null);
+                Assert.AreEqual(0, glow.InstanceCount, "put out, the pool goes");
+            }
+            finally
+            {
+                glow.Dispose();
+            }
         }
 
         [TestCase("Campfire", true)]
@@ -284,6 +399,7 @@ namespace SimWorldHost.Tests
             Shader shader = Shader.Find(shaderName);
             Assert.IsNotNull(shader, $"'{shaderName}' was not found.");
             Assert.IsFalse(UnityEditor.ShaderUtil.ShaderHasError(shader), $"'{shaderName}' has compile errors.");
+            Assert.AreEqual(0, UnityEditor.ShaderUtil.GetShaderMessageCount(shader), $"'{shaderName}' compiles with warnings.");
         }
     }
 }
