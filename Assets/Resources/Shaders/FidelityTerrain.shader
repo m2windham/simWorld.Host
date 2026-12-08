@@ -9,7 +9,7 @@
 // blurred on the CPU from what stands on the cells) darkening the ground under and around trees and
 // buildings. _Detail (0..1, set from the camera's ViewSize; 0 at ViewSize >= 16) fades in sub-cell
 // texture that only reads at the close zooms. When GroundDressing.cs has set its globals, that sub-cell texture
-// is a detail layer per kind of ground instead (GroundDetailTextures.cs: blades, pebbles, ripples, flagstones),
+// is a detail layer per kind of ground instead (GroundDetailTextures.cs: blades, pebbles, ripples, setts),
 // blended across cell edges like the colour, with its wetness as gloss; unset, the old close-zoom texture draws.
 // Lit by URP's own PBR path: sun, shadows, SSAO, fog.
 // Lives under Resources so Shader.Find resolves it in a player build too.
@@ -220,7 +220,7 @@ Shader "SimWorld/FidelityTerrain"
                 half3 lush = albedo * half3(0.93, 1.01, 0.93);
                 albedo = lerp(albedo, lerp(lush, dry, saturate(patch * 2.5 + 0.5)), veg * 0.5);
 
-                // Ground detail per kind: blades, ripples, pebbles, flagstones (GroundDetailTextures.cs).
+                // Ground detail per kind: blades, ripples, pebbles, setts (GroundDetailTextures.cs).
                 half wetness = 0;
                 if (_SimGroundDetailStrength > 0.001)
                 {

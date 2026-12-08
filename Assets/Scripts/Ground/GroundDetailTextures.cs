@@ -9,14 +9,14 @@ namespace SimWorldHost
     /// <para/><b>What a layer holds.</b> RGBA32, <see cref="Size"/> texels square, tiling across
     /// <see cref="TileCells"/> cells (64 texels a cell). R is value, 128 neutral: FidelityTerrain multiplies
     /// the palette colour by it, so the colour still comes from the palette (AGENTS.md §3) and the texture
-    /// adds only light and dark: blades, pebbles, ripples, the joints between flagstones. G is wetness, 0 dry:
+    /// adds only light and dark: blades, pebbles, ripples, the joints between setts. G is wetness, 0 dry:
     /// the shader turns it into a little gloss, puddles on mud and marsh, a sheen on ice. B and A are unused.
     ///
     /// <para/><b>Real ground as the blueprint.</b> Each pattern is the thing seen from a few metres up, at the
     /// scale it really has on a one-metre cell: grass is clumps of short blades leaning every way with dark
     /// gaps between; sand is low wind ripples a hand apart; gravel is rounded stones a few centimetres across,
     /// each its own shade, with shadow in the gaps; mud is lumpy with drying cracks and standing water in the
-    /// hollows; a stone road is flagstones half a metre deep laid in running bond. Cavities are dark and tops
+    /// hollows; a stone road is setts, rounded stones a hand or two across. Cavities are dark and tops
     /// are light, which is ambient occlusion, not a light direction, so it stays right as the sun moves.
     ///
     /// <para/>Pure C#: building a layer needs no Unity object, so it runs on a worker thread
@@ -112,7 +112,7 @@ namespace SimWorldHost
                     float pools = Fbm(x, y, 8, seed + 17);
                     wet = Smooth(0.45f, 0.32f, pools);
                     float blades = Blades(x, y, 30, seed, 0.5f) * (1f - wet);
-                    value = blades * 0.30f + (fbm - 0.5f) * 0.10f - wet * 0.12f - 0.04f;
+                    value = blades * 0.30f + (fbm - 0.5f) * 0.10f - wet * 0.12f + 0.06f;
                     return;
                 }
 
@@ -129,7 +129,7 @@ namespace SimWorldHost
                 }
 
                 case GroundKind.Paving:
-                    value = Flagstones(x, y, seed) + (fbm - 0.5f) * 0.06f;
+                    value = Setts(x, y, seed) + (fbm - 0.5f) * 0.06f;
                     return;
 
                 case GroundKind.Asphalt:
@@ -194,23 +194,17 @@ namespace SimWorldHost
             return stone * present;
         }
 
-        /// <summary>Flagstones half a cell deep and a cell long in running bond, each its own shade, with a
-        /// dark joint round it and a slight bevel.</summary>
-        private static float Flagstones(float x, float y, int seed)
+        /// <summary>A stone road's surface: setts with dark joints.</summary>
+        private static float Setts(float x, float y, int seed)
         {
-            const int rowTexels = 32;                                  // half a cell
-            const int stoneTexels = 64;                                // a cell
-            int row = (int)Math.Floor(y / rowTexels);
-            float shift = (row & 1) == 0 ? 0f : stoneTexels * 0.5f;
-            float sx = x + shift;
-            int col = (int)Math.Floor(sx / stoneTexels);
-            float fx = sx - col * stoneTexels, fy = y - row * rowTexels;
-            float edge = Math.Min(Math.Min(fx, stoneTexels - fx), Math.Min(fy, rowTexels - fy));
-            int id = Mod(row, Size / rowTexels) * 131 + Mod(col, Size / stoneTexels);
-            float shade = (Hash01(id, 5, seed) - 0.5f) * 0.18f;
-            float joint = Smooth(1.0f, 2.5f, edge);                    // texels from the joint
-            float bevel = Smooth(2.5f, 7f, edge);
-            return shade - (1f - joint) * 0.30f + bevel * 0.05f - 0.03f;
+            // Setts, as an old stone road is laid: rounded stones a hand or two across (12 to a 4-cell tile,
+            // about 30 cm on a one-metre cell), each its own shade, worn a little lighter on top, with dark
+            // sand-filled joints between. Not bricks: real setts are irregular, so the joints never line up.
+            Worley(x, y, 12, seed + 37, out float f1, out float f2, out int id);
+            float joint = Smooth(0.04f, 0.14f, f2 - f1);
+            float dome = 1f - Smooth(0.0f, 0.6f, f1);
+            float shade = (Hash01(id, 5, seed) - 0.5f) * 0.20f;
+            return shade + dome * 0.06f - (1f - joint) * 0.32f + 0.05f;
         }
 
         // ------------------------------------------------------------------ noise, all periodic over a tile
