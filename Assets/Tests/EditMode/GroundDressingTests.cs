@@ -220,6 +220,7 @@ namespace SimWorldHost.Tests
             const int sx = 50, sz = 30;
             List<DioramaBase.Quad> quads = DioramaBase.Quads(sx, sz);
             int earth = 0, table = 0;
+            float tMinX = float.MaxValue, tMaxX = float.MinValue, tMinZ = float.MaxValue, tMaxZ = float.MinValue;
             foreach (DioramaBase.Quad q in quads)
             {
                 Vector3 plane = Vector3.Cross(q.C - q.A, q.B - q.A).normalized;
@@ -237,11 +238,18 @@ namespace SimWorldHost.Tests
                 {
                     table++;
                     Assert.AreEqual(DioramaBase.TableY, q.A.y, 1e-5);
-                    Assert.That(q.B.x - q.A.x, Is.GreaterThan(1000f), "the table runs past any view");
+                    tMinX = Mathf.Min(tMinX, Mathf.Min(q.A.x, q.D.x)); tMaxX = Mathf.Max(tMaxX, Mathf.Max(q.A.x, q.D.x));
+                    tMinZ = Mathf.Min(tMinZ, Mathf.Min(q.A.z, q.D.z)); tMaxZ = Mathf.Max(tMaxZ, Mathf.Max(q.A.z, q.D.z));
                 }
             }
             Assert.AreEqual(4, earth);
             Assert.AreEqual(4, table, "the table is four strips round the plinth");
+            // The strips together run at least TableReach past the map on every side, past any view the camera
+            // allows. (Each strip alone is narrower: the south and north ones only span the plinth.)
+            Assert.That(-tMinX, Is.GreaterThanOrEqualTo(DioramaBase.TableReach), "the table runs past any view to the west");
+            Assert.That(tMaxX - sx, Is.GreaterThanOrEqualTo(DioramaBase.TableReach), "to the east");
+            Assert.That(-tMinZ, Is.GreaterThanOrEqualTo(DioramaBase.TableReach), "to the south");
+            Assert.That(tMaxZ - sz, Is.GreaterThanOrEqualTo(DioramaBase.TableReach), "to the north");
         }
 
         /// <summary>No table under the map, where it would only ever be hidden but still cost its pixels.</summary>
