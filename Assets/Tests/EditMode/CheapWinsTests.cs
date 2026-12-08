@@ -211,6 +211,14 @@ namespace SimWorldHost.Tests
         }
 
         [Test]
+        public void ADemandsCardSaysWhatRefusingBrings()
+        {
+            Assert.AreEqual("If refused: they raid you 2 days later with about 14 raiders",
+                DecisionWatch.StakesText("they raid you 2 days later with about 14 raiders"));
+            Assert.IsNull(DecisionWatch.StakesOf(System.Array.Empty<SimWorld.God.View.PendingLetterView>(), "letter-1"));
+        }
+
+        [Test]
         public void EveryKindPausesByDefaultButAResearchPick()
         {
             using (new PausePrefsScope())

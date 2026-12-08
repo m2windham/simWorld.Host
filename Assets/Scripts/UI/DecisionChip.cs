@@ -31,14 +31,20 @@ namespace SimWorldHost.UI
     /// <summary>One decision waiting for the player: a stable key, what to call it, and its kind.</summary>
     public readonly struct Decision
     {
-        public Decision(DecisionKind kind, string key, string label, string timeLeft = null, string summary = null)
+        public Decision(DecisionKind kind, string key, string label, string timeLeft = null, string summary = null,
+            string stakes = null)
         {
             Kind = kind;
             Key = key;
             Label = label;
             TimeLeft = timeLeft;
             Summary = summary;
+            Stakes = stakes;
         }
+
+        /// <summary>What refusing a demand brings, in the core's words (<see cref="QuestOfferView.IfRefused"/>: since
+        /// core #169 a tribute names the war party, "about 14 raiders, against the 22 of your people..."), or null.</summary>
+        public string Stakes { get; }
 
         /// <summary>What it is about, in the core's words (<see cref="PendingDecisionView.Summary"/>), or null.</summary>
         public string Summary { get; }
@@ -127,7 +133,8 @@ namespace SimWorldHost.UI
                 {
                     case SimWorld.God.View.DecisionKind.Quest:
                     case SimWorld.God.View.DecisionKind.Letter:
-                        into.Add(new Decision(DecisionKind.Letter, "letter:" + d.LetterID, d.Title, d.TimeLeftText, d.Summary));
+                        into.Add(new Decision(DecisionKind.Letter, "letter:" + d.LetterID, d.Title, d.TimeLeftText, d.Summary,
+                            StakesOf(snapshot.PendingLetters, d.LetterID)));
                         break;
                     case SimWorld.God.View.DecisionKind.Trader:
                         into.Add(new Decision(DecisionKind.Trader, TraderKey(snapshot, d), d.Title, d.TimeLeftText, d.Summary));
@@ -154,6 +161,22 @@ namespace SimWorldHost.UI
                 }
             }
         }
+
+        /// <summary>The card's line for a demand (a quest asking silver of us, as a tribute does): "If refused: " and the
+        /// core's own words. Null for an offer that asks nothing, where refusing costs nothing worth the card's room.</summary>
+        public static string StakesOf(IReadOnlyList<PendingLetterView> pending, string letterID)
+        {
+            for (int i = 0; i < pending.Count; i++)
+            {
+                if (pending[i].LetterID != letterID) continue;
+                QuestOfferView q = pending[i].Quest;
+                if (q == null || q.SilverAsked <= 0 || string.IsNullOrEmpty(q.IfRefused)) return null;
+                return StakesText(q.IfRefused);
+            }
+            return null;
+        }
+
+        public static string StakesText(string ifRefused) => "If refused: " + ifRefused;
 
         // A caravan's key is its settlement and arrival tick, so the next caravan at the same place is news again.
         private static string TraderKey(GodViewSnapshot snapshot, PendingDecisionView d)
@@ -287,6 +310,12 @@ namespace SimWorldHost.UI
         public string ShownChip => gameObject.activeSelf && _kicker != null ? _kicker.text : null;
 
         /// <summary>The first decision's title on the card, or null when hidden.</summary>
+        private TextMeshProUGUI _stakes;
+        private const float StakesWidth = 380f;
+
+        /// <summary>The demand's "If refused: ..." line as drawn, or null.</summary>
+        public string ShownStakes => gameObject.activeSelf && _stakes != null && _stakes.gameObject.activeSelf ? _stakes.text : null;
+
         public string ShownTitle => gameObject.activeSelf && _title != null ? _title.text : null;
 
         /// <summary>The card's button, or null when hidden.</summary>
@@ -333,6 +362,10 @@ namespace SimWorldHost.UI
             _kicker.characterSpacing = 4f;
             _title = UiStyle.CreateText("Title", transform, UiStyle.TitleSize, UiStyle.CardInk);
             _title.alignment = TextAlignmentOptions.Center;
+            _stakes = UiStyle.CreateText("Stakes", transform, UiStyle.SmallSize, UiStyle.CardMuted);
+            _stakes.alignment = TextAlignmentOptions.Center;
+            UiStyle.Size(_stakes.gameObject, StakesWidth, -1f);
+            _stakes.gameObject.SetActive(false);
 
             RectTransform row = UiStyle.CreateRect("Actions", transform);
             HorizontalLayoutGroup run = UiStyle.AddHorizontalRun(row.gameObject, 0f, UiStyle.Spacing);
@@ -364,6 +397,9 @@ namespace SimWorldHost.UI
                 string kicker = KickerText(first, pending.Count);
                 if (_kicker.text != kicker) _kicker.text = kicker;
                 if (_title.text != first.Label) _title.text = first.Label;
+                bool stakes = !string.IsNullOrEmpty(first.Stakes);
+                if (_stakes.gameObject.activeSelf != stakes) _stakes.gameObject.SetActive(stakes);
+                if (stakes && _stakes.text != first.Stakes) _stakes.text = first.Stakes;
                 string button = ButtonText(first.Kind);
                 if (_label.text != button) _label.text = button;
                 UiTip.Set(_button, first.Summary);
