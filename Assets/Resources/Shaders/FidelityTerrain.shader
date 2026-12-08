@@ -8,7 +8,10 @@
 // band where the blended class crosses from water to land, and _OccTex (one texel per cell, built and
 // blurred on the CPU from what stands on the cells) darkening the ground under and around trees and
 // buildings. _Detail (0..1, set from the camera's ViewSize; 0 at ViewSize >= 16) fades in sub-cell
-// texture that only reads at the close zooms. Lit by URP's own PBR path: sun, shadows, SSAO, fog.
+// texture that only reads at the close zooms. When GroundDressing.cs has set its globals, that sub-cell texture
+// is a detail layer per kind of ground instead (GroundDetailTextures.cs: blades, pebbles, ripples, flagstones),
+// blended across cell edges like the colour, with its wetness as gloss; unset, the old close-zoom texture draws.
+// Lit by URP's own PBR path: sun, shadows, SSAO, fog.
 // Lives under Resources so Shader.Find resolves it in a player build too.
 Shader "SimWorld/FidelityTerrain"
 {
@@ -61,6 +64,16 @@ Shader "SimWorld/FidelityTerrain"
         SAMPLER(sampler_SimGroundSplotch);
         half _SimGroundSplotchStrength;
 
+        // Ground detail (GroundDressing.cs, 2026-12-08): a surface texture per ground kind, made in code
+        // (GroundDetailTextures.cs). _SimGroundKind holds one texel per cell, the cell's GroundKind; the array
+        // holds one tiling layer per kind, R value (0.5 neutral) and G wetness. Globals, like the splotches, so
+        // MapRenderer's material is untouched; unset, the strength is 0 and the ground is drawn as before.
+        TEXTURE2D(_SimGroundKind);
+        TEXTURE2D_ARRAY(_SimGroundDetail);
+        SAMPLER(sampler_SimGroundDetail);
+        half _SimGroundDetailStrength;
+        float _SimGroundDetailTileCells;
+
         // Value noise in [0,1] from the baked tiling texture (MapRenderer.BuildNoiseTexture, 32 lattice cells
         // across): one unit of p is one lattice cell. Computed here it cost ~30 hashes a pixel, 0.6-1.1 ms.
         // .r .g .a are single octaves with different seeds, .b three octaves (the patch noise).
@@ -75,19 +88,71 @@ Shader "SimWorld/FidelityTerrain"
             return LOAD_TEXTURE2D(_CellTex, c);
         }
 
-        // The cell colour and class at world xz, blended across cell boundaries.
-        half4 BlendedCell(float2 xz)
+        // The four cells around world xz and the blend weights between them, on the noise-warped coordinate:
+        // c is the lower-left cell, f the weight toward +x and +z.
+        void CellCorners(float2 xz, out int2 c, out float2 f)
         {
             float2 warp = Noise(xz * 0.55).rg - 0.5;
             float2 t = xz + warp * _EdgeWarp - 0.5;      // texel centres sit at integer + 0.5
-            float2 i = floor(t);
-            float2 f = smoothstep(0.5 - _EdgeSoftness, 0.5 + _EdgeSoftness, frac(t));
-            int2 c = int2(i);
+            f = smoothstep(0.5 - _EdgeSoftness, 0.5 + _EdgeSoftness, frac(t));
+            c = int2(floor(t));
+        }
+
+        // The cell colour and class at world xz, blended across cell boundaries.
+        half4 BlendedCell(float2 xz)
+        {
+            int2 c;
+            float2 f;
+            CellCorners(xz, c, f);
             half4 a = LoadCell(c);
             half4 b = LoadCell(c + int2(1, 0));
             half4 d = LoadCell(c + int2(0, 1));
             half4 e = LoadCell(c + int2(1, 1));
             return lerp(lerp(a, b, f.x), lerp(d, e, f.x), f.y);
+        }
+
+        uint LoadKind(int2 c)
+        {
+            c = clamp(c, int2(0, 0), int2(_MapSize.xy) - 1);
+            return (uint)(LOAD_TEXTURE2D(_SimGroundKind, c).r * 255.0 + 0.5);
+        }
+
+        // One kind's detail (R value, G wetness): two reads of its layer at different angles and scales,
+        // blended by a slow noise, so the 4-cell tile never shows as a repeat. Gradients are passed in,
+        // taken outside any branch, so the mips are right where neighbouring pixels take different paths.
+        half2 KindDetail(uint kind, float2 uvA, float2 uvB, float4 gradA, float4 gradB, half mixB)
+        {
+            half2 a = SAMPLE_TEXTURE2D_ARRAY_GRAD(_SimGroundDetail, sampler_SimGroundDetail, uvA, kind, gradA.xy, gradA.zw).rg;
+            half2 b = SAMPLE_TEXTURE2D_ARRAY_GRAD(_SimGroundDetail, sampler_SimGroundDetail, uvB, kind, gradB.xy, gradB.zw).rg;
+            return lerp(a, b, mixB);
+        }
+
+        // The ground's detail at world xz, blended across cell edges with the same weights as the colour,
+        // so a meadow's blades fade into a road's stones along the same soft, irregular seam.
+        half2 GroundDetail(float2 xz)
+        {
+            float tile = max(1.0, _SimGroundDetailTileCells);
+            float2 uvA = xz / tile;
+            float2 uvB = float2(xz.x * 0.799 - xz.y * 0.602, xz.x * 0.602 + xz.y * 0.799) / (tile * 1.13) + 0.37;
+            float4 gradA = float4(ddx(uvA), ddy(uvA));
+            float4 gradB = float4(ddx(uvB), ddy(uvB));
+            half mixB = smoothstep(0.3, 0.7, Noise(xz * 0.09).g);
+
+            int2 c;
+            float2 f;
+            CellCorners(xz, c, f);
+            uint k00 = LoadKind(c);
+            uint k10 = LoadKind(c + int2(1, 0));
+            uint k01 = LoadKind(c + int2(0, 1));
+            uint k11 = LoadKind(c + int2(1, 1));
+            if (k00 == k10 && k00 == k01 && k00 == k11)
+                return KindDetail(k00, uvA, uvB, gradA, gradB, mixB);   // most pixels: one kind, two reads
+
+            half2 d00 = KindDetail(k00, uvA, uvB, gradA, gradB, mixB);
+            half2 d10 = KindDetail(k10, uvA, uvB, gradA, gradB, mixB);
+            half2 d01 = KindDetail(k01, uvA, uvB, gradA, gradB, mixB);
+            half2 d11 = KindDetail(k11, uvA, uvB, gradA, gradB, mixB);
+            return lerp(lerp(d00, d10, f.x), lerp(d01, d11, f.x), f.y);
         }
         ENDHLSL
 
@@ -155,8 +220,22 @@ Shader "SimWorld/FidelityTerrain"
                 half3 lush = albedo * half3(0.93, 1.01, 0.93);
                 albedo = lerp(albedo, lerp(lush, dry, saturate(patch * 2.5 + 0.5)), veg * 0.5);
 
-                // Close zoom: blade-like streaks on vegetated ground, grit on bare ground.
-                if (_Detail > 0.001)
+                // Ground detail per kind: blades, ripples, pebbles, flagstones (GroundDetailTextures.cs).
+                half wetness = 0;
+                if (_SimGroundDetailStrength > 0.001)
+                {
+                    half2 d = GroundDetail(xz);
+                    // Stronger close up, where a cell is many pixels across; a whisper of it far out, where the
+                    // mips have averaged most of it away anyway.
+                    half amp = _SimGroundDetailStrength * lerp(0.5, 1.0, _Detail);
+                    albedo *= 1.0 + (d.x - 0.5) * 1.5 * amp * land;
+                    wetness = d.y * land * saturate(amp);
+                    albedo *= 1.0 - wetness * 0.22;
+                }
+
+                // Close zoom: blade-like streaks on vegetated ground, grit on bare ground. The older, cheaper
+                // version of the detail above, kept for when that is off.
+                if (_Detail > 0.001 && _SimGroundDetailStrength <= 0.001)
                 {
                     float blades = Noise(float2(xz.x * 9.0 + xz.y * 3.0, xz.y * 22.0 - xz.x * 5.0)).a;
                     float grit = Noise(xz * 14.0).r;
@@ -203,7 +282,7 @@ Shader "SimWorld/FidelityTerrain"
                 surface.albedo = albedo;
                 surface.specular = half3(0, 0, 0);
                 surface.metallic = 0;
-                surface.smoothness = water * 0.35;
+                surface.smoothness = max(water * 0.35, wetness * 0.6);
                 surface.occlusion = 1.0 - occ * 0.5 * land;
                 surface.alpha = 1;
                 surface.normalTS = half3(0, 0, 1);

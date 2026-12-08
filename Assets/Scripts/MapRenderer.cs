@@ -447,6 +447,19 @@ namespace SimWorldHost
         /// <summary>The snow overlay, for tests and probes that ask whether it redrew.</summary>
         public SnowOverlay Snow => _snow;
 
+        /// <summary>The ground's cell texture (RGB palette colour, A class), or null with no scene. Read by the
+        /// ground dressing (<see cref="GroundDressing"/>), which draws beside this renderer, not in it.</summary>
+        public Texture2D CellTexture => _terrainTex;
+
+        /// <summary>Raised after the terrain layer is rebuilt (open, and whenever its version moves).</summary>
+        public event System.Action<ViewTerrainLayer> TerrainRebuilt;
+
+        /// <summary>Raised when a chunk's view is taken in: on open, and whenever the chunk changed.</summary>
+        public event System.Action<MapViewChunk> ChunkViewChanged;
+
+        /// <summary>Raised when the scene is dropped (a load, a resync, the map gone).</summary>
+        public event System.Action SceneDropped;
+
         /// <summary>
         /// Snow depth per cell (0..1, the core's cell index order) at <paramref name="version"/>; see
         /// <see cref="SnowOverlay.Apply"/>. The pump calls it with the seam's <c>SnowLayer</c> on first open and
@@ -608,6 +621,7 @@ namespace SimWorldHost
             _snow.Clear();
             _pendingSnow = null;
             _nextSnowTime = 0f;
+            SceneDropped?.Invoke();
         }
 
         /// <summary>
@@ -728,6 +742,7 @@ namespace SimWorldHost
             }
 
             RebuildWater(layer);
+            TerrainRebuilt?.Invoke(layer);
         }
 
         /// <summary>
@@ -1382,6 +1397,7 @@ namespace SimWorldHost
         private void RebuildChunk(MapViewChunk chunk)
         {
             _chunkViews[chunk.Index] = chunk;
+            ChunkViewChanged?.Invoke(chunk);
             int sides = WriteMassGrid(chunk);
             EmitChunk(chunk);
             if (sides == 0) return;
