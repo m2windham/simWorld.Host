@@ -226,6 +226,7 @@ namespace SimWorldHost.UI
             HandleKeys();
             _alerts.TrackPointer(Input.mousePosition);
             MakeRoomForCitizen();
+            PlaceCorner();
             TrackHover();
             HandleMapClick();
             HandleDragRelease();
@@ -374,6 +375,7 @@ namespace SimWorldHost.UI
             if (!UiSelection.SelectedCell.HasValue) _inspector.gameObject.SetActive(false);
             _settlementOpen = settlementOpen;
             ShowFirstSteps();
+            RenderHints(snapshot, settlementOpen);
 
             _alerts.Render(snapshot.ContentLoaded ? snapshot.Alerts : System.Array.Empty<AlertView>(),
                 snapshot.ContentLoaded ? snapshot.FocusedSettlementTile : null,
@@ -399,7 +401,7 @@ namespace SimWorldHost.UI
         // The objective shows over the map only: the build column and a page stand where it does.
         private void RenderObjective(EraOutlook era)
         {
-            bool room = !_buildOpen && _register.Open == RegisterTab.None && !_roomForCitizen;
+            bool room = !_buildOpen && _register.Open == RegisterTab.None && !_roomForCitizen && !_eraPath.Open;
             _objective.Render(room ? era : null, room && era != null ? LatestSnapshot.Research : null);
             PlaceAlerts();
         }
@@ -482,6 +484,10 @@ namespace SimWorldHost.UI
             _eraBanner.Close();
             if (!_eraPath.Show(snapshot.Era)) return;
             _decisions.Acknowledge(DecisionKind.EraPath);
+            // Its top-right corner ran under the objective card at 1280: the card waits for the map.
+            _objective.gameObject.SetActive(false);
+            PlaceAlerts();
+            PlaceCorner();
             // The page stands where the decision card does: any other decision waits behind it, as behind a register page.
             if (_decisionChip.Render(_decisions.Pending, true)) MakeRoomForDecisions();
         }
@@ -562,6 +568,7 @@ namespace SimWorldHost.UI
             if (_menuWindow.activeSelf == open) return;
             UiCues.Play(open ? Audio.UiCue.Open : Audio.UiCue.Close);
             _menuWindow.SetActive(open);
+            if (open) _menu.ShowOptions();
             if (!open)
             {
                 if (_menu.SetupOpen) _menu.CancelNewGame();
@@ -674,12 +681,23 @@ namespace SimWorldHost.UI
             bool open = _citizen.CitizenId.HasValue && _citizen.gameObject.activeSelf;
             if (open == _roomForCitizen) return;
             _roomForCitizen = open;
-            // The sheet stands where the stock card and the objective do (polish 2026-12-07: both covered its ends).
-            _bottomRight.SetActive(!open);
+            // The sheet stands where the objective does (polish 2026-12-07: it covered the sheet's head); the stock
+            // corner is PlaceCorner's.
             if (open) { _objective.gameObject.SetActive(false); PlaceAlerts(); }
             var rect = (RectTransform)_register.transform;
             rect.offsetMax = new Vector2(open ? -2f * Margin - CitizenPanel.Width : RegisterRight, rect.offsetMax.y);
         }
+
+        /// <summary>The stock corner stands down while the citizen sheet or the era path page covers it (at 1280 the
+        /// page's right edge ran over the stock card, round 5). Cheap: acts only on a change.</summary>
+        public void PlaceCorner()
+        {
+            bool covered = _roomForCitizen || _eraPath.Open;
+            if (_bottomRight.activeSelf == covered) _bottomRight.SetActive(!covered);
+        }
+
+        /// <summary>Whether the stock corner (stock card, recenter, legend) is on screen.</summary>
+        public bool StockCornerShown => _bottomRight.activeSelf;
 
         private bool _settlementOpen;
 
@@ -778,6 +796,7 @@ namespace SimWorldHost.UI
             _notice.Forget();
             _decisions.Forget();
             _threats.Forget();
+            _hints.Forget();
             _eraBanner.Forget();
             _eraPath.Close();
             _ceremony.Finish();
@@ -888,6 +907,31 @@ namespace SimWorldHost.UI
         private Button _recenter;
         private MarkLegend _legend;
         private FirstSteps _firstSteps;
+        private FirstDaysHints _hints;
+
+        /// <summary>The first-days hint card above the dock.</summary>
+        public FirstDaysHints Hints => _hints;
+
+        /// <summary>The first-days hints: their moments from this refresh, and room for the card over the open
+        /// settlement's map, with no page, title or path page over it and the stock card not raised into its place.</summary>
+        private void RenderHints(GodViewSnapshot snapshot, bool settlementOpen)
+        {
+            if (!snapshot.ContentLoaded || !settlementOpen)
+            {
+                if (_hints.gameObject.activeSelf) _hints.gameObject.SetActive(false);
+                return;
+            }
+            bool room = _register.Open == RegisterTab.None && !TitleOpen && !_eraPath.Open && !_placedRaised;
+            _hints.Render(new FirstDaysHints.State
+            {
+                StockpilesMarked = _build.StockpilesMarked,
+                FieldsMarked = _build.FieldsMarked,
+                BlueprintsPlaced = _build.BlueprintsPlaced,
+                ResearchPickWaiting = snapshot.Research.AwaitingResearchPick,
+                Letters = snapshot.Letters.Count,
+                TraderHere = snapshot.VisitingTraders.Count > 0,
+            }, room);
+        }
 
         /// <summary>The recenter button's label, which carries its keys.</summary>
         public string ShownRecenter => _recenter != null ? _recenter.GetComponentInChildren<TextMeshProUGUI>(true).text : null;
@@ -1289,6 +1333,15 @@ namespace SimWorldHost.UI
             _firstSteps = steps.gameObject.AddComponent<FirstSteps>();
             _firstSteps.Build();
             _firstSteps.gameObject.SetActive(false);
+
+            // The first-days hint, a small card just above the dock (it never pauses).
+            RectTransform hints = UiStyle.CreateRect("FirstDaysHints", canvasGo.transform);
+            hints.anchorMin = hints.anchorMax = new Vector2(0.5f, 0f);
+            hints.pivot = new Vector2(0.5f, 0f);
+            hints.anchoredPosition = new Vector2(0f, DockAbove);
+            hints.sizeDelta = new Vector2(FirstDaysHints.Width, 0f);
+            _hints = hints.gameObject.AddComponent<FirstDaysHints>();
+            _hints.Build();
             _firstSteps.Bind(
                 ShowSomeone,
                 () => SetBuildOpen(true),

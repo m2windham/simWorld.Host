@@ -123,6 +123,7 @@ namespace SimWorldHost.Tests
                 shell.OpenEraPath();
             }
             Assert.IsTrue(shell.EraPath.Open);
+            Assert.IsFalse(shell.StockCornerShown, "The page stands where the stock card does (1280x720).");
             Assert.IsFalse(shell.Decisions.Pending.Any(p => p.Kind == HostDecisionKind.EraPath), "The page answers it, not the card.");
 
             // The paths taken so far (REQ_010), on the page and on the badge's tip, the town's own picks marked.
