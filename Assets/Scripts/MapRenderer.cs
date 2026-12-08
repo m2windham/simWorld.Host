@@ -1036,7 +1036,9 @@ namespace SimWorldHost
         /// decides a model's.</summary>
         public static readonly Dictionary<string, string> RoofSwatches = new Dictionary<string, string>
         {
-            { "RoofConstructed", "thatch" },
+            // Weathered straw, not new gold (the thatch swatch read as painted gold in the editor, 2026-12-08):
+            // the same grey-brown as the house kit's thatch, which lies over this roof and shows it at the verge.
+            { "RoofConstructed", "wattle" },
         };
 
         /// <summary>The swatch of every earthen roof, and of the earth banked against a pit house's walls.</summary>

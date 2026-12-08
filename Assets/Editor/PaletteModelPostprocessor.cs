@@ -59,7 +59,9 @@ namespace SimWorldHost.EditorTools
         // 2: textured and vertex-colour paths (fidelity lane).
         // 3: vertex colour without UVs gets no base map instead of the palette atlas.
         // 4: vertex colour without maps shares M_PaletteVertexColour / M_VertexColour.
-        public override uint GetVersion() => 4;
+        // 5: Resources/Kits is a root (house kit). A model that imported before this script compiled
+        //    came out on its default material; the bump reimports it on the palette.
+        public override uint GetVersion() => 5;
 
         /// <summary>Far LODs (MapRenderer.FarModelFolder) are art like any other model.</summary>
         private const string FarModelsRoot = "Assets/Resources/ModelsFar/";
