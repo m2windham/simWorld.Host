@@ -56,6 +56,12 @@ namespace SimWorldHost
         private static int s_refused;
         private static IntPtr s_guarded;
 
+        // MainWindow's search, kept in statics: IL2CPP marshals only static callbacks marked MonoPInvokeCallback
+        // to native code, so the callback cannot be a lambda over locals (the IL2CPP release, 2026-12-08).
+        private static EnumWindowsProc s_find;
+        private static IntPtr s_found;
+        private static readonly StringBuilder s_name = new StringBuilder(32);
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Install()
         {
@@ -69,15 +75,18 @@ namespace SimWorldHost
         // The player window: the UnityWndClass window of the calling thread (the main thread owns it).
         private static IntPtr MainWindow()
         {
-            IntPtr window = IntPtr.Zero;
-            var name = new StringBuilder(32);
-            EnumThreadWindows(GetCurrentThreadId(), (hwnd, _) =>
-            {
-                GetClassName(hwnd, name, name.Capacity);
-                if (name.ToString() == "UnityWndClass") window = hwnd;
-                return window == IntPtr.Zero;
-            }, IntPtr.Zero);
-            return window;
+            s_found = IntPtr.Zero;
+            s_find ??= FindUnityWindow;
+            EnumThreadWindows(GetCurrentThreadId(), s_find, IntPtr.Zero);
+            return s_found;
+        }
+
+        [AOT.MonoPInvokeCallback(typeof(EnumWindowsProc))]
+        private static bool FindUnityWindow(IntPtr hwnd, IntPtr lParam)
+        {
+            GetClassName(hwnd, s_name, s_name.Capacity);
+            if (s_name.ToString() == "UnityWndClass") s_found = hwnd;
+            return s_found == IntPtr.Zero;
         }
 
         private static void Guard(IntPtr window)
@@ -103,6 +112,7 @@ namespace SimWorldHost
             Debug.Log($"[QuitCrashWorkaround] Main window destroyed before module cleanup: {destroyed}; refused {s_refused} UI Automation root queries.");
         }
 
+        [AOT.MonoPInvokeCallback(typeof(WndProc))]
         private static IntPtr RefuseRootQueries(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam)
         {
             if (msg == WM_GETOBJECT && (int)lParam.ToInt64() == UiaRootObjectId)
