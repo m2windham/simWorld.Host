@@ -17,6 +17,7 @@ namespace SimWorldHost.UI
         Diplomacy,
         Story,
         Roles,
+        Strike,
     }
 
     /// <summary>
@@ -41,6 +42,7 @@ namespace SimWorldHost.UI
         private DiplomacyPanel _diplomacy;
         private StorytellerPanel _story;
         private RolesPanel _roles;
+        private StrikePanel _strike;
 
         public RegisterTab Open { get; private set; }
 
@@ -53,6 +55,7 @@ namespace SimWorldHost.UI
         public DiplomacyPanel Diplomacy => _diplomacy;
         public StorytellerPanel Story => _story;
         public RolesPanel Roles => _roles;
+        public StrikePanel Strike => _strike;
 
         public string ShownTitle => _title != null && gameObject.activeSelf ? _title.text : null;
 
@@ -91,6 +94,8 @@ namespace SimWorldHost.UI
             _story.Build();
             _roles = Screen<RolesPanel>("Roles", body);
             _roles.Build();
+            _strike = Screen<StrikePanel>("Strike", body);
+            _strike.Build();
 
             Show(RegisterTab.None);
         }
@@ -116,6 +121,7 @@ namespace SimWorldHost.UI
             _diplomacy.gameObject.SetActive(tab == RegisterTab.Diplomacy);
             _story.gameObject.SetActive(tab == RegisterTab.Story);
             _roles.gameObject.SetActive(tab == RegisterTab.Roles);
+            _strike.gameObject.SetActive(tab == RegisterTab.Strike);
             _title.text = TitleFor(tab);
         }
 
@@ -135,6 +141,7 @@ namespace SimWorldHost.UI
                 case RegisterTab.Diplomacy: return "Diplomacy";
                 case RegisterTab.Story: return "Story";
                 case RegisterTab.Roles: return "Roles";
+                case RegisterTab.Strike: return "Strike";
                 default: return "";
             }
         }
@@ -174,6 +181,9 @@ namespace SimWorldHost.UI
                     break;
                 case RegisterTab.Roles:
                     _roles.Render(tile, RoleCatalogue.Roles(), tile.HasValue ? GodViewSnapshot.CitizensOf(tile.Value) : null);
+                    break;
+                case RegisterTab.Strike:
+                    _strike.Render(snapshot.StrikeOptions, snapshot.StrikesUnderway, snapshot.TicksGame);
                     break;
             }
         }

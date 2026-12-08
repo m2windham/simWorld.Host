@@ -229,6 +229,15 @@ namespace SimWorldHost.UI
 
         /// <summary><see cref="FirstSteps.Close"/>: closes the first-steps card for good. A host option.</summary>
         CloseFirstSteps,
+
+        /// <summary><see cref="GodViewSnapshot.StrikeOptions"/>: the Strike tab reads the camps within march.</summary>
+        ViewStrikes,
+
+        /// <summary><see cref="GodCommands.StrikeCamp"/>.</summary>
+        StrikeCamp,
+
+        /// <summary><see cref="StrikePanel.SetFighters"/>: how many a row would send, host state until Send.</summary>
+        ChooseStrikeFighters,
     }
 
     /// <summary>
@@ -338,6 +347,9 @@ namespace SimWorldHost.UI
                 case Lever.CloseFirstSteps: return (typeof(FirstSteps), nameof(FirstSteps.Close));
                 case Lever.ShowOtherEraEdicts: return (typeof(StyledEdictPanel), nameof(StyledEdictPanel.ToggleOtherEras));
                 case Lever.SetHeritage: return (typeof(GodCommands), nameof(GodCommands.SetHeritage));
+                case Lever.ViewStrikes: return (typeof(GodViewSnapshot), nameof(GodViewSnapshot.StrikeOptions));
+                case Lever.StrikeCamp: return (typeof(GodCommands), nameof(GodCommands.StrikeCamp));
+                case Lever.ChooseStrikeFighters: return (typeof(StrikePanel), nameof(StrikePanel.SetFighters));
                 default: throw new ArgumentOutOfRangeException(nameof(lever), lever, "No seam call for this lever.");
             }
         }

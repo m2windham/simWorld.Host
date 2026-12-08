@@ -55,6 +55,7 @@ namespace SimWorldHost.UI
             Add(fourth, RegisterTab.Story, Lever.ViewStoryteller);
             Transform fifth = Run(rows);
             Add(fifth, RegisterTab.Roles, Lever.ViewRoles);
+            Add(fifth, RegisterTab.Strike, Lever.ViewStrikes);
         }
 
         private static Transform Run(Transform parent)
