@@ -1743,13 +1743,16 @@ namespace SimWorldHost
         private void UpdateGear(PawnDraw d, PawnView p)
         {
             if (d.ModelKey == null) return;
-            if (d.GearRead && d.WeaponDef == p.PrimaryEquipmentDefName && SameDefs(d.ApparelDefs, p.ApparelDefNames)) return;
+            if (d.GearRead && d.WeaponDef == p.PrimaryEquipmentDefName && d.GearFaction == p.FactionDefName
+                && SameDefs(d.ApparelDefs, p.ApparelDefNames)) return;
             d.GearRead = true;
+            d.GearFaction = p.FactionDefName;
             d.WeaponDef = p.PrimaryEquipmentDefName;
             d.WeaponKey = null;
             d.ApparelDefs.Clear();
             d.ShellKeys.Clear();
             d.ShellLocals.Clear();
+            d.ShellTints.Clear();
             if (p.ApparelDefNames != null) d.ApparelDefs.AddRange(p.ApparelDefNames);
 
             IReadOnlyDictionary<string, Matrix4x4> sockets = PawnGear.SocketsFor(d.ModelKey);
@@ -1778,6 +1781,7 @@ namespace SimWorldHost
                 MeshFor(key);
                 d.ShellKeys.Add(key);
                 d.ShellLocals.Add(PawnGear.ShellLocal(socket, a.Offset) * ModelMatrixFor(key));
+                d.ShellTints.Add(PawnMarks.ShellTint(p.FactionDefName, d.ApparelDefs[i]));
             }
         }
 
@@ -1881,8 +1885,10 @@ namespace SimWorldHost
             AddPawnInstance(d.ModelKey, body * ModelMatrixFor(d.ModelKey), d.Tint);
             if (!gear) return;
 
-            // Gear rides the same instanced pass, one batch per model on its shared material, untinted.
-            for (int i = 0; i < d.ShellKeys.Count; i++) AddPawnInstance(d.ShellKeys[i], body * d.ShellLocals[i], Vector4.zero);
+            // Gear rides the same instanced pass, one batch per model on its shared material. A worn shell takes
+            // its own garment's tint (PawnMarks.ShellTint): a raider's parka is its band's colour, the player's
+            // the parka's own. A weapon is untinted.
+            for (int i = 0; i < d.ShellKeys.Count; i++) AddPawnInstance(d.ShellKeys[i], body * d.ShellLocals[i], d.ShellTints[i]);
             // A downed pawn's weapon is not in its hand.
             if (d.WeaponKey != null && !d.Lying) AddPawnInstance(d.WeaponKey, body * d.WeaponLocal, Vector4.zero);
         }
@@ -1953,12 +1959,14 @@ namespace SimWorldHost
 
             // Gear (PawnGear), re-read only when the pawn's weapon or apparel changes.
             public bool GearRead;
+            public string GearFaction;
             public string WeaponDef;
             public string WeaponKey;
             public Matrix4x4 WeaponLocal;
             public readonly List<string> ApparelDefs = new List<string>();
             public readonly List<string> ShellKeys = new List<string>();
             public readonly List<Matrix4x4> ShellLocals = new List<Matrix4x4>();
+            public readonly List<Vector4> ShellTints = new List<Vector4>();
         }
 
         /// <summary>

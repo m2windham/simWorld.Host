@@ -149,6 +149,22 @@ namespace SimWorldHost
             return tint;
         }
 
+        private static readonly string[] OneShell = new string[1];
+
+        /// <summary>
+        /// The tint a worn shell of <paramref name="apparelDefName"/> takes (the outfit kit, simWorld.Model
+        /// <c>recipes/kit_outfit.py</c>): its faces painted in the tunic swatch become another faction's colour,
+        /// or, on the player's own people, that garment's own swatch, whatever else is worn with it. A parka
+        /// over a mail shirt is still the parka's colour: it is the outer layer, which the body's own tunic
+        /// tint (<see cref="TunicTint"/>, armour first) does not have to agree with. Zero, untinted, for a
+        /// garment with no swatch of its own. Read only when the pawn's gear changes.
+        /// </summary>
+        public static Vector4 ShellTint(string faction, string apparelDefName)
+        {
+            OneShell[0] = apparelDefName;
+            return TunicTint(faction, OneShell);
+        }
+
         // FNV-1a: string.GetHashCode is randomised per process, and a faction must keep its colour.
         private static uint StableHash(string s)
         {

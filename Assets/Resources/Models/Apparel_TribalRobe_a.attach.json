@@ -1,0 +1,10 @@
+{
+  "model": "Apparel_TribalRobe_a",
+  "space": "model",
+  "socket": "torso",
+  "offset": [
+    0.0,
+    -0.4,
+    0.0
+  ]
+}
