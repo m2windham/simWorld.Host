@@ -32,12 +32,19 @@ namespace SimWorldHost
     /// probe hangs of 2026-11-24 stopped at the same line. With no provider ever handed out, no client connects,
     /// so there is nothing to disconnect and nothing to wait on. The game uses none of Unity's accessibility
     /// API; a client still gets the window's default (MSAA proxy) object from <c>DefWindowProc</c>.
+    ///
+    /// <para/>Quits still hung now and then with the guard in (2026-12-09: one in twelve art-review runs stopped
+    /// after "destroying the main window", inside <c>DestroyWindow</c>). So quitting also starts a watchdog: a
+    /// player still alive <see cref="QuitDeadlineMs"/> after <c>quitting</c> has hung, and ends its own process.
+    /// A clean quit takes well under that, and nothing the game keeps is written after <c>quitting</c> (player
+    /// prefs are saved first).
     /// </summary>
     public static class QuitCrashWorkaround
     {
         private const uint WM_GETOBJECT = 0x003D;
         private const int UiaRootObjectId = -25;
         private const int GWLP_WNDPROC = -4;
+        private const int QuitDeadlineMs = 15000;
 
         private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
         private delegate IntPtr WndProc(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
@@ -49,6 +56,8 @@ namespace SimWorldHost
         [DllImport("user32.dll")] private static extern IntPtr DefWindowProcW(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
         [DllImport("user32.dll", SetLastError = true)] private static extern bool DestroyWindow(IntPtr hwnd);
         [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
+        [DllImport("kernel32.dll")] private static extern IntPtr GetCurrentProcess();
+        [DllImport("kernel32.dll")] private static extern bool TerminateProcess(IntPtr process, uint exitCode);
 
         // Held in a static so the delegate outlives the window it serves.
         private static WndProc s_guard;
@@ -103,6 +112,9 @@ namespace SimWorldHost
             // Two of seven probe quits on 2026-11-24 hung before the line below the DestroyWindow call; these two
             // lines say on which side of it the next one stops.
             Debug.Log("[QuitCrashWorkaround] quitting: finding the main window.");
+            PlayerPrefs.Save();
+            // A background thread does not keep the process alive: on a clean quit it simply dies with it.
+            new System.Threading.Thread(EndHungQuit) { IsBackground = true, Name = "QuitWatchdog" }.Start();
             IntPtr window = MainWindow();
             if (window == IntPtr.Zero) return;
 
@@ -110,6 +122,13 @@ namespace SimWorldHost
             Guard(window);
             bool destroyed = DestroyWindow(window);
             Debug.Log($"[QuitCrashWorkaround] Main window destroyed before module cleanup: {destroyed}; refused {s_refused} UI Automation root queries.");
+        }
+
+        private static void EndHungQuit()
+        {
+            System.Threading.Thread.Sleep(QuitDeadlineMs);
+            Debug.Log($"[QuitCrashWorkaround] quit still running after {QuitDeadlineMs} ms: ending the process.");
+            TerminateProcess(GetCurrentProcess(), 0);
         }
 
         [AOT.MonoPInvokeCallback(typeof(WndProc))]
