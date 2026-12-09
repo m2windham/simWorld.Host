@@ -204,6 +204,7 @@ namespace SimWorldHost
         private int _roofCut = -1;                                      // the block lifted off over the selection
         private readonly List<RoofBlocks.Block> _roofShown = new List<RoofBlocks.Block>();
         private readonly List<Material> _roofBlockMats = new List<Material>(); // per roof palette entry
+        private readonly HouseKitLayer _houseKit = new HouseKitLayer(); // kit roofs, chimneys, windows (HouseKit)
         private readonly List<RoofBlocks.Block> _roofBlocks = new List<RoofBlocks.Block>();
         private readonly List<RoofBlocks.Plot> _plots = new List<RoofBlocks.Plot>(); // dwelling plots, for the berms
         private int _sizeX;
@@ -616,6 +617,7 @@ namespace SimWorldHost
             if (_roofTex != null) { Destroy(_roofTex); _roofTex = null; }
             if (_roofMesh != null) { Destroy(_roofMesh); _roofMesh = null; }
             _roofBlocks.Clear();
+            _houseKit.Clear();
             _roofLayer = null;
             _roofCut = -1;
             _plots.Clear();
@@ -1053,7 +1055,9 @@ namespace SimWorldHost
         /// decides a model's.</summary>
         public static readonly Dictionary<string, string> RoofSwatches = new Dictionary<string, string>
         {
-            { "RoofConstructed", "thatch" },
+            // Weathered straw, not new gold (the thatch swatch read as painted gold in the editor, 2026-12-08):
+            // the same grey-brown as the house kit's thatch, which lies over this roof and shows it at the verge.
+            { "RoofConstructed", "wattle" },
         };
 
         /// <summary>The swatch of every earthen roof, and of the earth banked against a pit house's walls.</summary>
@@ -1147,6 +1151,7 @@ namespace SimWorldHost
                 if (i != _roofCut) _roofShown.Add(_roofBlocks[i]);
             }
             _roofMesh = RoofBlocks.BuildMesh(_roofShown, _roofLayer.SizeX, _roofNatural.Length, _roofEarthen, _plots);
+            _houseKit.Rebuild(_roofShown, _roofEarthen, _plots);
         }
 
         private static void EnsureTexture(ref Texture2D tex, string name, int w, int h)
@@ -1760,13 +1765,16 @@ namespace SimWorldHost
         private void UpdateGear(PawnDraw d, PawnView p)
         {
             if (d.ModelKey == null) return;
-            if (d.GearRead && d.WeaponDef == p.PrimaryEquipmentDefName && SameDefs(d.ApparelDefs, p.ApparelDefNames)) return;
+            if (d.GearRead && d.WeaponDef == p.PrimaryEquipmentDefName && d.GearFaction == p.FactionDefName
+                && SameDefs(d.ApparelDefs, p.ApparelDefNames)) return;
             d.GearRead = true;
+            d.GearFaction = p.FactionDefName;
             d.WeaponDef = p.PrimaryEquipmentDefName;
             d.WeaponKey = null;
             d.ApparelDefs.Clear();
             d.ShellKeys.Clear();
             d.ShellLocals.Clear();
+            d.ShellTints.Clear();
             if (p.ApparelDefNames != null) d.ApparelDefs.AddRange(p.ApparelDefNames);
 
             IReadOnlyDictionary<string, Matrix4x4> sockets = PawnGear.SocketsFor(d.ModelKey);
@@ -1791,10 +1799,13 @@ namespace SimWorldHost
                 if (shell == null) continue;
                 PawnGear.Attach a = PawnGear.AttachFor(shell.name);
                 if (!sockets.TryGetValue(a.Socket, out Matrix4x4 socket)) continue;
-                string key = BatchKeyFor(d.ApparelDefs[i], p.ThingId);
+                // Keyed by the shell itself: a worn shell is not the defName's item model, so resolving the
+                // defName again would draw the garment folded.
+                string key = BatchKeyForPrefab(shell);
                 MeshFor(key);
                 d.ShellKeys.Add(key);
                 d.ShellLocals.Add(PawnGear.ShellLocal(socket, a.Offset) * ModelMatrixFor(key));
+                d.ShellTints.Add(PawnMarks.ShellTint(p.FactionDefName, d.ApparelDefs[i]));
             }
         }
 
@@ -1898,8 +1909,10 @@ namespace SimWorldHost
             AddPawnInstance(d.ModelKey, body * ModelMatrixFor(d.ModelKey), d.Tint);
             if (!gear) return;
 
-            // Gear rides the same instanced pass, one batch per model on its shared material, untinted.
-            for (int i = 0; i < d.ShellKeys.Count; i++) AddPawnInstance(d.ShellKeys[i], body * d.ShellLocals[i], Vector4.zero);
+            // Gear rides the same instanced pass, one batch per model on its shared material. A worn shell takes
+            // its own garment's tint (PawnMarks.ShellTint): a raider's parka is its band's colour, the player's
+            // the parka's own. A weapon is untinted.
+            for (int i = 0; i < d.ShellKeys.Count; i++) AddPawnInstance(d.ShellKeys[i], body * d.ShellLocals[i], d.ShellTints[i]);
             // A downed pawn's weapon is not in its hand.
             if (d.WeaponKey != null && !d.Lying) AddPawnInstance(d.WeaponKey, body * d.WeaponLocal, Vector4.zero);
         }
@@ -1970,12 +1983,14 @@ namespace SimWorldHost
 
             // Gear (PawnGear), re-read only when the pawn's weapon or apparel changes.
             public bool GearRead;
+            public string GearFaction;
             public string WeaponDef;
             public string WeaponKey;
             public Matrix4x4 WeaponLocal;
             public readonly List<string> ApparelDefs = new List<string>();
             public readonly List<string> ShellKeys = new List<string>();
             public readonly List<Matrix4x4> ShellLocals = new List<Matrix4x4>();
+            public readonly List<Vector4> ShellTints = new List<Vector4>();
         }
 
         /// <summary>
@@ -2112,6 +2127,7 @@ namespace SimWorldHost
             Vector3Int? selected = SimWorldHost.UI.UiSelection.SelectedCell;
             _cutting = selected.HasValue && viewSize <= CutawayMaxViewSize;
             if (_cutting) _cutFocus = new Vector2Int(selected.Value.x, selected.Value.z);
+            if (roofs && _roofMesh != null) _houseKit.Draw(bounds, viewSize, _cutting, _cutFocus);
 
             if (_drawThings)
             {
@@ -2337,6 +2353,13 @@ namespace SimWorldHost
         {
             GameObject prefab = VisualRegistry.Resolve(defName, thingId);
             if (prefab == null) return defName;
+            _prefabByBatchKey[prefab.name] = prefab;
+            return prefab.name;
+        }
+
+        /// <summary>The batch key of a prefab already in hand (a worn shell, which the registry does not hold).</summary>
+        private string BatchKeyForPrefab(GameObject prefab)
+        {
             _prefabByBatchKey[prefab.name] = prefab;
             return prefab.name;
         }

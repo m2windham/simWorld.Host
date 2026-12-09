@@ -59,13 +59,25 @@ namespace SimWorldHost.EditorTools
         // 2: textured and vertex-colour paths (fidelity lane).
         // 3: vertex colour without UVs gets no base map instead of the palette atlas.
         // 4: vertex colour without maps shares M_PaletteVertexColour / M_VertexColour.
-        public override uint GetVersion() => 4;
+        // 5: Resources/Kits is a root (house kit). A model that imported before this script compiled
+        //    came out on its default material; the bump reimports it on the palette.
+        // 6: Resources/Worn is a root (worn outfit shells, apart from the folded item models).
+        public override uint GetVersion() => 6;
 
         /// <summary>Far LODs (MapRenderer.FarModelFolder) are art like any other model.</summary>
         private const string FarModelsRoot = "Assets/Resources/ModelsFar/";
 
+        /// <summary>The house kit's pieces (<see cref="SimWorldHost.HouseKit"/>): palette models like any other, kept out
+        /// of Resources/Models because a kit piece is not a defName.</summary>
+        private const string KitsRoot = "Assets/Resources/Kits/";
+
+        /// <summary>Outfits as worn (<see cref="SimWorldHost.PawnGear.WornFolder"/>): palette models like any other,
+        /// kept out of Resources/Models because the defName's model there is the garment lying folded.</summary>
+        private const string WornRoot = "Assets/Resources/Worn/";
+
         private static bool InRoot(string path) =>
-            path.StartsWith(ModelsRoot) || path.StartsWith(FarModelsRoot) || path.StartsWith(FixturesRoot);
+            path.StartsWith(ModelsRoot) || path.StartsWith(FarModelsRoot) || path.StartsWith(FixturesRoot) || path.StartsWith(KitsRoot)
+            || path.StartsWith(WornRoot);
 
         private static bool IsCollisionHull(string name)
         {
