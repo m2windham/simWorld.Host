@@ -109,21 +109,23 @@ namespace SimWorldHost.Tests
 
         // ---- alerts ----
 
+        // The chips stack down the right edge (2026-12-06): what fits is by height, a chip and its gap at a time.
         [TestCase(1000f, 3, 3)]
-        [TestCase(530f, 3, 3)]
-        [TestCase(530f, 4, 2)]
-        [TestCase(100f, 2, 0)]
-        public void ChipsThatDoNotFitAreCountedInAMoreChip(float width, int count, int shown)
+        [TestCase(102f, 3, 3)]
+        [TestCase(102f, 4, 2)]
+        [TestCase(20f, 2, 0)]
+        public void ChipsThatDoNotFitAreCountedInAMoreChip(float height, int count, int shown)
         {
-            Assert.AreEqual(shown, AlertsStrip.Fitting(width, count));
+            Assert.AreEqual(shown, AlertsStrip.Fitting(height, count));
         }
 
         [Test]
-        public void CriticalAlertsAreRedHighOnesCopperTheRestThatch()
+        public void CriticalAlertsHaveARedDotHighOnesTheAccentTheRestMuted()
         {
-            Assert.AreEqual(UiStyle.RoofTile, AlertsStrip.Colours(AlertPriority.Critical).fill);
-            Assert.AreEqual(UiStyle.Copper, AlertsStrip.Colours(AlertPriority.High).fill);
-            Assert.AreEqual(UiStyle.Thatch, AlertsStrip.Colours(AlertPriority.Medium).fill);
+            Assert.AreEqual(UiStyle.CardBad, AlertsStrip.Colours(AlertPriority.Critical).fill);
+            Assert.AreEqual(UiStyle.Accent, AlertsStrip.Colours(AlertPriority.High).fill);
+            Assert.AreEqual(UiStyle.CardMuted, AlertsStrip.Colours(AlertPriority.Medium).fill);
+            Assert.AreEqual(UiStyle.CardInk, AlertsStrip.Colours(AlertPriority.Critical).ink, "Light ink on the dark chip.");
         }
 
         [Test]
@@ -218,7 +220,7 @@ namespace SimWorldHost.Tests
 
         [TestCase(1280f, 720f)]
         [TestCase(1176f, 591f)]
-        public void TheStripAndTheWindowSitBetweenTheColumnsUnderTheStatusBar(float screenWidth, float screenHeight)
+        public void TheChipsStandDownTheRightAndTheWindowBetweenTheCardsAndTheDock(float screenWidth, float screenHeight)
         {
             UiShell shell = NewShell();
             RectTransform canvas = CanvasFor(shell, screenWidth, screenHeight);
@@ -227,19 +229,27 @@ namespace SimWorldHost.Tests
 
             Rect strip = RectIn(canvas, shell.Alerts.transform);
             Rect bar = RectIn(canvas, shell.StatusBar.transform);
-            Rect left = RectIn(canvas, shell.transform.Find("UiShellCanvas/LeftColumn"));
+            Assert.LessOrEqual(strip.yMax, bar.yMin, "The chips are under the top cards.");
+            Assert.LessOrEqual(canvas.rect.xMax - strip.xMax, 8.5f, "The chips stand against the right edge.");
+            Assert.Greater(strip.height, AlertsStrip.Height * 3f, "There is room for a few chips.");
+
+            // Build opens its column against the right edge, and the chips step left of it.
+            shell.SetBuildOpen(true);
+            Canvas.ForceUpdateCanvases();
             Rect edicts = RectIn(canvas, shell.Edicts.transform);
-            Assert.LessOrEqual(strip.yMax, bar.yMin, "The strip is under the status bar.");
-            Assert.GreaterOrEqual(strip.xMin, left.xMax, "The strip is right of the left column.");
-            Assert.LessOrEqual(strip.xMax, edicts.xMin, "The strip is left of the edicts.");
-            Assert.Greater(strip.width, 0f);
+            Rect moved = RectIn(canvas, shell.Alerts.transform);
+            Assert.LessOrEqual(moved.xMax, edicts.xMin, "The chips are left of the build column.");
+            shell.SetBuildOpen(false);
 
             shell.RegisterTabs.Click(RegisterTab.Citizens);
             Canvas.ForceUpdateCanvases();
             Rect window = RectIn(canvas, shell.Register.transform);
-            Assert.LessOrEqual(window.yMax, strip.yMin, "The window starts under the strip.");
-            Assert.GreaterOrEqual(window.xMin, left.xMax, "The window is right of the left column.");
-            Assert.GreaterOrEqual(window.yMin, canvas.rect.yMin, "The window ends on the screen.");
+            Rect dock = RectIn(canvas, shell.RegisterTabs.transform);
+            strip = RectIn(canvas, shell.Alerts.transform);
+            Assert.LessOrEqual(window.yMax, bar.yMin, "The window starts under the top cards.");
+            Assert.LessOrEqual(window.xMax, strip.xMin, "The window is left of the chips.");
+            Assert.GreaterOrEqual(window.yMin, dock.yMax, "The window ends over the dock, which stays to switch pages.");
+            Assert.GreaterOrEqual(window.xMin, canvas.rect.xMin, "The window starts on the screen.");
         }
 
         // ---- letters ----
@@ -333,18 +343,25 @@ namespace SimWorldHost.Tests
             UiShell shell = NewShell();
             GameObject right = shell.transform.Find("UiShellCanvas/RightColumn").gameObject;
             Assert.IsFalse(shell.Register.gameObject.activeSelf, "The register starts closed.");
-            Assert.IsTrue(right.activeSelf);
+            Assert.IsFalse(right.activeSelf, "No panel is open all the time: the build column waits for Build.");
+            Assert.IsTrue(shell.RegisterTabs.ClickDock("Build"));
+            Assert.IsTrue(right.activeSelf, "Build opens the build column.");
 
-            Assert.IsTrue(shell.RegisterTabs.Click(RegisterTab.Citizens));
+            Assert.IsTrue(shell.RegisterTabs.ClickDock("People"));
             Assert.AreEqual(RegisterTab.Citizens, shell.Register.Open);
             Assert.AreEqual("Citizens", shell.Register.ShownTitle);
-            Assert.IsFalse(right.activeSelf, "The window takes the right column's room.");
+            Assert.IsFalse(right.activeSelf, "The window takes the build column's room.");
+            Assert.IsFalse(shell.BuildOpen);
             Assert.AreEqual("No settlement is open.", shell.Register.Roster.ShownFooter, "With no game there is no roster to read.");
 
-            shell.RegisterTabs.Click(RegisterTab.Citizens);
+            // People's page holds Roles too, a ledger tab on the frame; the dock's People closes either.
+            CollectionAssert.AreEqual(new[] { "Citizens", "Roles" }, shell.Register.ShownLedgerTabs);
+            Assert.IsTrue(shell.Register.ClickLedger(RegisterTab.Roles));
+            Assert.AreEqual("Roles", shell.Register.ShownTitle);
+            Assert.IsTrue(shell.RegisterTabs.ClickDock("People"));
             Assert.AreEqual(RegisterTab.None, shell.Register.Open);
             Assert.IsFalse(shell.Register.gameObject.activeSelf);
-            Assert.IsTrue(right.activeSelf);
+            Assert.IsFalse(right.activeSelf);
         }
 
         // ---- with a real game: each screen shows what the seam returned ----

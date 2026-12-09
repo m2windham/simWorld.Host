@@ -11,6 +11,7 @@ using SimWorld.Things;
 using SimWorldHost.UI;
 using UnityEngine;
 using Object = UnityEngine.Object;
+using TMPro;
 
 namespace SimWorldHost.Tests
 {
@@ -180,7 +181,7 @@ namespace SimWorldHost.Tests
 
         private static string LabelOf(BuildPanel panel, string name) =>
             panel.GetComponentsInChildren<UiLever>(true).First(t => t.name == name)
-                .GetComponentInChildren<UnityEngine.UI.Text>(true).text;
+                .GetComponentInChildren<TMPro.TextMeshProUGUI>(true).text;
 
         private static void Click(BuildPanel panel, string name)
         {

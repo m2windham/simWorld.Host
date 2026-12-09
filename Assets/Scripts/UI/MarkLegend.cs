@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 namespace SimWorldHost.UI
 {
@@ -46,7 +47,7 @@ namespace SimWorldHost.UI
                 fill.color = PawnMarks.MarkColour(mark);
                 fill.raycastTarget = false;
                 UiStyle.Size(swatch.gameObject, 12f, 12f);
-                Text text = UiStyle.CreateText("Word_" + mark, inner, UiStyle.SmallSize, UiStyle.Ink);
+                TextMeshProUGUI text = UiStyle.CreateText("Word_" + mark, inner, UiStyle.SmallSize, UiStyle.Ink);
                 text.text = word;
                 _words.Add(word);
             }

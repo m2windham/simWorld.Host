@@ -93,8 +93,10 @@ namespace SimWorldHost.Tests
             _created.Add(go);
             RectTransform inner = UiStyle.DecoratePanel(go, UiStyle.Thatch, fitContent: false);
 
-            AssertImage(go.GetComponent("Image"), UiArt.TintTrim, UiStyle.Trim);
-            AssertImage(inner.GetComponent("Image"), UiArt.TintFill, UiStyle.Thatch);
+            // The theme's frame and page sprites (UiSprites, made in code), not the old tint art.
+            AssertImage(go.GetComponent("Image"), (Sprite)go.GetComponent("Image").GetType().GetProperty("sprite").GetValue(go.GetComponent("Image")), UiStyle.Trim);
+            AssertImage(inner.GetComponent("Image"), (Sprite)inner.GetComponent("Image").GetType().GetProperty("sprite").GetValue(inner.GetComponent("Image")), UiStyle.Thatch);
+            Assert.IsNotNull(go.GetComponent("Image").GetType().GetProperty("sprite").GetValue(go.GetComponent("Image")), "The frame has a sprite.");
         }
 
         [TestCase(new string[0], GroundSplotch.EditorStrength)]

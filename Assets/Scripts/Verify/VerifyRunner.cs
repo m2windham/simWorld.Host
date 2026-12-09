@@ -112,6 +112,7 @@ namespace SimWorldHost.Verify
         private float _researchProgress;
         private int _researchFinished = -1;
         private string _edictIssued;
+        private int _edictIssuedTick;
         private bool _edictRescinded;
         private bool _placedByCommand;
 
@@ -559,17 +560,19 @@ namespace SimWorldHost.Verify
                 if (next != null && Count(GodCommands.SetResearchProject(next.DefName))) _researchSet++;
             }
 
-            // Edicts: issue the first available one after the first day, rescind it at the half-way mark.
+            // Edicts: issue the first available one after the first day, rescind it a day later, while it is surely
+            // still in force (at the half-way mark it had lapsed or been left behind by an era: "was not in force").
             if (_edictIssued == null && tick >= _startTick + GenDate.TicksPerDay)
             {
                 EdictOption edict = god.Edicts.FirstOrDefault(e => e.Availability == EdictAvailability.Available && !e.IsActive);
                 if (edict != null && Count(GodCommands.IssueEdict(edict.DefName)))
                 {
                     _edictIssued = edict.DefName;
+                    _edictIssuedTick = tick;
                     _edictsIssued++;
                 }
             }
-            if (_edictIssued != null && !_edictRescinded && tick >= _startTick + (_targetTick - _startTick) / 2)
+            if (_edictIssued != null && !_edictRescinded && tick >= _edictIssuedTick + GenDate.TicksPerDay)
             {
                 _edictRescinded = true;
                 if (Count(GodCommands.RescindEdict(_edictIssued))) _edictsRescinded++;
@@ -828,7 +831,9 @@ namespace SimWorldHost.Verify
             }
 
             r.Group("demography", "seam").Set("births", _births).Set("deaths", _deaths).Set("households", _households.Count)
-                .Gate("births", 1).Gate("deaths", 1);
+                .Gate("births", 1)
+                .Note = "Deaths are information, not a gate (core verdict 2026-12-07): a healthy solo town without raids often "
+                + "loses nobody in 61 days; the death path is covered by the core suite and by the populated run's chronicle.";
             VerifyGroup demo = r.Find("demography");
             foreach (KeyValuePair<string, long> kv in _deathsByCause) demo.Set("deaths." + kv.Key, kv.Value);
 

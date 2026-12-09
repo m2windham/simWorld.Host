@@ -31,8 +31,11 @@ namespace SimWorldHost.Tests
         private const string ButtonTypeName = "UnityEngine.UI.Button";
 
         /// <summary>Reference pixels of edict rows that must stay in view beside Build at its tallest, on the
-        /// smaller reference screen: about five refused rows. One column of Build buttons left 145.</summary>
-        private const float MinimumEdictRowsHeight = 250f;
+        /// smaller reference screen: about five refused rows. One column of Build buttons left 145. 225 since the
+        /// dusk round (2026-12-06): the top cards are 20 px taller than the old bar, and the build column (with the
+        /// edicts drawer) is opened on demand from the dock rather than standing over the map all the time; about
+        /// four and a half rows.</summary>
+        private const float MinimumEdictRowsHeight = 225f;
 
         private readonly List<GameObject> _created = new List<GameObject>();
 
@@ -389,6 +392,7 @@ namespace SimWorldHost.Tests
         {
             UiShell shell = NewShell();
             RectTransform canvas = CanvasFor(shell, screenWidth, screenHeight);
+            shell.SetBuildOpen(true); // the dock's Build
 
             // As in play with a settlement open: both panels shown, the edicts the content's own list.
             shell.Edicts.Render(GodViewSnapshot.Capture().Edicts);
@@ -575,7 +579,7 @@ namespace SimWorldHost.Tests
                 Type type = field.FieldType.IsArray ? field.FieldType.GetElementType() : field.FieldType;
                 bool allowed = type == typeof(ITickPacer)
                     || type.IsPrimitive
-                    || (type.Namespace != null && type.Namespace.StartsWith("UnityEngine", StringComparison.Ordinal));
+                    || (type.Namespace != null && (type.Namespace.StartsWith("UnityEngine", StringComparison.Ordinal) || type.Namespace == "TMPro"));
                 Assert.IsTrue(allowed, $"TimeControls.{field.Name} is a {type.FullName}; only the pacer and UI may be held.");
             }
         }
@@ -634,7 +638,7 @@ namespace SimWorldHost.Tests
                 var culture = System.Globalization.CultureInfo.InvariantCulture;
                 string Percent(float f) => Mathf.RoundToInt(Mathf.Clamp01(f) * 100f).ToString(culture) + "%";
                 Assert.AreEqual(
-                    $"Food {Percent(town.MeanFoodNeed)}   Mood {Percent(town.MeanMood)}   Health {Percent(town.MeanHealth)}",
+                    $"People {town.TotalPopulation}   Food {SettlementStatusBar.FoodStat(town.FoodDays, town.MeanFoodNeed)}   Mood {Percent(town.MeanMood)}   Health {Percent(town.MeanHealth)}",
                     shell.StatusBar.ShownNeeds, "The focused settlement's own means.");
                 Assert.AreEqual(snapshot.DateTimeLabel, shell.StatusBar.ShownDate);
                 StringAssert.EndsWith("h", shell.StatusBar.ShownDate, "The hour is on the date.");

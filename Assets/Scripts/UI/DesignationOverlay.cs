@@ -76,7 +76,7 @@ namespace SimWorldHost.UI
                 _nextPoll = now + PollSeconds;
                 Fill(MapViewSnapshot.DesignationsOf(), _player, _settlement);
             }
-            if (_player.Count == 0 && _settlement.Count == 0) return;
+            if (MapOverlays.Hidden || (_player.Count == 0 && _settlement.Count == 0)) return;
 
             if (_mesh == null) Create();
             if (!enabled) return;

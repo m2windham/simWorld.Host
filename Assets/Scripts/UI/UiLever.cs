@@ -209,11 +209,15 @@ namespace SimWorldHost.UI
         /// <summary><see cref="UiShell.ShowNextDecision"/>: opens the register where a waiting decision is answered.</summary>
         ShowDecision,
 
-        /// <summary><see cref="HostOptions.PauseOnDecisions"/>: a host option, not simulation state.</summary>
+        /// <summary><see cref="HostOptions.SetPauseOn"/>: whether one kind of news pauses the game. A host option, not
+        /// simulation state.</summary>
         SetPauseOnDecisions,
 
         /// <summary><see cref="HostOptions.DayNight"/>: how the host lights the hour, not simulation state.</summary>
         SetDayNight,
+
+        /// <summary><see cref="Audio.AudioVolumes.Set"/>: a sound group's volume, per user, not simulation state.</summary>
+        SetVolume,
 
         /// <summary><see cref="GameMenu.ChooseAutosave"/>: which autosave Load uses, host only.</summary>
         ChooseAutosave,
@@ -238,6 +242,50 @@ namespace SimWorldHost.UI
 
         /// <summary><see cref="StrikePanel.SetFighters"/>: how many a row would send, host state until Send.</summary>
         ChooseStrikeFighters,
+
+        /// <summary><see cref="FirstDaysHints.Dismiss"/>: "Got it" closes a first-days hint. Host layout.</summary>
+        DismissHint,
+
+        /// <summary><see cref="HostOptions.Hints"/>: the first-days hints on or off. A host option, not simulation
+        /// state.</summary>
+        SetHints,
+
+        /// <summary><see cref="UiShell.ToggleBuild"/>: the dock's Build opens or closes the build column (build and
+        /// the edicts drawer). Host layout.</summary>
+        ShowBuild,
+
+        /// <summary><see cref="UiShell.ToggleMenu"/>: opens or closes the game menu (also Escape). Host layout.</summary>
+        ShowGameMenu,
+
+        /// <summary><see cref="TitleScreen.Quit"/>: the title's Quit ends the program. Host only.</summary>
+        QuitGame,
+
+        /// <summary><see cref="RosterPanel.SortBy"/>: orders the People page by a column. Host view.</summary>
+        SortRoster,
+
+        /// <summary><see cref="StockReadout.ToggleFull"/>: the stock card shows every kind or its first few. Host layout.</summary>
+        ShowFullStock,
+
+        /// <summary><see cref="LettersPanel.ShowOlder"/>: the Letters page shows the next page of older letters. Host
+        /// layout.</summary>
+        ShowOlderLetters,
+
+        /// <summary><see cref="IsoCamera.FocusCell"/>: "Go" on a Needs-you row pans the camera to that citizen. Host
+        /// camera, not simulation state.</summary>
+        FocusCitizen,
+
+        /// <summary><see cref="UiShell.OrderCitizen"/>: the citizen card's Order selects their cell, which offers
+        /// the orders (<see cref="MapCommands.OrderJob"/>) beside the inspector. Host selection.</summary>
+        ShowOrders,
+
+        /// <summary><see cref="GodCommands.ChooseEraPath"/>: the era's civic path, one pick per era inside its window.</summary>
+        ChooseEraPath,
+
+        /// <summary><see cref="UiShell.OpenEraPath"/>: the badge's path line opens the era's path page. Host layout.</summary>
+        ShowEraPath,
+
+        /// <summary><see cref="EraPathPage.Close"/>: closes the path page; the town's path stands. Host layout.</summary>
+        CloseEraPath,
     }
 
     /// <summary>
@@ -266,6 +314,16 @@ namespace SimWorldHost.UI
                 tag = button.gameObject.AddComponent<UiLever>();
                 button.onClick.AddListener(Deselect);
             }
+            tag._lever = lever;
+            return tag;
+        }
+
+        /// <summary>Tags <paramref name="slider"/> with the call it makes, as <see cref="Tag(UnityEngine.UI.Button, Lever)"/>
+        /// does a button.</summary>
+        public static UiLever Tag(UnityEngine.UI.Slider slider, Lever lever)
+        {
+            UiLever tag = slider.gameObject.GetComponent<UiLever>();
+            if (tag == null) tag = slider.gameObject.AddComponent<UiLever>();
             tag._lever = lever;
             return tag;
         }
@@ -340,16 +398,30 @@ namespace SimWorldHost.UI
                 case Lever.ChooseNewGameStoryteller: return (typeof(GodCommands), nameof(GodCommands.SetStoryteller));
                 case Lever.ChooseNewGameDifficulty: return (typeof(GodCommands), nameof(GodCommands.SetDifficulty));
                 case Lever.ShowDecision: return (typeof(UiShell), nameof(UiShell.ShowNextDecision));
-                case Lever.SetPauseOnDecisions: return (typeof(HostOptions), nameof(HostOptions.PauseOnDecisions));
+                case Lever.SetPauseOnDecisions: return (typeof(HostOptions), nameof(HostOptions.SetPauseOn));
                 case Lever.SetDayNight: return (typeof(HostOptions), nameof(HostOptions.DayNight));
+                case Lever.SetVolume: return (typeof(Audio.AudioVolumes), nameof(Audio.AudioVolumes.Set));
                 case Lever.ChooseAutosave: return (typeof(GameMenu), nameof(GameMenu.ChooseAutosave));
                 case Lever.ShowEdicts: return (typeof(StyledEdictPanel), nameof(StyledEdictPanel.ToggleOpen));
                 case Lever.CloseFirstSteps: return (typeof(FirstSteps), nameof(FirstSteps.Close));
+                case Lever.DismissHint: return (typeof(FirstDaysHints), nameof(FirstDaysHints.Dismiss));
+                case Lever.SetHints: return (typeof(HostOptions), nameof(HostOptions.Hints));
                 case Lever.ShowOtherEraEdicts: return (typeof(StyledEdictPanel), nameof(StyledEdictPanel.ToggleOtherEras));
                 case Lever.SetHeritage: return (typeof(GodCommands), nameof(GodCommands.SetHeritage));
                 case Lever.ViewStrikes: return (typeof(GodViewSnapshot), nameof(GodViewSnapshot.StrikeOptions));
                 case Lever.StrikeCamp: return (typeof(GodCommands), nameof(GodCommands.StrikeCamp));
                 case Lever.ChooseStrikeFighters: return (typeof(StrikePanel), nameof(StrikePanel.SetFighters));
+                case Lever.ShowBuild: return (typeof(UiShell), nameof(UiShell.ToggleBuild));
+                case Lever.ShowGameMenu: return (typeof(UiShell), nameof(UiShell.ToggleMenu));
+                case Lever.QuitGame: return (typeof(TitleScreen), nameof(TitleScreen.Quit));
+                case Lever.SortRoster: return (typeof(RosterPanel), nameof(RosterPanel.SortBy));
+                case Lever.ShowFullStock: return (typeof(StockReadout), nameof(StockReadout.ToggleFull));
+                case Lever.ShowOlderLetters: return (typeof(LettersPanel), nameof(LettersPanel.ShowOlder));
+                case Lever.FocusCitizen: return (typeof(IsoCamera), nameof(IsoCamera.FocusCell));
+                case Lever.ShowOrders: return (typeof(UiShell), nameof(UiShell.OrderCitizen));
+                case Lever.ChooseEraPath: return (typeof(GodCommands), nameof(GodCommands.ChooseEraPath));
+                case Lever.ShowEraPath: return (typeof(UiShell), nameof(UiShell.OpenEraPath));
+                case Lever.CloseEraPath: return (typeof(EraPathPage), nameof(EraPathPage.Close));
                 default: throw new ArgumentOutOfRangeException(nameof(lever), lever, "No seam call for this lever.");
             }
         }

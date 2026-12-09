@@ -6,6 +6,7 @@ using SimWorld.MindState;
 using SimWorld.Work;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 namespace SimWorldHost.UI
 {
@@ -71,7 +72,7 @@ namespace SimWorldHost.UI
 
         private readonly List<DetailLine> _lines = new List<DetailLine>();
         private readonly List<Row> _rows = new List<Row>();
-        private Text _title;
+        private TextMeshProUGUI _title;
         private RectTransform _list;
 
         /// <summary>The citizen shown, by thing id, or null when the panel is closed.</summary>
@@ -397,10 +398,10 @@ namespace SimWorldHost.UI
             UiStyle.AddFill(header.gameObject, UiStyle.Trim);
             UiStyle.AddHorizontalRun(header.gameObject, UiStyle.Padding, UiStyle.Spacing);
             UiStyle.Size(header.gameObject, -1f, 30f);
-            _title = UiStyle.CreateText("Title", header, UiStyle.TitleSize, UiStyle.HeaderInk, FontStyle.Bold);
-            _title.horizontalOverflow = HorizontalWrapMode.Overflow;
+            _title = UiStyle.CreateText("Title", header, UiStyle.TitleSize, UiStyle.HeaderInk, FontStyles.Bold);
+            _title.textWrappingMode = TextWrappingModes.NoWrap;
             UiStyle.Size(_title.gameObject, -1f, 30f).flexibleWidth = 1f;
-            Button close = UiStyle.CreateButton("Close", header, UiStyle.Plank, UiStyle.Plaster, out Text x);
+            Button close = UiStyle.CreateButton("Close", header, UiStyle.Plank, UiStyle.Plaster, out TextMeshProUGUI x);
             x.text = "x";
             UiStyle.Size(close.gameObject, 26f, 24f);
             UiLever.Tag(close, Lever.CloseCitizen);
@@ -460,7 +461,7 @@ namespace SimWorldHost.UI
                 bool heading = line.Tone == DetailTone.Heading;
                 row.Fill.enabled = heading;
                 row.Label.text = line.Label;
-                row.Label.fontStyle = heading ? FontStyle.Bold : FontStyle.Normal;
+                row.Label.fontStyle = heading ? FontStyles.Bold : FontStyles.Normal;
                 row.Value.text = line.Value ?? "";
                 row.Value.gameObject.SetActive(!string.IsNullOrEmpty(line.Value));
                 // A whole-row sentence ("Nobody is tracking ...") takes the full width.
@@ -486,11 +487,11 @@ namespace SimWorldHost.UI
             HorizontalLayoutGroup run = UiStyle.AddHorizontalRun(root.gameObject, 4f, UiStyle.Spacing);
             run.childAlignment = TextAnchor.UpperLeft;
             row.Label = UiStyle.CreateText("Label", root, UiStyle.SmallSize, UiStyle.Ink);
-            row.Label.alignment = TextAnchor.UpperLeft;
+            row.Label.alignment = TextAlignmentOptions.TopLeft;
             row.LabelSize = UiStyle.Size(row.Label.gameObject, LabelWidth, -1f);
             row.LabelSize.minHeight = RowHeight;
-            row.Value = UiStyle.CreateText("Value", root, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Bold);
-            row.Value.alignment = TextAnchor.UpperRight;
+            row.Value = UiStyle.CreateText("Value", root, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Bold);
+            row.Value.alignment = TextAlignmentOptions.TopRight;
             UiStyle.Size(row.Value.gameObject, -1f, -1f).flexibleWidth = 1f;
             return row;
         }
@@ -499,9 +500,9 @@ namespace SimWorldHost.UI
         {
             public GameObject Root;
             public Image Fill;
-            public Text Label;
+            public TextMeshProUGUI Label;
             public LayoutElement LabelSize;
-            public Text Value;
+            public TextMeshProUGUI Value;
         }
     }
 }

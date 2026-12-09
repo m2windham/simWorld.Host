@@ -1,0 +1,8 @@
+hud 1280x720 (screen 1280x720): theme Dusk :: era Bronze age · Classical 83% :: decisions 0 :: card Pellham Drenched to the skin | −8 / Slept in a hovel | −3 / Given the cold shoulder | −2 :: needs 0 of 23
+hud 1920x1080 (screen 1920x1080): theme Dusk :: era Bronze age · Classical 83% :: decisions 0 :: card Pellham Drenched to the skin | −8 / Slept in a hovel | −3 / Given the cold shoulder | −2 :: needs 0 of 23
+erapath: Palace economy, Warrior aristocracy; badge: Path: Palace economy
+erapath 1280x720 (screen 1280x720): theme Dusk :: era Bronze age · Classical 83% :: decisions 0 :: card Pellham Drenched to the skin | −8 / Slept in a hovel | −3 / Given the cold shoulder | −2 :: needs 0 of 23
+erapath: Palace economy, Warrior aristocracy; badge: Path: Palace economy
+erapath 1920x1080 (screen 1920x1080): theme Dusk :: era Bronze age · Classical 83% :: decisions 0 :: card Pellham Drenched to the skin | −8 / Slept in a hovel | −3 / Given the cold shoulder | −2 :: needs 0 of 23
+title 1280x720 (screen 1280x720): theme Dusk :: era Bronze age · Classical 83% :: decisions 0 :: card Pellham Drenched to the skin | −8 / Slept in a hovel | −3 / Given the cold shoulder | −2 :: needs 0 of 23
+title 1920x1080 (screen 1920x1080): theme Dusk :: era Bronze age · Classical 83% :: decisions 0 :: card Pellham Drenched to the skin | −8 / Slept in a hovel | −3 / Given the cold shoulder | −2 :: needs 0 of 23

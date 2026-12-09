@@ -14,6 +14,7 @@ using SimWorld.Things;
 using SimWorldHost.UI;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 namespace SimWorldHost.Tests
 {
@@ -238,7 +239,7 @@ namespace SimWorldHost.Tests
             return space;
         }
 
-        private static float WidthOf(Text text)
+        private static float WidthOf(TextMeshProUGUI text)
         {
             var corners = new Vector3[4];
             ((RectTransform)text.transform).GetWorldCorners(corners);
@@ -251,11 +252,11 @@ namespace SimWorldHost.Tests
         {
             UiShell shell = _world.NewShell();
             ReferenceCanvas(shell);
-            Text text = shell.TimeControls.GetComponentsInChildren<Text>(true).First(t => t.name == "State");
+            TextMeshProUGUI text = shell.TimeControls.GetComponentsInChildren<TextMeshProUGUI>(true).First(t => t.name == "State");
             text.text = state;
             Canvas.ForceUpdateCanvases();
             LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)shell.TimeControls.transform);
-            Assert.AreEqual(HorizontalWrapMode.Overflow, text.horizontalOverflow, "Never wrapped onto a second line that is cut.");
+            Assert.AreEqual(TextWrappingModes.NoWrap, text.textWrappingMode, "Never wrapped onto a second line that is cut.");
             Assert.GreaterOrEqual(WidthOf(text) + 0.5f, text.preferredWidth, state + " fits its slot.");
         }
 
@@ -269,8 +270,8 @@ namespace SimWorldHost.Tests
             Canvas.ForceUpdateCanvases();
             LayoutRebuilder.ForceRebuildLayoutImmediate(scroll.content);
             Transform cell = scroll.content.GetComponentsInChildren<Transform>(false).First(t => t.name == "Cell");
-            Text label = cell.GetComponentInChildren<Button>(true).GetComponentInChildren<Text>(true);
-            Assert.AreEqual(HorizontalWrapMode.Overflow, label.horizontalOverflow);
+            TextMeshProUGUI label = cell.GetComponentInChildren<Button>(true).GetComponentInChildren<TextMeshProUGUI>(true);
+            Assert.AreEqual(TextWrappingModes.NoWrap, label.textWrappingMode);
             for (int priority = 1; priority <= 4; priority++)
             {
                 label.text = WorkPrioritiesPanel.PriorityText(priority);
@@ -292,7 +293,7 @@ namespace SimWorldHost.Tests
             foreach (Transform row in scroll.content)
             {
                 if (!row.gameObject.activeSelf) continue;
-                Text value = row.GetComponentsInChildren<Text>(false).FirstOrDefault(t => t.name == "Value");
+                TextMeshProUGUI value = row.GetComponentsInChildren<TextMeshProUGUI>(false).FirstOrDefault(t => t.name == "Value");
                 if (value == null || value.text.IndexOf('\n') < 0) continue;
                 lists++;
                 // Unconstrained, a value is as wide as its widest entry; drawn at least that wide, none breaks.

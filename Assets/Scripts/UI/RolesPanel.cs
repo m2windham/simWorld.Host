@@ -4,6 +4,7 @@ using System.Text;
 using SimWorld.God.View;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 namespace SimWorldHost.UI
 {
@@ -37,9 +38,9 @@ namespace SimWorldHost.UI
         private readonly List<Row> _rows = new List<Row>();
         private readonly List<string> _shown = new List<string>();
         private RectTransform _list;
-        private Text _holders;
+        private TextMeshProUGUI _holders;
         private GameObject _feedbackRow;
-        private Text _feedback;
+        private TextMeshProUGUI _feedback;
         private int? _tile;
 
         /// <summary>Rows as drawn: "label | office | emphasis | held | controls", the first row "No role".</summary>
@@ -99,8 +100,8 @@ namespace SimWorldHost.UI
             RectTransform top = UiStyle.CreateRect("Notes", transform);
             UiStyle.AddVerticalStack(top.gameObject, UiStyle.Padding, 2f);
             _holders = UiStyle.CreateText("Holders", top, UiStyle.SmallSize, UiStyle.Ink);
-            _feedbackRow = UiStyle.CreateText("Feedback", top, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Italic).gameObject;
-            _feedback = _feedbackRow.GetComponent<Text>();
+            _feedbackRow = UiStyle.CreateText("Feedback", top, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Italic).gameObject;
+            _feedback = _feedbackRow.GetComponent<TextMeshProUGUI>();
             _feedbackRow.SetActive(false);
 
             _list = UiScroll.Create(transform, horizontal: false, padding: UiStyle.Padding, spacing: UiStyle.Spacing);
@@ -162,14 +163,14 @@ namespace SimWorldHost.UI
             row.Stripe.raycastTarget = false;
             UiStyle.Size(stripe.gameObject, StripeWidth, ButtonHeight);
 
-            row.Label = UiStyle.CreateText("Label", top, UiStyle.BodySize, UiStyle.Ink, FontStyle.Bold);
+            row.Label = UiStyle.CreateText("Label", top, UiStyle.BodySize, UiStyle.Ink, FontStyles.Bold);
             UiStyle.Size(row.Label.gameObject, 170f, -1f);
             row.Emphasis = UiStyle.CreateText("Emphasis", top, UiStyle.SmallSize, UiStyle.MutedInk);
             UiStyle.Size(row.Emphasis.gameObject, -1f, -1f).flexibleWidth = 1f;
             row.Held = UiStyle.CreateText("Held", top, UiStyle.SmallSize, UiStyle.Ink);
             UiStyle.Size(row.Held.gameObject, 110f, -1f);
 
-            row.Here = UiStyle.CreateButton("Here", top, UiStyle.Thatch, UiStyle.TimberDark, out Text here);
+            row.Here = UiStyle.CreateButton("Here", top, UiStyle.Thatch, UiStyle.TimberDark, out TextMeshProUGUI here);
             here.text = HereLabel;
             here.fontSize = UiStyle.SmallSize;
             UiStyle.Size(row.Here.gameObject, HereWidth, ButtonHeight);
@@ -179,14 +180,14 @@ namespace SimWorldHost.UI
                 if (_tile.HasValue) Show(GodCommands.ApplyRoleToSettlement(_tile.Value, row.RoleDefName));
             });
 
-            row.Everywhere = UiStyle.CreateButton("Everywhere", top, UiStyle.Plank, UiStyle.Plaster, out Text everywhere);
+            row.Everywhere = UiStyle.CreateButton("Everywhere", top, UiStyle.Plank, UiStyle.Plaster, out TextMeshProUGUI everywhere);
             everywhere.text = EverywhereLabel;
             everywhere.fontSize = UiStyle.SmallSize;
             UiStyle.Size(row.Everywhere.gameObject, EverywhereWidth, ButtonHeight);
             UiLever.Tag(row.Everywhere, Lever.ApplyRoleToCivilization);
             row.Everywhere.onClick.AddListener(() => Show(GodCommands.ApplyRoleToCivilization(row.RoleDefName)));
 
-            row.Office = UiStyle.CreateText("Office", root, UiStyle.SmallSize, UiStyle.Copper, FontStyle.Italic);
+            row.Office = UiStyle.CreateText("Office", root, UiStyle.SmallSize, UiStyle.Copper, FontStyles.Italic);
             row.Description = UiStyle.CreateText("Description", root, UiStyle.SmallSize, UiStyle.MutedInk);
             return row;
         }
@@ -196,6 +197,7 @@ namespace SimWorldHost.UI
             _feedbackRow.SetActive(true);
             _feedback.text = result.Reason;
             _feedback.color = result.Outcome == GodCommandOutcome.Done ? UiStyle.Ink : UiStyle.RefusalInk;
+            if (!(result.Outcome == GodCommandOutcome.Done)) UiCues.Play(Audio.UiCue.Refuse);
             Render(_tile, RoleCatalogue.Roles(), _tile.HasValue ? GodViewSnapshot.CitizensOf(_tile.Value) : null);
         }
 
@@ -218,11 +220,11 @@ namespace SimWorldHost.UI
         {
             public GameObject Root;
             public Image Stripe;
-            public Text Label;
-            public Text Office;
-            public Text Emphasis;
-            public Text Held;
-            public Text Description;
+            public TextMeshProUGUI Label;
+            public TextMeshProUGUI Office;
+            public TextMeshProUGUI Emphasis;
+            public TextMeshProUGUI Held;
+            public TextMeshProUGUI Description;
             public Button Here;
             public Button Everywhere;
             public string RoleDefName;

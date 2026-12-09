@@ -202,7 +202,7 @@ namespace SimWorldHost.UI
                 _nextPoll = now + PollSeconds;
                 Poll();
             }
-            if (StockpileCells == 0 && FieldCells == 0) return;
+            if (MapOverlays.Hidden || (StockpileCells == 0 && FieldCells == 0)) return;
             if (_stockMat == null && !CreateMaterials()) return;
 
             Draw(_stockFill, _stockMat, StockpileCells);

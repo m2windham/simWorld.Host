@@ -3,6 +3,7 @@ using System.Globalization;
 using SimWorld.God.View;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 namespace SimWorldHost.UI
 {
@@ -33,7 +34,7 @@ namespace SimWorldHost.UI
         private const float StripeWidth = 4f;
 
         private readonly List<Row> _rows = new List<Row>();
-        private readonly List<Text> _parties = new List<Text>();
+        private readonly List<TextMeshProUGUI> _parties = new List<TextMeshProUGUI>();
         private readonly List<string> _shown = new List<string>();
         private readonly List<string> _shownParties = new List<string>();
         private readonly Dictionary<long, int> _picked = new Dictionary<long, int>();
@@ -41,9 +42,9 @@ namespace SimWorldHost.UI
         private RectTransform _rule;
         private RectTransform _away;
         private GameObject _feedbackRow;
-        private Text _feedback;
-        private Text _empty;
-        private Text _noneAway;
+        private TextMeshProUGUI _feedback;
+        private TextMeshProUGUI _empty;
+        private TextMeshProUGUI _noneAway;
 
         /// <summary>Rows as drawn: "title | details | controls", the last "-, 3, +, All, Send 3 fighters" when the
         /// strike can go, the core's reason when it cannot.</summary>
@@ -91,12 +92,12 @@ namespace SimWorldHost.UI
             RectTransform top = UiStyle.CreateRect("Notes", transform);
             UiStyle.AddVerticalStack(top.gameObject, UiStyle.Padding, 2f);
             UiStyle.CreateText("Explainer", top, UiStyle.SmallSize, UiStyle.MutedInk).text = StrikeTerms.Explainer;
-            _feedbackRow = UiStyle.CreateText("Feedback", top, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Italic).gameObject;
-            _feedback = _feedbackRow.GetComponent<Text>();
+            _feedbackRow = UiStyle.CreateText("Feedback", top, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Italic).gameObject;
+            _feedback = _feedbackRow.GetComponent<TextMeshProUGUI>();
             _feedbackRow.SetActive(false);
 
             _list = UiScroll.Create(transform, horizontal: false, padding: UiStyle.Padding, spacing: UiStyle.Spacing * 2f);
-            _empty = UiStyle.CreateText("Empty", _list, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Italic);
+            _empty = UiStyle.CreateText("Empty", _list, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Italic);
             _empty.text = StrikeTerms.NoCamp;
 
             // Parties away sit under the camps, in the same scroll, behind a trim rule.
@@ -105,8 +106,8 @@ namespace SimWorldHost.UI
             UiStyle.Size(_rule.gameObject, -1f, 2f);
             _away = UiStyle.CreateRect("Away", _list);
             UiStyle.AddVerticalStack(_away.gameObject, 0f, 2f);
-            UiStyle.CreateText("AwayHeading", _away, UiStyle.BodySize, UiStyle.Ink, FontStyle.Bold).text = StrikeTerms.AwayHeading;
-            _noneAway = UiStyle.CreateText("NoneAway", _away, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Italic);
+            UiStyle.CreateText("AwayHeading", _away, UiStyle.BodySize, UiStyle.Ink, FontStyles.Bold).text = StrikeTerms.AwayHeading;
+            _noneAway = UiStyle.CreateText("NoneAway", _away, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Italic);
             _noneAway.text = StrikeTerms.NoneAway;
         }
 
@@ -135,7 +136,7 @@ namespace SimWorldHost.UI
                 _parties.Add(UiStyle.CreateText("Party", _away, UiStyle.SmallSize, UiStyle.Ink));
             for (int i = 0; i < _parties.Count; i++)
             {
-                Text line = _parties[i];
+                TextMeshProUGUI line = _parties[i];
                 line.gameObject.SetActive(i < underway.Count);
                 if (i >= underway.Count) continue;
                 StrikeUnderwayView p = underway[i];
@@ -200,7 +201,7 @@ namespace SimWorldHost.UI
             UiStyle.AddVerticalStack(body.gameObject, 0f, 2f);
             UiStyle.Size(body.gameObject, -1f, -1f).flexibleWidth = 1f;
 
-            row.Title = UiStyle.CreateText("Title", body, UiStyle.BodySize, UiStyle.Ink, FontStyle.Bold);
+            row.Title = UiStyle.CreateText("Title", body, UiStyle.BodySize, UiStyle.Ink, FontStyles.Bold);
             row.Details = UiStyle.CreateText("Details", body, UiStyle.SmallSize, UiStyle.MutedInk);
 
             RectTransform run = UiStyle.CreateRect("Controls", body);
@@ -208,8 +209,8 @@ namespace SimWorldHost.UI
             row.Controls = run;
 
             Step(row, run, "Fewer", StrikeTerms.FewerLabel, StepWidth, () => row.Picked - 1);
-            row.Count = UiStyle.CreateText("Count", run, UiStyle.BodySize, UiStyle.Ink, FontStyle.Bold);
-            row.Count.alignment = TextAnchor.MiddleCenter;
+            row.Count = UiStyle.CreateText("Count", run, UiStyle.BodySize, UiStyle.Ink, FontStyles.Bold);
+            row.Count.alignment = TextAlignmentOptions.Center;
             UiStyle.Size(row.Count.gameObject, CountWidth, ButtonHeight);
             Step(row, run, "More", StrikeTerms.MoreLabel, StepWidth, () => row.Picked + 1);
             Step(row, run, "All", StrikeTerms.AllLabel, AllWidth, () => row.Able);
@@ -227,7 +228,7 @@ namespace SimWorldHost.UI
 
         private void Step(Row row, Transform run, string name, string label, float width, System.Func<int> to)
         {
-            Button button = UiStyle.CreateButton(name, run, UiStyle.Thatch, UiStyle.TimberDark, out Text text);
+            Button button = UiStyle.CreateButton(name, run, UiStyle.Thatch, UiStyle.TimberDark, out TextMeshProUGUI text);
             text.fontSize = UiStyle.SmallSize;
             text.text = label;
             UiStyle.Size(button.gameObject, width, ButtonHeight);
@@ -269,7 +270,7 @@ namespace SimWorldHost.UI
             foreach (UiLever tag in row.Controls.GetComponentsInChildren<UiLever>(false))
             {
                 if (tag.Lever != Lever.ChooseStrikeFighters) continue;
-                Text text = tag.GetComponentInChildren<Text>();
+                TextMeshProUGUI text = tag.GetComponentInChildren<TextMeshProUGUI>();
                 if (text == null || text.text != label) continue;
                 tag.GetComponent<Button>().onClick.Invoke();
                 return true;
@@ -288,13 +289,13 @@ namespace SimWorldHost.UI
         {
             public GameObject Root;
             public Image Stripe;
-            public Text Title;
-            public Text Details;
+            public TextMeshProUGUI Title;
+            public TextMeshProUGUI Details;
             public RectTransform Controls;
-            public Text Count;
+            public TextMeshProUGUI Count;
             public Button Send;
-            public Text SendLabel;
-            public Text Reason;
+            public TextMeshProUGUI SendLabel;
+            public TextMeshProUGUI Reason;
             public int FromTile;
             public int CampTile;
             public bool CanStrike;

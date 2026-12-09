@@ -1,0 +1,4 @@
+guide 1280x720 (screen 1280x720): theme Dusk :: era Bronze age · Classical 83% :: decisions 0 :: card   :: needs 0 of 23
+guide 1920x1080 (screen 1920x1080): theme Dusk :: era Bronze age · Classical 83% :: decisions 0 :: card   :: needs 0 of 23
+pick 1280x720 (screen 1280x720): theme Dusk :: era Bronze age · Classical 83% :: decisions 0 :: card   :: needs 0 of 23
+pick 1920x1080 (screen 1920x1080): theme Dusk :: era Bronze age · Classical 83% :: decisions 0 :: card   :: needs 0 of 23

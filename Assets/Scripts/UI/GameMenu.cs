@@ -2,8 +2,10 @@ using System;
 using System.Globalization;
 using System.IO;
 using SimWorld.God.View;
+using SimWorldHost.Audio;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 namespace SimWorldHost.UI
 {
@@ -37,19 +39,23 @@ namespace SimWorldHost.UI
         public const float SetupWidth = 300f;
 
         private SimHarness _harness;
-        private Text _feedback;
-        private Text _feedbackDetail;
+        private TextMeshProUGUI _feedback;
+        private TextMeshProUGUI _feedbackDetail;
         private UiHover _feedbackHover;
         private IsoCamera _camera;
         private int _slot;
         private readonly Button[] _slotButtons = new Button[SlotCount + SimHarness.AutosaveCount];
-        private Text _slotInfo;
+        private TextMeshProUGUI _slotInfo;
 
         private GameObject _setup;
-        private InputField _seed;
-        private Text _tellerLabel;
-        private Text _levelLabel;
-        private Text _setupNote;
+        private GameObject _setupWarning;
+
+        /// <summary>Called after Load or New game has put a world in place: the title closes on it.</summary>
+        public Action WorldChanged;
+        private TMP_InputField _seed;
+        private TextMeshProUGUI _tellerLabel;
+        private TextMeshProUGUI _levelLabel;
+        private TextMeshProUGUI _setupNote;
         private string _teller;
         private string _level;
 
@@ -170,29 +176,52 @@ namespace SimWorldHost.UI
                 int index = i;
                 _slotButtons[SlotCount + i] = AddButton(slots, "Auto " + (i + 1).ToString(CultureInfo.InvariantCulture), 56f,
                     UiStyle.Daub, UiStyle.TimberDark, Lever.ChooseAutosave, () => ChooseAutosave(index), RowHeight);
-                _slotButtons[SlotCount + i].GetComponentInChildren<Text>(true).fontSize = UiStyle.SmallSize;
+                _slotButtons[SlotCount + i].GetComponentInChildren<TextMeshProUGUI>(true).fontSize = UiStyle.SmallSize;
             }
             RectTransform info = UiStyle.CreateRect("SlotInfoRow", inner);
             UiStyle.AddHorizontalRun(info.gameObject, UiStyle.Padding * 0.5f, UiStyle.Spacing);
             _slotInfo = UiStyle.CreateText("SlotInfo", info, UiStyle.SmallSize, UiStyle.MutedInk);
-            _slotInfo.horizontalOverflow = HorizontalWrapMode.Overflow;
+            _slotInfo.textWrappingMode = TextWrappingModes.NoWrap;
             UiStyle.Size(_slotInfo.gameObject, 260f, RowHeight);
-            _slotInfo.alignment = TextAnchor.MiddleLeft;
+            _slotInfo.alignment = TextAlignmentOptions.Left;
 
             // The player's options, each a button that says its state and flips it.
+            // One under the other: side by side they ran past the menu's right edge (it stands at the screen's).
             RectTransform options = UiStyle.CreateRect("Options", inner);
-            UiStyle.AddHorizontalRun(options.gameObject, UiStyle.Padding * 0.5f, UiStyle.Spacing);
-            _pauseOnDecisions = AddButton(options, "", 200f, UiStyle.Daub, UiStyle.TimberDark, Lever.SetPauseOnDecisions,
-                TogglePauseOnDecisions, RowHeight);
-            _pauseOnDecisions.GetComponentInChildren<Text>(true).fontSize = UiStyle.SmallSize;
+            UiStyle.AddVerticalStack(options.gameObject, UiStyle.Padding * 0.5f, UiStyle.Spacing);
+            // What pauses the game, kind by kind, two to a row.
+            TextMeshProUGUI pauseHead = UiStyle.CreateText("PauseHead", options, UiStyle.SmallSize, UiStyle.MutedInk);
+            pauseHead.text = "Pause the game for";
+            RectTransform pauses = UiStyle.CreateRect("PauseKinds", options);
+            GridLayoutGroup grid = pauses.gameObject.AddComponent<GridLayoutGroup>();
+            grid.cellSize = new Vector2(PauseCellWidth, RowHeight);
+            grid.spacing = new Vector2(UiStyle.Spacing, UiStyle.Spacing);
+            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            grid.constraintCount = 2;
+            UiStyle.Size(pauses.gameObject, 2f * PauseCellWidth + UiStyle.Spacing,
+                3f * RowHeight + 2f * UiStyle.Spacing);
+            foreach (PauseKind kind in PauseKinds)
+            {
+                PauseKind k = kind;
+                Button b = AddButton(pauses, "", PauseCellWidth, UiStyle.Daub, UiStyle.TimberDark, Lever.SetPauseOnDecisions,
+                    () => TogglePause(k), RowHeight);
+                b.GetComponentInChildren<TextMeshProUGUI>(true).fontSize = UiStyle.SmallSize;
+                UiTip.Set(b, PauseTip(k));
+                _pauseButtons[(int)k] = b;
+            }
             _dayNight = AddButton(options, "", 160f, UiStyle.Daub, UiStyle.TimberDark, Lever.SetDayNight, ToggleDayNight, RowHeight);
-            _dayNight.GetComponentInChildren<Text>(true).fontSize = UiStyle.SmallSize;
+            _dayNight.GetComponentInChildren<TextMeshProUGUI>(true).fontSize = UiStyle.SmallSize;
+            _hints = AddButton(options, "", 160f, UiStyle.Daub, UiStyle.TimberDark, Lever.SetHints, ToggleHints, RowHeight);
+            _hints.GetComponentInChildren<TextMeshProUGUI>(true).fontSize = UiStyle.SmallSize;
+            UiTip.Set(_hints, "Short hints in the first days: your first stockpile, field and building, the first research "
+                + "pick, letter and caravan. Each comes once, and none pauses the game.");
             ShowOptions();
+            BuildVolumes(inner);
 
             // The report: one line, always there, so the menu keeps its height whatever it says.
-            _feedback = UiStyle.CreateText("Feedback", inner, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Italic);
-            _feedback.horizontalOverflow = HorizontalWrapMode.Wrap;
-            _feedback.verticalOverflow = VerticalWrapMode.Truncate;
+            _feedback = UiStyle.CreateText("Feedback", inner, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Italic);
+            _feedback.textWrappingMode = TextWrappingModes.Normal;
+            _feedback.overflowMode = TextOverflowModes.Truncate;
             _feedback.raycastTarget = true;
             UiStyle.Size(_feedback.gameObject, -1f, RowHeight);
             _feedbackHover = _feedback.gameObject.AddComponent<UiHover>();
@@ -219,12 +248,12 @@ namespace SimWorldHost.UI
 
         private void BuildSetup()
         {
-            // Beside the menu, outside its layout and over everything, so opening it moves nothing.
+            // Beside the menu (to its left: the menu stands at the right edge), outside its layout and over everything, so opening it moves nothing.
             RectTransform box = UiStyle.CreateRect("NewGameSetup", transform);
             box.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-            box.anchorMin = box.anchorMax = new Vector2(1f, 1f);
-            box.pivot = new Vector2(0f, 1f);
-            box.anchoredPosition = new Vector2(UiStyle.Spacing, 0f);
+            box.anchorMin = box.anchorMax = new Vector2(0f, 1f);
+            box.pivot = new Vector2(1f, 1f);
+            box.anchoredPosition = new Vector2(-UiStyle.Spacing, 0f);
             box.sizeDelta = new Vector2(SetupWidth, 0f);
             Canvas over = box.gameObject.AddComponent<Canvas>();
             over.overrideSorting = true;
@@ -233,14 +262,15 @@ namespace SimWorldHost.UI
             RectTransform inner = UiStyle.DecoratePanel(box.gameObject, UiStyle.PanelFill, fitContent: true);
             UiStyle.AddVerticalStack(inner.gameObject, UiStyle.Padding, UiStyle.Spacing);
 
-            Text title = UiStyle.CreateText("Title", inner, UiStyle.BodySize, UiStyle.Ink, FontStyle.Bold);
+            TextMeshProUGUI title = UiStyle.CreateText("Title", inner, UiStyle.BodySize, UiStyle.Ink, FontStyles.Bold);
             title.text = "Start a new world?";
-            Text warn = UiStyle.CreateText("Warning", inner, UiStyle.SmallSize, UiStyle.RefusalInk);
+            TextMeshProUGUI warn = UiStyle.CreateText("Warning", inner, UiStyle.SmallSize, UiStyle.RefusalInk);
+            _setupWarning = warn.gameObject;
             warn.text = "The running world ends. Save it first if you want it back.";
 
             RectTransform seedRow = UiStyle.CreateRect("SeedRow", inner);
             UiStyle.AddHorizontalRun(seedRow.gameObject, 0f, UiStyle.Spacing);
-            Text seedLabel = UiStyle.CreateText("Label", seedRow, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Bold);
+            TextMeshProUGUI seedLabel = UiStyle.CreateText("Label", seedRow, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Bold);
             seedLabel.text = "Seed";
             UiStyle.Size(seedLabel.gameObject, 70f, RowHeight);
             _seed = CreateField(seedRow, 140f);
@@ -248,7 +278,7 @@ namespace SimWorldHost.UI
 
             _tellerLabel = AddChoiceRow(inner, "Teller", Lever.ChooseNewGameStoryteller, NextTeller);
             _levelLabel = AddChoiceRow(inner, "Difficulty", Lever.ChooseNewGameDifficulty, NextDifficulty);
-            _setupNote = UiStyle.CreateText("About", inner, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Italic);
+            _setupNote = UiStyle.CreateText("About", inner, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Italic);
 
             RectTransform actions = UiStyle.CreateRect("Actions", inner);
             UiStyle.AddHorizontalRun(actions.gameObject, 0f, UiStyle.Spacing);
@@ -259,30 +289,37 @@ namespace SimWorldHost.UI
             _setup.SetActive(false);
         }
 
-        private Text AddChoiceRow(Transform parent, string name, Lever lever, UnityEngine.Events.UnityAction next)
+        private TextMeshProUGUI AddChoiceRow(Transform parent, string name, Lever lever, UnityEngine.Events.UnityAction next)
         {
             RectTransform row = UiStyle.CreateRect(name + "Row", parent);
             UiStyle.AddHorizontalRun(row.gameObject, 0f, UiStyle.Spacing);
-            Text label = UiStyle.CreateText("Label", row, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Bold);
+            TextMeshProUGUI label = UiStyle.CreateText("Label", row, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Bold);
             label.text = name;
             UiStyle.Size(label.gameObject, 70f, RowHeight);
             Button button = AddButton(row, "", 196f, UiStyle.Daub, UiStyle.TimberDark, lever, next, RowHeight);
-            Text shown = button.GetComponentInChildren<Text>();
+            TextMeshProUGUI shown = button.GetComponentInChildren<TextMeshProUGUI>();
             shown.fontSize = UiStyle.SmallSize;
             return shown;
         }
 
-        private static InputField CreateField(Transform parent, float width)
+        private static TMP_InputField CreateField(Transform parent, float width)
         {
             RectTransform rect = UiStyle.CreateRect("Field", parent);
             UiStyle.AddFill(rect.gameObject, UiStyle.Plaster);
             UiStyle.Size(rect.gameObject, width, RowHeight);
-            Text text = UiStyle.CreateText("Text", rect, UiStyle.SmallSize, UiStyle.Ink);
-            UiStyle.Stretch((RectTransform)text.transform, 4f);
-            text.supportRichText = false;
-            text.alignment = TextAnchor.MiddleLeft;
-            InputField field = rect.gameObject.AddComponent<InputField>();
+            // TMP's field scrolls its text inside a masked viewport.
+            RectTransform area = UiStyle.CreateRect("TextArea", rect);
+            UiStyle.Stretch(area, 4f);
+            area.gameObject.AddComponent<RectMask2D>();
+            TextMeshProUGUI text = UiStyle.CreateText("Text", area, UiStyle.SmallSize, UiStyle.Ink);
+            UiStyle.Stretch((RectTransform)text.transform, 0f);
+            text.richText = false;
+            text.textWrappingMode = TextWrappingModes.NoWrap;
+            text.alignment = TextAlignmentOptions.Left;
+            TMP_InputField field = rect.gameObject.AddComponent<TMP_InputField>();
+            field.textViewport = area;
             field.textComponent = text;
+            field.richText = false;
             field.characterLimit = 40;
             return field;
         }
@@ -297,13 +334,112 @@ namespace SimWorldHost.UI
 
         // ---- options ----
 
-        private Button _pauseOnDecisions;
         private Button _dayNight;
+        private readonly Slider[] _volumes = new Slider[AudioVolumes.BusCount];
+        private readonly TextMeshProUGUI[] _volumeTexts = new TextMeshProUGUI[AudioVolumes.BusCount];
+
+        /// <summary>The five sound groups' sliders, in <see cref="AudioBus"/> order, named as the player reads them.</summary>
+        public static readonly string[] VolumeNames = { "Master", "Music", "Ambience", "World", "UI" };
+
+        // One row a group: its name, a slider and the value, read from and written to AudioVolumes (per user).
+        private void BuildVolumes(RectTransform inner)
+        {
+            RectTransform box = UiStyle.CreateRect("Volumes", inner);
+            UiStyle.AddVerticalStack(box.gameObject, UiStyle.Padding * 0.5f, 2f);
+            for (int i = 0; i < AudioVolumes.BusCount; i++)
+            {
+                var bus = (AudioBus)i;
+                RectTransform row = UiStyle.CreateRect("Volume_" + VolumeNames[i], box);
+                UiStyle.AddHorizontalRun(row.gameObject, 0f, UiStyle.Spacing);
+                UiStyle.Size(row.gameObject, -1f, RowHeight - 4f);
+                TextMeshProUGUI name = UiStyle.CreateText("Name", row, UiStyle.SmallSize, UiStyle.Ink);
+                name.text = VolumeNames[i];
+                UiStyle.Size(name.gameObject, 76f, -1f);
+                Slider slider = UiStyle.CreateSlider("Slider", row, 140f, RowHeight - 8f);
+                UiLever.Tag(slider, Lever.SetVolume);
+                slider.SetValueWithoutNotify(AudioVolumes.Get(bus));
+                slider.onValueChanged.AddListener(value => SetVolume(bus, value));
+                _volumes[i] = slider;
+                _volumeTexts[i] = UiStyle.CreateText("Value", row, UiStyle.SmallSize, UiStyle.MutedInk);
+                UiStyle.Size(_volumeTexts[i].gameObject, 44f, -1f);
+                _volumeTexts[i].text = VolumeText(AudioVolumes.Get(bus));
+            }
+        }
+
+        /// <summary>"80%".</summary>
+        public static string VolumeText(float value) =>
+            Mathf.RoundToInt(Mathf.Clamp01(value) * 100f).ToString(CultureInfo.InvariantCulture) + "%";
+
+        /// <summary>Sets <paramref name="bus"/>'s volume, as its slider does.</summary>
+        public void SetVolume(AudioBus bus, float value)
+        {
+            AudioVolumes.Set(bus, value);
+            int i = (int)bus;
+            if (_volumes[i] == null) return;
+            _volumes[i].SetValueWithoutNotify(AudioVolumes.Get(bus));
+            _volumeTexts[i].text = VolumeText(AudioVolumes.Get(bus));
+        }
+
+        /// <summary>The value shown beside <paramref name="bus"/>'s slider.</summary>
+        public string ShownVolume(AudioBus bus) => _volumeTexts[(int)bus] != null ? _volumeTexts[(int)bus].text : null;
 
         public const string PauseOnDecisionsName = "Pause on decisions";
-        public const string DayNightName = "Day and night";
+        private const float PauseCellWidth = 128f;
 
-        public string ShownDayNight => _dayNight != null ? _dayNight.GetComponentInChildren<Text>(true).text : null;
+        /// <summary>The kinds in the menu's order.</summary>
+        public static readonly PauseKind[] PauseKinds =
+            { PauseKind.Raid, PauseKind.Letter, PauseKind.Treaty, PauseKind.EraPath, PauseKind.Trader, PauseKind.Research };
+
+        private readonly Button[] _pauseButtons = new Button[6];
+
+        /// <summary>A kind's short name on its toggle: "Raids: on".</summary>
+        public static string PauseName(PauseKind kind) => kind switch
+        {
+            PauseKind.Raid => "Raids",
+            PauseKind.Letter => "Letters",
+            PauseKind.Trader => "Traders",
+            PauseKind.Treaty => "Treaties",
+            PauseKind.Research => "Research",
+            PauseKind.EraPath => "Era path",
+            _ => kind.ToString(),
+        };
+
+        public static string PauseTip(PauseKind kind) => kind switch
+        {
+            PauseKind.Raid => "Pause when raiders or another threat arrive.",
+            PauseKind.Letter => "Pause when a letter asks something of you: a quest, a tribute demand, any other choice.",
+            PauseKind.Trader => "Pause when a caravan arrives at one of your settlements.",
+            PauseKind.Treaty => "Pause when a treaty can be signed, or one is about to lapse.",
+            PauseKind.Research => "Pause when a project finishes and the next is yours to pick. Off by default: the scholars pick for themselves within a day, and the card waits on the map.",
+            PauseKind.EraPath => "Pause when a new age asks you to choose its path.",
+            _ => string.Empty,
+        };
+
+        /// <summary>A kind's toggle as drawn, or null before the menu is built.</summary>
+        public string ShownPause(PauseKind kind) =>
+            _pauseButtons[(int)kind] != null ? _pauseButtons[(int)kind].GetComponentInChildren<TextMeshProUGUI>(true).text : null;
+
+        /// <summary>Flips whether <paramref name="kind"/> pauses the game, as its button does.</summary>
+        public void TogglePause(PauseKind kind)
+        {
+            HostOptions.SetPauseOn(kind, !HostOptions.PauseOn(kind));
+            ShowOptions();
+        }
+        public const string DayNightName = "Day and night";
+        public const string HintsName = "Hints";
+
+        private Button _hints;
+
+        public string ShownHints => _hints != null ? _hints.GetComponentInChildren<TextMeshProUGUI>(true).text : null;
+
+        /// <summary>Flips <see cref="HostOptions.Hints"/>, as its button does.</summary>
+        public void ToggleHints()
+        {
+            HostOptions.Hints = !HostOptions.Hints;
+            ShowOptions();
+        }
+
+        public string ShownDayNight => _dayNight != null ? _dayNight.GetComponentInChildren<TextMeshProUGUI>(true).text : null;
 
         /// <summary>Flips <see cref="HostOptions.DayNight"/>, as its button does.</summary>
         public void ToggleDayNight()
@@ -312,19 +448,13 @@ namespace SimWorldHost.UI
             ShowOptions();
         }
 
-        public string ShownPauseOnDecisions => _pauseOnDecisions != null ? _pauseOnDecisions.GetComponentInChildren<Text>(true).text : null;
-
-        /// <summary>Flips <see cref="HostOptions.PauseOnDecisions"/>, as its button does.</summary>
-        public void TogglePauseOnDecisions()
+        /// <summary>Redraws the option buttons from the saved settings (the hint card can turn hints off).</summary>
+        public void ShowOptions()
         {
-            HostOptions.PauseOnDecisions = !HostOptions.PauseOnDecisions;
-            ShowOptions();
-        }
-
-        private void ShowOptions()
-        {
-            _pauseOnDecisions.GetComponentInChildren<Text>(true).text = HostOptions.ToggleText(PauseOnDecisionsName, HostOptions.PauseOnDecisions);
-            _dayNight.GetComponentInChildren<Text>(true).text = HostOptions.ToggleText(DayNightName, HostOptions.DayNight);
+            foreach (PauseKind k in PauseKinds)
+                _pauseButtons[(int)k].GetComponentInChildren<TextMeshProUGUI>(true).text = HostOptions.ToggleText(PauseName(k), HostOptions.PauseOn(k));
+            _dayNight.GetComponentInChildren<TextMeshProUGUI>(true).text = HostOptions.ToggleText(DayNightName, HostOptions.DayNight);
+            _hints.GetComponentInChildren<TextMeshProUGUI>(true).text = HostOptions.ToggleText(HintsName, HostOptions.Hints);
         }
 
         // ---- slots ----
@@ -356,7 +486,7 @@ namespace SimWorldHost.UI
         // ---- asking before a slot is overwritten or the running world replaced ----
 
         private GameObject _confirm;
-        private Text _confirmText;
+        private TextMeshProUGUI _confirmText;
         private Button _confirmSave;
         private Button _confirmLoad;
         private bool _askingLoad;
@@ -369,9 +499,9 @@ namespace SimWorldHost.UI
         {
             RectTransform box = UiStyle.CreateRect("Confirm", transform);
             box.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-            box.anchorMin = box.anchorMax = new Vector2(1f, 1f);
-            box.pivot = new Vector2(0f, 1f);
-            box.anchoredPosition = new Vector2(UiStyle.Spacing, 0f);
+            box.anchorMin = box.anchorMax = new Vector2(0f, 1f);
+            box.pivot = new Vector2(1f, 1f);
+            box.anchoredPosition = new Vector2(-UiStyle.Spacing, 0f);
             box.sizeDelta = new Vector2(SetupWidth, 0f);
             Canvas over = box.gameObject.AddComponent<Canvas>();
             over.overrideSorting = true;
@@ -449,6 +579,7 @@ namespace SimWorldHost.UI
             bool ok = _harness.LoadGame(SavePath);
             if (ok) Reframe();
             Show(ok);
+            if (ok) WorldChanged?.Invoke();
         }
 
         // ---- new game ----
@@ -540,6 +671,59 @@ namespace SimWorldHost.UI
             Show(true);
             if (teller != null) Keep(GodCommands.SetStoryteller(teller));
             if (level != null) Keep(GodCommands.SetDifficulty(level));
+            WorldChanged?.Invoke();
+        }
+
+        /// <summary>Whether the setup box warns that the running world ends. Off on the title, where the world
+        /// behind it is only the backdrop.</summary>
+        public void ShowSetupWarning(bool show)
+        {
+            Build();
+            _setupWarning.SetActive(show);
+        }
+
+        // ---- continue ----
+
+        /// <summary>The newest of <paramref name="savedAt"/> (null for no file), by index; -1 when there is none.</summary>
+        public static int Newest(DateTime?[] savedAt)
+        {
+            int best = -1;
+            for (int i = 0; i < savedAt.Length; i++)
+                if (savedAt[i].HasValue && (best < 0 || savedAt[i].Value > savedAt[best].Value)) best = i;
+            return best;
+        }
+
+        /// <summary>The newest save among the slots and the autosaves, as a slot index (autosaves from
+        /// <see cref="SlotCount"/> on); -1 for none.</summary>
+        public int NewestSlot()
+        {
+            var at = new DateTime?[SlotCount + SimHarness.AutosaveCount];
+            for (int i = 0; i < at.Length; i++)
+            {
+                string path = i < SlotCount ? SlotPath(i) : _harness != null ? _harness.AutosavePath(i - SlotCount) : null;
+                if (path != null && File.Exists(path)) at[i] = File.GetLastWriteTime(path);
+            }
+            return Newest(at);
+        }
+
+        /// <summary>The title's line about what Continue loads, or null when there is nothing to continue.</summary>
+        public string ContinueInfo()
+        {
+            int slot = NewestSlot();
+            if (slot < 0) return null;
+            string path = slot < SlotCount ? SlotPath(slot) : _harness.AutosavePath(slot - SlotCount);
+            return SlotInfoText(SlotName(slot), File.GetLastWriteTime(path), DateTime.Now);
+        }
+
+        /// <summary>Continue: chooses the newest save and loads it, as Load does. False when there is none.</summary>
+        public bool Continue()
+        {
+            Build();
+            int slot = NewestSlot();
+            if (slot < 0) return false;
+            if (slot < SlotCount) ChooseSlot(slot); else ChooseAutosave(slot - SlotCount);
+            Load();
+            return true;
         }
 
         /// <summary>Adds the core's answer to a carried-over choice to the report; "already" says nothing new.</summary>
@@ -575,7 +759,7 @@ namespace SimWorldHost.UI
         private static Button AddButton(Transform parent, string text, float width, Color fill, Color ink, Lever lever,
             UnityEngine.Events.UnityAction action, float height = ButtonHeight)
         {
-            Button button = UiStyle.CreateButton(text, parent, fill, ink, out Text label);
+            Button button = UiStyle.CreateButton(text, parent, fill, ink, out TextMeshProUGUI label);
             label.text = text;
             UiStyle.Size(button.gameObject, width, height);
             UiLever.Tag(button, lever);

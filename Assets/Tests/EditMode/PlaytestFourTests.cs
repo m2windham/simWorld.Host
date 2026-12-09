@@ -102,6 +102,34 @@ namespace SimWorldHost.Tests
             StringAssert.Contains("Jump to", row);
         }
 
+        // ---- a long game's letters, a page at a time (soak 2026-12-07) ----
+
+        [Test]
+        public void TheLettersPageDrawsAPageOfCardsAndTheRestOnRequest()
+        {
+            UiShell shell = _world.StartedShell(out _);
+            int extra = LettersPanel.PageSize + 5;
+            for (int i = 0; i < extra; i++)
+                Find.LetterStack.ReceiveLetter(new StandardLetter { def = LetterDefOf.NeutralEvent, label = "News " + i, text = "Item " + i });
+            shell.RegisterTabs.Click(RegisterTab.Letters);
+            shell.Refresh();
+            int cards = LettersPanel.CardCount(GodViewSnapshot.Capture().Letters);
+            Assume.That(cards, Is.GreaterThan(LettersPanel.PageSize));
+
+            LettersPanel letters = shell.Register.Letters;
+            Assert.AreEqual(LettersPanel.PageSize, letters.ShownRows.Count, "One page of cards, not one per letter ever sent.");
+            StringAssert.StartsWith("News " + (extra - 1), letters.ShownRows[0], "Newest first.");
+            Assert.AreEqual(LettersPanel.OlderText(cards - LettersPanel.PageSize), letters.ShownOlder);
+
+            letters.ShowOlder();
+            shell.Refresh();
+            Assert.AreEqual(cards, letters.ShownRows.Count, "The older ones are a click away.");
+            Assert.IsNull(letters.ShownOlder, "Nothing left behind the button.");
+
+            shell.RegisterTabs.Click(RegisterTab.Letters);
+            Assert.AreEqual(LettersPanel.PageSize, letters.Limit, "Closed, the page starts over at one page.");
+        }
+
         // ---- research letters ----
 
         private static ResearchProjectDef[] Projects(int count) =>

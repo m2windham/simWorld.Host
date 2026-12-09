@@ -70,7 +70,7 @@ namespace SimWorldHost.UI
         private void Update()
         {
             (Vector3Int a, Vector3Int b, bool removing)? pending = UiSelection.PendingRect;
-            if (!pending.HasValue)
+            if (!pending.HasValue || MapOverlays.Hidden)
             {
                 _shown = null;
                 return;
