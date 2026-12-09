@@ -117,8 +117,11 @@ namespace SimWorldHost.Tests
             CollectionAssert.IsSubsetOf(expected, panel.ShownTerms.ToArray());
             Assert.IsTrue(expected.Any(e => e.StartsWith(QuestTerms.From + ": ", StringComparison.Ordinal)), "A tribute names its sender.");
             Assert.Greater(pending.Quest.SilverAsked, 0, "A tribute asks for silver, and says how much.");
-            StringAssert.StartsWith("goodwill with ", pending.Quest.IfRefused,
-                "A tribute is demanded only by a rival who exists to enforce it, so refusing it costs something.");
+            // The reprisal is a goodwill drop, a raid, or both (a sworn enemy has no goodwill to lose).
+            string refused = pending.Quest.IfRefused;
+            Assert.IsTrue(refused.StartsWith("goodwill with ", StringComparison.Ordinal) || refused.StartsWith("they raid you ", StringComparison.Ordinal),
+                "A tribute is demanded only by a rival who exists to enforce it, so refusing it costs something. Was: " + refused);
+            StringAssert.Contains("ignoring the offer counts as refusing", pending.Quest.IfRefused);
             Assert.IsTrue(expected.Any(e => e.StartsWith(QuestTerms.Treasury + ": ", StringComparison.Ordinal)), "And whether the treasury can meet it.");
             Assert.IsTrue(panel.ShownRows.Any(r => r.StartsWith(letter.label + " | ", StringComparison.Ordinal) && r.Contains("Accept") && r.Contains("Reject")),
                 "The choices are still on the card.");
