@@ -307,9 +307,18 @@ namespace SimWorldHost.Tests
                     meshes.Add(mesh);
 
                     var mat = (Material)Invoke(renderer, "MaterialFor", key);
-                    Texture baseMap = mat.HasProperty("_BaseMap") ? mat.GetTexture("_BaseMap") : null;
-                    Assert.IsNotNull(baseMap, $"'{key}' should draw with the shared palette material, not a flat colour.");
-                    Assert.AreEqual("Palette", baseMap.name, $"'{key}' should sample the palette atlas.");
+                    if (mesh.uv.Length == 0 && mesh.colors32.Length > 0)
+                    {
+                        // Vertex colour and no UVs (the rocks since the 2026-12-06 art pass): the one shared material
+                        // that draws a mesh in its own colours (CLAUDE.md §0).
+                        Assert.AreEqual("M_VertexColour", mat.name, $"'{key}' should share M_VertexColour, not a flat colour.");
+                    }
+                    else
+                    {
+                        Texture baseMap = mat.HasProperty("_BaseMap") ? mat.GetTexture("_BaseMap") : null;
+                        Assert.IsNotNull(baseMap, $"'{key}' should draw with the shared palette material, not a flat colour.");
+                        Assert.AreEqual("Palette", baseMap.name, $"'{key}' should sample the palette atlas.");
+                    }
                     Assert.IsTrue(mat.enableInstancing, $"'{key}' material must instance; the renderer draws ~13,000 at once.");
                 }
 
@@ -1002,9 +1011,7 @@ namespace SimWorldHost.Tests
 
                 // A model with its transform baked in: the matrix is what it was before the child transform
                 // was applied at all, to the last bit.
-                if (VisualRegistry.VariantCount("Sandstone") == 0) Assert.Ignore("No baked model imported to compare against.");
-                string baked = (string)Invoke(renderer, "BatchKeyFor", "Sandstone", 0);
-                Assert.AreEqual(Matrix4x4.identity, (Matrix4x4)Invoke(renderer, "ModelMatrixFor", baked), "Precondition: Sandstone is baked.");
+                string baked = BakedKey(renderer);
 
                 Quaternion yaw = Quaternion.Euler(0f, 90f, 0f);
                 Assert.AreEqual(Matrix4x4.TRS(pos, yaw, Vector3.one * 1.5f), PawnMatrix(renderer, baked, pos, 90f, 1.5f, lying: false),
@@ -1045,8 +1052,7 @@ namespace SimWorldHost.Tests
                     (Matrix4x4)Invoke(renderer, "GhostMeshMatrix", placement, "Zzyzx_NoArt", true),
                     "The fallback cube is still lifted half its height.");
 
-                if (VisualRegistry.VariantCount("Sandstone") == 0) Assert.Ignore("No baked model imported to compare against.");
-                string baked = (string)Invoke(renderer, "BatchKeyFor", "Sandstone", 0);
+                string baked = BakedKey(renderer);
                 Assert.AreEqual(placement, (Matrix4x4)Invoke(renderer, "GhostMeshMatrix", placement, baked, false),
                     "A baked model's ghost must not move.");
             }
@@ -1199,6 +1205,22 @@ namespace SimWorldHost.Tests
 
         /// <summary>The batch key of a model whose visual child is not at identity, which is how an swm-built
         /// FBX imports. Ignores the test when no such model is in the project.</summary>
+        /// <summary>A model with its transform baked in (an identity child), to compare against. Sandstone was one
+        /// until the 2026-12-06 art pass re-exported the rocks in centimetres (REQ_008), so the first baked one of a
+        /// few is taken rather than a fixed name.</summary>
+        private static string BakedKey(MapRenderer renderer)
+        {
+            foreach (string defName in new[] { "Sandstone", "ChunkGranite", "WoodLog" })
+            {
+                if (VisualRegistry.VariantCount(defName) == 0) continue;
+                string key = (string)Invoke(renderer, "BatchKeyFor", defName, 0);
+                if ((Matrix4x4)Invoke(renderer, "ModelMatrixFor", key) == Matrix4x4.identity) return key;
+            }
+
+            Assert.Ignore("No baked model imported to compare against.");
+            return null;
+        }
+
         private static string KeyWithAChildTransform(MapRenderer renderer)
         {
             foreach (string defName in new[] { "CollapsedRocks", "SandstoneMass" })

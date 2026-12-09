@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using SimWorld.God.View;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 namespace SimWorldHost.UI
 {
@@ -16,6 +17,12 @@ namespace SimWorldHost.UI
     /// (<see cref="ResearchProjectOption.CanStartNow"/>), the next era's gates first and marked, each with a
     /// Study button (<see cref="GodCommands.SetResearchProject"/>, the core's answer shown verbatim). Ignoring
     /// the notice keeps whatever the core is researching.
+    ///
+    /// <para/><b>The pick</b> (UX 2.2, core C3). When a project finishes the scholars start the core's own choice at
+    /// once, and for a while the player may change it (<see cref="ResearchOverview.AwaitingResearchPick"/>). The core
+    /// lists that as a decision; its card opens this notice in pick mode (<see cref="ShowPick"/>): the scholars'
+    /// choice and the time left, Keep (which confirms it), and the alternatives under it. Both answer through
+    /// <see cref="GodCommands.SetResearchProject"/>. It stays up until the choice is made or the window closes.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class ResearchNotice : MonoBehaviour
@@ -27,12 +34,29 @@ namespace SimWorldHost.UI
 
         private HashSet<string> _known;
         private readonly List<string> _names = new List<string>();
-        private Text _text;
-        private Text _answer;
+        private TextMeshProUGUI _text;
+        private TextMeshProUGUI _answer;
         private float _hideAt;
         private readonly List<Button> _buttons = new List<Button>();
         private readonly List<string> _pickDefs = new List<string>();
         private readonly List<string> _shownPicks = new List<string>();
+        private TextMeshProUGUI _window;
+        private Button _keep;
+        private string _suggested;
+        private bool _pickMode;
+
+        /// <summary>Whether the notice is up asking for the next research.</summary>
+        public bool PickOpen => gameObject.activeSelf && _pickMode;
+
+        /// <summary>The line about the scholars' choice and the time left, or null outside pick mode.</summary>
+        public string ShownWindow => PickOpen ? _window.text : null;
+
+        /// <summary>The Keep button's face, or null outside pick mode.</summary>
+        public string ShownKeep => PickOpen ? _keep.GetComponentInChildren<TextMeshProUGUI>(true).text : null;
+
+        /// <summary>The pick line: "The scholars have begun Pottery. 5 hours to change course."</summary>
+        public static string WindowText(string suggested, string timeLeft) =>
+            "The scholars have begun " + suggested + "." + (string.IsNullOrEmpty(timeLeft) ? "" : " " + timeLeft + " to change course.");
 
         public string ShownNotice => _text != null && gameObject.activeSelf ? _text.text : null;
 
@@ -109,12 +133,21 @@ namespace SimWorldHost.UI
             if (_text != null) return;
             RectTransform inner = UiStyle.DecoratePanel(gameObject, UiStyle.PanelFill, fitContent: true);
             UiStyle.AddVerticalStack(inner.gameObject, UiStyle.Padding, UiStyle.Spacing);
-            _text = UiStyle.CreateText("Text", inner, UiStyle.BodySize, UiStyle.GoodInk, FontStyle.Bold);
-            _text.alignment = TextAnchor.MiddleCenter;
+            _text = UiStyle.CreateText("Text", inner, UiStyle.BodySize, UiStyle.GoodInk, FontStyles.Bold);
+            _text.alignment = TextAlignmentOptions.Center;
+            _window = UiStyle.CreateText("Window", inner, UiStyle.SmallSize, UiStyle.MutedInk);
+            _window.alignment = TextAlignmentOptions.Center;
+            _window.gameObject.SetActive(false);
+            _keep = UiStyle.CreateButton("Keep", inner, UiStyle.Plank, UiStyle.Plaster, out TextMeshProUGUI keepLabel);
+            keepLabel.fontSize = UiStyle.SmallSize;
+            UiStyle.Size(_keep.gameObject, -1f, ButtonHeight);
+            UiLever.Tag(_keep, Lever.SetResearchProject);
+            _keep.onClick.AddListener(Keep);
+            _keep.gameObject.SetActive(false);
             for (int i = 0; i < MaxPicks; i++)
             {
                 int index = i; // captured per button
-                Button button = UiStyle.CreateButton("Study", inner, UiStyle.Thatch, UiStyle.TimberDark, out Text label);
+                Button button = UiStyle.CreateButton("Study", inner, UiStyle.Thatch, UiStyle.TimberDark, out TextMeshProUGUI label);
                 label.fontSize = UiStyle.SmallSize;
                 UiStyle.Size(button.gameObject, -1f, ButtonHeight);
                 UiLever.Tag(button, Lever.SetResearchProject);
@@ -122,8 +155,8 @@ namespace SimWorldHost.UI
                 button.gameObject.SetActive(false);
                 _buttons.Add(button);
             }
-            _answer = UiStyle.CreateText("Answer", inner, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Italic);
-            _answer.alignment = TextAnchor.MiddleCenter;
+            _answer = UiStyle.CreateText("Answer", inner, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Italic);
+            _answer.alignment = TextAlignmentOptions.Center;
             _answer.gameObject.SetActive(false);
             gameObject.SetActive(false);
         }
@@ -133,6 +166,7 @@ namespace SimWorldHost.UI
         {
             _known = null;
             _names.Clear();
+            _pickMode = false;
             Build();
             gameObject.SetActive(false);
         }
@@ -157,7 +191,87 @@ namespace SimWorldHost.UI
                     gameObject.SetActive(true);
                 }
             }
-            if (gameObject.activeSelf && now >= _hideAt) gameObject.SetActive(false);
+            FollowPick(snapshot, now);
+            if (gameObject.activeSelf && !_pickMode && now >= _hideAt) gameObject.SetActive(false);
+        }
+
+        // The pick ends when the player has chosen or the window has closed; the answer stays a few seconds.
+        private void FollowPick(GodViewSnapshot snapshot, float now)
+        {
+            if (!_pickMode) return;
+            ResearchOverview research = snapshot?.Research;
+            if (research != null && research.AwaitingResearchPick && !research.ChosenByPlayer)
+            {
+                _window.text = WindowText(Label(research, _suggested), research.ResearchPickTimeLeftText);
+                return;
+            }
+            _pickMode = false;
+            _window.gameObject.SetActive(false);
+            _keep.gameObject.SetActive(false);
+            foreach (Button b in _buttons) b.gameObject.SetActive(false);
+            _hideAt = now + 4f;
+        }
+
+        /// <summary>Opens the notice in pick mode when the core awaits a pick: the scholars' choice under Keep and the
+        /// alternatives (era gates first). False when no pick is awaited.</summary>
+        public bool ShowPick(GodViewSnapshot snapshot, float now)
+        {
+            Build();
+            ResearchOverview research = snapshot?.Research;
+            if (research == null || !research.AwaitingResearchPick || research.ChosenByPlayer) return false;
+            _known ??= KnownNow(snapshot);
+            _pickMode = true;
+            _suggested = research.SuggestedProjectDefName;
+            string label = Label(research, _suggested);
+            if (!gameObject.activeSelf) _names.Clear();
+            _text.text = NoticeText(_names) ?? "Pick the next research";
+            _window.text = WindowText(label, research.ResearchPickTimeLeftText);
+            _window.gameObject.SetActive(true);
+            _keep.GetComponentInChildren<TextMeshProUGUI>(true).text = "Keep " + label;
+            _keep.gameObject.SetActive(_suggested != null);
+            _answer.gameObject.SetActive(false);
+            ShowPicks(snapshot);
+            _hideAt = now + ShowSeconds;
+            gameObject.SetActive(true);
+            return true;
+        }
+
+        private static HashSet<string> KnownNow(GodViewSnapshot snapshot)
+        {
+            HashSet<string> known = null;
+            NewlyFinished(ref known, snapshot.Letters);
+            return known;
+        }
+
+        private static string DescriptionOf(ResearchOverview research, string defName)
+        {
+            foreach (ResearchProjectOption o in research.Projects) if (o.DefName == defName) return o.Description;
+            return null;
+        }
+
+        private static string Label(ResearchOverview research, string defName)
+        {
+            if (defName == null) return "nothing";
+            foreach (ResearchProjectOption o in research.Projects) if (o.DefName == defName) return o.Label;
+            return defName;
+        }
+
+        /// <summary>Keep: confirms the scholars' choice (the core answers Done and the pick ends).</summary>
+        public void Keep()
+        {
+            if (_suggested == null) return;
+            Answer(GodCommands.SetResearchProject(_suggested));
+        }
+
+        private void Answer(GodCommandResult result)
+        {
+            UiCues.Answer(result.Outcome == GodCommandOutcome.Done);
+            _answer.text = result.Reason;
+            _answer.color = result.Outcome == GodCommandOutcome.Done ? UiStyle.Ink : UiStyle.RefusalInk;
+            _answer.gameObject.SetActive(true);
+            GodViewSnapshot now = GodViewSnapshot.Capture();
+            if (_pickMode) FollowPick(now, Time.unscaledTime);
+            else ShowPicks(now);
         }
 
         private void ShowPicks(GodViewSnapshot snapshot)
@@ -172,7 +286,8 @@ namespace SimWorldHost.UI
                 if (!on) continue;
                 _pickDefs.Add(picks[i].DefName);
                 string text = PickText(picks[i]);
-                _buttons[i].GetComponentInChildren<Text>(true).text = text;
+                _buttons[i].GetComponentInChildren<TextMeshProUGUI>(true).text = text;
+                UiTip.Set(_buttons[i], DescriptionOf(snapshot.Research, picks[i].DefName));
                 _shownPicks.Add(text);
             }
         }
@@ -181,11 +296,7 @@ namespace SimWorldHost.UI
         public void Study(int index)
         {
             if (index < 0 || index >= _pickDefs.Count) return;
-            GodCommandResult result = GodCommands.SetResearchProject(_pickDefs[index]);
-            _answer.text = result.Reason;
-            _answer.color = result.Outcome == GodCommandOutcome.Done ? UiStyle.Ink : UiStyle.RefusalInk;
-            _answer.gameObject.SetActive(true);
-            ShowPicks(GodViewSnapshot.Capture());
+            Answer(GodCommands.SetResearchProject(_pickDefs[index]));
         }
     }
 

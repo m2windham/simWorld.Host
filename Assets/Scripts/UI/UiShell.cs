@@ -3,30 +3,34 @@ using SimWorld.Map.View;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using TMPro;
 
 namespace SimWorldHost.UI
 {
     /// <summary>
     /// Builds the settlement-register UI in code, at runtime, so it needs no scene edit: one overlay canvas,
     /// the <see cref="SettlementStatusBar"/> across the top and the <see cref="StyledEdictPanel"/> down the
-    /// right, above <see cref="BuildPanel"/> in one column. Belongs on the scene's <c>GodView</c> GameObject,
-    /// beside <see cref="GodViewBootstrap"/> and <see cref="EdictPanel"/>, whose job it takes over.
+    /// right, above <see cref="BuildPanel"/> in one column. Belongs on the scene's <c>GodView</c> GameObject.
     ///
-    /// <para/><b>One capture per refresh, handed to both panels.</b> Each legacy component captured its own
-    /// snapshot on its own timer, so the label and the edict list could show two different ticks. Here the
-    /// shell captures once and both panels draw that one value.
+    /// <para/><b>One capture per refresh, handed to every panel.</b> The shell captures once and the panels draw
+    /// that one value, so no two show different ticks.
     ///
-    /// <para/><b>It retires the scene-authored UI it replaces.</b> The scene's <c>Canvas</c> holds the
-    /// legacy label and edict rows, driven by <see cref="GodViewBootstrap"/> and <see cref="EdictPanel"/>;
-    /// left running they would draw a second, unstyled edict list under this one and keep capturing
-    /// snapshots nobody reads. So on <c>Awake</c> the shell disables those two components and deactivates
-    /// every other screen-space root canvas. Removing them from the scene is the proper fix and needs the
-    /// Editor; until then this keeps the screen honest without touching the scene file.
+    /// <para/><b>The scene's own UI is gone.</b> The legacy label and edict rows (the scene's <c>Canvas</c>,
+    /// <c>GodViewBootstrap</c> and <c>EdictPanel</c>) were removed from the scene in the Editor on 2026-12-06. On
+    /// <c>Awake</c> the shell still deactivates any other screen-space root canvas, so a stray one cannot draw under it.
     ///
-    /// <para/><b>The playable layer.</b> Down the left: <see cref="TimeControls"/> (Space, 1-5),
-    /// <see cref="GameMenu"/> (F5 save, F9 load), <see cref="StockReadout"/> while the focused settlement
-    /// holds anything and, when there is a choice, <see cref="SettlementPicker"/>.
-    /// Bottom left: <see cref="CellInspector"/> for the cell last clicked, which is published in
+    /// <para/><b>The map first (B3 "Nightwatch", 2026-12-06).</b> No panel is open all the time. Across the top,
+    /// <see cref="SettlementStatusBar"/>'s cards: the settlement badge with its era ring and the four figures at the
+    /// left, the date and <see cref="TimeControls"/> (Space, 1-5) at the right, beside the Edicts and Menu buttons.
+    /// Under them, centred, the <see cref="DecisionChip"/> card while a decision waits; down the right edge the
+    /// <see cref="AlertsStrip"/> chips. At the foot, centred, the dock (<see cref="RegisterTabs"/>): People, Build,
+    /// Work, Research, Letters, Realm, Chronicle, each opening its page in the <see cref="RegisterWindow"/> or, for
+    /// Build, the build column (<see cref="BuildPanel"/> under the edicts drawer). Bottom left, <see cref="NeedsYou"/>;
+    /// bottom right, the <see cref="StockReadout"/> card with the recenter button. The <see cref="GameMenu"/> (F5
+    /// save, F9 load) opens on Escape or its button, top right. A citizen clicked on the map gets the
+    /// <see cref="CitizenCard"/> pinned beside them; its Full sheet is <see cref="CitizenPanel"/>.
+    ///
+    /// <para/><b>Selection.</b> <see cref="CellInspector"/>, bottom left, for the cell last clicked, which is published in
     /// <see cref="UiSelection.SelectedCell"/>; a click off the map or Escape clears it. With nothing selected
     /// the inspector is not on screen at all; with a cell selected it is re-read on its own, slower timer,
     /// because that read is a whole-map capture. When the map under the UI becomes another one (New game,
@@ -35,15 +39,14 @@ namespace SimWorldHost.UI
     /// a <see cref="UiLever"/> naming the one seam call it makes. The shell owns all keyboard and map-click
     /// input so no two components disagree about a key.
     ///
-    /// <para/><b>Build mode.</b> Bottom right: <see cref="BuildPanel"/>. While it has a mode on, map clicks
+    /// <para/><b>Build mode.</b> While the build panel has a mode on, map clicks
     /// are its (left places, or presses and drags a zone's rectangle and lets go; right drops a rectangle in
     /// progress, or leaves), R turns the placement, Escape leaves build
     /// mode before it clears the selection, and the cell under the mouse is handed to it every frame for
     /// <see cref="UiSelection.Pending"/>.
     ///
-    /// <para/><b>The register.</b> <see cref="RegisterTabs"/> in the left column opens one screen at a time
-    /// in <see cref="RegisterWindow"/>, which takes the right column's room while it is open. Only the open
-    /// screen is read, on the same refresh as everything else.
+    /// <para/><b>Era chrome.</b> Each refresh sets the theme for the era the core reports
+    /// (<see cref="UiTheme.ForEra"/>, <see cref="UiStyle.SetTheme"/>), so the chrome changes the moment an era is reached.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class UiShell : MonoBehaviour
@@ -54,6 +57,27 @@ namespace SimWorldHost.UI
         private const float Margin = 8f;
 
         private const float LeftColumnWidth = 300f;
+
+        /// <summary>From the top of the screen to under the top cards.</summary>
+        private const float TopBelow = 2f * Margin + SettlementStatusBar.Height;
+
+        // The register window starts under the badge with its path line, which it covered ("Path: ...", polish
+        // 2026-12-07). Only the window: the right-hand column and cards are clear of the badge.
+        private const float RegisterTop = TopBelow + SettlementStatusBar.PathLine;
+
+        /// <summary>The dock's height, and from the bottom of the screen to over it.</summary>
+        private const float DockHeight = RegisterTabs.ButtonHeight + 2f * UiStyle.Spacing;
+        private const float DockAbove = 2f * Margin + DockHeight;
+
+        /// <summary>The top-right buttons beside the clock: Edicts and Menu.</summary>
+        private const float TopButtonsWidth = 76f;
+
+        /// <summary>The alert chips end over the bottom-right corner's stock card and recenter button.</summary>
+        private const float AlertsBottom = 260f;
+
+        /// <summary>The register window's right edge, clear of the alert chips.</summary>
+        // Clear of the alert chips down the right edge and of the stock card under them, the wider of the two.
+        private const float RegisterRight = -2f * Margin - (AlertsStrip.ChipWidth > StockReadout.Width ? AlertsStrip.ChipWidth : StockReadout.Width);
 
         private Canvas _canvas;
         private SettlementStatusBar _statusBar;
@@ -71,10 +95,18 @@ namespace SimWorldHost.UI
         private ResearchNotice _notice;
         private DecisionChip _decisionChip;
         private readonly DecisionWatch _decisions = new DecisionWatch();
+        private readonly ThreatWatch _threats = new ThreatWatch();
         private readonly System.Collections.Generic.List<Decision> _decisionsNow = new System.Collections.Generic.List<Decision>();
         private readonly System.Collections.Generic.List<Decision> _decisionsArrived = new System.Collections.Generic.List<Decision>();
         private IsoCamera _iso;
         private GameObject _rightColumn;
+        private GameObject _menuWindow;
+        private GameObject _bottomRight;
+        private CitizenCard _card;
+        private NeedsYou _needs;
+        private bool _buildOpen;
+        private float _nextNeeds;
+        private readonly System.Collections.Generic.Dictionary<int, Vector2Int> _pawnCells = new System.Collections.Generic.Dictionary<int, Vector2Int>();
         private Camera _camera;
         private float _nextRefresh;
         private float _nextInspectorRefresh;
@@ -94,6 +126,18 @@ namespace SimWorldHost.UI
         public AlertsStrip Alerts => _alerts;
         public CitizenPanel Citizen => _citizen;
         public ResearchNotice Notice => _notice;
+
+        /// <summary>The selected citizen's card, pinned beside them on the map.</summary>
+        public CitizenCard CitizenCard => _card;
+
+        /// <summary>"Needs you", bottom left.</summary>
+        public NeedsYou NeedsYou => _needs;
+
+        /// <summary>True while the build column (the build panel and the edicts drawer) is open.</summary>
+        public bool BuildOpen => _buildOpen;
+
+        /// <summary>True while the game menu is open.</summary>
+        public bool MenuOpen => _menuWindow != null && _menuWindow.activeSelf;
 
         /// <summary>The first-minutes card, top centre, until the player closes it.</summary>
         public FirstSteps FirstSteps => _firstSteps;
@@ -115,22 +159,79 @@ namespace SimWorldHost.UI
 
             _iso = FindAnyObjectByType<IsoCamera>();
             _camera = _iso != null ? _iso.GetComponent<Camera>() : null;
+            _card.Bind((RectTransform)_canvas.transform, _camera, ShowCitizen, () => OrderCitizen());
 
             EnsureEventSystem();
+            _measured = SimHarness.IsMeasuredRun(System.Environment.GetCommandLineArgs());
             Refresh();
+            if (ShowsTitle(Application.isBatchMode, System.Environment.GetCommandLineArgs())) ShowTitle();
         }
+
+        /// <summary>Whether play starts on the title: not in batch mode, a measured run, or with -noTitle.</summary>
+        public static bool ShowsTitle(bool batch, string[] args)
+        {
+            if (batch || SimHarness.IsMeasuredRun(args)) return false;
+            if (args != null) foreach (string a in args) if (a == "-noTitle") return false;
+            return true;
+        }
+
+        /// <summary>The title over the world: the shell's own cards hidden, the world paused, the camera drifting.</summary>
+        public void ShowTitle()
+        {
+            Build();
+            _title.ShowContinue(_menu.ContinueInfo());
+            _title.Show(_iso);
+            _hud.alpha = 0f;
+            _hud.blocksRaycasts = false;
+            _menu.ShowSetupWarning(false);
+            _time.Pause();
+            // The backdrop is the settlement, not the player's plans over it: no zones, marks or selection.
+            MapOverlays.Hidden = true;
+            ClearSelection();
+            UiSelection.Pending = null;
+            UiSelection.PendingRect = null;
+        }
+
+        /// <summary>Leaves the title for the world now in place: paused, framed on the settlers, the cards back.</summary>
+        public void CloseTitle()
+        {
+            if (!TitleOpen) return;
+            _title.Close();
+            MapOverlays.Hidden = false;
+            _hud.alpha = 1f;
+            _hud.blocksRaycasts = true;
+            _menu.ShowSetupWarning(true);
+            SetMenuOpen(false);
+            _time.Pause();
+            if (_iso != null) _iso.ReframeOnSettlement();
+        }
+
+        private void TitleContinue()
+        {
+            _menu.Continue();
+            // A load that failed leaves the title up; the menu shows the harness's reason.
+            if (TitleOpen) SetMenuOpen(true);
+        }
+
+        private void TitleNewWorld()
+        {
+            SetMenuOpen(true);
+            if (!_menu.SetupOpen) _menu.OpenSetup();
+        }
+
+        private void LateUpdate() => UiCues.Flush();
 
         private void Update()
         {
             HandleKeys();
             _alerts.TrackPointer(Input.mousePosition);
             MakeRoomForCitizen();
+            PlaceCorner();
             TrackHover();
             HandleMapClick();
             HandleDragRelease();
             Tick(Time.unscaledTime);
             ShowLegend(_iso != null ? _iso.ViewSize : 0f);
-            PlaceRecenter();
         }
 
         /// <summary>Shows the marker legend while the markers are on the map and the map is in view (with the
@@ -149,6 +250,7 @@ namespace SimWorldHost.UI
         {
             if (now >= _nextInspectorRefresh) RefreshInspector();
             if (now >= _nextRefresh) Refresh();
+            _ceremony.Step(now);
         }
 
         private void OnDestroy()
@@ -156,6 +258,7 @@ namespace SimWorldHost.UI
             UiSelection.SelectedCell = null;
             UiSelection.Pending = null;
             UiSelection.PendingRect = null;
+            MapOverlays.Hidden = false;
             if (_canvas != null) Destroy(_canvas.gameObject);
         }
 
@@ -188,14 +291,31 @@ namespace SimWorldHost.UI
 
             GodViewSnapshot snapshot = GodViewSnapshot.Capture();
             LatestSnapshot = snapshot;
-            _statusBar.Render(snapshot);
-
             // Which map is under the UI, by the seam's own account. Asked as changes since the last
-            // refresh, so it costs what changed rather than the whole map. Before the edicts: a new game or a
-            // load is not news about them.
+            // refresh, so it costs what changed rather than the whole map. Before the edicts and the era: a new game
+            // or a load is not news about them (it resets what the era was last seen as).
             MapViewDelta map = MapViewSnapshot.CaptureChanges(_mapVersions);
             _mapVersions = map.Versions;
             FollowMap(map.SessionId);
+
+            // The era's chrome, before anything is drawn in the old one.
+            int eraOrder = snapshot.ContentLoaded && snapshot.Era != null ? snapshot.Era.CurrentEraOrder : -1;
+            UiTheme theme = UiTheme.ForEra(eraOrder);
+            if (EraCeremony.Celebrates(_eraOrderSeen, eraOrder))
+            {
+                // An era reached in this game: the camera eases to the settlement, the chrome crossfades (UX 4.4).
+                _ceremony.Begin(theme != UiStyle.Theme ? theme : null, _canvas.transform, _hud, _iso, Time.unscaledTime, _tabs.ShowOpen);
+            }
+            else if (theme != UiStyle.Theme && !_ceremony.Running)
+            {
+                UiStyle.SetTheme(theme, _canvas.transform);
+                _tabs.ShowOpen();
+            }
+            if (eraOrder >= 0) _eraOrderSeen = eraOrder;
+            _statusBar.Render(snapshot);
+            // Where everyone stands, for the citizen card and Needs-you's Go: pawns come whole in every delta.
+            _pawnCells.Clear();
+            if (map.Pawns != null) foreach (PawnView p in map.Pawns) _pawnCells[p.ThingId] = new Vector2Int(p.Position.x, p.Position.z);
 
             // With no content there are no edicts to explain; the status bar already says why.
             _edicts.gameObject.SetActive(snapshot.ContentLoaded);
@@ -218,6 +338,7 @@ namespace SimWorldHost.UI
             if (settlementOpen) _build.TickCatalogue(Time.unscaledTime);
             // Only over the map: the register window covers it, and the button would cover the window's last row.
             _recenter.transform.parent.gameObject.SetActive(settlementOpen && _register.Open == RegisterTab.None);
+            _tabs.gameObject.SetActive(snapshot.ContentLoaded);
 
             _time.Render();
             _statusBar.ShowTime(_time.StateLabel);
@@ -229,13 +350,21 @@ namespace SimWorldHost.UI
                 DecisionWatch.Collect(snapshot, _decisionsNow);
                 PawnMarks.SetHostile(snapshot.Civilizations);
                 _decisions.Read(_decisionsNow, _decisionsArrived);
+                // A measured run (-verify, -framecost) keeps its clock: a pause there stalls the run, as a research
+                // pick did to the 2026-12-06 release verify (tick 23,135 of 3,660,000 in four hours).
+                if (_threats.Read(snapshot.Letters) && !_measured && !_time.Paused && HostOptions.PauseOn(PauseKind.Raid))
+                    _time.Pause();
                 if (_decisionsArrived.Count > 0)
                 {
-                    if (DecisionWatch.ShouldPause(HostOptions.PauseOnDecisions, _time.Paused, _decisionsArrived.Count)) _time.Pause();
-                    OpenTab(_decisionsArrived[0].Tab);
+                    if (!_measured && DecisionWatch.ShouldPause(DecisionWatch.AnyPauses(_decisionsArrived), _time.Paused, _decisionsArrived.Count))
+                        _time.Pause();
+                    Decision? open = DecisionWatch.ToOpen(_decisionsArrived);
+                    if (open.HasValue) OpenDecision(open.Value);
                 }
                 _decisions.Acknowledge(_register.Open);
-                if (_decisionChip.Render(_decisions.Pending)) MakeRoomForDecisions();
+                if (_notice.PickOpen) _decisions.Acknowledge(DecisionKind.Research);
+                if (_eraPath.Open) _decisions.Acknowledge(DecisionKind.EraPath);
+                if (_decisionChip.Render(_decisions.Pending, _register.Open != RegisterTab.None || _eraPath.Open)) MakeRoomForDecisions();
             }
             else if (_decisionChip.Render(System.Array.Empty<Decision>()))
             {
@@ -246,6 +375,7 @@ namespace SimWorldHost.UI
             if (!UiSelection.SelectedCell.HasValue) _inspector.gameObject.SetActive(false);
             _settlementOpen = settlementOpen;
             ShowFirstSteps();
+            RenderHints(snapshot, settlementOpen);
 
             _alerts.Render(snapshot.ContentLoaded ? snapshot.Alerts : System.Array.Empty<AlertView>(),
                 snapshot.ContentLoaded ? snapshot.FocusedSettlementTile : null,
@@ -253,8 +383,37 @@ namespace SimWorldHost.UI
             _tabs.ShowLetterCount(snapshot.ContentLoaded ? LettersPanel.CardCount(snapshot.Letters) : 0);
             _register.Render(snapshot);
             if (_citizen.CitizenId.HasValue) _citizen.Render();
+            if (_card.CitizenId.HasValue)
+            {
+                if (_pawnCells.TryGetValue(_card.CitizenId.Value, out Vector2Int at)) _card.SetCell(at);
+                _card.Render();
+            }
+            RenderNeeds(snapshot, settlementOpen);
             _notice.Render(snapshot.ContentLoaded ? snapshot : null, Time.unscaledTime);
             _eraBanner.Render(snapshot.ContentLoaded ? snapshot.Era : null, Time.unscaledTime);
+            // The path page replaces the new-era card: it carries the age's name and what it opens.
+            if (_eraPath.Open && _eraBanner.gameObject.activeSelf) _eraBanner.Close();
+            _eraPath.Refresh(snapshot.ContentLoaded ? snapshot.Era : null);
+            PlaceColumns();
+            RenderObjective(snapshot.ContentLoaded && settlementOpen ? snapshot.Era : null);
+        }
+
+        // The objective shows over the map only: the build column and a page stand where it does.
+        private void RenderObjective(EraOutlook era)
+        {
+            bool room = !_buildOpen && _register.Open == RegisterTab.None && !_roomForCitizen && !_eraPath.Open;
+            _objective.Render(room ? era : null, room && era != null ? LatestSnapshot.Research : null);
+            PlaceAlerts();
+        }
+
+        // The alert chips start under the objective while it shows.
+        private void PlaceAlerts()
+        {
+            bool shown = _objective.gameObject.activeSelf;
+            if (shown == _objectiveShown) return;
+            _objectiveShown = shown;
+            var alerts = (RectTransform)_alerts.transform;
+            alerts.offsetMax = new Vector2(alerts.offsetMax.x, -TopBelow - (shown ? ObjectiveCard.Height + Margin : 0f));
         }
 
         /// <summary>
@@ -298,11 +457,181 @@ namespace SimWorldHost.UI
         /// <summary>The "Waiting for you" chip's button: the first waiting decision's screen.</summary>
         public void ShowNextDecision()
         {
-            if (_decisions.Pending.Count > 0) OpenTab(_decisions.Pending[0].Tab);
+            if (_decisions.Pending.Count > 0) OpenDecision(_decisions.Pending[0]);
         }
 
-        /// <summary>Opens the detail of the citizen with thing id <paramref name="thingId"/>.</summary>
-        public void ShowCitizen(int thingId) => _citizen.Show(thingId);
+        /// <summary>Where <paramref name="d"/> is answered: the research pick on the research notice, the rest on
+        /// their register screens.</summary>
+        public void OpenDecision(Decision d)
+        {
+            if (d.Kind == DecisionKind.EraPath) { OpenEraPath(); return; }
+            if (d.Kind != DecisionKind.Research) { OpenTab(d.Tab); return; }
+            if (_register.Open != RegisterTab.None) _tabs.Click(_register.Open);
+            GodViewSnapshot snapshot = GodViewSnapshot.Capture();
+            if (!_notice.ShowPick(snapshot, Time.unscaledTime)) { OpenTab(RegisterTab.Research); return; }
+            _decisions.Acknowledge(DecisionKind.Research);
+            if (_decisionChip.Render(_decisions.Pending, false)) MakeRoomForDecisions();
+            PlaceNotice(false);
+        }
+
+        /// <summary>Opens the era's path page (the decision card, the badge's path line): the register makes way and the
+        /// new-era card closes, since the page names the age and what it opens. Nothing when the era offers no path.</summary>
+        public void OpenEraPath()
+        {
+            GodViewSnapshot snapshot = GodViewSnapshot.Capture();
+            if (!snapshot.ContentLoaded || snapshot.Era.Path == null) return;
+            if (_register.Open != RegisterTab.None) _tabs.Click(_register.Open);
+            _eraBanner.Close();
+            if (!_eraPath.Show(snapshot.Era)) return;
+            _decisions.Acknowledge(DecisionKind.EraPath);
+            // Its top-right corner ran under the objective card at 1280: the card waits for the map.
+            _objective.gameObject.SetActive(false);
+            PlaceAlerts();
+            PlaceCorner();
+            // The page stands where the decision card does: any other decision waits behind it, as behind a register page.
+            if (_decisionChip.Render(_decisions.Pending, true)) MakeRoomForDecisions();
+        }
+
+        /// <summary>Opens the full sheet of the citizen with thing id <paramref name="thingId"/> (the card makes way).</summary>
+        public void ShowCitizen(int thingId)
+        {
+            _citizen.Show(thingId);
+            if (_citizen.CitizenId.HasValue) _card.Close();
+        }
+
+        /// <summary>Pins the card to the citizen with thing id <paramref name="thingId"/>, standing on
+        /// <paramref name="cell"/> (or where the last refresh saw them).</summary>
+        public void PinCitizen(int thingId, Vector2Int? cell = null)
+        {
+            if (!cell.HasValue && _pawnCells.TryGetValue(thingId, out Vector2Int seen)) cell = seen;
+            _card.Show(thingId, cell);
+            UpdateNeedsVisibility();
+        }
+
+        /// <summary>The card's Order: selects the cell the citizen stands on now, which offers their orders beside
+        /// the inspector (<see cref="OrdersPanel"/>). False with no citizen on the card or no map.</summary>
+        public bool OrderCitizen()
+        {
+            if (!_card.CitizenId.HasValue) return false;
+            MapViewSnapshot map = MapViewSnapshot.Capture();
+            FollowMap(map.SessionId);
+            if (!map.HasMap || !_card.CitizenId.HasValue) return false;
+            foreach (PawnView p in map.Pawns)
+            {
+                if (p.ThingId != _card.CitizenId.Value) continue;
+                _card.SetCell(new Vector2Int(p.Position.x, p.Position.z));
+                UiSelection.SelectedCell = new Vector3Int(p.Position.x, 0, p.Position.z);
+                RenderInspector(map);
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>Needs-you's Go: pans the camera to the citizen and pins the card to them. False when the last
+        /// refresh did not see them on the map.</summary>
+        public bool FocusCitizen(int thingId)
+        {
+            if (!_pawnCells.TryGetValue(thingId, out Vector2Int cell)) return false;
+            if (_iso != null) _iso.FocusCell(cell.x, cell.y);
+            PinCitizen(thingId, cell);
+            return true;
+        }
+
+        /// <summary>The dock's Build: opens or closes the build column (the build panel under the edicts drawer).
+        /// Opening it closes a register page, as the page would cover it; closing it leaves build mode.</summary>
+        public void ToggleBuild() => SetBuildOpen(!_buildOpen);
+
+        public void SetBuildOpen(bool open)
+        {
+            if (open != _buildOpen) UiCues.Play(open ? Audio.UiCue.Open : Audio.UiCue.Close);
+            _buildOpen = open;
+            if (open && _register.Open != RegisterTab.None) _tabs.Click(_register.Open);
+            if (!open && _build.Active) _build.EndMode();
+            PlaceColumns();
+            _tabs.ShowOpen();
+            if (open) { _objective.gameObject.SetActive(false); PlaceAlerts(); }
+        }
+
+        /// <summary>The Edicts button: opens the build column with the edicts drawer open, or folds the drawer.</summary>
+        public void ToggleEdicts()
+        {
+            if (!_buildOpen || _register.Open != RegisterTab.None) SetBuildOpen(true);
+            else if (_edicts.IsOpen) { _edicts.SetOpen(false); return; }
+            _edicts.SetOpen(true);
+        }
+
+        /// <summary>Opens or closes the game menu (also Escape when there is nothing else to close).</summary>
+        public void ToggleMenu() => SetMenuOpen(!MenuOpen);
+
+        public void SetMenuOpen(bool open)
+        {
+            if (_menuWindow.activeSelf == open) return;
+            UiCues.Play(open ? Audio.UiCue.Open : Audio.UiCue.Close);
+            _menuWindow.SetActive(open);
+            if (open) _menu.ShowOptions();
+            if (!open)
+            {
+                if (_menu.SetupOpen) _menu.CancelNewGame();
+                if (_menu.Asking) _menu.CancelAsk();
+            }
+        }
+
+        /// <summary>The right-hand furniture follows what is open: the build column (while Build is on and no page
+        /// covers it), the alerts and the stock card left of it.</summary>
+        private void PlaceColumns()
+        {
+            bool column = _buildOpen && _register.Open == RegisterTab.None;
+            float shift = column ? Margin + StyledEdictPanel.Width : 0f;
+            var corner = (RectTransform)_bottomRight.transform;
+            float width = ((RectTransform)corner.parent).rect.width;
+            // On a narrow screen (1280) the shifted stock card would sit over the dock's right end: it rises above it.
+            bool raised = StockOverDock(width, shift);
+            if (column == _placedColumn && raised == _placedRaised) return;
+            _placedColumn = column;
+            _placedRaised = raised;
+            _rightColumn.SetActive(column);
+            var alerts = (RectTransform)_alerts.transform;
+            alerts.offsetMin = new Vector2(-Margin - shift - AlertsStrip.ChipWidth, alerts.offsetMin.y);
+            alerts.offsetMax = new Vector2(-Margin - shift, alerts.offsetMax.y);
+            corner.anchoredPosition = new Vector2(-Margin - shift, raised ? DockAbove : Margin);
+        }
+
+        private bool? _placedColumn;
+        private bool _placedRaised;
+
+        /// <summary>Whether the stock card, <paramref name="shift"/> left of the right margin on a canvas
+        /// <paramref name="width"/> wide, would reach over the dock (centred at the bottom).</summary>
+        public static bool StockOverDock(float width, float shift) =>
+            width - Margin - shift - StockReadout.Width < (width + RegisterTabs.Width) * 0.5f + UiStyle.Spacing;
+
+        /// <summary>The stock corner's lower edge above the screen's: raised over the dock, or at the margin.</summary>
+        public float StockCornerBottom => ((RectTransform)_bottomRight.transform).anchoredPosition.y;
+
+        private void RenderNeeds(GodViewSnapshot snapshot, bool settlementOpen)
+        {
+            if (!snapshot.ContentLoaded || !settlementOpen)
+            {
+                _needs.Render(null, 0);
+                return;
+            }
+            if (Time.unscaledTime >= _nextNeeds || _needs.ShownCount == null)
+            {
+                _nextNeeds = Time.unscaledTime + 2f;
+                int tile = snapshot.FocusedSettlementTile.Value;
+                SettlementRoster roster = GodViewSnapshot.CitizensOf(tile);
+                int people = 0;
+                if (roster != null) foreach (CitizenLine c in roster.Citizens) if (!c.Dead) people++;
+                _needs.Render(GodViewSnapshot.NeedsYou(tile), people);
+            }
+            UpdateNeedsVisibility();
+        }
+
+        /// <summary>Needs-you gives way to the inspector, which holds the same corner, and to a register page.</summary>
+        private void UpdateNeedsVisibility()
+        {
+            bool show = _needs.HasRoster && !_inspector.gameObject.activeSelf && _register.Open == RegisterTab.None;
+            if (_needs.gameObject.activeSelf != show) _needs.gameObject.SetActive(show);
+        }
 
         /// <summary>The thing id of a citizen of the open settlement standing on (<paramref name="x"/>,
         /// <paramref name="z"/>), or null. A pawn that is not one of the settlement's people (a raider, an
@@ -324,9 +653,18 @@ namespace SimWorldHost.UI
         /// <summary>Starts the alerts strip after the "Waiting for you" chip while it shows. Only on a change.</summary>
         private void MakeRoomForDecisions()
         {
-            var rect = (RectTransform)_alerts.transform;
-            float left = 2f * Margin + LeftColumnWidth + (_decisionChip.gameObject.activeSelf ? DecisionChip.Width + UiStyle.Spacing : 0f);
-            rect.offsetMin = new Vector2(left, rect.offsetMin.y);
+            // The pinned citizen card keeps under the decision card while it shows (captures: it rode up over it).
+            _card.TopMargin = UnderDecision();
+            PlaceNotice(_register.Open != RegisterTab.None);
+        }
+
+        /// <summary>From the top of the screen to under the decision card, while it shows.</summary>
+        private float UnderDecision()
+        {
+            if (!_decisionChip.gameObject.activeSelf) return TopBelow;
+            var rect = (RectTransform)_decisionChip.transform;
+            LayoutRebuilder.ForceRebuildLayoutImmediate(rect);
+            return TopBelow + rect.rect.height + Margin;
         }
 
         /// <summary>A register tab changed the window: it takes the right column's room while open (build mode
@@ -343,9 +681,23 @@ namespace SimWorldHost.UI
             bool open = _citizen.CitizenId.HasValue && _citizen.gameObject.activeSelf;
             if (open == _roomForCitizen) return;
             _roomForCitizen = open;
+            // The sheet stands where the objective does (polish 2026-12-07: it covered the sheet's head); the stock
+            // corner is PlaceCorner's.
+            if (open) { _objective.gameObject.SetActive(false); PlaceAlerts(); }
             var rect = (RectTransform)_register.transform;
-            rect.offsetMax = new Vector2(open ? -2f * Margin - CitizenPanel.Width : -Margin, rect.offsetMax.y);
+            rect.offsetMax = new Vector2(open ? -2f * Margin - CitizenPanel.Width : RegisterRight, rect.offsetMax.y);
         }
+
+        /// <summary>The stock corner stands down while the citizen sheet or the era path page covers it (at 1280 the
+        /// page's right edge ran over the stock card, round 5). Cheap: acts only on a change.</summary>
+        public void PlaceCorner()
+        {
+            bool covered = _roomForCitizen || _eraPath.Open;
+            if (_bottomRight.activeSelf == covered) _bottomRight.SetActive(!covered);
+        }
+
+        /// <summary>Whether the stock corner (stock card, recenter, legend) is on screen.</summary>
+        public bool StockCornerShown => _bottomRight.activeSelf;
 
         private bool _settlementOpen;
 
@@ -353,6 +705,7 @@ namespace SimWorldHost.UI
         /// the inspector or a citizen (playtest: it kept coming back over the inspector). Acts only on a change.</summary>
         public void ShowFirstSteps()
         {
+            FollowGuide();
             bool reading = _inspector.gameObject.activeSelf || (_citizen.CitizenId.HasValue && _citizen.gameObject.activeSelf);
             bool steps = FirstSteps.ShowsFor(_settlementOpen && _register.Open == RegisterTab.None, HostOptions.FirstStepsDone, reading);
             if (_firstSteps.gameObject.activeSelf == steps) return;
@@ -360,13 +713,49 @@ namespace SimWorldHost.UI
             PlaceNotice(_register.Open != RegisterTab.None);
         }
 
+        private RegisterTab _soundedTab;
+
+        // The guide's step ticks off when the player has done it, by whatever way they did it.
+        private void FollowGuide()
+        {
+            if (HostOptions.FirstStepsDone) return;
+            ResearchOverview research = LatestSnapshot != null && LatestSnapshot.ContentLoaded ? LatestSnapshot.Research : null;
+            _firstSteps.Follow(new FirstSteps.State
+            {
+                CitizenSelected = _card.CitizenId.HasValue || _citizen.CitizenId.HasValue,
+                BuildOpen = _buildOpen,
+                ZonesMarked = _build.ZonesMarked,
+                ResearchProject = research?.CurrentProjectDefName,
+                Running = !_time.Paused,
+            });
+        }
+
+        // The guide's first step: the camera to one of our people, their card pinned.
+        private void ShowSomeone()
+        {
+            int? tile = LatestSnapshot != null ? LatestSnapshot.FocusedSettlementTile : null;
+            SettlementRoster roster = tile.HasValue ? GodViewSnapshot.CitizensOf(tile.Value) : null;
+            if (roster == null) return;
+            foreach (CitizenLine c in roster.Citizens)
+                if (!c.Dead && FocusCitizen(c.ThingId)) return;
+        }
+
         private void RegisterChanged()
         {
             bool open = _register.Open != RegisterTab.None;
+            // One sound for the change: a page opening, closing, or turning to another of its tabs.
+            if (_register.Open != _soundedTab)
+                UiCues.Play(!open ? Audio.UiCue.Close : _soundedTab == RegisterTab.None ? Audio.UiCue.Open : Audio.UiCue.Tab);
+            _soundedTab = _register.Open;
             if (open && _build.Active) _build.EndMode();
-            _rightColumn.SetActive(!open);
+            if (open) _buildOpen = false;
+            PlaceColumns();
+            _tabs.ShowOpen();
+            UpdateNeedsVisibility();
             // The first-steps card is for the map; a register screen is under it (the next refresh brings it back).
             if (open) _firstSteps.gameObject.SetActive(false);
+            if (open) { _objective.gameObject.SetActive(false); PlaceAlerts(); }
+            if (_decisionChip.Render(_decisions.Pending, open)) _card.TopMargin = UnderDecision();
             PlaceNotice(open);
             _register.Render(GodViewSnapshot.Capture());
         }
@@ -392,17 +781,26 @@ namespace SimWorldHost.UI
         public void FollowMap(long session)
         {
             if (session == _mapSession) return;
+            bool first = _mapSession == 0;
             _mapSession = session;
+            // Another world under the title (a load from elsewhere): the title has done its job.
+            if (!first && TitleOpen) CloseTitle();
 
             ClearSelection();
             _citizen.Close();
+            _card.Close();
             CellPicker.Invalidate();
             if (_build.Active) _build.EndMode();
             // Another game's history: the feed starts over from it, and so does what research is finished.
             _register.Chronicle.Reset();
             _notice.Forget();
             _decisions.Forget();
+            _threats.Forget();
+            _hints.Forget();
             _eraBanner.Forget();
+            _eraPath.Close();
+            _ceremony.Finish();
+            _eraOrderSeen = -1;
             _edicts.Forget();
             _build.Forget();
         }
@@ -425,11 +823,17 @@ namespace SimWorldHost.UI
                     ClearSelection();
                     return;
                 }
+                // A click on one of the settlement's people pins who they are beside them; the card's Order selects
+                // their cell, which opens the inspector and their orders. Anything else is inspected.
+                int? citizen = CitizenOn(map, cell.x, cell.y);
+                if (citizen.HasValue)
+                {
+                    ClearSelection();
+                    PinCitizen(citizen.Value, cell);
+                    return;
+                }
                 UiSelection.SelectedCell = new Vector3Int(cell.x, 0, cell.y);
                 RenderInspector(map);
-                // A click on one of the settlement's people opens who they are, not only what stands there.
-                int? citizen = CitizenOn(map, cell.x, cell.y);
-                if (citizen.HasValue) ShowCitizen(citizen.Value);
                 return;
             }
 
@@ -463,27 +867,74 @@ namespace SimWorldHost.UI
             else if (_inspector.Orders.Targeting) _inspector.Orders.Disarm();
             else if (_menu.SetupOpen) _menu.CancelNewGame();
             else if (_menu.Asking) _menu.CancelAsk();
+            else if (MenuOpen) SetMenuOpen(false);
             else if (_eraBanner.gameObject.activeSelf) _eraBanner.Close();
+            else if (_eraPath.Open) _eraPath.Close();
             else if (_alerts.Collapse()) { }
             else if (_citizen.CitizenId.HasValue) _citizen.Close();
-            else ClearSelection();
+            else if (_inspector.gameObject.activeSelf) ClearSelection();
+            else if (_card.CitizenId.HasValue) { _card.Close(); ClearSelection(); }
+            else if (_register.Open != RegisterTab.None) _tabs.Click(_register.Open);
+            else if (_buildOpen) SetBuildOpen(false);
+            else if (UiSelection.SelectedCell.HasValue) ClearSelection();
+            else SetMenuOpen(true);
         }
 
         public void ClearSelection()
         {
             UiSelection.SelectedCell = null;
             _inspector.gameObject.SetActive(false);
+            UpdateNeedsVisibility();
         }
 
         private EraBanner _eraBanner;
+        private EraPathPage _eraPath;
+        private EraCeremony _ceremony;
+        private int _eraOrderSeen = -1;
+        private bool _measured;
+        private TitleScreen _title;
+        private ObjectiveCard _objective;
+        private CanvasGroup _hud;
+        private bool _objectiveShown;
+
+        public TitleScreen Title => _title;
+        public ObjectiveCard Objective => _objective;
+        public bool TitleOpen => _title != null && _title.Open;
 
         public EraBanner EraBanner => _eraBanner;
+        public EraPathPage EraPath => _eraPath;
+        public EraCeremony Ceremony => _ceremony;
         private Button _recenter;
         private MarkLegend _legend;
         private FirstSteps _firstSteps;
+        private FirstDaysHints _hints;
+
+        /// <summary>The first-days hint card above the dock.</summary>
+        public FirstDaysHints Hints => _hints;
+
+        /// <summary>The first-days hints: their moments from this refresh, and room for the card over the open
+        /// settlement's map, with no page, title or path page over it and the stock card not raised into its place.</summary>
+        private void RenderHints(GodViewSnapshot snapshot, bool settlementOpen)
+        {
+            if (!snapshot.ContentLoaded || !settlementOpen)
+            {
+                if (_hints.gameObject.activeSelf) _hints.gameObject.SetActive(false);
+                return;
+            }
+            bool room = _register.Open == RegisterTab.None && !TitleOpen && !_eraPath.Open && !_placedRaised;
+            _hints.Render(new FirstDaysHints.State
+            {
+                StockpilesMarked = _build.StockpilesMarked,
+                FieldsMarked = _build.FieldsMarked,
+                BlueprintsPlaced = _build.BlueprintsPlaced,
+                ResearchPickWaiting = snapshot.Research.AwaitingResearchPick,
+                Letters = snapshot.Letters.Count,
+                TraderHere = snapshot.VisitingTraders.Count > 0,
+            }, room);
+        }
 
         /// <summary>The recenter button's label, which carries its keys.</summary>
-        public string ShownRecenter => _recenter != null ? _recenter.GetComponentInChildren<Text>(true).text : null;
+        public string ShownRecenter => _recenter != null ? _recenter.GetComponentInChildren<TextMeshProUGUI>(true).text : null;
 
         /// <summary>Back to the settlement (Home or C, or the button): the framing a load gets.</summary>
         public void Recenter()
@@ -498,8 +949,8 @@ namespace SimWorldHost.UI
         {
             var canvas = (RectTransform)_canvas.transform;
             if (canvas.rect.height <= 0f) return 0f;
-            // Beside the left column, from the bottom margin up to under the alerts strip.
-            return Mathf.Max(0f, canvas.rect.height - 4f * Margin - SettlementStatusBar.Height - AlertsStrip.Height);
+            // From the bottom margin up to under the top cards.
+            return Mathf.Max(0f, canvas.rect.height - Margin - TopBelow);
         }
 
         /// <summary>
@@ -514,37 +965,24 @@ namespace SimWorldHost.UI
             var rect = (RectTransform)_notice.transform;
             if (registerOpen)
             {
-                // The column's layout may not have run yet (the first frame): settle it before reading. Hidden time
-                // controls (no harness) take no room.
-                LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)_time.transform.parent);
-                float time = _time.gameObject.activeSelf ? ((RectTransform)_time.transform).rect.height + Margin : 0f;
-                rect.anchorMin = rect.anchorMax = new Vector2(0f, 1f);
-                rect.pivot = new Vector2(0f, 1f);
-                rect.anchoredPosition = new Vector2(Margin, -2f * Margin - SettlementStatusBar.Height - time);
+                // Bottom left over the page's last rows, where Needs-you stands on the map: never the page's headers.
+                rect.anchorMin = rect.anchorMax = Vector2.zero;
+                rect.pivot = Vector2.zero;
+                rect.anchoredPosition = new Vector2(Margin, DockAbove);
                 rect.sizeDelta = new Vector2(LeftColumnWidth, 0f);
             }
             else
             {
-                // Under the first-steps card while it shows, which holds the same spot.
-                float steps = _firstSteps.gameObject.activeSelf ? ((RectTransform)_firstSteps.transform).rect.height + Margin : 0f;
+                // Under the decision card and the first-steps card while they show, which hold the same spot.
+                float top = UnderDecision();
+                var steps = (RectTransform)_firstSteps.transform;
+                if (!Mathf.Approximately(steps.anchoredPosition.y, -top)) steps.anchoredPosition = new Vector2(0f, -top);
+                float below = _firstSteps.gameObject.activeSelf ? steps.rect.height + Margin : 0f;
                 rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 1f);
                 rect.pivot = new Vector2(0.5f, 1f);
-                rect.anchoredPosition = new Vector2(0f, -3f * Margin - SettlementStatusBar.Height - AlertsStrip.Height - steps);
+                rect.anchoredPosition = new Vector2(0f, -top - below);
                 rect.sizeDelta = new Vector2(ResearchNotice.Width, 0f);
             }
-        }
-
-        /// <summary>Lifts the recenter button over a citizen's orders while they show beside the inspector. Every frame
-        /// (it acts only on a change): on the refresh's half-second clock a click on a citizen left the button over the
-        /// orders until the next refresh, and an order armed or answered changes their height between refreshes.
-        /// Public for an EditMode test.</summary>
-        public void PlaceRecenter()
-        {
-            OrdersPanel orders = _inspector.Orders;
-            bool under = _inspector.gameObject.activeSelf && orders != null && orders.gameObject.activeSelf;
-            float lift = under ? ((RectTransform)orders.transform).rect.height + Margin : 0f;
-            var rect = (RectTransform)_recenter.transform.parent;
-            if (!Mathf.Approximately(rect.anchoredPosition.y, Margin + lift)) rect.anchoredPosition = new Vector2(rect.anchoredPosition.x, Margin + lift);
         }
 
         private void RenderInspector(MapViewSnapshot map)
@@ -554,11 +992,23 @@ namespace SimWorldHost.UI
             _inspector.MaxHeight = InspectorRoom();
             _inspector.Render(map, cell.x, cell.z);
             ShowFirstSteps();
+            UpdateNeedsVisibility();
         }
 
         private void HandleKeys()
         {
             if (!Input.anyKeyDown) return;
+            // On the title only Escape works, and only to fold the menu it opened.
+            if (TitleOpen)
+            {
+                if (Input.GetKeyDown(KeyCode.Escape))
+                {
+                    if (_menu.SetupOpen) _menu.CancelNewGame();
+                    else if (_menu.Asking) _menu.CancelAsk();
+                    else SetMenuOpen(false);
+                }
+                return;
+            }
             // Typing a seed is not pausing the game or saving it.
             if (TypingInUi())
             {
@@ -572,8 +1022,8 @@ namespace SimWorldHost.UI
             if (Input.GetKeyDown(KeyCode.Alpha3) || Input.GetKeyDown(KeyCode.Keypad3)) _time.SetSpeed(2);
             if (Input.GetKeyDown(KeyCode.Alpha4) || Input.GetKeyDown(KeyCode.Keypad4)) _time.SetSpeed(3);
             if (Input.GetKeyDown(KeyCode.Alpha5) || Input.GetKeyDown(KeyCode.Keypad5)) _time.SetSpeed(4);
-            if (Input.GetKeyDown(KeyCode.F5)) _menu.AskSave();
-            if (Input.GetKeyDown(KeyCode.F9)) _menu.AskLoad();
+            if (Input.GetKeyDown(KeyCode.F5)) { SetMenuOpen(true); _menu.AskSave(); }
+            if (Input.GetKeyDown(KeyCode.F9)) { SetMenuOpen(true); _menu.AskLoad(); }
             if (Input.GetKeyDown(KeyCode.Escape)) Escape();
             // R turns a placement; with nothing being placed it lifts every roof off, or puts them back.
             if (Input.GetKeyDown(KeyCode.R))
@@ -592,7 +1042,7 @@ namespace SimWorldHost.UI
         {
             EventSystem events = EventSystem.current;
             GameObject selected = events != null ? events.currentSelectedGameObject : null;
-            return selected != null && selected.GetComponent<InputField>() != null;
+            return selected != null && selected.GetComponent<TMP_InputField>() != null;
         }
 
         private void TrackHover()
@@ -646,15 +1096,6 @@ namespace SimWorldHost.UI
 
         private void RetireSceneUi()
         {
-            foreach (GodViewBootstrap legacy in FindObjectsByType<GodViewBootstrap>())
-            {
-                legacy.enabled = false;
-            }
-            foreach (EdictPanel legacy in FindObjectsByType<EdictPanel>())
-            {
-                legacy.enabled = false;
-            }
-
             // Before this shell's own canvas exists, so it cannot retire itself. World-space canvases
             // (nameplates, markers) are another lane's and are left alone.
             foreach (Canvas canvas in FindObjectsByType<Canvas>())
@@ -682,7 +1123,10 @@ namespace SimWorldHost.UI
             scaler.matchWidthOrHeight = 0.5f;
 
             canvasGo.AddComponent<GraphicRaycaster>();
+            // Hides every card at once while the title is up; the title and the menu window ignore it.
+            _hud = canvasGo.AddComponent<CanvasGroup>();
 
+            // The top cards: the badge and figures at the left, the clock at the right.
             RectTransform bar = UiStyle.CreateRect("StatusBar", canvasGo.transform);
             bar.anchorMin = new Vector2(0f, 1f);
             bar.anchorMax = new Vector2(1f, 1f);
@@ -691,10 +1135,32 @@ namespace SimWorldHost.UI
             bar.offsetMax = new Vector2(-Margin, -Margin);
             _statusBar = bar.gameObject.AddComponent<SettlementStatusBar>();
             _statusBar.Build();
+            _statusBar.BindPath(OpenEraPath);
 
-            // Right column, from under the status bar to the bottom margin: Edicts above, Build below. Build
-            // takes its own height and Edicts takes what is left, scrolling its rows inside it, so neither
-            // is ever drawn over the other. Each keeps its own width against the right edge, and Build
+            RectTransform timeRect = UiStyle.CreateRect("TimeControls", _statusBar.ClockSlot);
+            UiStyle.Stretch(timeRect, 0f);
+            _time = timeRect.gameObject.AddComponent<TimeControls>();
+            _time.Build();
+
+            // Edicts and Menu, a small card left of the clock.
+            RectTransform topButtons = UiStyle.CreateRect("TopButtons", bar);
+            topButtons.anchorMin = topButtons.anchorMax = new Vector2(1f, 1f);
+            topButtons.pivot = new Vector2(1f, 1f);
+            topButtons.anchoredPosition = new Vector2(-SettlementStatusBar.ClockWidth - UiStyle.Padding, 0f);
+            topButtons.sizeDelta = new Vector2(TopButtonsWidth, SettlementStatusBar.Height);
+            UiStyle.DecorateCard(topButtons.gameObject, fitContent: false);
+            VerticalLayoutGroup topStack = UiStyle.AddVerticalStack(topButtons.gameObject, UiStyle.Spacing, UiStyle.Spacing);
+            topStack.childForceExpandHeight = true;
+            Button edictsButton = TopButton(topButtons, "Edicts", Lever.ShowEdicts);
+            edictsButton.onClick.AddListener(ToggleEdicts);
+            UiTip.Set(edictsButton, "Edicts: standing orders that set what everyone works at for days.");
+            Button menuButton = TopButton(topButtons, "Menu", Lever.ShowGameMenu);
+            menuButton.onClick.AddListener(ToggleMenu);
+            UiTip.Set(menuButton, "New game, save (F5), load (F9), options and volume (Esc).");
+
+            // The build column, from under the top cards to the bottom margin, while Build is on: Edicts above,
+            // Build below. Build takes its own height and Edicts takes what is left, scrolling its rows inside it,
+            // so neither is ever drawn over the other. Each keeps its own width against the right edge, and Build
             // stays at the bottom when Edicts is hidden.
             RectTransform right = UiStyle.CreateRect("RightColumn", canvasGo.transform);
             _rightColumn = right.gameObject;
@@ -702,7 +1168,7 @@ namespace SimWorldHost.UI
             right.anchorMax = new Vector2(1f, 1f);
             right.pivot = new Vector2(1f, 1f);
             right.offsetMin = new Vector2(-Margin - StyledEdictPanel.Width, Margin);
-            right.offsetMax = new Vector2(-Margin, -2f * Margin - SettlementStatusBar.Height);
+            right.offsetMax = new Vector2(-Margin, -TopBelow);
             VerticalLayoutGroup stack = UiStyle.AddVerticalStack(right.gameObject, 0f, Margin);
             stack.childAlignment = TextAnchor.LowerRight;
             stack.childControlWidth = false;
@@ -722,133 +1188,195 @@ namespace SimWorldHost.UI
             build.sizeDelta = new Vector2(BuildPanel.Width, 0f);
             _build = build.gameObject.AddComponent<BuildPanel>();
             _build.Build();
+            _rightColumn.SetActive(false);
 
-            // Left column: each panel takes its own height, the column stacks them.
+            // Under the badge: the settlement picker, while there is a choice.
             RectTransform column = UiStyle.CreateRect("LeftColumn", canvasGo.transform);
             column.anchorMin = new Vector2(0f, 1f);
             column.anchorMax = new Vector2(0f, 1f);
             column.pivot = new Vector2(0f, 1f);
-            column.anchoredPosition = new Vector2(Margin, -2f * Margin - SettlementStatusBar.Height);
+            column.anchoredPosition = new Vector2(Margin, -RegisterTop);
             column.sizeDelta = new Vector2(LeftColumnWidth, 0f);
             UiStyle.AddVerticalStack(column.gameObject, 0f, Margin);
             column.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-
-            _time = UiStyle.CreateRect("TimeControls", column).gameObject.AddComponent<TimeControls>();
-            _time.Build();
-            _menu = UiStyle.CreateRect("GameMenu", column).gameObject.AddComponent<GameMenu>();
-            _menu.Build();
-            _tabs = UiStyle.CreateRect("RegisterTabs", column).gameObject.AddComponent<RegisterTabs>();
-            _tabs.Build();
-            _stock = UiStyle.CreateRect("StockReadout", column).gameObject.AddComponent<StockReadout>();
-            _stock.Build();
-            _stock.gameObject.SetActive(false);
             _picker = UiStyle.CreateRect("SettlementPicker", column).gameObject.AddComponent<SettlementPicker>();
             _picker.Build();
             _picker.gameObject.SetActive(false);
 
-            RectTransform inspector = UiStyle.CreateRect("CellInspector", canvasGo.transform);
-            inspector.anchorMin = Vector2.zero;
-            inspector.anchorMax = Vector2.zero;
-            inspector.pivot = Vector2.zero;
-            // Beside the left column, over the map: under it, it took the stock's place (playtest 3).
-            inspector.anchoredPosition = new Vector2(2f * Margin + LeftColumnWidth, Margin);
-            inspector.sizeDelta = new Vector2(CellInspector.Width, 0f);
-            _inspector = inspector.gameObject.AddComponent<CellInspector>();
-            _inspector.Build();
-            _inspector.gameObject.SetActive(false);
+            // Bottom left: Needs you, and the inspector in the same corner while a cell is selected.
+            RectTransform needs = UiStyle.CreateRect("NeedsYou", canvasGo.transform);
+            needs.anchorMin = needs.anchorMax = Vector2.zero;
+            needs.pivot = Vector2.zero;
+            needs.anchoredPosition = new Vector2(Margin, Margin);
+            _needs = needs.gameObject.AddComponent<NeedsYou>();
+            _needs.Build();
+            _needs.Bind(id => FocusCitizen(id), () => OpenTab(RegisterTab.Citizens));
+            _needs.gameObject.SetActive(false);
 
-            // The register window: right of the left column to the right edge, under the status bar. Built
-            // last so it draws over the right column; the shell hides that column while it is open anyway.
-            RectTransform register = UiStyle.CreateRect("RegisterWindow", canvasGo.transform);
-            register.anchorMin = Vector2.zero;
-            register.anchorMax = Vector2.one;
-            register.offsetMin = new Vector2(2f * Margin + LeftColumnWidth, Margin);
-            register.offsetMax = new Vector2(-Margin, -3f * Margin - SettlementStatusBar.Height - AlertsStrip.Height);
-            _register = register.gameObject.AddComponent<RegisterWindow>();
-            _register.Build();
-            _tabs.Bind(_register, RegisterChanged);
+            // Bottom right: the far map's legend over the recenter button over the stock card.
+            RectTransform corner = UiStyle.CreateRect("BottomRight", canvasGo.transform);
+            _bottomRight = corner.gameObject;
+            corner.anchorMin = corner.anchorMax = new Vector2(1f, 0f);
+            corner.pivot = new Vector2(1f, 0f);
+            corner.anchoredPosition = new Vector2(-Margin, Margin);
+            corner.sizeDelta = new Vector2(StockReadout.Width, 0f);
+            VerticalLayoutGroup cornerStack = UiStyle.AddVerticalStack(corner.gameObject, 0f, UiStyle.Spacing);
+            cornerStack.childAlignment = TextAnchor.LowerRight;
+            cornerStack.childControlWidth = false;
+            cornerStack.childForceExpandWidth = false;
+            corner.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-            // The alerts strip: under the status bar, between the two columns. Built after the window so an
-            // opened explanation hangs over it.
-            RectTransform alerts = UiStyle.CreateRect("AlertsStrip", canvasGo.transform);
-            alerts.anchorMin = new Vector2(0f, 1f);
-            alerts.anchorMax = new Vector2(1f, 1f);
-            alerts.pivot = new Vector2(0.5f, 1f);
-            alerts.offsetMin = new Vector2(2f * Margin + LeftColumnWidth, -2f * Margin - SettlementStatusBar.Height - AlertsStrip.Height);
-            alerts.offsetMax = new Vector2(-2f * Margin - StyledEdictPanel.Width, -2f * Margin - SettlementStatusBar.Height);
-            _alerts = alerts.gameObject.AddComponent<AlertsStrip>();
-            _alerts.Build();
-            _alerts.gameObject.SetActive(false);
+            RectTransform legend = UiStyle.CreateRect("MarkLegend", corner);
+            legend.sizeDelta = new Vector2(380f, MarkLegend.Height);
+            UiStyle.Size(legend.gameObject, 380f, MarkLegend.Height);
+            _legend = legend.gameObject.AddComponent<MarkLegend>();
+            _legend.Build();
+            _legend.gameObject.SetActive(false);
 
-            // "Waiting for you" at the strip's head; the strip moves along while it shows (MakeRoomForDecisions).
-            RectTransform waiting = UiStyle.CreateRect("DecisionChip", canvasGo.transform);
-            waiting.anchorMin = waiting.anchorMax = new Vector2(0f, 1f);
-            waiting.pivot = new Vector2(0f, 1f);
-            waiting.anchoredPosition = new Vector2(2f * Margin + LeftColumnWidth, -2f * Margin - SettlementStatusBar.Height);
-            waiting.sizeDelta = new Vector2(DecisionChip.Width, AlertsStrip.Height);
-            _decisionChip = waiting.gameObject.AddComponent<DecisionChip>();
-            _decisionChip.Build();
-            _decisionChip.Bind(OpenTab);
-
-            // The citizen detail: down the right under the alerts, over the right column and the register's
-            // right edge. Built last so it draws over both.
-            RectTransform citizen = UiStyle.CreateRect("CitizenPanel", canvasGo.transform);
-            citizen.anchorMin = new Vector2(1f, 0f);
-            citizen.anchorMax = new Vector2(1f, 1f);
-            citizen.pivot = new Vector2(1f, 1f);
-            citizen.offsetMin = new Vector2(-Margin - CitizenPanel.Width, Margin);
-            citizen.offsetMax = new Vector2(-Margin, -2f * Margin - SettlementStatusBar.Height);
-            _citizen = citizen.gameObject.AddComponent<CitizenPanel>();
-            _citizen.Build();
-            _register.Roster.Bind(ShowCitizen);
-            _register.Letters.Bind(JumpTo);
-
-            // Recenter, at the foot of the map beside the build panel, clear of the inspector at the left; its keys
-            // on its face so the player need not guess them.
-            RectTransform centre = UiStyle.CreateRect("Recenter", canvasGo.transform);
-            centre.anchorMin = centre.anchorMax = new Vector2(1f, 0f);
-            centre.pivot = new Vector2(1f, 0f);
-            centre.anchoredPosition = new Vector2(-2f * Margin - BuildPanel.Width, Margin);
-            centre.sizeDelta = new Vector2(300f, 28f);
-            _recenter = UiStyle.CreateButton("Button", centre, UiStyle.Thatch, UiStyle.TimberDark, out Text centreLabel);
+            // Recenter: its keys on its face so the player need not guess them.
+            RectTransform centre = UiStyle.CreateRect("Recenter", corner);
+            centre.sizeDelta = new Vector2(StockReadout.Width, 28f);
+            UiStyle.Size(centre.gameObject, StockReadout.Width, 28f);
+            _recenter = UiStyle.CreateButton("Button", centre, UiStyle.CardFill, UiStyle.CardInk, out TextMeshProUGUI centreLabel);
             centreLabel.text = "Back to settlement  (Home / C)";
             centreLabel.fontSize = UiStyle.SmallSize;
             UiStyle.Stretch((RectTransform)_recenter.transform, 0f);
             UiLever.Tag(_recenter, Lever.RecenterView);
             _recenter.onClick.AddListener(Recenter);
+            UiTip.Set(_recenter, "Bring the view back over the open settlement.");
 
-            // The first-minutes card, top centre under the alerts: each line opens its lever.
+            RectTransform stock = UiStyle.CreateRect("StockReadout", corner);
+            stock.sizeDelta = new Vector2(StockReadout.Width, 0f);
+            _stock = stock.gameObject.AddComponent<StockReadout>();
+            _stock.Build();
+            _stock.gameObject.SetActive(false);
+
+            // The register window: a framed page between the top cards and the dock, left of the alert chips.
+            RectTransform register = UiStyle.CreateRect("RegisterWindow", canvasGo.transform);
+            register.anchorMin = Vector2.zero;
+            register.anchorMax = Vector2.one;
+            register.offsetMin = new Vector2(Margin, DockAbove);
+            register.offsetMax = new Vector2(RegisterRight, -RegisterTop);
+            _register = register.gameObject.AddComponent<RegisterWindow>();
+            _register.Build();
+
+            // The dock, bottom centre.
+            RectTransform dock = UiStyle.CreateRect("RegisterTabs", canvasGo.transform);
+            dock.anchorMin = dock.anchorMax = new Vector2(0.5f, 0f);
+            dock.pivot = new Vector2(0.5f, 0f);
+            dock.anchoredPosition = new Vector2(0f, Margin);
+            dock.sizeDelta = new Vector2(RegisterTabs.Width, DockHeight);
+            _tabs = dock.gameObject.AddComponent<RegisterTabs>();
+            _tabs.Build();
+            _tabs.Bind(_register, RegisterChanged, ToggleBuild, () => _buildOpen);
+            _register.BindLedger(tab => _tabs.Click(tab));
+
+            RectTransform inspector = UiStyle.CreateRect("CellInspector", canvasGo.transform);
+            inspector.anchorMin = Vector2.zero;
+            inspector.anchorMax = Vector2.zero;
+            inspector.pivot = Vector2.zero;
+            inspector.anchoredPosition = new Vector2(Margin, Margin);
+            inspector.sizeDelta = new Vector2(CellInspector.Width, 0f);
+            _inspector = inspector.gameObject.AddComponent<CellInspector>();
+            _inspector.Build();
+            _inspector.gameObject.SetActive(false);
+
+            // The alert chips: down the right edge from under the top cards to over the stock corner. Built after
+            // the window so an opened explanation hangs over it.
+            RectTransform alerts = UiStyle.CreateRect("AlertsStrip", canvasGo.transform);
+            alerts.anchorMin = new Vector2(1f, 0f);
+            alerts.anchorMax = new Vector2(1f, 1f);
+            alerts.pivot = new Vector2(1f, 1f);
+            alerts.offsetMin = new Vector2(-Margin - AlertsStrip.ChipWidth, AlertsBottom);
+            alerts.offsetMax = new Vector2(-Margin, -TopBelow);
+            _alerts = alerts.gameObject.AddComponent<AlertsStrip>();
+            _alerts.Build();
+            _alerts.gameObject.SetActive(false);
+
+            // The decision card, top centre under the top cards.
+            RectTransform waiting = UiStyle.CreateRect("DecisionChip", canvasGo.transform);
+            waiting.anchorMin = waiting.anchorMax = new Vector2(0.5f, 1f);
+            waiting.pivot = new Vector2(0.5f, 1f);
+            waiting.anchoredPosition = new Vector2(0f, -TopBelow);
+            waiting.sizeDelta = new Vector2(DecisionChip.Width, 0f);
+            _decisionChip = waiting.gameObject.AddComponent<DecisionChip>();
+            _decisionChip.Build();
+            _decisionChip.Bind(OpenDecision);
+
+            // The citizen's full sheet: down the right under the top cards, over the alerts and the register's right
+            // edge. Built after them so it draws over both.
+            RectTransform citizen = UiStyle.CreateRect("CitizenPanel", canvasGo.transform);
+            citizen.anchorMin = new Vector2(1f, 0f);
+            citizen.anchorMax = new Vector2(1f, 1f);
+            citizen.pivot = new Vector2(1f, 1f);
+            citizen.offsetMin = new Vector2(-Margin - CitizenPanel.Width, DockAbove);
+            citizen.offsetMax = new Vector2(-Margin, -TopBelow);
+            _citizen = citizen.gameObject.AddComponent<CitizenPanel>();
+            _citizen.Build();
+            _register.Roster.Bind(ShowCitizen);
+            _register.Letters.Bind(JumpTo);
+
+            // The selected citizen's card, pinned beside them on the map (bound to the camera in Awake).
+            RectTransform card = UiStyle.CreateRect("CitizenCard", canvasGo.transform);
+            _card = card.gameObject.AddComponent<CitizenCard>();
+            _card.Build();
+            _card.TopMargin = TopBelow;
+            _card.BottomMargin = DockAbove;
+            _card.Bind((RectTransform)canvasGo.transform, null, ShowCitizen, () => OrderCitizen());
+
+            // The first-minutes card, top centre under the decision card: each line opens its lever.
             RectTransform steps = UiStyle.CreateRect("FirstSteps", canvasGo.transform);
             steps.anchorMin = steps.anchorMax = new Vector2(0.5f, 1f);
             steps.pivot = new Vector2(0.5f, 1f);
-            steps.anchoredPosition = new Vector2(0f, -3f * Margin - SettlementStatusBar.Height - AlertsStrip.Height);
+            steps.anchoredPosition = new Vector2(0f, -TopBelow);
             steps.sizeDelta = new Vector2(FirstSteps.Width, 0f);
             _firstSteps = steps.gameObject.AddComponent<FirstSteps>();
             _firstSteps.Build();
             _firstSteps.gameObject.SetActive(false);
+
+            // The first-days hint, a small card just above the dock (it never pauses).
+            RectTransform hints = UiStyle.CreateRect("FirstDaysHints", canvasGo.transform);
+            hints.anchorMin = hints.anchorMax = new Vector2(0.5f, 0f);
+            hints.pivot = new Vector2(0.5f, 0f);
+            hints.anchoredPosition = new Vector2(0f, DockAbove);
+            hints.sizeDelta = new Vector2(FirstDaysHints.Width, 0f);
+            _hints = hints.gameObject.AddComponent<FirstDaysHints>();
+            _hints.Build();
             _firstSteps.Bind(
-                () => { if (!_edicts.IsOpen) _edicts.SetOpen(true); },
+                ShowSomeone,
+                () => SetBuildOpen(true),
+                () => { SetBuildOpen(true); _build.BeginStockpile(); },
                 () => OpenTab(RegisterTab.Research),
-                () => { if (!_statusBar.GatesOpen) _statusBar.ToggleGates(); });
+                () => _time.SetSpeed(0));
 
-            // What the far map's markers mean, over the recenter button, while they show.
-            RectTransform legend = UiStyle.CreateRect("MarkLegend", canvasGo.transform);
-            legend.anchorMin = legend.anchorMax = new Vector2(1f, 0f);
-            legend.pivot = new Vector2(1f, 0f);
-            legend.anchoredPosition = new Vector2(-2f * Margin - BuildPanel.Width, 2f * Margin + 28f);
-            legend.sizeDelta = new Vector2(380f, MarkLegend.Height);
-            _legend = legend.gameObject.AddComponent<MarkLegend>();
-            _legend.Build();
-            _legend.gameObject.SetActive(false);
-
-            // A finished project's notice, top centre under the alerts.
+            // A finished project's notice, top centre under the first-steps card.
             RectTransform notice = UiStyle.CreateRect("ResearchNotice", canvasGo.transform);
             notice.anchorMin = notice.anchorMax = new Vector2(0.5f, 1f);
             notice.pivot = new Vector2(0.5f, 1f);
-            notice.anchoredPosition = new Vector2(0f, -3f * Margin - SettlementStatusBar.Height - AlertsStrip.Height);
+            notice.anchoredPosition = new Vector2(0f, -TopBelow);
             notice.sizeDelta = new Vector2(ResearchNotice.Width, 0f);
             _notice = notice.gameObject.AddComponent<ResearchNotice>();
             _notice.Build();
+
+            // The game menu, top right under the clock, on Escape or its button.
+            RectTransform menu = UiStyle.CreateRect("MenuWindow", canvasGo.transform);
+            _menuWindow = menu.gameObject;
+            menu.anchorMin = menu.anchorMax = new Vector2(1f, 1f);
+            menu.pivot = new Vector2(1f, 1f);
+            menu.anchoredPosition = new Vector2(-Margin, -TopBelow);
+            menu.sizeDelta = new Vector2(LeftColumnWidth, 0f);
+            UiStyle.AddVerticalStack(menu.gameObject, 0f, 0f);
+            menu.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            _menu = UiStyle.CreateRect("GameMenu", menu).gameObject.AddComponent<GameMenu>();
+            _menu.Build();
+            _menu.WorldChanged = CloseTitle;
+            // Over the title, which opens it for Load, Options and New world.
+            Canvas menuOver = menu.gameObject.AddComponent<Canvas>();
+            menuOver.overrideSorting = true;
+            menuOver.sortingOrder = 25;
+            menu.gameObject.AddComponent<GraphicRaycaster>();
+            menu.gameObject.AddComponent<CanvasGroup>().ignoreParentGroups = true;
+            _menuWindow.SetActive(false);
 
             // The moment an era is reached, in the middle of the screen over everything.
             RectTransform banner = UiStyle.CreateRect("EraBanner", canvasGo.transform);
@@ -857,7 +1385,48 @@ namespace SimWorldHost.UI
             banner.sizeDelta = new Vector2(EraBanner.Width, 0f);
             _eraBanner = banner.gameObject.AddComponent<EraBanner>();
             _eraBanner.Build();
+
+            // The era's path, a framed page in the middle of the screen, over the banner's place.
+            RectTransform path = UiStyle.CreateRect("EraPath", canvasGo.transform);
+            path.anchorMin = path.anchorMax = new Vector2(0.5f, 0.5f);
+            path.pivot = new Vector2(0.5f, 0.5f);
+            path.sizeDelta = new Vector2(EraPathPage.Width, 0f);
+            _eraPath = path.gameObject.AddComponent<EraPathPage>();
+            _eraPath.Build();
+            _ceremony = canvasGo.AddComponent<EraCeremony>();
+
+            // The objective, under the clock at the right edge; the alert chips start under it.
+            RectTransform objective = UiStyle.CreateRect("Objective", canvasGo.transform);
+            objective.anchorMin = objective.anchorMax = new Vector2(1f, 1f);
+            objective.pivot = new Vector2(1f, 1f);
+            objective.anchoredPosition = new Vector2(-Margin, -TopBelow);
+            objective.sizeDelta = new Vector2(ObjectiveCard.Width, ObjectiveCard.Height);
+            _objective = objective.gameObject.AddComponent<ObjectiveCard>();
+            _objective.Build();
+
+            // The title, over everything but the menu window, at the start of play.
+            RectTransform title = UiStyle.CreateRect("Title", canvasGo.transform);
+            Canvas titleOver = title.gameObject.AddComponent<Canvas>();
+            titleOver.overrideSorting = true;
+            titleOver.sortingOrder = 20;
+            title.gameObject.AddComponent<GraphicRaycaster>();
+            title.gameObject.AddComponent<CanvasGroup>().ignoreParentGroups = true;
+            // The one tooltip card, over everything.
+            UiStyle.CreateRect("Tips", canvasGo.transform).gameObject.AddComponent<UiTips>().Build((RectTransform)canvasGo.transform);
+
+            _title = title.gameObject.AddComponent<TitleScreen>();
+            _title.Build();
+            _title.Bind(TitleContinue, TitleNewWorld, () => SetMenuOpen(true), () => SetMenuOpen(true));
             _alerts.Bind(ShowCitizen);
+        }
+
+        private static Button TopButton(Transform parent, string text, Lever lever)
+        {
+            Button button = UiStyle.CreateButton(text, parent, new Color(1f, 1f, 1f, 0.10f), UiStyle.CardInk, out TextMeshProUGUI label);
+            label.text = text;
+            label.fontSize = UiStyle.SmallSize;
+            UiLever.Tag(button, lever);
+            return button;
         }
 
         /// <summary>

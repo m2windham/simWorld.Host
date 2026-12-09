@@ -6,6 +6,7 @@ using SimWorldHost;
 using SimWorldHost.UI;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 namespace SimWorldHost.Tests
 {
@@ -73,7 +74,7 @@ namespace SimWorldHost.Tests
             {
                 float headerX = panel.InverseTransformPoint(headers[i].TransformPoint(headers[i].rect.center)).x;
                 float cellX = panel.InverseTransformPoint(cells[i].TransformPoint(cells[i].rect.center)).x;
-                Assert.AreEqual(cellX, headerX, 0.5f, $"Column {i} ({headers[i].GetComponent<Text>().text}) is over its cells.");
+                Assert.AreEqual(cellX, headerX, 0.5f, $"Column {i} ({headers[i].GetComponent<TextMeshProUGUI>().text}) is over its cells.");
             }
         }
 
@@ -146,10 +147,8 @@ namespace SimWorldHost.Tests
         [Test]
         public void AQuestionLetterPausesTheGameAndOpensTheLetters()
         {
-            bool before = HostOptions.PauseOnDecisions;
-            try
+            using (new PausePrefsScope())
             {
-                HostOptions.PauseOnDecisions = true;
                 UiShell shell = _world.StartedShell(out int _);
                 var pacer = new FakePacer { TicksPerSecond = 30f };
                 shell.Bind(pacer, _world.Harness);
@@ -170,25 +169,26 @@ namespace SimWorldHost.Tests
 
                 Assert.IsTrue(pacer.Paused, "A new decision pauses.");
                 Assert.AreEqual(RegisterTab.Letters, shell.Register.Open, "And its letter is open.");
-                Assert.AreEqual("Waiting for you (1)", shell.DecisionChip.ShownChip);
+                Assert.IsNull(shell.DecisionChip.ShownChip, "The page stands where the card does: the card waits.");
+                shell.RegisterTabs.Click(RegisterTab.Letters);
+                Assert.AreEqual(RegisterTab.None, shell.Register.Open, "Closed unanswered.");
+                StringAssert.StartsWith("Decision", shell.DecisionChip.ShownChip, "Back on the map, the decision card names what waits.");
+                Assert.IsNotEmpty(shell.DecisionChip.ShownTitle);
+                float cardHeight = ((RectTransform)shell.DecisionChip.transform).rect.height;
+                Assert.Greater(shell.CitizenCard.TopMargin, cardHeight, "A pinned citizen card keeps under the decision card.");
 
                 GodCommandsResolve(letter);
                 shell.Refresh();
                 Assert.IsNull(shell.DecisionChip.ShownChip, "Answered: nothing waits.");
-            }
-            finally
-            {
-                HostOptions.PauseOnDecisions = before;
             }
         }
 
         [Test]
         public void WithTheOptionOffANewDecisionOpensButDoesNotPause()
         {
-            bool before = HostOptions.PauseOnDecisions;
-            try
+            using (new PausePrefsScope())
             {
-                HostOptions.PauseOnDecisions = false;
+                HostOptions.SetPauseOn(PauseKind.Letter, false);
                 UiShell shell = _world.StartedShell(out int _);
                 var pacer = new FakePacer { TicksPerSecond = 30f };
                 shell.Bind(pacer, _world.Harness);
@@ -200,9 +200,99 @@ namespace SimWorldHost.Tests
                 Assert.IsFalse(pacer.Paused);
                 Assert.AreEqual(RegisterTab.Letters, shell.Register.Open);
             }
-            finally
+        }
+
+        [TestCase(1280f, 0f, false)]
+        [TestCase(1280f, 388f, true)]
+        [TestCase(1920f, 388f, false)]
+        public void TheStockCardRisesOverTheDockOnlyWhenTheBuildColumnPushesItThere(float width, float shift, bool raised)
+        {
+            Assert.AreEqual(raised, UiShell.StockOverDock(width, shift));
+        }
+
+        [Test]
+        public void ADemandsCardSaysWhatRefusingBrings()
+        {
+            Assert.AreEqual("If refused: they raid you 2 days later with about 14 raiders",
+                DecisionWatch.StakesText("they raid you 2 days later with about 14 raiders"));
+            Assert.IsNull(DecisionWatch.StakesOf(System.Array.Empty<SimWorld.God.View.PendingLetterView>(), "letter-1"));
+        }
+
+        [Test]
+        public void EveryKindPausesByDefaultButAResearchPick()
+        {
+            using (new PausePrefsScope())
             {
-                HostOptions.PauseOnDecisions = before;
+                foreach (PauseKind k in GameMenu.PauseKinds)
+                    Assert.AreEqual(k != PauseKind.Research, HostOptions.PauseOn(k), k.ToString());
+            }
+        }
+
+        [TestCase(1)]
+        [TestCase(0)]
+        public void TheOldSingleSettingKeepsItsMeaningForEveryKind(int old)
+        {
+            using (new PausePrefsScope())
+            {
+                PlayerPrefs.SetInt(HostOptions.PauseOnDecisionsKey, old);
+                foreach (PauseKind k in GameMenu.PauseKinds)
+                    Assert.AreEqual(old != 0, HostOptions.PauseOn(k), "Saved before the split: " + k);
+                HostOptions.SetPauseOn(PauseKind.Research, old == 0);
+                Assert.AreEqual(old == 0, HostOptions.PauseOn(PauseKind.Research), "A kind's own setting wins.");
+                Assert.AreEqual(old != 0, HostOptions.PauseOn(PauseKind.Raid), "The others keep the old one.");
+            }
+        }
+
+        [TestCase(SimWorldHost.UI.DecisionKind.Letter, PauseKind.Letter)]
+        [TestCase(SimWorldHost.UI.DecisionKind.Trader, PauseKind.Trader)]
+        [TestCase(SimWorldHost.UI.DecisionKind.Treaty, PauseKind.Treaty)]
+        [TestCase(SimWorldHost.UI.DecisionKind.Research, PauseKind.Research)]
+        [TestCase(SimWorldHost.UI.DecisionKind.EraPath, PauseKind.EraPath)]
+        public void EachDecisionAnswersToItsKindsOption(SimWorldHost.UI.DecisionKind kind, PauseKind option)
+        {
+            Assert.AreEqual(option, DecisionWatch.PauseKindOf(kind));
+        }
+
+        [Test]
+        public void TheMenuTogglesEachKindAndRemembersIt()
+        {
+            using (new PausePrefsScope())
+            {
+                UiShell shell = _world.StartedShell(out _);
+                GameMenu menu = shell.Menu;
+                foreach (PauseKind k in GameMenu.PauseKinds)
+                    Assert.AreEqual(HostOptions.ToggleText(GameMenu.PauseName(k), k != PauseKind.Research), menu.ShownPause(k));
+                menu.TogglePause(PauseKind.Research);
+                Assert.IsTrue(HostOptions.PauseOn(PauseKind.Research));
+                Assert.AreEqual(1, PlayerPrefs.GetInt(HostOptions.PauseKey(PauseKind.Research), 0), "Kept per user.");
+                Assert.AreEqual("Research: on", menu.ShownPause(PauseKind.Research));
+                menu.TogglePause(PauseKind.Raid);
+                Assert.AreEqual("Raids: off", menu.ShownPause(PauseKind.Raid));
+                Assert.IsTrue(HostOptions.PauseOn(PauseKind.Letter), "One kind's toggle leaves the others.");
+            }
+        }
+
+        [Test]
+        public void ARaidLetterPausesWhenTheRaidOptionIsOn()
+        {
+            using (new PausePrefsScope())
+            {
+                UiShell shell = _world.StartedShell(out int _);
+                var pacer = new FakePacer { TicksPerSecond = 30f };
+                shell.Bind(pacer, _world.Harness);
+                shell.Refresh();
+                var raid = new SimWorld.Letters.StandardLetter { def = SimWorld.Letters.LetterDefOf.ThreatBig, label = "Raid", text = "They come." };
+                Find.LetterStack.ReceiveLetter(raid);
+                shell.Refresh();
+                Assert.IsTrue(pacer.Paused, "A raid pauses by default.");
+
+                pacer.Paused = false;
+                HostOptions.SetPauseOn(PauseKind.Raid, false);
+                Find.TickManager.DoSingleTick();
+                var second = new SimWorld.Letters.StandardLetter { def = raid.def, label = "Raid", text = "More come." };
+                Find.LetterStack.ReceiveLetter(second);
+                shell.Refresh();
+                Assert.IsFalse(pacer.Paused, "Off: the raid is news, not a pause.");
             }
         }
 

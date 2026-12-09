@@ -10,7 +10,9 @@ namespace SimWorldHost.Tests
 {
     /// <summary>
     /// The outfit kit (simWorld.Model <c>recipes/kit_outfit.py</c>): the parka and the robe worn as shells over the
-    /// body, like the armour already is, each coloured in its own garment's tint, or a raider's band colour.
+    /// body, like the armour already is, each coloured in its own garment's tint, or a raider's band colour. The worn
+    /// shells live in <c>Resources/Worn</c>; the defName's own model in <c>Resources/Models</c> is the garment folded,
+    /// as it lies in a stockpile.
     /// </summary>
     public sealed class OutfitKitTests
     {
@@ -22,7 +24,7 @@ namespace SimWorldHost.Tests
         {
             foreach (string g in Garments)
                 foreach (char v in "abcd")
-                    yield return g + "_" + v;
+                    yield return g + PawnGear.WornSuffix + "_" + v;
         }
 
         /// <summary>Each variant imports as one mesh with palette UVs and baked cloth shading, on the shared
@@ -36,7 +38,7 @@ namespace SimWorldHost.Tests
             var bad = new List<string>();
             foreach (string name in Variants())
             {
-                var prefab = Resources.Load<GameObject>("Models/" + name);
+                var prefab = Resources.Load<GameObject>(PawnGear.WornFolder + "/" + name);
                 if (prefab == null) { bad.Add($"{name}: missing"); continue; }
                 MeshRenderer[] renderers = prefab.GetComponentsInChildren<MeshRenderer>(true);
                 if (renderers.Length != 1) { bad.Add($"{name}: {renderers.Length} renderers"); continue; }
@@ -66,8 +68,27 @@ namespace SimWorldHost.Tests
                 {
                     GameObject shell = PawnGear.ShellModel(g, id);
                     Assert.IsNotNull(shell, $"{g} on pawn {id}");
-                    StringAssert.StartsWith(g + "_", shell.name);
+                    StringAssert.StartsWith(g + PawnGear.WornSuffix + "_", shell.name);
                 }
+        }
+
+        /// <summary>The garment lying in a stockpile is its folded item model, which no pawn wears: the worn shell
+        /// and the item are separate models, and neither stands in for the other.</summary>
+        [Test]
+        public void The_item_model_stays_folded_and_is_never_worn()
+        {
+            VisualRegistry.EnsureLoaded();
+            foreach (string g in Garments)
+            {
+                Assert.IsTrue(VisualRegistry.Has(g), $"{g} has an item model");
+                for (int id = 0; id < 8; id++)
+                {
+                    GameObject item = VisualRegistry.Resolve(g, id);
+                    StringAssert.DoesNotContain(PawnGear.WornSuffix, item.name, $"{g} on the ground, id {id}");
+                    Assert.IsNull(PawnGear.AttachFor(item.name), $"{item.name} is an item, not a shell");
+                    Assert.AreNotSame(item, PawnGear.ShellModel(g, id), $"{g} worn by pawn {id}");
+                }
+            }
         }
 
         /// <summary>A worn shell takes its own garment's tint. The player's parka is the parka's colour even over a

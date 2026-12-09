@@ -60,7 +60,7 @@ namespace SimWorldHost.Verify
             _wall.Start();
             if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
             {
-                foreach (MapRenderer r in FindObjectsByType<MapRenderer>(FindObjectsSortMode.None)) r.enabled = false;
+                foreach (MapRenderer r in FindObjectsByType<MapRenderer>()) r.enabled = false;
                 Debug.Log("[Verify] No graphics device: MapRenderer disabled; the runner consumes map deltas itself.");
             }
             Debug.Log($"[Verify] Verify mode: scenarios {string.Join(", ", _pending)}, {_days} in-game days each, report to {_outDir}.");

@@ -4,6 +4,8 @@
   "references": [
     "SimWorld.Core",
     "SimWorld.Host.Runtime",
+    "Unity.TextMeshPro",
+    "UnityEngine.UI",
     "SimWorld.Host.Editor",
     "Unity.RenderPipelines.Core.Runtime",
     "Unity.RenderPipelines.Universal.Runtime",

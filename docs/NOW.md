@@ -4,7 +4,271 @@ This is the one file that changes as the work moves. `AGENTS.md` is the standing
 brief. It does not change often, and its §4 table is a snapshot from before lane
 zero, so do not plan from it. Plan from this file.
 
-_Updated 2026-10-07._
+_Updated 2026-12-08._
+
+## Dusk UI, round five: first-days hints, era page room, IL2CPP release (2026-12-08, branch `host/ui-dusk`, core `419d4b4`)
+
+- **Core `419d4b4`.** The host compiles against it with 0 errors. The View has no new fields since `c45ae5d`: #169 (the
+  war party's name) only changes the words of `QuestOfferView.IfRefused`. The decision card now shows those words
+  under a demand's title ("If refused: ...") when the letter asks for silver (`dd9b764`, `DecisionChip.StakesOf`).
+  It is covered by a test but not yet seen with a real tribute demand in a capture.
+- **First-days hints** (`4676b7f`). A small Dusk card above the dock, one hint at a time, each shown once per player:
+  first stockpile, first field, first blueprint (counted by the build panel when the core accepts the command),
+  first research pick waiting, the first letter of a game (letters already in a save are the baseline), and the
+  first caravan. A hint never pauses. "Got it" closes it; "Hints off" turns all of them off, and the game menu has a
+  "Hints: on/off" button. Seen hints are a bit mask in PlayerPrefs (`simworld.hintsSeen`, `simworld.hints`), like the
+  first-steps guide, because a hint teaches the player, not the save. The card waits while a page, the title, the
+  era path page or the raised stock card is where it would be, and comes back afterwards. Levers `DismissHint` and
+  `SetHints`. Tests: `FirstDaysHintsTests` (3). Captures `docs/baseline/2026-12-08_hint_letter_{1280,1920}.png` and
+  `2026-12-08_menu_hints_*`.
+- **Era path page at 1280x720** (`45cf18e`). The page ran over the stock card and the objective card. While it is open
+  the stock corner (`PlaceCorner`) and the objective now stand down. Captures `2026-12-08_erapath_clear_*`.
+- **IL2CPP release** (`H:\dev\_builds\release-2026-12-07-il2cpp\`, build at `ea581d8`). IL2CPP x64 with Minimal
+  stripping. No `link.xml` was needed: no reflection or stripping failure showed up in verify or the soak.
+  - One IL2CPP failure: `QuitCrashWorkaround` passed a capturing lambda to `EnumThreadWindows`, and IL2CPP can only
+    marshal static `[MonoPInvokeCallback]` methods, so the quit guard never went in (a `NotSupportedException` at
+    startup). It is fixed in `ea581d8`, and the soak's player logged the guard working at quit and exited 0.
+  - `-verify` (733 s): the combined report passed 25 of 25 (exit 0, 0 exceptions). The populated run alone passed
+    25 of 25. The solo run alone passed 24 of 25, failing economy because no trader came, as on Mono in round four.
+  - Soak, 15 min windowed at 1920x1080 with vsync (`...il2cpp\soak15`): 0 exceptions, 0 errors, 2.69M ticks.
+    Compared with the Mono 45-minute soak of round four:
+
+    | | Mono | IL2CPP |
+    |---|---|---|
+    | Frame ms median / p90 / p99 | 8.35 / 13.15 / 21.45 (45 min) | 8.35 / 8.35 / 15.75 |
+    | Main-thread CPU ms median / p90 | 5.55 / 10.55 (45 min) | 4.15 / 6.75 |
+    | GPU ms median | 4.75 | 5.25 |
+    | Ticks/s at speed 5 (asks 3,000) | 2,999.5 (minutes 1-15) | 2,999.5 |
+    | Clock slowdowns, first 15 min | 6 | 4 |
+    | Post-GC managed heap at minute 15 | 75.1 MB | 67.2 MB |
+    | Native allocated at minute 15 | 189.0 MB | 154.1 MB |
+    | Working set, peak in 15 min | 828 MB | 836 MB |
+    | Shippable size | 141 MB | 155 MB |
+
+    Both builds keep up with the fastest speed, so ticks/s is capped at what the speed asks. The CPU time per frame
+    is where the difference shows. The Mono CPU and p99 figures cover 45 minutes, including the heavier late game,
+    so the comparison flatters IL2CPP a little.
+  - **IL2CPP is now the release default** (`bcaf471`: Standalone scripting backend IL2CPP, managed stripping Minimal,
+    set through the Editor). A full IL2CPP build takes about 3 minutes; an incremental one takes about 35 s. Do not
+    ship `simWorld_BackUpThisFolder_ButDontShipItWithYourGame` (1.2 GB of generated C++ and symbols) or the
+    `*_DoNotShip` folder.
+- EditMode at `bcaf471` (IL2CPP default set): 945 of 945 passed, 0 compile errors.
+
+## Dusk UI, round four: pause by kind, memory soak, REQ_010, polish (2026-12-07, branch `host/ui-dusk`, core `c45ae5d`)
+
+- **Pause by kind** (`1d3c39b`). "Pause on decisions" is now six toggles in the game menu ("Pause the game for"):
+  Raids, Letters (quests, tribute, other choices), Treaties, Era path, Traders, Research. `HostOptions.PauseOn(kind)`
+  reads `simworld.pauseOn.<Kind>`. A player with no per-kind setting who saved the old `simworld.pauseOnDecisions`
+  keeps its meaning for every kind, research included. With no setting at all, everything pauses except a research
+  pick, which only waits on the decision card (the scholars pick within a day) and no longer opens the notice.
+  Raids are new: a `ThreatBig`/`ThreatSmall` letter newer than any seen pauses (`ThreatWatch`). Before this round a
+  raid never paused the game. Measured runs still never pause.
+- **Memory soak, 45 min** (`H:\dev\_builds\soak-2026-12-07\soak45`, build at `9b9e8ce`). Windowed 1920x1080,
+  vsync, launched without focus. 8.05M ticks (134 game days), 0 exceptions. Frame median 8.35 ms, p90 13.15, p99 21.45.
+  Each minute `SoakDriver` now also logs the heap after a full collection and counts of GameObjects, TMP texts,
+  textures, meshes, materials, pawns, things and letters.
+  - **Verdict: no leak.** The post-GC heap climbs in steps and is flat between them: 35 MB, 53 MB (minutes 4-13),
+    75 MB (15-20), then 83-88 MB from minute 21 to 45, while pawns grew 35 to 52 and letters 53 to 100.
+    GameObjects held at 2,288 and TMP texts at 880 from minute 33. Textures (149-169) and materials (110) were flat.
+    Native memory was 174 to 196 MB, flat after minute 21, and the working set held at about 880 MB.
+  - The steps are pages built the first time they open: a trader opened Trade at minute 15 (+396 objects) and a
+    quest opened Letters at minute 21 (+495). The pre-GC "mono used" figure swings 88-110 MB with uncollected
+    garbage, which is what last round's "late rise" was.
+  - The one list that grew with game time was the Letters page: one row per letter card, and the core keeps every
+    letter until it is dismissed. It now draws 40 cards, newest first, with an "Older letters (N more)" button for
+    the rest (`d0b2518`, `Lever.ShowOlderLetters`). The page goes back to 40 when it is left.
+- **REQ_010** (core PR #172). Effect lines on the era path page carry the core's side: "+" in the good ink, "−" in
+  the bad ink, a bullet in muted ink for neutral, so the side is not told by colour alone. The core's words go
+  inside `<noparse>`. `EraOutlook.PathHistory` shows as "Paths taken: Bronze age · Palace economy (default)" on the
+  page and on the badge's tooltip. Captures: `docs/baseline/2026-12-07_erapath_sides_{1280,1920}.png`.
+- **Demography gate** (core verdict). Deaths are information, not a gate (`VerifyRunner`, `8fb1f94`). Births stay
+  gated.
+- **Polish pass** (`a50dd3f`). Every register page, the sheet, build, edicts, stock, menu, era path, pick, title and
+  new world were captured at 1280 and 1920 (`StageDusk` gains `sheet`, `build`, `edicts`, `stock` and `tab-<Tab>`).
+  Fixed:
+  - Register pages covered the badge's "Path:" line: they now start under it (`RegisterTop`).
+  - The citizen sheet was covered by the objective card at its top and the stock card at its foot: both stand down
+    while the sheet is open.
+  - In build mode at 1280 the stock card sat on the dock: it rises above the dock when it would overlap
+    (`UiShell.StockOverDock`).
+  - The decision card peeked out behind the era path page: hidden while the page is open.
+  - The work grid's first header was cut ("ire watch"): left-aligned.
+  - No hover or press feedback on the badge, the path line, roster rows, roster sort heads and the edicts header:
+    `UiStyle.HoverTint`.
+  - Missing tips: the date, the run state, Back to settlement. The cut-off weather line ("Permanent summer · ...")
+    shows in full in its tip.
+  - Before and after captures: `docs/baseline/2026-12-07_polish_{before,after}_{sheet,build,roster,work,erapath}_{1280,1920}.png`,
+    plus the new pause toggles in `2026-12-07_polish_after_menu_*.png`.
+- **Release**: `H:\dev\_buildselease-2026-12-07\` at `d0b2518`, Mono, 140 MB, one warning (the expected "No
+  RuntimePipelineConfig"; the CS0618 warnings are gone).
+- **Proof**: EditMode 941 of 941 at `d0b2518` on core `c45ae5d`. Zero compile errors. `-verify` on the release
+  (`verifyB`, 877 s): combined report 25 of 25, exit 0, 0 exceptions. The solo scenario alone was 24 of 25: no
+  trader came in its 61 days, so economy was exercised only by the populated run (same on the `abcf275` build).
+  Deaths were 0 in both scenarios, now reported, not gated.
+- **Left**: the era path page still overlaps the stock card at 1280.
+  IL2CPP still needs its module.
+
+## Dusk UI, round three: title polish, release build, soak, quit hang, era paths (2026-12-06, branch `host/ui-dusk`, core `b86cfa4`)
+
+- **Title polish**: while the title is up, `MapOverlays.Hidden` stops the zone hatching, designations, the drag
+  rectangle and event markers. They keep polling while hidden, so they are current when they come back. The
+  selection and any pending placement are cleared. The camera frames the settlement at ViewSize 16
+  (`TitleScreen.BackdropViewSize`), below the far map's pawn markers. The overlays come back when the title closes.
+  The streaks on the river are `MapRenderer`'s water glint (world art in another lane's file), not rain, so they
+  stay. Capture: `docs/baseline/2026-12-06_dusk3_after_title_*.png`.
+- **Release build**: `H:\dev\_builds\release-2026-12-06\` (Windows x64, Release, **Mono**), 140 MB.
+  - IL2CPP: the project could use it, but the Windows IL2CPP module is not installed in `H:\tools\Unity`
+    (`PlaybackEngines/windowsstandalonesupport/Variations` has only the Mono players).
+  - Time: about a minute for the first build; rebuilds take 3–17 s from the build cache.
+  - Warnings: three. The editor bridge's "No RuntimePipelineConfig" (expected: the bridge is off in players) and two
+    CS0618 obsolete `FindObjectsByType(FindObjectsSortMode)` at `Verify/VerifySession.cs:63`.
+  - The final build is at `757a972` (everything in this round). The soak ran on the `d71bcd6` build (kept at
+    `release-2026-12-06_d71bcd6`); since then only the era-path UI, the measured-run pause fix and the verify edict
+    fix have changed. Built with `H:/dev/_builds/ui-dusk/BuildReported.cs`, the same build as
+    `tools/unity/BuildPlayer.cs` but writing the BuildReport to `release-2026-12-06_build_report.txt`. The five
+    settings files the build rewrites were checked out again afterwards.
+- **Soak driver** (`Assets/Scripts/SoakDriver.cs`). With `-soak <dir> [-soak-minutes N]` it plays the shipped game
+  through its own buttons: title, New world, Start, then the fastest speed. Each minute it writes frame median and
+  p90, memory, tick and exceptions to `soak_minutes.tsv`, and `soak.txt` at the end. It presses the speed again when
+  a decision pauses the clock, and logs what was waiting. Autosave is off, so a soak never rotates the player's
+  autosaves. `-soak-quit` presses the title's Quit after three seconds. Neither flag counts as a measured run, so the
+  title shows.
+- **Soak** (`H:/dev/_builds/release-2026-12-06_runs/soak30b`; windowed 1920x1080, vsync on, 120 Hz display):
+  - 30.0 min wall, 5,299,375 ticks (88 game days), achieved ~3,000 ticks/s throughout.
+  - Frame time median 8.35 ms, p90 16.65, p99 33.35. Main-thread CPU median 6.45 ms, p90 12.45. GPU median 3.75, p90
+    4.45.
+  - Mono heap 41 to 104 MB. It was flat at 53–67 MB from minute 5 to 26, then rose to 102 MB over the last four
+    minutes; whether that is the world growing or a leak is not known yet (open item). Native 174 to 198 MB. Working
+    set (sampled from outside) 869 MB at minute 5, 892 MB at minute 25, 964 MB at the end.
+  - Exceptions 0, errors 0 in Player.log.
+  - The clock stopped 55 times. Most stops were research picks under "Pause on decisions": every finished project
+    pauses the game, about every 25,000 ticks early on (a UX question). The rest were quests and traders, and about
+    ten drops to 1x/3x with nothing waiting. Those drops were keys 1 and 2 reaching the player, which held the
+    foreground. Later launches use `SW_SHOWNOACTIVATE` (`H:/dev/_builds/ui-dusk/launch_noact.ps1`).
+- **Quit hang: found and fixed** (`QuitCrashWorkaround`). The first soak hung at quit after "destroying the main
+  window", with the process idle.
+  - A full dump (`soak30/hang_8408.dmp`, taken with `comsvcs.dll MiniDump` on that PID only) shows the main thread in
+    `DestroyWindow`, then Unity's window procedure at `WM_DESTROY`, then `UIAutomationCore!UiaDisconnectAllProviders`,
+    then `combase!CoWaitForMultipleHandles`. It was waiting on an out-of-process UI Automation client, of which this PC
+    runs several.
+  - The guard that refuses UIA root queries now goes on at startup instead of at quit, so no client ever connects.
+    That leaves nothing to disconnect and nothing to wait on. The second soak refused 45 queries over 30 minutes and
+    quit cleanly. Five title-Quit runs (`quit1..5`, `-soak-quit`) all exited in 9–10 s, with the full three-line
+    workaround log and no crash.
+  - The game uses none of Unity's accessibility API. A client still gets the window's default MSAA object.
+- **Verify on the release player** (`-batchmode -nographics -verify`, both scenarios, 61 days each):
+  - **First run: stalled.** `release-2026-12-06_runs/verify` reached tick 23,135 of 3,660,000 in four hours and
+    timed out. The shell paused the clock for the first research pick ("Pause on decisions", a per-user preference
+    that a batch player also reads). Fix: a measured run (`-verify`, `-framecost`) never pauses on a decision.
+  - **Second run** (`verifyB`): 23 of 25 groups. god failed because the runner rescinded its edict at the half-way
+    mark, when it had already lapsed ("Hunter's mandate was not in force"). The runner now rescinds a day after
+    issuing.
+  - **Final build** (`verifyC`, 755 s): **24 of 25 groups pass**, exit 2.
+    - Economy, combat and quests pass in populated.
+    - simcore's save, load, save round trip is equal in both scenarios.
+    - demography fails solo: 2 births and 0 deaths in 61 days. The gate wants one of each. populated saw 3 deaths
+      but does not judge the group.
+    - 0 exceptions.
+- **Era paths** (UX 2.5, 4.4; core PR #165 `b86cfa4`):
+  - **Decision card.** The core's `DecisionKind.EraPath` decision shows on the card ("A new age · 3 days left",
+    "Choose the path") and opens the path page.
+  - **Path page** (`EraPathPage`): a framed parchment page with the age by name and the path the town took, plus the
+    time to choose. It has one card per path: label, in-force and default tags, description, "What it changes" (the
+    core's `Effects` lines verbatim), and Choose or Keep (`GodCommands.ChooseEraPath`; refusals shown verbatim, and
+    a path that cannot be taken shows the core's reason). It replaces the new-era card while open and carries that
+    card's "This age opens" lines.
+  - **Badge.** It grows a "Path: X" line under the era; clicking it opens the page at any time.
+  - **Ceremony** (`EraCeremony`). When an era is reached within a game, the camera eases to the settlement (1.6 s,
+    keeping the zoom). When the era brings new chrome, the shell dims to 15%, takes the new theme and comes back
+    (0.75 s). A load or a new game swaps the theme at once as before. The era check now runs after `FollowMap`, so a
+    load into a later era is not celebrated.
+  - **Not done.** Gain and cost colouring of the effect lines, and a path history: the seam does not say which way a
+    line cuts, and past paths have no labels. Both are filed as `docs/requests/REQ_010_ERA_PATH_EFFECT_SIDES_AND_HISTORY.md`.
+  - Captures: `2026-12-06_dusk3_after_erapath_*.png` (the Bronze save predates paths, so staging opens the choice
+    with the core's own `EraPaths.Notify_EraReached`), and `_hud_*.png`.
+- **Proof**: EditMode 925/925 on core `b86cfa4`, including `EraPathTests` (7) and the title's overlay asserts, at `757a972`. Five more title-Quit runs on the final build exited cleanly too (`quitC1..5`). Zero
+  compile errors. Play runs with staging and the ceremony logged 0 errors and 0 warnings.
+
+## Dusk UI, round two: sound, title, research pick, guide, polish (2026-12-06, branch `host/ui-dusk`, core `ba5b1a2`)
+
+- **Audio merged** (`host/audio`): one cue per press (`UiCues`: a press clicks unless its own cue sounds in that
+  frame; flushed in `UiShell.LateUpdate`). Tabs Tab, pages and the build column Open/Close, letter choices, edicts
+  and trade Confirm or Refuse on the core's answer, hover Hover. The speed buttons are silent (the director voices
+  them). Five volume sliders (Master, Music, Ambience, World, UI) in the game menu, through `AudioVolumes.Set`. The
+  rain bed follows `AmbienceAt(tile).RainRate` (snow stays silent: the clip is drops). The clock carries a season ·
+  weather · air line from `AmbienceAt`.
+- **Title screen** (UX 1.1, 1.2, 1.5; `TitleScreen`): at the start of play, over the world the harness generated, the
+  camera drifting in a slow circle (the pivot is moved; `IsoCamera` is untouched). Continue (the newest of the slots
+  and autosaves), New world (the menu's setup box), Load, Options, Quit. The HUD hides under it; a world started or
+  loaded closes it, paused and framed on the settlers. Not shown in batch mode, measured runs or with `-noTitle`.
+- **Objective card** (`ObjectiveCard`) under the clock: "Reach Classical: 14 of 16 · Next: Kingship" from
+  `EraOutlook`, with Study (`SetResearchProject`) when the next gate can start; the alert chips start under it.
+- **Research pick** (UX 2.2, core PR #164, `ba5b1a2`): the core's Research decision opens the research notice in pick
+  mode: the scholars' choice under Keep (confirms it), up to three alternatives with era gates first, and the time
+  left. It stays up until it is answered or the window closes; the decision card stands aside meanwhile.
+- **Guide and tooltips** (UX 1.3, 1.4): `FirstSteps` is a five-step guide (select a citizen, open Build, mark a
+  stockpile, pick research, set the speed), each step ticked off when the player does it their own way, with Skip
+  step and Skip guide, and its place kept per user (`HostOptions.GuideStep`). `UiTip`/`UiTips` put a tooltip on every
+  dock button, figure, time control, top button, the badge, the weather line, the stock and Needs-you heads, the
+  decision button (the core's summary) and the Study buttons (the project's own description).
+- **Polish**: the roster orders lowest mood first, a column head orders by it and a second click turns it (the
+  untracked and the dead last), with mood and health bars. The citizen card's leader line is there. Stone and Slate
+  cards use the art pass's frames (`Themes/Stone|Industrial/Card`); Dusk keeps the drawn one, which is the same shape.
+  The scene's dead canvas, `GodViewBootstrap` and `EdictPanel` are removed (in the Editor). Fixed on the way: the
+  menu's setup and confirm boxes had hung off screen since the menu moved to the right edge in round one.
+- **Proof**: EditMode 918/918 on core `ba5b1a2` (the FidelityLit test passes here too). Zero compile errors; a play
+  run over all staged scenes logged 0 errors and 0 warnings. Captures at 1280
+  and 1920: before `docs/baseline/2026-12-06_dusk2_before2_*.png`, after `2026-12-06_dusk2_after_*.png` (hud, roster,
+  decision, letters, stone, bronze, industrial, title, newworld, menu, guide, pick; `tools/unity/StageDusk.cs`).
+- **Left**: nothing from the round-two list. The staging notes file holds only the last partial run (guide, pick).
+  The Editor's bridge wedged twice more after full EditMode runs and
+  recovered the same way (WM_CLOSE, `unity open --non-interactive`).
+
+## Dusk UI: TextMeshPro, era themes, the Nightwatch HUD (2026-12-06, branch `host/ui-dusk`, core `dd543aa`)
+
+- **Stack**: TextMeshPro on the code-built uGUI (TMP ships in `com.unity.ugui` in Unity 6; essentials imported).
+  Every `Text` under `Assets/Scripts/UI` is a `TextMeshProUGUI`. OFL faces with their licences in
+  `Assets/Art/Fonts/` (Marcellus, Source Sans 3 regular/bold/italic, Barlow Condensed); TMP assets in
+  `Resources/UiFonts/`, built by `tools/unity/MakeUiFonts.cs`, which also freezes them Static (no dynamic-atlas
+  churn in git) and gives Source Sans a 1.18 em line box.
+- **Themes** (`UiTheme`, set through `UiStyle.SetTheme`, swapped live on an era change by `UiShell.Refresh`): Stone
+  (before Bronze), Dusk (Bronze to Medieval), Slate (Industrial on). Colours, display face, caps, corner radii and
+  border feel per theme; the parchment page colours are shared. `UiStyle.Retheme` carries every graphic across by
+  colour role, so nothing holds a stale colour. Corner and frame sprites are generated (`UiSprites`). AA 4.5:1 for
+  every pairing, cards composited over a light map: `UiShellTests.EveryThemesTextClearsAAOnItsOwnGround`.
+  The era bands are named by defName here; REQ_009 asked for the order on the view.
+- **HUD (B3 Nightwatch)**: badge (name, era line, progress ring, era glyph) and 2x2 stats top left; date, pause and
+  speeds top right; the decision card top centre (`DecisionChip`: kicker with days left, title, one button; hidden
+  while a page stands where it would; a new decision still opens its page, and pauses with "Pause on decisions");
+  alert chips down the right edge; the pinned citizen card (`CitizenCard`: mood, role and activity, top three
+  thoughts signed, Order / Full sheet / Close; follows the pawn, flips and clamps, keeps under the decision card,
+  falls back to the right side off screen); "Needs you" bottom left (`NeedsYou`: up to four, Go recentres, "all
+  people" opens the roster); the dock bottom centre (`RegisterTabs`: People, Build, Work, Research, Letters with
+  its count, Realm, Chronicle); stock bottom right (`StockReadout`, top four, "all N" expands). Edicts and Menu sit
+  as two small buttons left of the clock; Esc, F5 and F9 as before. Roles, Trade and Story are ledger tabs on
+  their page's frame (`RegisterWindow`). Clicking a citizen pins the card instead of the inspector.
+- **Pages (B2 Hearth)**: dark frame, thin accent edge, parchment page, ledger tabs on the frame. Map cards are dark
+  at the theme's opacity.
+- **Art pass merged** (`assets/art-pass`, REQ_008): Dusk glyphs on the dark cards through
+  `UiArt.Icon(folder, handle, dark)` (falls back to the parchment icon), tinted by the theme; dock glyphs inked like
+  their labels. The theme frame sprites are not used yet (the generated ones carry the radii). Rocks and healroot
+  import onto `M_VertexColour` (colour on every vertex, no UVs, normals Import); `MapRendererTests` now picks a baked
+  model by matrix and accepts `M_VertexColour` for UV-less rocks. `frames.py make_all` keeps the 36 `Themes/`
+  slices (checked).
+- **Proof**: EditMode 836/836 (round 8, before the contrast test; its 3 cases pass on their own). Zero compile
+  errors; zero errors and warnings in the console over a play run of the playtest-4 Bronze save. Captures, before
+  and after, at 1280 and 1920: `docs/baseline/2026-12-06_dusk_{before,after}_*.png` (hud with a citizen pinned,
+  roster, decision, letters; after also stone, bronze, industrial, forced by `tools/unity/StageDusk.cs`).
+- **Core PR #163 bound** (core `6ec1b99`): the theme bands by `EraOutlook.CurrentEraOrder` (REQ_009 answered);
+  "Needs you" is `GodViewSnapshot.NeedsYou(tile)` as the core ranks it (the host only shortens the reason); the
+  decision card reads `PendingDecisions` (letters, quests, traders, lapsing treaties, with the core's titles and
+  time left) plus the signable-treaty offers that list does not carry. EditMode 846/846. Play: no game errors
+  (one pipeline-bridge timeout logged by a polling eval during load). "Needs you" no longer lists low mood outside
+  a break band (playtest-4 save: 0 of 23, where the host's own rule had listed Ivorine at 34%).
+- **Left**: theme frame sprites; the dead scene canvas and `EdictPanel` (not removed); `AmbienceAt` (a weather
+  line by the date) and the stock's priority order (`SettlementSummary.Stock`) not used yet. The Editor's bridge
+  wedged twice after a full EditMode run (the runner logs the run as cancelled); closing the Editor with
+  WM_CLOSE and `unity open --non-interactive` recovered it both times.
 
 ## Core views: build catalogue, buildings, food days, rock (2026-11-25, branch `host/core-views`, core `6345600`)
 

@@ -6,6 +6,7 @@ using SimWorld.Map;
 using SimWorld.Map.View;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 namespace SimWorldHost.UI
 {
@@ -29,12 +30,12 @@ namespace SimWorldHost.UI
         private readonly Dictionary<string, Button> _recipeButtons = new Dictionary<string, Button>();
         private const float ToggleWidth = 76f;
 
-        private readonly List<(GameObject row, Text text, Button toggle, Text verb)> _billRows =
-            new List<(GameObject, Text, Button, Text)>();
+        private readonly List<(GameObject row, TextMeshProUGUI text, Button toggle, TextMeshProUGUI verb)> _billRows =
+            new List<(GameObject, TextMeshProUGUI, Button, TextMeshProUGUI)>();
 
-        private Text _title;
-        private Text _feedback;
-        private Text _noBills;
+        private TextMeshProUGUI _title;
+        private TextMeshProUGUI _feedback;
+        private TextMeshProUGUI _noBills;
         private RectTransform _bills;
         private BenchView _bench;
 
@@ -87,18 +88,18 @@ namespace SimWorldHost.UI
             if (_title != null) return;
 
             UiStyle.AddVerticalStack(gameObject, 0f, 2f);
-            _title = UiStyle.CreateText("Title", transform, UiStyle.BodySize, UiStyle.Ink, FontStyle.Bold);
+            _title = UiStyle.CreateText("Title", transform, UiStyle.BodySize, UiStyle.Ink, FontStyles.Bold);
 
             RectTransform queue = UiStyle.CreateRect("Queue", transform);
             UiStyle.AddVerticalStack(queue.gameObject, 0f, 2f);
-            UiStyle.CreateText("QueueHeader", queue, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Italic).text = "Queue a work order:";
+            UiStyle.CreateText("QueueHeader", queue, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Italic).text = "Queue a work order:";
             foreach (BenchRecipes bench in LeverCatalogue.BillGivers())
             {
                 foreach (DefOption recipe in bench.Recipes)
                 {
                     if (_recipeButtons.ContainsKey(recipe.DefName)) continue;
                     string captured = recipe.DefName;
-                    Button b = UiStyle.CreateButton("Queue " + recipe.DefName, queue, UiStyle.Thatch, UiStyle.TimberDark, out Text label);
+                    Button b = UiStyle.CreateButton("Queue " + recipe.DefName, queue, UiStyle.Thatch, UiStyle.TimberDark, out TextMeshProUGUI label);
                     label.text = recipe.Label;
                     label.fontSize = UiStyle.SmallSize;
                     UiStyle.Size(b.gameObject, -1f, ButtonHeight);
@@ -110,10 +111,10 @@ namespace SimWorldHost.UI
 
             _bills = UiStyle.CreateRect("BillRows", transform);
             UiStyle.AddVerticalStack(_bills.gameObject, 0f, 2f);
-            _noBills = UiStyle.CreateText("NoBills", _bills, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Italic);
+            _noBills = UiStyle.CreateText("NoBills", _bills, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Italic);
             _noBills.text = "No work orders on this bench.";
 
-            _feedback = UiStyle.CreateText("Feedback", transform, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Italic);
+            _feedback = UiStyle.CreateText("Feedback", transform, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Italic);
             _feedback.gameObject.SetActive(false);
         }
 
@@ -159,7 +160,7 @@ namespace SimWorldHost.UI
             {
                 if (!_recipeButtons.TryGetValue(r.DefName, out Button b)) continue;
                 b.gameObject.SetActive(true);
-                b.GetComponentInChildren<Text>().text = r.Label + (r.Researched ? "" : " (unresearched)");
+                b.GetComponentInChildren<TextMeshProUGUI>().text = r.Label + (r.Researched ? "" : " (unresearched)");
             }
 
             while (_billRows.Count < bench.Bills.Count) AddBillRow();
@@ -215,6 +216,7 @@ namespace SimWorldHost.UI
             _feedback.gameObject.SetActive(true);
             _feedback.text = result.Reason;
             _feedback.color = result.Changed ? UiStyle.Ink : UiStyle.RefusalInk;
+            if (!(result.Changed)) UiCues.Play(Audio.UiCue.Refuse);
             return result;
         }
 
@@ -228,11 +230,11 @@ namespace SimWorldHost.UI
             UiStyle.AddHorizontalRun(row.gameObject, 0f, UiStyle.Spacing);
             UiStyle.Size(row.gameObject, -1f, ButtonHeight + 4f);
 
-            Text text = UiStyle.CreateText("Bill", row, UiStyle.SmallSize, UiStyle.Ink);
-            text.alignment = TextAnchor.MiddleLeft;
+            TextMeshProUGUI text = UiStyle.CreateText("Bill", row, UiStyle.SmallSize, UiStyle.Ink);
+            text.alignment = TextAlignmentOptions.Left;
             UiStyle.Size(text.gameObject, -1f, ButtonHeight + 4f).flexibleWidth = 1f;
 
-            Button b = UiStyle.CreateButton("Bill " + number, row, UiStyle.Plank, UiStyle.Plaster, out Text verb);
+            Button b = UiStyle.CreateButton("Bill " + number, row, UiStyle.Plank, UiStyle.Plaster, out TextMeshProUGUI verb);
             verb.fontSize = UiStyle.SmallSize;
             UiStyle.Size(b.gameObject, ToggleWidth, ButtonHeight);
             UiLever.Tag(b, Lever.SetBillSuspended);

@@ -141,12 +141,58 @@ namespace SimWorldHost
         private static readonly Dictionary<string, Dictionary<string, Matrix4x4>> Sockets =
             new Dictionary<string, Dictionary<string, Matrix4x4>>();
 
-        /// <summary>The sidecar of model <paramref name="modelName"/> (<c>Models/&lt;name&gt;.attach</c>), or null.</summary>
+        /// <summary>
+        /// Where an outfit's worn shell lives, apart from its defName's model in <c>Resources/Models</c>. A parka
+        /// lying in a stockpile is folded and one on a back is not, so the two are separate models: the folded one
+        /// is the item (<see cref="VisualRegistry"/>), the worn one is <c>Worn/&lt;defName&gt;_Worn_&lt;v&gt;</c> with
+        /// its sidecar beside it. A garment with no worn shell here falls back to its item model, as armour does.
+        /// </summary>
+        public const string WornFolder = "Worn";
+
+        /// <summary>The suffix that marks a worn shell's family: <c>Apparel_Parka</c> is worn as <c>Apparel_Parka_Worn</c>.</summary>
+        public const string WornSuffix = "_Worn";
+
+        private static Dictionary<string, GameObject[]> _wornByDefName;
+
+        /// <summary>The worn shell of <paramref name="apparelDefName"/> for pawn <paramref name="thingId"/>, picked among
+        /// its variants exactly as <see cref="VisualRegistry.Resolve"/> picks, or null when it has none.</summary>
+        public static GameObject WornModel(string apparelDefName, int thingId)
+        {
+            if (string.IsNullOrEmpty(apparelDefName)) return null;
+            if (_wornByDefName == null)
+            {
+                var grouped = new Dictionary<string, List<GameObject>>();
+                foreach (GameObject go in Resources.LoadAll<GameObject>(WornFolder))
+                {
+                    string family = VisualRegistry.BaseNameOf(go.name);
+                    if (!family.EndsWith(WornSuffix, StringComparison.Ordinal)) continue;
+                    string def = family.Substring(0, family.Length - WornSuffix.Length);
+                    if (!grouped.TryGetValue(def, out List<GameObject> list)) grouped[def] = list = new List<GameObject>();
+                    list.Add(go);
+                }
+
+                _wornByDefName = new Dictionary<string, GameObject[]>(grouped.Count);
+                foreach (KeyValuePair<string, List<GameObject>> kv in grouped)
+                {
+                    kv.Value.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
+                    _wornByDefName[kv.Key] = kv.Value.ToArray();
+                }
+            }
+
+            if (!_wornByDefName.TryGetValue(apparelDefName, out GameObject[] variants) || variants.Length == 0) return null;
+            if (variants.Length == 1) return variants[0];
+            uint mixed = unchecked((uint)thingId * 2654435761u);
+            return variants[(int)((mixed >> 16) % (uint)variants.Length)];
+        }
+
+        /// <summary>The sidecar of model <paramref name="modelName"/> (<c>Models/&lt;name&gt;.attach</c>, or for a worn
+        /// shell <c>Worn/&lt;name&gt;.attach</c>), or null.</summary>
         public static Attach AttachFor(string modelName)
         {
             if (string.IsNullOrEmpty(modelName)) return null;
             if (Attaches.TryGetValue(modelName, out Attach a)) return a;
-            TextAsset text = Resources.Load<TextAsset>("Models/" + modelName + ".attach");
+            TextAsset text = Resources.Load<TextAsset>("Models/" + modelName + ".attach")
+                ?? Resources.Load<TextAsset>(WornFolder + "/" + modelName + ".attach");
             a = text != null ? ParseAttach(text.text) : null;
             Attaches[modelName] = a;
             return a;
@@ -179,10 +225,18 @@ namespace SimWorldHost
         }
 
         /// <summary>The shell an apparel of <paramref name="apparelDefName"/> is worn as on pawn
-        /// <paramref name="thingId"/> (its variant by the id, as any variant is picked), or null when it has no
-        /// shell (no art, or an outfit with no sidecar).</summary>
+        /// <paramref name="thingId"/> (its variant by the id, as any variant is picked): its worn model
+        /// (<see cref="WornFolder"/>) when it has one, else its item model when that carries a worn sidecar (armour).
+        /// Null when it has no shell (no art, or an item model with no sidecar, such as a folded garment).</summary>
         public static GameObject ShellModel(string apparelDefName, int thingId)
         {
+            GameObject worn = WornModel(apparelDefName, thingId);
+            if (worn != null)
+            {
+                Attach w = AttachFor(worn.name);
+                if (w != null && !w.Held) return worn;
+            }
+
             GameObject prefab = VisualRegistry.Resolve(apparelDefName, thingId);
             if (prefab == null) return null;
             Attach a = AttachFor(prefab.name);

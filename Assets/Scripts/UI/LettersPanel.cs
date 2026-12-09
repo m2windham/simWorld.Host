@@ -4,6 +4,7 @@ using SimWorld.God.View;
 using SimWorld.Sim;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 namespace SimWorldHost.UI
 {
@@ -58,8 +59,8 @@ namespace SimWorldHost.UI
         private readonly List<string> _shownTerms = new List<string>();
         private RectTransform _list;
         private GameObject _feedbackRow;
-        private Text _feedback;
-        private Text _empty;
+        private TextMeshProUGUI _feedback;
+        private TextMeshProUGUI _empty;
         private System.Func<JumpSpot, bool> _jump;
 
         /// <summary>What "Jump to" does: the shell opens the place and pans the camera to it.</summary>
@@ -281,13 +282,52 @@ namespace SimWorldHost.UI
 
             _feedbackRow = UiStyle.CreateRect("FeedbackRow", transform).gameObject;
             UiStyle.AddVerticalStack(_feedbackRow, UiStyle.Padding, 0f);
-            _feedback = UiStyle.CreateText("Feedback", _feedbackRow.transform, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Italic);
+            _feedback = UiStyle.CreateText("Feedback", _feedbackRow.transform, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Italic);
             _feedbackRow.SetActive(false);
 
             _list = UiScroll.Create(transform, horizontal: false, padding: UiStyle.Padding, spacing: UiStyle.Spacing * 3f);
-            _empty = UiStyle.CreateText("Empty", _list, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Italic);
+            _empty = UiStyle.CreateText("Empty", _list, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Italic);
             _empty.text = "No letters.";
+
+            _older = UiStyle.CreateButton("Older", _list, UiStyle.Daub, UiStyle.TimberDark, out _olderLabel);
+            _olderLabel.fontSize = UiStyle.SmallSize;
+            UiStyle.Size(_older.gameObject, 240f, 26f);
+            UiLever.Tag(_older, Lever.ShowOlderLetters);
+            UiTip.Set(_older, "The letters before these, a page at a time.");
+            _older.onClick.AddListener(ShowOlder);
+            _older.gameObject.SetActive(false);
         }
+
+        /// <summary>
+        /// Cards drawn at once, newest first: the letter stack keeps every letter until it is dismissed, so a long game
+        /// would otherwise build a row for each (soak 2026-12-07: the page's rows grew with the letters). The rest
+        /// stay a click away (<see cref="ShowOlder"/>); the page starts at one page again each time it opens.
+        /// </summary>
+        public const int PageSize = 40;
+
+        private int _limit = PageSize;
+        private Button _older;
+        private TextMeshProUGUI _olderLabel;
+        private int _olderShown = -1;
+
+        /// <summary>How many cards the page draws now.</summary>
+        public int Limit => _limit;
+
+        /// <summary>The older-letters button's face, or null when every card is drawn.</summary>
+        public string ShownOlder => _older != null && _older.gameObject.activeSelf ? _olderLabel.text : null;
+
+        /// <summary>The button's face: "Older letters (12 more)".</summary>
+        public static string OlderText(int more) => "Older letters (" + more.ToString(System.Globalization.CultureInfo.InvariantCulture) + " more)";
+
+        /// <summary>Draws the next page of older letters at the next render, as the button under the cards does.</summary>
+        public void ShowOlder()
+        {
+            _limit += PageSize;
+            _olderShown = -1;
+        }
+
+        /// <summary>Back to one page: the window does this when the page is left.</summary>
+        public void FirstPage() => _limit = PageSize;
 
         public void Render(IReadOnlyList<LetterView> letters, IReadOnlyList<PendingLetterView> pending)
         {
@@ -297,14 +337,26 @@ namespace SimWorldHost.UI
 
             List<List<LetterView>> cards = Cards(letters);
             _empty.gameObject.SetActive(cards.Count == 0);
-            while (_rows.Count < cards.Count) _rows.Add(CreateRow());
+            int shown = Mathf.Min(cards.Count, _limit);
+            while (_rows.Count < shown) _rows.Add(CreateRow());
 
             for (int i = 0; i < _rows.Count; i++)
             {
                 Row row = _rows[i];
-                row.Root.SetActive(i < cards.Count);
-                if (i < cards.Count) Apply(row, cards[i], PendingFor(cards[i][cards[i].Count - 1].LetterID, pending));
+                row.Root.SetActive(i < shown);
+                if (i < shown) Apply(row, cards[i], PendingFor(cards[i][cards[i].Count - 1].LetterID, pending));
             }
+
+            int more = cards.Count - shown;
+            if (_older.gameObject.activeSelf != more > 0) _older.gameObject.SetActive(more > 0);
+            if (more > 0 && more != _olderShown)
+            {
+                _olderShown = more;
+                _olderLabel.text = OlderText(more);
+            }
+            // Under the cards, which are added after it as the page grows.
+            if (more > 0 && _older.transform.GetSiblingIndex() != _older.transform.parent.childCount - 1)
+                _older.transform.SetAsLastSibling();
         }
 
         private void Apply(Row row, List<LetterView> card, PendingLetterView asking)
@@ -387,11 +439,11 @@ namespace SimWorldHost.UI
             // Top-aligned: a value that wraps to two lines keeps its label beside its first.
             UiStyle.AddHorizontalRun(line.gameObject, 0f, UiStyle.Spacing).childAlignment = TextAnchor.UpperLeft;
             term.Root = line.gameObject;
-            term.Label = UiStyle.CreateText("Label", line, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Bold);
-            term.Label.alignment = TextAnchor.UpperLeft;
+            term.Label = UiStyle.CreateText("Label", line, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Bold);
+            term.Label.alignment = TextAlignmentOptions.TopLeft;
             UiStyle.Size(term.Label.gameObject, TermLabelWidth, -1f);
             term.Value = UiStyle.CreateText("Value", line, UiStyle.SmallSize, UiStyle.Ink);
-            term.Value.alignment = TextAnchor.UpperLeft;
+            term.Value.alignment = TextAlignmentOptions.TopLeft;
             UiStyle.Size(term.Value.gameObject, -1f, -1f).flexibleWidth = 1f;
             return term;
         }
@@ -443,13 +495,13 @@ namespace SimWorldHost.UI
             RectTransform top = UiStyle.CreateRect("Top", root);
             UiStyle.AddHorizontalRun(top.gameObject, 0f, UiStyle.Padding);
 
-            row.Label = UiStyle.CreateText("Label", top, UiStyle.BodySize, UiStyle.Ink, FontStyle.Bold);
+            row.Label = UiStyle.CreateText("Label", top, UiStyle.BodySize, UiStyle.Ink, FontStyles.Bold);
             UiStyle.Size(row.Label.gameObject, -1f, -1f).flexibleWidth = 1f;
             row.When = UiStyle.CreateText("When", top, UiStyle.SmallSize, UiStyle.MutedInk);
-            row.When.horizontalOverflow = HorizontalWrapMode.Overflow;
+            row.When.textWrappingMode = TextWrappingModes.NoWrap;
             UiStyle.Size(row.When.gameObject, -1f, -1f);
 
-            row.Dismiss = UiStyle.CreateButton("Dismiss", top, UiStyle.Plank, UiStyle.Plaster, out Text dismiss);
+            row.Dismiss = UiStyle.CreateButton("Dismiss", top, UiStyle.Plank, UiStyle.Plaster, out TextMeshProUGUI dismiss);
             dismiss.text = "Dismiss";
             dismiss.fontSize = UiStyle.SmallSize;
             UiStyle.Size(row.Dismiss.gameObject, DismissWidth, ButtonHeight);
@@ -461,7 +513,7 @@ namespace SimWorldHost.UI
                 if (result != null) Show(result);
             });
 
-            row.Jump = UiStyle.CreateButton("JumpTo", top, UiStyle.Thatch, UiStyle.TimberDark, out Text jump);
+            row.Jump = UiStyle.CreateButton("JumpTo", top, UiStyle.Thatch, UiStyle.TimberDark, out TextMeshProUGUI jump);
             jump.text = "Jump to";
             jump.fontSize = UiStyle.SmallSize;
             UiStyle.Size(row.Jump.gameObject, JumpWidth, ButtonHeight);
@@ -490,7 +542,7 @@ namespace SimWorldHost.UI
             var choice = new Choice();
             choice.Button = UiStyle.CreateButton("Choice", row.ChoiceRun.transform, UiStyle.Thatch, UiStyle.TimberDark, out choice.Label);
             choice.Label.fontSize = UiStyle.SmallSize;
-            choice.Label.horizontalOverflow = HorizontalWrapMode.Overflow;
+            choice.Label.textWrappingMode = TextWrappingModes.NoWrap;
             UiStyle.Size(choice.Button.gameObject, 150f, ButtonHeight);
             UiLever.Tag(choice.Button, Lever.ResolveLetterChoice);
             choice.Button.onClick.AddListener(() => Show(GodCommands.ResolveLetterChoice(row.LetterID, choice.Index)));
@@ -502,13 +554,14 @@ namespace SimWorldHost.UI
             _feedbackRow.SetActive(true);
             _feedback.text = result.Reason;
             _feedback.color = result.Outcome == GodCommandOutcome.Done ? UiStyle.Ink : UiStyle.RefusalInk;
+            UiCues.Answer(result.Outcome == GodCommandOutcome.Done);
             GodViewSnapshot after = GodViewSnapshot.Capture();
             Render(after.Letters, after.PendingLetters);
         }
 
         /// <summary>Holds the date at the width of its text, so the row's layout shrinks the title (which wraps) and
         /// never the date. Public for an EditMode test.</summary>
-        public static void FitWhen(Text when)
+        public static void FitWhen(TextMeshProUGUI when)
         {
             LayoutElement size = when.GetComponent<LayoutElement>();
             float w = Mathf.Ceil(when.preferredWidth);
@@ -552,9 +605,9 @@ namespace SimWorldHost.UI
             public Image Icon;
             public Button Jump;
             public JumpSpot? Spot;
-            public Text Label;
-            public Text When;
-            public Text Text;
+            public TextMeshProUGUI Label;
+            public TextMeshProUGUI When;
+            public TextMeshProUGUI Text;
             public Button Dismiss;
             public GameObject Terms;
             public readonly List<Term> TermRows = new List<Term>();
@@ -567,14 +620,14 @@ namespace SimWorldHost.UI
         private sealed class Term
         {
             public GameObject Root;
-            public Text Label;
-            public Text Value;
+            public TextMeshProUGUI Label;
+            public TextMeshProUGUI Value;
         }
 
         private sealed class Choice
         {
             public Button Button;
-            public Text Label;
+            public TextMeshProUGUI Label;
             public int Index;
         }
     }

@@ -13,6 +13,7 @@ using SimWorld.Things;
 using SimWorldHost.UI;
 using UnityEngine;
 using Object = UnityEngine.Object;
+using TMPro;
 
 namespace SimWorldHost.Tests
 {
@@ -54,7 +55,7 @@ namespace SimWorldHost.Tests
             foreach (DefOption r in recipes)
             {
                 Transform button = panel.GetComponentsInChildren<UiLever>(true).First(t => t.name == "Queue " + r.DefName).transform;
-                Assert.AreEqual(r.Label, button.GetComponentInChildren<UnityEngine.UI.Text>(true).text);
+                Assert.AreEqual(r.Label, button.GetComponentInChildren<TMPro.TextMeshProUGUI>(true).text);
             }
         }
 

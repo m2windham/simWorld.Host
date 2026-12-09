@@ -4,6 +4,7 @@ using NUnit.Framework;
 using SimWorld.God.View;
 using SimWorld.Sim;
 using SimWorldHost.UI;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -135,7 +136,7 @@ namespace SimWorldHost.Tests
             Assert.IsFalse(menu.SetupOpen);
             menu.OpenSetup();
             menu.NextTeller();
-            menu.GetComponentInChildren<InputField>(true).text = "playtest-seed-7";
+            menu.GetComponentInChildren<TMP_InputField>(true).text = "playtest-seed-7";
             menu.NewGame();
 
             Assert.IsTrue(_world.Harness.Running, _world.Harness.Status);

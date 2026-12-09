@@ -6,6 +6,7 @@ using SimWorld.Map;
 using SimWorld.Map.View;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 namespace SimWorldHost.UI
 {
@@ -65,16 +66,16 @@ namespace SimWorldHost.UI
         public const float Width = 300f;
 
         private readonly List<InspectorLine> _lines = new List<InspectorLine>();
-        private readonly List<Text> _texts = new List<Text>();
+        private readonly List<TextMeshProUGUI> _texts = new List<TextMeshProUGUI>();
 
-        private Text _title;
+        private TextMeshProUGUI _title;
         private RectTransform _body;
         private GameObject _cancel;
         private GameObject _heritage;
-        private Text _heritageLabel;
+        private TextMeshProUGUI _heritageLabel;
         private int? _heritageThing;
         private bool _heritageKeep;
-        private Text _feedback;
+        private TextMeshProUGUI _feedback;
         private BenchBillsPanel _bills;
         private OrdersPanel _orders;
         private int _x = int.MinValue;
@@ -157,7 +158,7 @@ namespace SimWorldHost.UI
             UiStyle.AddFill(header.gameObject, UiStyle.Trim);
             UiStyle.AddHorizontalRun(header.gameObject, UiStyle.Padding, 0f);
             UiStyle.Size(header.gameObject, -1f, 30f);
-            _title = UiStyle.CreateText("Title", header, UiStyle.TitleSize, UiStyle.HeaderInk, FontStyle.Bold);
+            _title = UiStyle.CreateText("Title", header, UiStyle.TitleSize, UiStyle.HeaderInk, FontStyles.Bold);
 
             // The lines scroll inside a view whose height is capped (MaxHeight), so a tall cell never runs the
             // panel up over the left column's Register buttons.
@@ -181,7 +182,7 @@ namespace SimWorldHost.UI
             RectTransform actions = UiStyle.CreateRect("Actions", inner);
             _actions = actions;
             UiStyle.AddVerticalStack(actions.gameObject, UiStyle.Padding, 2f);
-            Button cancel = UiStyle.CreateButton("Cancel", actions, UiStyle.Plank, UiStyle.Plaster, out Text label);
+            Button cancel = UiStyle.CreateButton("Cancel", actions, UiStyle.Plank, UiStyle.Plaster, out TextMeshProUGUI label);
             label.text = "Cancel designation";
             UiStyle.Size(cancel.gameObject, -1f, 28f);
             UiLever.Tag(cancel, Lever.CancelDesignation);
@@ -194,7 +195,7 @@ namespace SimWorldHost.UI
             heritage.onClick.AddListener(() => ToggleHeritage());
             _heritage = heritage.gameObject;
             _heritage.SetActive(false);
-            _feedback = UiStyle.CreateText("Feedback", actions, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Italic);
+            _feedback = UiStyle.CreateText("Feedback", actions, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Italic);
             _feedback.gameObject.SetActive(false);
 
             _bills = UiStyle.CreateRect("Bills", actions).gameObject.AddComponent<BenchBillsPanel>();
@@ -321,14 +322,14 @@ namespace SimWorldHost.UI
             }
             for (int i = 0; i < _texts.Count; i++)
             {
-                Text text = _texts[i];
+                TextMeshProUGUI text = _texts[i];
                 bool used = i < _lines.Count;
                 text.gameObject.SetActive(used);
                 if (!used) continue;
 
                 InspectorLine line = _lines[i];
                 text.text = line.Text;
-                text.fontStyle = line.Heading ? FontStyle.Bold : FontStyle.Normal;
+                text.fontStyle = line.Heading ? FontStyles.Bold : FontStyles.Normal;
                 text.fontSize = line.Heading ? UiStyle.BodySize : UiStyle.SmallSize;
                 text.color = line.Heading ? UiStyle.Ink : UiStyle.MutedInk;
             }

@@ -29,6 +29,7 @@ using SimWorldHost.UI;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 public static class StageCoreViews
 {
@@ -389,7 +390,7 @@ public static class StageCoreViews
         var labels = new List<string>();
         foreach (Button b in root.GetComponentsInChildren<Button>(false))
         {
-            Text t = b.GetComponentInChildren<Text>();
+            TextMeshProUGUI t = b.GetComponentInChildren<TextMeshProUGUI>();
             if (t != null) labels.Add(t.text);
         }
         return labels;

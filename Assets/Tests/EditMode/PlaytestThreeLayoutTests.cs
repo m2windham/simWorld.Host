@@ -6,6 +6,7 @@ using SimWorld.Sim;
 using SimWorldHost.UI;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 namespace SimWorldHost.Tests
 {
@@ -58,8 +59,6 @@ namespace SimWorldHost.Tests
             Assert.AreEqual(SettlementStatusBar.EraText("Exotic", null, 0f), SettlementStatusBar.ShortEraText("Exotic", null, 0f));
         }
 
-        // 1280x720 and 1920x1080 are both the 1280x720 reference canvas (CanvasScaler, match 0.5); 1280x1024 is
-        // the narrowest common canvas, 1073 wide.
         [TestCase(1280f, 720f)]
         [TestCase(1073f, 858f)]
         public void TheLongestBarKeepsItsPriorityValuesWholeAndInOrder(float width, float height)
@@ -72,29 +71,25 @@ namespace SimWorldHost.Tests
             Canvas.ForceUpdateCanvases();
             LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)bar.transform);
 
-            Text[] texts = bar.GetComponentsInChildren<Text>(true)
-                .Where(t => t.transform.parent.name == "Fill" && t.gameObject.activeInHierarchy).ToArray();
-            Assert.AreEqual(new[] { "Place", "Needs", "Era", "Date", "Time" }, texts.Select(t => t.name).ToArray(),
-                "Settlement and population, the means, the era, the date, the speed: in that order.");
-            for (int i = 1; i < texts.Length; i++)
+            // The badge, then the figures, then the clock, left to right; the place and the era in the badge.
+            Rect badge = RectIn(space, bar.transform.Find("Badge"));
+            Rect stats = RectIn(space, bar.transform.Find("Stats"));
+            Rect clock = RectIn(space, bar.transform.Find("Clock"));
+            Assert.LessOrEqual(badge.xMax, stats.xMin + 0.5f, "The badge runs into the figures.");
+            Assert.LessOrEqual(stats.xMax, clock.xMin + 0.5f, "The figures run into the clock.");
+            foreach (string path in new[] { "Badge/Words/Place", "Badge/Words/Era" })
             {
-                Rect a = RectIn(space, texts[i - 1].transform), b = RectIn(space, texts[i].transform);
-                Assert.LessOrEqual(a.xMax, b.xMin + 0.5f, $"'{texts[i - 1].name}' runs into '{texts[i].name}'.");
+                Rect r = RectIn(space, bar.transform.Find(path));
+                Assert.LessOrEqual(r.xMax, badge.xMax + 0.5f, $"'{path}' runs off the badge.");
             }
-            Rect fill = RectIn(space, texts[0].transform.parent);
-            foreach (Text t in texts.Take(3))
-            {
-                Assert.GreaterOrEqual(RectIn(space, t.transform).width + 0.5f, t.preferredWidth, $"'{t.name}' is cut.");
-                Assert.LessOrEqual(RectIn(space, t.transform).xMax, fill.xMax + 0.5f, $"'{t.name}' runs off the bar.");
-            }
-            if (width >= 1280f)
-            {
-                // The reference canvas has room for the whole line once it tightens.
-                Assert.LessOrEqual(bar.Tightness, 2, "At 1280 wide the date and the speed are never cut.");
-                Assert.AreEqual(LongDate, bar.ShownDate);
-                Assert.GreaterOrEqual(RectIn(space, texts[3].transform).width + 0.5f, texts[3].preferredWidth, "The date is whole.");
-                Assert.GreaterOrEqual(RectIn(space, texts[4].transform).width + 0.5f, texts[4].preferredWidth, "The speed is whole.");
-            }
+            Assert.AreEqual(LongDate, bar.ShownDate);
+            Assert.AreEqual(LongTime, bar.ShownTime);
+            var date = bar.transform.Find("Clock/When/Date").GetComponent<TextMeshProUGUI>();
+            var time = bar.transform.Find("Clock/When/Time").GetComponent<TextMeshProUGUI>();
+            Rect d = RectIn(space, date.transform), t = RectIn(space, time.transform);
+            Assert.LessOrEqual(d.xMax, t.xMin + 0.5f, "The date runs into the speed.");
+            Assert.GreaterOrEqual(d.width + 0.5f, date.preferredWidth, "The date is whole.");
+            Assert.GreaterOrEqual(t.width + 0.5f, time.preferredWidth, "The speed is whole.");
         }
 
         [Test]
@@ -122,7 +117,7 @@ namespace SimWorldHost.Tests
             ConditionLine line = GodViewSnapshot.Capture().Conditions.First(c => c.DefName == "Drought");
             Assert.AreEqual(AlertsStrip.ConditionChipText(line), shell.Alerts.ShownChips[0], "The condition is the strip's first chip.");
             StringAssert.Contains(line.TimeLeftLabel, shell.Alerts.ShownChips[0]);
-            Assert.IsFalse(shell.StatusBar.GetComponentsInChildren<Text>(true).Any(t => t.text.Contains(line.Label)),
+            Assert.IsFalse(shell.StatusBar.GetComponentsInChildren<TextMeshProUGUI>(true).Any(t => (t.text ?? "").Contains(line.Label)),
                 "Nothing on the bar names it.");
             Assert.IsTrue(shell.Alerts.Toggle(AlertsStrip.ConditionPrefix + "Drought"));
             Assert.AreEqual(AlertsStrip.ConditionExplanation(line), shell.Alerts.ShownExplanation);
@@ -179,7 +174,7 @@ namespace SimWorldHost.Tests
         // ---- placement ----
 
         [Test]
-        public void TheInspectorStandsBesideTheLeftColumnNotOverTheStock()
+        public void TheInspectorStandsClearOfTheStock()
         {
             UiShell shell = _world.StartedShell(out _);
             RectTransform space = WorldCanvas(shell, 1280f, 720f);
@@ -189,8 +184,8 @@ namespace SimWorldHost.Tests
             Canvas.ForceUpdateCanvases();
             Rect stock = RectIn(space, shell.Stock.transform);
             Rect inspector = RectIn(space, shell.Inspector.transform);
-            Assert.GreaterOrEqual(inspector.xMin, stock.xMax, "The inspector is right of the column, not over the stock.");
-            Assert.Greater(shell.InspectorRoom(), 500f, "It may stand up to under the alerts strip.");
+            Assert.IsFalse(inspector.Overlaps(stock), "The inspector (bottom left) is not over the stock (bottom right).");
+            Assert.Greater(shell.InspectorRoom(), 500f, "It may stand up to under the top cards.");
         }
 
         // ---- small fixes ----

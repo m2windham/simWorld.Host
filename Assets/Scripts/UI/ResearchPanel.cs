@@ -3,6 +3,7 @@ using System.Globalization;
 using SimWorld.God.View;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 namespace SimWorldHost.UI
 {
@@ -27,10 +28,10 @@ namespace SimWorldHost.UI
         private readonly List<Row> _rows = new List<Row>();
         private readonly List<string> _shown = new List<string>();
         private RectTransform _list;
-        private Text _current;
+        private TextMeshProUGUI _current;
         private GameObject _feedbackRow;
-        private Text _feedback;
-        private Text _finished;
+        private TextMeshProUGUI _feedback;
+        private TextMeshProUGUI _finished;
 
         /// <summary>Rows as drawn: "label | state | control", control "Study" or empty.</summary>
         public IReadOnlyList<string> ShownRows => _shown;
@@ -124,13 +125,13 @@ namespace SimWorldHost.UI
 
             RectTransform top = UiStyle.CreateRect("Notes", transform);
             UiStyle.AddVerticalStack(top.gameObject, UiStyle.Padding, 2f);
-            _current = UiStyle.CreateText("Current", top, UiStyle.BodySize, UiStyle.Ink, FontStyle.Bold);
-            _feedbackRow = UiStyle.CreateText("Feedback", top, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Italic).gameObject;
-            _feedback = _feedbackRow.GetComponent<Text>();
+            _current = UiStyle.CreateText("Current", top, UiStyle.BodySize, UiStyle.Ink, FontStyles.Bold);
+            _feedbackRow = UiStyle.CreateText("Feedback", top, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Italic).gameObject;
+            _feedback = _feedbackRow.GetComponent<TextMeshProUGUI>();
             _feedbackRow.SetActive(false);
 
             _list = UiScroll.Create(transform, horizontal: false, padding: UiStyle.Padding, spacing: UiStyle.Spacing);
-            _finished = UiStyle.CreateText("Finished", _list, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Italic);
+            _finished = UiStyle.CreateText("Finished", _list, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Italic);
         }
 
         public void Render(ResearchOverview research)
@@ -193,12 +194,12 @@ namespace SimWorldHost.UI
             row.Stripe.raycastTarget = false;
             UiStyle.Size(stripe.gameObject, StripeWidth, ButtonHeight);
 
-            row.Label = UiStyle.CreateText("Label", top, UiStyle.BodySize, UiStyle.Ink, FontStyle.Bold);
+            row.Label = UiStyle.CreateText("Label", top, UiStyle.BodySize, UiStyle.Ink, FontStyles.Bold);
             UiStyle.Size(row.Label.gameObject, 260f, -1f);
             row.State = UiStyle.CreateText("State", top, UiStyle.SmallSize, UiStyle.MutedInk);
             UiStyle.Size(row.State.gameObject, -1f, -1f).flexibleWidth = 1f;
 
-            row.Study = UiStyle.CreateButton("Study", top, UiStyle.Thatch, UiStyle.TimberDark, out Text study);
+            row.Study = UiStyle.CreateButton("Study", top, UiStyle.Thatch, UiStyle.TimberDark, out TextMeshProUGUI study);
             study.text = "Study";
             study.fontSize = UiStyle.SmallSize;
             UiStyle.Size(row.Study.gameObject, StudyWidth, ButtonHeight);
@@ -216,6 +217,7 @@ namespace SimWorldHost.UI
             _feedbackRow.SetActive(true);
             _feedback.text = result.Reason;
             _feedback.color = result.Outcome == GodCommandOutcome.Done ? UiStyle.Ink : UiStyle.RefusalInk;
+            if (!(result.Outcome == GodCommandOutcome.Done)) UiCues.Play(Audio.UiCue.Refuse);
             ResearchOverview after = GodViewSnapshot.Capture().Research;
             _answerProject = after.CurrentProjectDefName;
             Render(after);
@@ -240,9 +242,9 @@ namespace SimWorldHost.UI
         {
             public GameObject Root;
             public Image Stripe;
-            public Text Label;
-            public Text State;
-            public Text Description;
+            public TextMeshProUGUI Label;
+            public TextMeshProUGUI State;
+            public TextMeshProUGUI Description;
             public Button Study;
             public string DefName;
         }

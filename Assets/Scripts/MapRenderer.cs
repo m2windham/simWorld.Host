@@ -1779,7 +1779,9 @@ namespace SimWorldHost
                 if (shell == null) continue;
                 PawnGear.Attach a = PawnGear.AttachFor(shell.name);
                 if (!sockets.TryGetValue(a.Socket, out Matrix4x4 socket)) continue;
-                string key = BatchKeyFor(d.ApparelDefs[i], p.ThingId);
+                // Keyed by the shell itself: a worn shell is not the defName's item model, so resolving the
+                // defName again would draw the garment folded.
+                string key = BatchKeyForPrefab(shell);
                 MeshFor(key);
                 d.ShellKeys.Add(key);
                 d.ShellLocals.Add(PawnGear.ShellLocal(socket, a.Offset) * ModelMatrixFor(key));
@@ -2331,6 +2333,13 @@ namespace SimWorldHost
         {
             GameObject prefab = VisualRegistry.Resolve(defName, thingId);
             if (prefab == null) return defName;
+            _prefabByBatchKey[prefab.name] = prefab;
+            return prefab.name;
+        }
+
+        /// <summary>The batch key of a prefab already in hand (a worn shell, which the registry does not hold).</summary>
+        private string BatchKeyForPrefab(GameObject prefab)
+        {
             _prefabByBatchKey[prefab.name] = prefab;
             return prefab.name;
         }

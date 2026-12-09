@@ -56,7 +56,7 @@ namespace SimWorldHost.Tests
             EdictOption pick = GodViewSnapshot.Capture().Edicts.FirstOrDefault(e => e.Availability == EdictAvailability.Available);
             if (pick == null) Assert.Inconclusive("No edict can be issued at the start.");
 
-            panel.SetOpen(true);   // the edicts are a drawer; its rows are clicked open
+            shell.ToggleEdicts();   // the Edicts button: the build column, its drawer open
             Assert.IsTrue(panel.Click(pick.DefName));
             Assert.IsNotNull(panel.ShownFeedback);
             panel.Render(GodViewSnapshot.Capture().Edicts);

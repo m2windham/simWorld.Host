@@ -172,20 +172,24 @@ namespace SimWorldHost.Tests
             Canvas.ForceUpdateCanvases();
             Rect notice = ScreenRect((RectTransform)shell.Notice.transform);
             Rect stock = ScreenRect((RectTransform)shell.Stock.transform);
-            Rect menu = ScreenRect((RectTransform)shell.Menu.transform);
+            Rect dock = ScreenRect((RectTransform)shell.RegisterTabs.transform);
+            Rect page = ScreenRect((RectTransform)shell.Register.transform);
             Assert.IsTrue(shell.Stock.gameObject.activeSelf, "Precondition: the stock is on screen.");
-            Assert.AreEqual(menu.yMax, notice.yMax, 0.5f, $"Over the game menu: notice {notice}, menu {menu}.");
-            Assert.AreEqual(menu.xMin, notice.xMin, 0.5f, "In the left column.");
-            Assert.Greater(notice.yMax, stock.yMax, "Not at the column's foot over the stock.");
+            // Bottom left over the page's last rows: never its headers, never the stock (bottom right) or the dock.
+            Assert.Less(notice.xMax, stock.xMin, $"Clear of the stock: notice {notice}, stock {stock}.");
+            Assert.GreaterOrEqual(notice.yMin, dock.yMax - 0.5f, "Over the dock, not on it.");
+            Assert.Less(notice.yMin, page.center.y, "In the page's lower half, away from its headers.");
         }
 
         [Test]
-        public void TheFirstStepsCardOffersOnlyLeversAndClosesForGood()
+        public void TheGuideWalksTheFirstStepsAndClosesForGood()
         {
             bool before = HostOptions.FirstStepsDone;
+            int step = HostOptions.GuideStep;
             try
             {
                 HostOptions.FirstStepsDone = false;
+                HostOptions.GuideStep = 0;
                 UiShell shell = _world.StartedShell(out int _);
                 shell.Refresh();
                 Assert.IsTrue(shell.FirstSteps.gameObject.activeSelf, "Shown in a new player's first game.");
@@ -194,16 +198,29 @@ namespace SimWorldHost.Tests
                     Assert.IsNotNull(b.GetComponent<UiLever>(), b.name + " is a lever.");
                 }
 
+                // Each step's button does the step, and the guide ticks it off and moves on.
+                Assert.AreEqual(0, shell.FirstSteps.Step);
                 shell.FirstSteps.Click(0);
-                Assert.IsTrue(shell.Edicts.IsOpen, "Edicts opens the drawer.");
+                Assert.IsTrue(shell.CitizenCard.CitizenId.HasValue, "Show me pins one of our people.");
+                shell.Refresh();
+                Assert.AreEqual(1, shell.FirstSteps.Step, "Selecting someone did step one.");
+                shell.CitizenCard.Close();
                 shell.FirstSteps.Click(1);
+                shell.Refresh();
+                Assert.AreEqual(2, shell.FirstSteps.Step, "Build opened.");
+                Assert.AreEqual(BuildMode.None, shell.BuildPanel.Mode);
+                shell.FirstSteps.Click(2);
+                Assert.AreEqual(BuildMode.Stockpile, shell.BuildPanel.Mode, "Stockpile starts the zone.");
+                shell.FirstSteps.SkipStep();
+                Assert.AreEqual(3, shell.FirstSteps.Step, "Skip step moves on.");
+                Assert.AreEqual(3, HostOptions.GuideStep, "Where it got to is kept.");
+                shell.SetBuildOpen(false);
+                shell.FirstSteps.Click(3);
                 Assert.AreEqual(RegisterTab.Research, shell.Register.Open, "Research opens the Research screen.");
                 Assert.IsFalse(shell.FirstSteps.gameObject.activeSelf, "Not over a register screen.");
                 shell.Register.Show(RegisterTab.None);
                 shell.Refresh();
                 Assert.IsTrue(shell.FirstSteps.gameObject.activeSelf, "Back with the map.");
-                shell.FirstSteps.Click(2);
-                Assert.IsTrue(shell.StatusBar.GatesOpen, "Next era opens the era panel.");
 
                 shell.FirstSteps.Close();
                 shell.Refresh();
@@ -213,7 +230,28 @@ namespace SimWorldHost.Tests
             finally
             {
                 HostOptions.FirstStepsDone = before;
+                HostOptions.GuideStep = step;
             }
+        }
+
+        [TestCase(0, true, false, 0, null, false, true)]
+        [TestCase(1, false, false, 0, null, false, false)]
+        [TestCase(2, false, true, 1, null, false, false)]
+        [TestCase(2, false, true, 2, null, false, true)]
+        [TestCase(3, false, false, 0, "Fire", false, false)]
+        [TestCase(3, false, false, 0, "Pottery", false, true)]
+        [TestCase(4, false, false, 0, null, true, true)]
+        public void AGuideStepIsDoneByDoingIt(int step, bool citizen, bool build, int zones, string research, bool running, bool done)
+        {
+            var state = new FirstSteps.State
+            {
+                CitizenSelected = citizen,
+                BuildOpen = build,
+                ZonesMarked = zones,
+                ResearchProject = research,
+                Running = running,
+            };
+            Assert.AreEqual(done, FirstSteps.IsDone(step, state, 1, "Fire"));
         }
 
         [Test]

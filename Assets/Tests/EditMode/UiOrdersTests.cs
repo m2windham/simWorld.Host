@@ -12,6 +12,7 @@ using SimWorld.Sim;
 using SimWorldHost.UI;
 using UnityEngine;
 using Object = UnityEngine.Object;
+using TMPro;
 
 namespace SimWorldHost.Tests
 {
@@ -52,7 +53,7 @@ namespace SimWorldHost.Tests
             foreach (OrderableJob job in jobs)
             {
                 UiLever tag = panel.GetComponentsInChildren<UiLever>(true).First(t => t.name == "Order " + job.DefName);
-                Assert.AreEqual(OrdersPanel.JobLabel(job.DefName), tag.GetComponentInChildren<UnityEngine.UI.Text>(true).text);
+                Assert.AreEqual(OrdersPanel.JobLabel(job.DefName), tag.GetComponentInChildren<TMPro.TextMeshProUGUI>(true).text);
                 Assert.IsTrue(job.Label == job.DefName || OrdersPanel.JobLabel(job.DefName) == job.Label,
                     "A labelled job shows its content label.");
             }
@@ -110,8 +111,16 @@ namespace SimWorldHost.Tests
                 UiShell shell = NewComponent<UiShell>();
                 shell.Build();
                 shell.ClickMap(RayAt(citizen.Position.x, citizen.Position.z));
+                Assert.AreEqual(citizen.ThingId, shell.CitizenCard.CitizenId, "Picking a citizen pins their card.");
+                Canvas.ForceUpdateCanvases();
+                foreach (string button in new[] { "Order", "FullSheet", "Close" })
+                {
+                    var face = (RectTransform)shell.CitizenCard.transform.Find($"Actions/{button}/Fill");
+                    Assert.GreaterOrEqual(face.rect.height, 20f, $"The card's {button} button is drawn, not only its label.");
+                }
+                Assert.IsTrue(shell.OrderCitizen(), "The card's Order selects where they stand.");
                 OrdersPanel orders = shell.Inspector.Orders;
-                Assert.IsTrue(orders.gameObject.activeInHierarchy, "Picking a citizen's cell offers orders.");
+                Assert.IsTrue(orders.gameObject.activeInHierarchy, "The card's Order offers their orders.");
                 Assert.AreEqual(citizen.ThingId, orders.Subject);
                 Assert.AreEqual("On their own work.", orders.ShownStatus, "Nothing ordered yet, read from the core.");
                 Assert.IsFalse(orders.OffersCancel, "Nothing to cancel, so no Cancel.");

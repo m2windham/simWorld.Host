@@ -4,6 +4,7 @@ using SimWorld.Map;
 using SimWorld.Map.View;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 namespace SimWorldHost.UI
 {
@@ -337,32 +338,32 @@ namespace SimWorldHost.UI
         }
 
         private readonly List<Entry> _entries = new List<Entry>();
-        private readonly List<(MedicalCareCategory category, Image fill, Text label)> _care =
-            new List<(MedicalCareCategory, Image, Text)>();
-        private readonly List<(string def, Image fill, Text label)> _initiatives = new List<(string, Image, Text)>();
-        private readonly List<(BuildSection section, GameObject root, Image fill, Text label)> _tabs =
-            new List<(BuildSection, GameObject, Image, Text)>();
+        private readonly List<(MedicalCareCategory category, Image fill, TextMeshProUGUI label)> _care =
+            new List<(MedicalCareCategory, Image, TextMeshProUGUI)>();
+        private readonly List<(string def, Image fill, TextMeshProUGUI label)> _initiatives = new List<(string, Image, TextMeshProUGUI)>();
+        private readonly List<(BuildSection section, GameObject root, Image fill, TextMeshProUGUI label)> _tabs =
+            new List<(BuildSection, GameObject, Image, TextMeshProUGUI)>();
         private BuildSection _section;
 
         private readonly List<Entry> _options = new List<Entry>();
-        private readonly List<(string def, Button button, Text label)> _stuffButtons = new List<(string, Button, Text)>();
+        private readonly List<(string def, Button button, TextMeshProUGUI label)> _stuffButtons = new List<(string, Button, TextMeshProUGUI)>();
         private readonly List<string> _shownOptions = new List<string>();
         private BuildCatalogue _catalogue;
         private string _catalogueKey;
         private float _nextCatalogue;
         private RectTransform _optionList;
         private LayoutElement _optionView;
-        private Text _absence;
+        private TextMeshProUGUI _absence;
         private GameObject _detail;
-        private Text _detailTitle;
-        private Text _detailCost;
-        private Text _detailNeeds;
+        private TextMeshProUGUI _detailTitle;
+        private TextMeshProUGUI _detailCost;
+        private TextMeshProUGUI _detailNeeds;
         private RectTransform _stuffGrid;
         private string _chosen;
         private string _stuff;
 
-        private Text _mode;
-        private Text _feedback;
+        private TextMeshProUGUI _mode;
+        private TextMeshProUGUI _feedback;
 
         private BuildMode _current;
         private string _defName;
@@ -375,6 +376,14 @@ namespace SimWorldHost.UI
         private Vector2Int? _mapSize;
 
         public BuildMode Mode => _current;
+
+        /// <summary>How many stockpiles and fields this panel has marked: the guide's "place a zone" step.</summary>
+        public int ZonesMarked { get; private set; }
+
+        /// <summary>Stockpiles, fields and blueprints this panel has placed: the first-days hints' moments.</summary>
+        public int StockpilesMarked { get; private set; }
+        public int FieldsMarked { get; private set; }
+        public int BlueprintsPlaced { get; private set; }
 
         /// <summary>The list on screen.</summary>
         public BuildSection Section => _section;
@@ -446,7 +455,7 @@ namespace SimWorldHost.UI
             get
             {
                 var labels = new List<string>();
-                foreach ((string _, Button button, Text label) in _stuffButtons)
+                foreach ((string _, Button button, TextMeshProUGUI label) in _stuffButtons)
                 {
                     if (_stuffGrid.gameObject.activeSelf && button.gameObject.activeSelf) labels.Add(label.text);
                 }
@@ -479,14 +488,14 @@ namespace SimWorldHost.UI
             _optionList.name = "Buildables";
             _optionView = _optionList.parent.GetComponent<LayoutElement>();
             _optionView.flexibleHeight = 0f;
-            _absence = UiStyle.CreateText("Absence", buildSection, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Italic);
+            _absence = UiStyle.CreateText("Absence", buildSection, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Italic);
             _absence.gameObject.SetActive(false);
 
             RectTransform detail = UiStyle.CreateRect("Detail", buildSection);
             UiStyle.AddFill(detail.gameObject, UiStyle.Daub);
             UiStyle.AddVerticalStack(detail.gameObject, UiStyle.Padding * 0.5f, 1f);
             _detail = detail.gameObject;
-            _detailTitle = UiStyle.CreateText("Title", detail, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Bold);
+            _detailTitle = UiStyle.CreateText("Title", detail, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Bold);
             _detailCost = UiStyle.CreateText("Cost", detail, UiStyle.SmallSize, UiStyle.Ink);
             _detailNeeds = UiStyle.CreateText("Needs", detail, UiStyle.SmallSize, UiStyle.RefusalInk);
             _stuffGrid = UiStyle.CreateRect("Stuffs", detail);
@@ -534,7 +543,7 @@ namespace SimWorldHost.UI
             foreach (MedicalCareCategory category in MedicalCareOptions)
             {
                 MedicalCareCategory captured = category;
-                Button button = UiStyle.CreateButton("Care " + category, care, UiStyle.Thatch, UiStyle.TimberDark, out Text label);
+                Button button = UiStyle.CreateButton("Care " + category, care, UiStyle.Thatch, UiStyle.TimberDark, out TextMeshProUGUI label);
                 label.text = CareLabel(category);
                 label.fontSize = UiStyle.SmallSize;
                 UiLever.Tag(button, Lever.SetMedicalCare);
@@ -548,7 +557,7 @@ namespace SimWorldHost.UI
             foreach (string def in Initiatives)
             {
                 string captured = def;
-                Button button = UiStyle.CreateButton("Initiative " + def, initiatives, UiStyle.Thatch, UiStyle.TimberDark, out Text label);
+                Button button = UiStyle.CreateButton("Initiative " + def, initiatives, UiStyle.Thatch, UiStyle.TimberDark, out TextMeshProUGUI label);
                 label.text = MarkLabel(def);
                 label.fontSize = UiStyle.SmallSize;
                 UiLever.Tag(button, Lever.SetSettlementInitiative);
@@ -570,8 +579,8 @@ namespace SimWorldHost.UI
 
             RectTransform foot = UiStyle.CreateRect("Status", inner);
             UiStyle.AddVerticalStack(foot.gameObject, UiStyle.Padding, 2f);
-            _mode = UiStyle.CreateText("Mode", foot, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Bold);
-            _feedback = UiStyle.CreateText("Feedback", foot, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Italic);
+            _mode = UiStyle.CreateText("Mode", foot, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Bold);
+            _feedback = UiStyle.CreateText("Feedback", foot, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Italic);
             _section = BuildSection.Build;
             RefreshCatalogue();
         }
@@ -649,7 +658,7 @@ namespace SimWorldHost.UI
 
             foreach ((string group, List<BuildableOption> options) in Grouped(_catalogue))
             {
-                Text header = UiStyle.CreateText(group + "Header", _optionList, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Bold);
+                TextMeshProUGUI header = UiStyle.CreateText(group + "Header", _optionList, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Bold);
                 header.text = group;
                 UiStyle.Size(header.gameObject, -1f, 20f);
                 _shownOptions.Add("[" + group + "]");
@@ -659,7 +668,7 @@ namespace SimWorldHost.UI
                 foreach (BuildableOption o in options)
                 {
                     string captured = o.DefName;
-                    Button button = UiStyle.CreateButton(o.DefName, grid, UiStyle.Thatch, UiStyle.TimberDark, out Text label);
+                    Button button = UiStyle.CreateButton(o.DefName, grid, UiStyle.Thatch, UiStyle.TimberDark, out TextMeshProUGUI label);
                     label.text = o.Label;
                     label.fontSize = UiStyle.SmallSize;
                     UiLever.Tag(button, Lever.PlaceBlueprint);
@@ -746,7 +755,7 @@ namespace SimWorldHost.UI
             while (_stuffButtons.Count < o.Stuffs.Count)
             {
                 int slot = _stuffButtons.Count;
-                Button button = UiStyle.CreateButton("Stuff", _stuffGrid, UiStyle.Thatch, UiStyle.TimberDark, out Text label);
+                Button button = UiStyle.CreateButton("Stuff", _stuffGrid, UiStyle.Thatch, UiStyle.TimberDark, out TextMeshProUGUI label);
                 label.fontSize = UiStyle.SmallSize;
                 UiLever.Tag(button, Lever.PlaceBlueprint);
                 button.onClick.AddListener(() => ChooseStuff(_stuffButtons[slot].def));
@@ -754,7 +763,7 @@ namespace SimWorldHost.UI
             }
             for (int i = 0; i < _stuffButtons.Count; i++)
             {
-                (string _, Button button, Text label) = _stuffButtons[i];
+                (string _, Button button, TextMeshProUGUI label) = _stuffButtons[i];
                 bool used = i < o.Stuffs.Count;
                 button.gameObject.SetActive(used);
                 if (!used) continue;
@@ -872,7 +881,9 @@ namespace SimWorldHost.UI
             switch (_current)
             {
                 case BuildMode.Place:
-                    return Show(MapCommands.PlaceBlueprint(_defName, ToCore(cell), new Rot4(_rot), _stuff));
+                    MapCommandResult placed = Show(MapCommands.PlaceBlueprint(_defName, ToCore(cell), new Rot4(_rot), _stuff));
+                    if (placed.Changed) BlueprintsPlaced++;
+                    return placed;
 
                 case BuildMode.StockpileGoods:
                     return Show(MapCommands.SetStockpileFilter(ToCore(cell), GoodsFor(_defName)));
@@ -901,7 +912,11 @@ namespace SimWorldHost.UI
             UiSelection.PendingRect = null;
             Vector3Int a = rect.Value.a, b = rect.Value.b;
             ClampToOpenMap(ref a, ref b);
-            return Show(RectCommand(_current, _defName, CellsBetween(a, b)));
+            MapCommandResult result = Show(RectCommand(_current, _defName, CellsBetween(a, b)));
+            if (result.Changed && (_current == BuildMode.Stockpile || _current == BuildMode.GrowingZone)) ZonesMarked++;
+            if (result.Changed && _current == BuildMode.Stockpile) StockpilesMarked++;
+            if (result.Changed && _current == BuildMode.GrowingZone) FieldsMarked++;
+            return result;
         }
 
         /// <summary>Whether <paramref name="mode"/> takes a rectangle of cells rather than one.</summary>
@@ -988,6 +1003,7 @@ namespace SimWorldHost.UI
             _feedback.gameObject.SetActive(true);
             _feedback.text = result.Reason;
             _feedback.color = result.Changed ? UiStyle.Ink : UiStyle.RefusalInk;
+            if (!(result.Changed)) UiCues.Play(Audio.UiCue.Refuse);
             Render();
             return result;
         }
@@ -1048,7 +1064,7 @@ namespace SimWorldHost.UI
         {
             if (_mode == null) return;
 
-            foreach ((BuildSection section, GameObject root, Image fill, Text label) in _tabs)
+            foreach ((BuildSection section, GameObject root, Image fill, TextMeshProUGUI label) in _tabs)
             {
                 bool shown = section == _section;
                 root.SetActive(shown);
@@ -1073,14 +1089,14 @@ namespace SimWorldHost.UI
             MapViewSnapshot snapshot = MapViewSnapshot.Capture();
             SettlementLevers levers = LeverReads.For(snapshot);
             DesignationsView marks = LeverReads.Marks(snapshot);
-            foreach ((string def, Image fill, Text label) in _initiatives)
+            foreach ((string def, Image fill, TextMeshProUGUI label) in _initiatives)
             {
                 bool on = InitiativeOn(marks, def);
                 fill.color = on ? UiStyle.Plank : UiStyle.Thatch;
                 label.color = on ? UiStyle.Plaster : UiStyle.TimberDark;
                 label.text = MarkLabel(def) + (marks.HasMap ? (on ? ": on" : ": off") : "");
             }
-            foreach ((MedicalCareCategory category, Image fill, Text label) in _care)
+            foreach ((MedicalCareCategory category, Image fill, TextMeshProUGUI label) in _care)
             {
                 bool on = levers.HasMap && levers.MedicalCare == category;
                 fill.color = on ? UiStyle.Plank : UiStyle.Thatch;
@@ -1115,7 +1131,7 @@ namespace SimWorldHost.UI
         /// <summary>A tab in <paramref name="tabs"/> and the section root it shows, under <paramref name="inner"/>.</summary>
         private RectTransform AddSection(RectTransform inner, BuildSection section, RectTransform tabs, string title)
         {
-            Button tab = UiStyle.CreateButton(title + "Tab", tabs, UiStyle.Thatch, UiStyle.TimberDark, out Text label);
+            Button tab = UiStyle.CreateButton(title + "Tab", tabs, UiStyle.Thatch, UiStyle.TimberDark, out TextMeshProUGUI label);
             label.text = title;
             label.fontSize = UiStyle.BodySize;
             UiStyle.Size(tab.gameObject, -1f, 24f).flexibleWidth = 1f;
@@ -1206,7 +1222,7 @@ namespace SimWorldHost.UI
             UiStyle.AddFill(header.gameObject, UiStyle.Trim);
             UiStyle.AddHorizontalRun(header.gameObject, UiStyle.Padding, 0f);
             UiStyle.Size(header.gameObject, -1f, 26f);
-            UiStyle.CreateText("Title", header, UiStyle.TitleSize, UiStyle.HeaderInk, FontStyle.Bold).text = title;
+            UiStyle.CreateText("Title", header, UiStyle.TitleSize, UiStyle.HeaderInk, FontStyles.Bold).text = title;
         }
 
         /// <summary>Lays a list's entries out two to a row, in the order added, reading left to right.</summary>
@@ -1226,7 +1242,7 @@ namespace SimWorldHost.UI
         private void AddEntry(RectTransform parent, string text, BuildMode mode, string defName, Lever lever,
             UnityEngine.Events.UnityAction action, string objectName = null)
         {
-            Button button = UiStyle.CreateButton(objectName ?? text, parent, UiStyle.Thatch, UiStyle.TimberDark, out Text label);
+            Button button = UiStyle.CreateButton(objectName ?? text, parent, UiStyle.Thatch, UiStyle.TimberDark, out TextMeshProUGUI label);
             label.text = text;
             label.fontSize = UiStyle.SmallSize;
             UiLever.Tag(button, lever);
@@ -1236,7 +1252,7 @@ namespace SimWorldHost.UI
 
         private readonly struct Entry
         {
-            public Entry(BuildMode mode, string defName, Image fill, Text label, bool greyed = false)
+            public Entry(BuildMode mode, string defName, Image fill, TextMeshProUGUI label, bool greyed = false)
             {
                 Mode = mode;
                 DefName = defName;
@@ -1248,7 +1264,7 @@ namespace SimWorldHost.UI
             public BuildMode Mode { get; }
             public string DefName { get; }
             public Image Fill { get; }
-            public Text Label { get; }
+            public TextMeshProUGUI Label { get; }
 
             /// <summary>An option still to be researched: drawn muted, and it places nothing.</summary>
             public bool Greyed { get; }

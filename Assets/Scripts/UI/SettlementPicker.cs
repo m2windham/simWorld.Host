@@ -3,6 +3,7 @@ using System.Globalization;
 using SimWorld.God.View;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 namespace SimWorldHost.UI
 {
@@ -28,7 +29,7 @@ namespace SimWorldHost.UI
 
         private RectTransform _list;
         private GameObject _feedbackRow;
-        private Text _feedback;
+        private TextMeshProUGUI _feedback;
 
         public string ShownFeedback => _feedbackRow != null && _feedbackRow.activeSelf ? _feedback.text : null;
 
@@ -48,11 +49,11 @@ namespace SimWorldHost.UI
             UiStyle.AddFill(header.gameObject, UiStyle.Trim);
             UiStyle.AddHorizontalRun(header.gameObject, UiStyle.Padding, 0f);
             UiStyle.Size(header.gameObject, -1f, 30f);
-            UiStyle.CreateText("Title", header, UiStyle.TitleSize, UiStyle.HeaderInk, FontStyle.Bold).text = "Settlements";
+            UiStyle.CreateText("Title", header, UiStyle.TitleSize, UiStyle.HeaderInk, FontStyles.Bold).text = "Settlements";
 
             _feedbackRow = UiStyle.CreateRect("FeedbackRow", inner).gameObject;
             UiStyle.AddVerticalStack(_feedbackRow, UiStyle.Padding, 0f);
-            _feedback = UiStyle.CreateText("Feedback", _feedbackRow.transform, UiStyle.SmallSize, UiStyle.Ink, FontStyle.Italic);
+            _feedback = UiStyle.CreateText("Feedback", _feedbackRow.transform, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Italic);
             _feedbackRow.SetActive(false);
 
             _list = UiStyle.CreateRect("Rows", inner);
@@ -91,14 +92,14 @@ namespace SimWorldHost.UI
             run.childForceExpandWidth = false;
             row.Root = root.gameObject;
 
-            row.Label = UiStyle.CreateText("Label", root, UiStyle.BodySize, UiStyle.Ink, FontStyle.Bold);
+            row.Label = UiStyle.CreateText("Label", root, UiStyle.BodySize, UiStyle.Ink, FontStyles.Bold);
             UiStyle.Size(row.Label.gameObject, -1f, ButtonHeight).flexibleWidth = 1f;
 
-            row.State = UiStyle.CreateText("State", root, UiStyle.SmallSize, UiStyle.MutedInk, FontStyle.Italic);
+            row.State = UiStyle.CreateText("State", root, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Italic);
             row.State.text = "Open";
             UiStyle.Size(row.State.gameObject, ButtonWidth, ButtonHeight);
 
-            Button button = UiStyle.CreateButton("Open", root, UiStyle.Thatch, UiStyle.TimberDark, out Text label);
+            Button button = UiStyle.CreateButton("Open", root, UiStyle.Thatch, UiStyle.TimberDark, out TextMeshProUGUI label);
             label.text = "Open";
             UiStyle.Size(button.gameObject, ButtonWidth, ButtonHeight);
             UiLever.Tag(button, Lever.OpenSettlement);
@@ -123,8 +124,8 @@ namespace SimWorldHost.UI
         private sealed class Row
         {
             public GameObject Root;
-            public Text Label;
-            public Text State;
+            public TextMeshProUGUI Label;
+            public TextMeshProUGUI State;
             public GameObject Action;
             public int Tile;
         }

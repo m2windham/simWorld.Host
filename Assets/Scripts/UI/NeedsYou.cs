@@ -1,0 +1,196 @@
+using System.Collections.Generic;
+using System.Globalization;
+using SimWorld.God.View;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace SimWorldHost.UI
+{
+    /// <summary>
+    /// "Needs you", bottom left over the map (B3 "Nightwatch", 2026-12-06): only the citizens the player should look
+    /// at now, as the core ranks them (<see cref="GodViewSnapshot.NeedsYou"/>, most severe first), up to
+    /// <see cref="MaxRows"/>. Each line is a dot in its severity's colour, the name, the core's reason in a few words
+    /// and "Go", which pans the camera to them. The header counts them against everyone ("2 of 23 · all people"),
+    /// and "all people" opens the full roster. Who is listed, why and how badly are the core's; the host only words
+    /// the reason short enough for a row (<see cref="ReasonText"/>).
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class NeedsYou : MonoBehaviour
+    {
+        public const float Width = 300f;
+        public const int MaxRows = 4;
+
+        private readonly List<Row> _rows = new List<Row>();
+        private readonly List<string> _lines = new List<string>();
+        private TextMeshProUGUI _count;
+        private TextMeshProUGUI _calm;
+        private RectTransform _list;
+        private System.Action<int> _go;
+        private System.Action _roster;
+
+        /// <summary>The lines on the card, worst first: "Name | reason".</summary>
+        public IReadOnlyList<string> ShownLines => _lines;
+
+        /// <summary>True once a list has been drawn and until the card is told there is no settlement.</summary>
+        public bool HasRoster { get; private set; }
+
+        /// <summary>The header's count, "2 of 23".</summary>
+        public string ShownCount => _count != null ? _count.text : null;
+
+        public void Bind(System.Action<int> go, System.Action roster)
+        {
+            _go = go;
+            _roster = roster;
+        }
+
+        public void Build()
+        {
+            if (_count != null) return;
+            ((RectTransform)transform).sizeDelta = new Vector2(Width, 0f);
+            UiStyle.DecorateCard(gameObject, fitContent: true);
+
+            RectTransform head = UiStyle.CreateRect("Head", transform);
+            HorizontalLayoutGroup run = UiStyle.AddHorizontalRun(head.gameObject, 0f, UiStyle.Spacing);
+            run.childAlignment = TextAnchor.MiddleLeft;
+            UiStyle.Size(head.gameObject, -1f, 24f);
+            TextMeshProUGUI title = UiStyle.CreateText("Title", head, UiStyle.SmallSize, UiStyle.AccentInk, FontStyles.Bold | FontStyles.UpperCase);
+            title.text = "Needs you";
+            title.characterSpacing = 3f;
+            title.textWrappingMode = TextWrappingModes.NoWrap;
+            _count = UiStyle.CreateText("Count", head, UiStyle.SmallSize, UiStyle.CardMuted);
+            _count.textWrappingMode = TextWrappingModes.NoWrap;
+            UiStyle.Size(_count.gameObject, -1f, -1f).flexibleWidth = 1f;
+            _count.alignment = TextAlignmentOptions.Right;
+            Button all = UiStyle.CreateButton("AllPeople", head, new Color(1f, 1f, 1f, 0f), UiStyle.AccentInk, out TextMeshProUGUI allLabel);
+            allLabel.text = "· all people";
+            allLabel.fontSize = UiStyle.SmallSize;
+            allLabel.fontStyle = FontStyles.Underline;
+            allLabel.textWrappingMode = TextWrappingModes.NoWrap;
+            UiStyle.Size(all.gameObject, 92f, 22f);
+            UiLever.Tag(all, Lever.ViewRoster);
+            UiTip.Set(all, "Everyone, on the People page.");
+            all.onClick.AddListener(() => _roster?.Invoke());
+
+            _list = UiStyle.CreateRect("Lines", transform);
+            UiStyle.AddVerticalStack(_list.gameObject, 0f, 2f);
+            _calm = UiStyle.CreateText("Calm", transform, UiStyle.SmallSize, UiStyle.CardMuted, FontStyles.Italic);
+            _calm.text = "Nobody needs you right now.";
+            _calm.gameObject.SetActive(false);
+        }
+
+        /// <summary>The core's reason in a few words, for a row that already shows the name (the core's own sentence,
+        /// <c>AttentionLine.Text</c>, names them again).</summary>
+        public static string ReasonText(AttentionReason reason)
+        {
+            switch (reason)
+            {
+                case AttentionReason.Downed: return "Down, can't get up";
+                case AttentionReason.MentalBreak: return "Having a break";
+                case AttentionReason.Starving: return "Starving";
+                case AttentionReason.BreakRisk: return "Mood low enough to break";
+                case AttentionReason.Sick: return "Sick";
+                case AttentionReason.Hungry: return "Very hungry";
+                case AttentionReason.NoWorkAllowed: return "All work switched off";
+                default: return reason.ToString();
+            }
+        }
+
+        /// <summary>The dot for a severity: High in the bad colour, Medium in the accent, Low muted.</summary>
+        public static Color DotFor(AttentionSeverity severity) =>
+            severity == AttentionSeverity.High ? UiStyle.CardBad : severity == AttentionSeverity.Medium ? UiStyle.Accent : UiStyle.CardMuted;
+
+        /// <summary>The header's count: how many need the player of how many there are.</summary>
+        public static string CountText(int needing, int all) =>
+            needing.ToString(CultureInfo.InvariantCulture) + " of " + all.ToString(CultureInfo.InvariantCulture);
+
+        /// <summary>Draws the card for <paramref name="lines"/> (the core's, most severe first) of <paramref name="people"/>
+        /// living citizens; hides it when <paramref name="lines"/> is null (no settlement open).</summary>
+        public void Render(IReadOnlyList<AttentionLine> lines, int people)
+        {
+            Build();
+            _lines.Clear();
+            HasRoster = lines != null;
+            if (lines == null)
+            {
+                gameObject.SetActive(false);
+                return;
+            }
+
+            int shown = Mathf.Min(lines.Count, MaxRows);
+            _count.text = CountText(lines.Count, people);
+            while (_rows.Count < shown) _rows.Add(CreateRow());
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                Row row = _rows[i];
+                bool on = i < shown;
+                row.Root.SetActive(on);
+                if (!on) continue;
+                AttentionLine line = lines[i];
+                string reason = ReasonText(line.Reason);
+                row.Id = line.ThingId;
+                row.Dot.color = DotFor(line.Severity);
+                row.Name.text = line.Name;
+                row.Reason.text = reason;
+                _lines.Add(line.Name + " | " + reason);
+            }
+            _calm.gameObject.SetActive(shown == 0);
+            gameObject.SetActive(true);
+        }
+
+        /// <summary>Clicks "Go" on the line for <paramref name="thingId"/>, as a player would. False if none shows it.</summary>
+        public bool ClickGo(int thingId)
+        {
+            foreach (Row row in _rows)
+            {
+                if (!row.Root.activeSelf || row.Id != thingId) continue;
+                row.Go.onClick.Invoke();
+                return true;
+            }
+            return false;
+        }
+
+        private Row CreateRow()
+        {
+            var row = new Row();
+            RectTransform root = UiStyle.CreateRect("Line", _list);
+            HorizontalLayoutGroup run = UiStyle.AddHorizontalRun(root.gameObject, 0f, UiStyle.Spacing + 2f);
+            run.childAlignment = TextAnchor.MiddleLeft;
+            UiStyle.Size(root.gameObject, -1f, 24f);
+            row.Root = root.gameObject;
+
+            RectTransform dot = UiStyle.CreateRect("Dot", root);
+            row.Dot = dot.gameObject.AddComponent<Image>();
+            row.Dot.sprite = UiSprites.Disc(16);
+            row.Dot.raycastTarget = false;
+            UiStyle.Size(dot.gameObject, 10f, 10f);
+
+            row.Name = UiStyle.CreateText("Name", root, UiStyle.SmallSize, UiStyle.CardInk, FontStyles.Bold);
+            row.Name.textWrappingMode = TextWrappingModes.NoWrap;
+            UiStyle.Size(row.Name.gameObject, 78f, -1f);
+            row.Name.overflowMode = TextOverflowModes.Ellipsis;
+            row.Reason = UiStyle.CreateText("Reason", root, UiStyle.SmallSize, UiStyle.CardMuted);
+            row.Reason.textWrappingMode = TextWrappingModes.NoWrap;
+            row.Reason.overflowMode = TextOverflowModes.Ellipsis;
+            UiStyle.Size(row.Reason.gameObject, -1f, -1f).flexibleWidth = 1f;
+
+            row.Go = UiStyle.CreateButton("Go", root, new Color(1f, 1f, 1f, 0.12f), UiStyle.AccentInk, out TextMeshProUGUI go);
+            go.text = "Go";
+            go.fontSize = UiStyle.SmallSize;
+            UiStyle.Size(row.Go.gameObject, 40f, 22f);
+            UiLever.Tag(row.Go, Lever.FocusCitizen);
+            row.Go.onClick.AddListener(() => _go?.Invoke(row.Id));
+            return row;
+        }
+
+        private sealed class Row
+        {
+            public GameObject Root;
+            public Image Dot;
+            public TextMeshProUGUI Name;
+            public TextMeshProUGUI Reason;
+            public Button Go;
+            public int Id;
+        }
+    }
+}
