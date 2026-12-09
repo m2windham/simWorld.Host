@@ -747,6 +747,8 @@ namespace SimWorldHost.UI
             if (_register.Open != _soundedTab)
                 UiCues.Play(!open ? Audio.UiCue.Close : _soundedTab == RegisterTab.None ? Audio.UiCue.Open : Audio.UiCue.Tab);
             _soundedTab = _register.Open;
+            // A register page and the era path page stand in the same place: the newer one closes the other.
+            if (open && _eraPath.Open) _eraPath.Close();
             if (open && _build.Active) _build.EndMode();
             if (open) _buildOpen = false;
             PlaceColumns();

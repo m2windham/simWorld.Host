@@ -160,6 +160,10 @@ namespace SimWorldHost.Tests
             shell.EraPath.Choose(handle);
             Assert.AreEqual(GodCommands.ChooseEraPath(handle).Reason, shell.EraPath.ShownAnswer);
             Assert.IsNotEmpty(shell.EraPath.ShownAnswer);
+
+            // A register page opened over it takes its place rather than sitting under it.
+            shell.OpenTab(RegisterTab.Citizens);
+            Assert.IsFalse(shell.EraPath.Open, "Opening a register page closes the path page.");
         }
 
         [Test]
