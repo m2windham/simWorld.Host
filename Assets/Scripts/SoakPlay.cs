@@ -135,17 +135,22 @@ namespace SimWorldHost
 
         private void PressSomething()
         {
-            var live = new List<UiLever>();
+            // A kind of lever first, then one of its buttons: a page of forty work cells is one choice, not forty.
+            var live = new Dictionary<Lever, List<UiLever>>();
             foreach (UiLever tag in FindObjectsByType<UiLever>(FindObjectsInactive.Exclude))
             {
                 if (!Pressable.Contains(tag.Lever)) continue;
                 if (tag.Lever == Lever.DeclareWar && _wars >= MaxWars) continue;
                 Button b = tag.GetComponent<Button>();
                 if (b == null || !b.IsInteractable() || !b.gameObject.activeInHierarchy) continue;
-                live.Add(tag);
+                if (!live.TryGetValue(tag.Lever, out List<UiLever> list)) live[tag.Lever] = list = new List<UiLever>();
+                list.Add(tag);
             }
             if (live.Count == 0) { Count("press:none"); return; }
-            UiLever pick = live[_rng.Next(live.Count)];
+            var kinds = new List<Lever>(live.Keys);
+            kinds.Sort();
+            List<UiLever> ofKind = live[kinds[_rng.Next(kinds.Count)]];
+            UiLever pick = ofKind[_rng.Next(ofKind.Count)];
             if (pick.Lever == Lever.DeclareWar) _wars++;
             Count("press:" + pick.Lever);
             pick.GetComponent<Button>().onClick.Invoke();
@@ -283,6 +288,14 @@ namespace SimWorldHost
 
         private void Shoot(float now, IntVec3 focus, string name, string note)
         {
+            if (_play)
+            {
+                // The busy player stands back for the shot: pages closed, nothing pressed until it is taken.
+                for (int i = 0; i < 12 && !_shell.MenuOpen; i++) _shell.Escape();
+                if (_shell.MenuOpen) _shell.Escape();
+                _nextPress = now + 3f;
+                _nextMap = now + 3f;
+            }
             if (_camera != null && focus.IsValid) _camera.FocusCell(focus.x, focus.z);
             _nextCamera = now + 6f; // hold the busy player's camera off until the shot is taken
             _pendingShot = name + "\t" + (note ?? "");
