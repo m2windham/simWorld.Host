@@ -25,6 +25,8 @@ namespace SimWorldHost
     /// as the Build panel does, and moves the camera to a citizen; every five minutes it saves into
     /// <c>outDir</c> and loads that save back. It never touches the title, new game, quit, settings or the
     /// player's own save slots. <c>actions.tsv</c> counts each kind of action and its outcome.</item>
+    /// <item><c>-soak-seed &lt;text&gt;</c>: typed into the new-game box's seed field before the soak presses Start,
+    /// so a run can be repeated, or sent somewhere with a winter (the box rolls a fresh seed otherwise).</item>
     /// </list>
     /// A host instrument only: the game is driven through the same buttons and commands a player reaches.
     /// </summary>
@@ -50,6 +52,7 @@ namespace SimWorldHost
         private string _outDir;
         private bool _shots;
         private bool _play;
+        private string _seed;
         private UiShell _shell;
         private SimHarness _harness;
         private IsoCamera _camera;
@@ -83,11 +86,14 @@ namespace SimWorldHost
             int i = Array.IndexOf(args, "-soak");
             bool shots = Array.IndexOf(args, "-soak-shots") >= 0;
             bool play = Array.IndexOf(args, "-soak-play") >= 0;
-            if (i < 0 || i + 1 >= args.Length || (!shots && !play)) return;
+            int s = Array.IndexOf(args, "-soak-seed");
+            string seed = s >= 0 && s + 1 < args.Length ? args[s + 1] : null;
+            if (i < 0 || i + 1 >= args.Length || (!shots && !play && seed == null)) return;
             var driver = new GameObject("SoakPlay").AddComponent<SoakPlay>();
             driver._outDir = args[i + 1];
             driver._shots = shots;
             driver._play = play;
+            driver._seed = seed;
             DontDestroyOnLoad(driver.gameObject);
         }
 
@@ -101,6 +107,17 @@ namespace SimWorldHost
 
             if (!_running)
             {
+                // -soak-seed: typed into the new-game box's seed field while it is open, as a player would.
+                if (_seed != null && _shell.Menu != null && _shell.Menu.SetupOpen && _shell.Menu.ShownSeed != _seed)
+                {
+                    foreach (TMPro.TMP_InputField field in _shell.Menu.GetComponentsInChildren<TMPro.TMP_InputField>(true))
+                    {
+                        if (field.text != _shell.Menu.ShownSeed) continue;
+                        field.text = _seed;
+                        Debug.Log("[SoakPlay] seed " + _seed + " typed into the new-game box");
+                        break;
+                    }
+                }
                 // Start once the soak has pressed Start and the world is up, with a few seconds to settle.
                 if (_shell.TitleOpen || _harness.OpenTile < 0) return;
                 if (_startAt == 0f) { _startAt = now + 5f; return; }
