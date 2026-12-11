@@ -65,7 +65,7 @@ namespace SimWorldHost
         private StreamWriter _shotLog;
 
         // Screenshot state.
-        private int _nights, _winterDays, _winterNights, _overviews;
+        private int _nights, _winterDays, _winterNights, _overviews, _beastShots;
         private string _pendingShot;
         private float _pendingAt;
         private int _lastThreatTick = -1;
@@ -279,6 +279,14 @@ namespace SimWorldHost
                 {
                     raid.Arrived = true;
                     raid.ArriveTick = map.TicksGame;
+                    if (!AnyFaction(map, raid))
+                    {
+                        // Maddened beasts are a threat letter too, but not a raid: one shot, and the slot goes back.
+                        raid.Fought = true;
+                        _raids.Remove(raid);
+                        if (_beastShots++ == 0) Shoot(now, at, "beasts", "a threat with no faction: animals");
+                        return;
+                    }
                     Shoot(now, at, $"raid{raid.Index}_arrive", "raiders on the map");
                     return;
                 }
@@ -357,6 +365,13 @@ namespace SimWorldHost
             foreach (PawnView p in citizens) { x += p.Position.x; z += p.Position.z; }
             centre = new IntVec3((int)(x / citizens.Count), 0, (int)(z / citizens.Count));
             return true;
+        }
+
+        private static bool AnyFaction(MapViewSnapshot map, Raid raid)
+        {
+            foreach (PawnView p in map.Pawns)
+                if (Array.IndexOf(raid.Ids, p.ThingId) >= 0 && !string.IsNullOrEmpty(p.FactionDefName)) return true;
+            return false;
         }
 
         private static bool RaidersOnMap(MapViewSnapshot map, Raid raid, out IntVec3 at)
