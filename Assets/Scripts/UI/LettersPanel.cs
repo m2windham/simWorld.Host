@@ -76,10 +76,16 @@ namespace SimWorldHost.UI
 
         // ---- the view model ----
 
-        /// <summary>When <paramref name="tick"/> (a TicksGame value) was, in the status bar's calendar form,
-        /// "Day 1 of Seedtide, 5500, 9h" (<see cref="SimHarness.DateTimeLabelAt"/>); with no game to date it
-        /// against, <see cref="DayText"/>.</summary>
-        public static string WhenText(int tick) => SimHarness.DateTimeLabelAt(tick) ?? DayText(tick);
+        /// <summary>When <paramref name="tick"/> (a TicksGame value) was, in the status bar's short calendar form,
+        /// "1 Seedtide, 9h" (<see cref="SimHarness.DateShortLabelAt"/>); with no game to date it against,
+        /// <see cref="DayText"/>. The text-cleanup pass (2026-12-12) took the year off the card: every letter on
+        /// the page wore "Day 1 of Seedtide, 5500, 9h", and the year is the same on nearly all of them. The long
+        /// form is the date's tooltip (<see cref="WhenFullText"/>).</summary>
+        public static string WhenText(int tick) => SimHarness.DateShortLabelAt(tick) ?? DayText(tick);
+
+        /// <summary>The date's tooltip: the long form, "Day 1 of Seedtide, 5500, 9h"
+        /// (<see cref="SimHarness.DateTimeLabelAt"/>), or <see cref="DayText"/> with no game.</summary>
+        public static string WhenFullText(int tick) => SimHarness.DateTimeLabelAt(tick) ?? DayText(tick);
 
         /// <summary>"Day 3, 14h": the game day counted from the start, and the hour.</summary>
         public static string DayText(int tick)
@@ -378,6 +384,7 @@ namespace SimWorldHost.UI
             else label = FoldedLabel(label, card.Count);
             row.Label.text = label;
             row.When.text = WhenText(letter.ArrivalTick);
+            UiTip.Set(row.When, WhenFullText(letter.ArrivalTick));
             // The date keeps its whole width; a long title wraps instead of pushing it into the buttons.
             FitWhen(row.When);
             JumpSpot? spot = research ? null : JumpSpotFor(letter);

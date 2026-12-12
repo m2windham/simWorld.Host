@@ -23,8 +23,9 @@ namespace SimWorldHost.UI
     /// <item><b>The stats</b> (beside it, two by two): people, food in days
     /// (<see cref="SettlementSummary.FoodDays"/>), mood and health, the focused settlement's own means. These are
     /// what an edict is chosen to move. With no settlement in focus they are the civilization's.</item>
-    /// <item><b>The clock</b> (top right): <see cref="GodViewSnapshot.DateTimeLabel"/> verbatim (it names the
-    /// quadrum, so the season comes with it, and the hour), the host's pacing state
+    /// <item><b>The clock</b> (top right): <see cref="GodViewSnapshot.DateShortLabel"/> verbatim ("15 Frosttide, 18h":
+    /// the quadrum, so the season comes with it, and the hour), with <see cref="GodViewSnapshot.DateTimeLabel"/>, the
+    /// long form with the year, as its tooltip; the host's pacing state
     /// (<see cref="TimeControls.StateLabel"/>), and under them <see cref="ClockSlot"/>, where the shell puts the
     /// pause and speed buttons.</item>
     /// </list>
@@ -48,6 +49,9 @@ namespace SimWorldHost.UI
         /// <summary>The weather line, bottom left of the clock beside the speed buttons.</summary>
         public const float WeatherWidth = 170f;
         private const float Ring = 48f;
+
+        /// <summary>A figure's icon, square, beside its value.</summary>
+        public const float StatIconSize = 18f;
 
         private readonly StringBuilder _builder = new StringBuilder(128);
 
@@ -84,14 +88,39 @@ namespace SimWorldHost.UI
 
         private static readonly string[] StatNames = { "People", "Food", "Mood", "Health" };
 
-        /// <summary>The four figures' tooltips, in <see cref="StatNames"/> order.</summary>
+        /// <summary>
+        /// Each figure's icon, in <see cref="StatNames"/> order, as (folder, handle). Where the art exists the icon
+        /// stands in for the word (text cleanup, 2026-12-12) and the word opens the figure's tooltip; where it does not
+        /// (Health has no glyph yet, requested in docs/requests/ui-text-cleanup-icons.md) the word stays.
+        /// </summary>
+        private static readonly string[,] StatIcons =
+        {
+            { UiArt.Dock, "People" },
+            { UiArt.Needs, "Food" },
+            { UiArt.Needs, "Mood" },
+            { null, null },
+        };
+
+        /// <summary>The four figures' tooltips, in <see cref="StatNames"/> order. Each opens with the figure's name,
+        /// because the card may show its icon in place of the word.</summary>
         public static readonly string[] StatTips =
         {
-            "Everyone living here.",
-            "How many days the food in store would feed everyone. Red under five days.",
-            "How everyone feels, on average. Red under 35%: some may break.",
-            "How healthy everyone is, on average. Red under 50%.",
+            "People: everyone living here.",
+            "Food: how many days the food in store would feed everyone. Red under five days.",
+            "Mood: how everyone feels, on average. Red under 35%: some may break.",
+            "Health: how healthy everyone is, on average. Red under 50%.",
         };
+
+        private readonly bool[] _statIconShown = new bool[4];
+
+        /// <summary>For each figure, whether its icon stands in for its word.</summary>
+        public IReadOnlyList<bool> ShownStatIcons => _statIconShown;
+
+        private const string DateTip = "The day, season and hour in the world.";
+        private UiTip _dateTip;
+
+        /// <summary>The date's tooltip as it stands: the long date with the year, then what the line is.</summary>
+        public string ShownDateTip => _dateTip != null ? _dateTip.Text : null;
 
         // Read-back of what is drawn, for a test assembly that does not reference UnityEngine.UI.
         public string ShownPlace => _place != null ? _place.text : null;
@@ -279,9 +308,27 @@ namespace SimWorldHost.UI
             {
                 RectTransform cell = UiStyle.CreateRect(StatNames[i], stats);
                 UiStyle.AddHorizontalRun(cell.gameObject, 0f, UiStyle.Spacing);
-                TextMeshProUGUI name = UiStyle.CreateText("Name", cell, UiStyle.SmallSize, UiStyle.CardMuted);
-                name.text = StatNames[i];
-                name.textWrappingMode = TextWrappingModes.NoWrap;
+                string folder = StatIcons[i, 0], handle = StatIcons[i, 1];
+                Sprite glyph = folder == null ? null : UiArt.Icon(folder, handle, true);
+                _statIconShown[i] = glyph != null;
+                if (glyph != null)
+                {
+                    RectTransform iconRect = UiStyle.CreateRect("Icon", cell);
+                    Image image = iconRect.gameObject.AddComponent<Image>();
+                    image.sprite = glyph;
+                    image.preserveAspect = true;
+                    image.raycastTarget = false;
+                    // A Dusk or dock glyph is white, inked as the word was; a parchment icon keeps its colours.
+                    bool white = folder == UiArt.Dock || glyph != UiArt.Icon(folder, handle);
+                    image.color = white ? UiStyle.CardMuted : Color.white;
+                    UiStyle.Size(iconRect.gameObject, StatIconSize, StatIconSize);
+                }
+                else
+                {
+                    TextMeshProUGUI name = UiStyle.CreateText("Name", cell, UiStyle.SmallSize, UiStyle.CardMuted);
+                    name.text = StatNames[i];
+                    name.textWrappingMode = TextWrappingModes.NoWrap;
+                }
                 _stats[i] = UiStyle.CreateText("Value", cell, UiStyle.SmallSize, UiStyle.CardInk, FontStyles.Bold);
                 _stats[i].textWrappingMode = TextWrappingModes.NoWrap;
                 UiTip.Set(cell, StatTips[i]);
@@ -304,7 +351,7 @@ namespace SimWorldHost.UI
             _time.textWrappingMode = TextWrappingModes.NoWrap;
             _time.overflowMode = TextOverflowModes.Ellipsis;
             _time.alignment = TextAlignmentOptions.Right;
-            UiTip.Set(_date, "The day, season, year and hour in the world.");
+            _dateTip = UiTip.Set(_date, DateTip);
             UiTip.Set(_time, "Whether the world runs, and how fast (Space pauses; 1-5 set the speed).");
             _clockSlot = UiStyle.CreateRect("Controls", clock);
             _clockSlot.anchorMin = new Vector2(0f, 0f);
@@ -411,7 +458,9 @@ namespace SimWorldHost.UI
             Show(FormatPlace(snapshot), null,
                 EraText(era.CurrentEraLabel, era.NextEraLabel, era.Progress),
                 ShortEraText(era.CurrentEraLabel, era.NextEraLabel, era.Progress),
-                snapshot.DateTimeLabel);
+                snapshot.DateShortLabel);
+            string dateTip = snapshot.DateTimeLabel + "\n" + DateTip;
+            if (_dateTip.Text != dateTip) _dateTip.Text = dateTip;
             FormatStats(snapshot);
             ShowPath(PathText(era.Path));
             string history = EraPathPage.HistoryText(era.PathHistory);

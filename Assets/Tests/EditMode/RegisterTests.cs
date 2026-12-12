@@ -271,7 +271,8 @@ namespace SimWorldHost.Tests
             {
                 UiShell shell = StartedShell(out int _);
                 GodViewSnapshot snapshot = GodViewSnapshot.Capture();
-                Assert.AreEqual(snapshot.DateTimeLabel, LettersPanel.WhenText(snapshot.TicksGame), "Now, dated both ways, reads the same.");
+                Assert.AreEqual(snapshot.DateShortLabel, LettersPanel.WhenText(snapshot.TicksGame), "Now, dated both ways, reads the same.");
+                Assert.AreEqual(snapshot.DateTimeLabel, LettersPanel.WhenFullText(snapshot.TicksGame), "The long date is the card's tooltip.");
                 Assert.AreEqual(shell.StatusBar.ShownDate, LettersPanel.WhenText(snapshot.TicksGame));
             }
             finally

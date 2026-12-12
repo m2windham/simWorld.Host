@@ -1,0 +1,17 @@
+# Icons for the text-cleanup pass
+
+Asked 2026-12-12 by the text-cleanup lane. The rule the host now follows: where an icon exists for a word,
+the panel shows the icon and the number, and the word moves to the tooltip. Where no icon exists the word
+stays. Each glyph below would let one more word leave the screen. Nothing breaks without them.
+
+Same format as `ui-dusk-icons.md`: white on transparent, 64 x 64, drawn for 18-22 px, tinted in code.
+
+| Folder | Name | Replaces | Where |
+| --- | --- | --- | --- |
+| `Dusk/Needs/` | `Health` | the word "Health" in the status bar's figures | `SettlementStatusBar` (`StatIcons`, last row) |
+| `Speed/` | `Play` | the word "Play" on the pause button while paused | `TimeControls` |
+| `Dock/` or a new `Actions/` | `JumpTo`, `Dismiss` | "Jump to" and "Dismiss" on every letter card | `LettersPanel` |
+| new `Chronicle/` | one per chronicle category | the "Category:" prefix on each chronicle line | needs the category as data on the seam first (core request) |
+| new `Weather/` | one per weather def | the weather word in the clock card | `SettlementStatusBar.WeatherText` |
+
+A panel picks an icon up as soon as the file imports (`UiArt.Icon` returns null until then).
