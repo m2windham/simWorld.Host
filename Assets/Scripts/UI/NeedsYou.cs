@@ -24,7 +24,16 @@ namespace SimWorldHost.UI
         private readonly List<Row> _rows = new List<Row>();
         private readonly List<string> _lines = new List<string>();
         private TextMeshProUGUI _count;
-        private TextMeshProUGUI _calm;
+        private UiTip _headTip;
+
+        /// <summary>The header's tooltip with people listed.</summary>
+        public const string HeadTip = "The people to look at now, worst first. Go takes you to them.";
+
+        /// <summary>The header's tooltip with nobody listed: the card folds to its header, and this says why.</summary>
+        public const string CalmTip = "Nobody needs you right now.";
+
+        /// <summary>The header's tooltip as it stands.</summary>
+        public string ShownHeadTip => _headTip != null ? _headTip.Text : null;
         private RectTransform _list;
         private System.Action<int> _go;
         private System.Action _roster;
@@ -54,6 +63,7 @@ namespace SimWorldHost.UI
             HorizontalLayoutGroup run = UiStyle.AddHorizontalRun(head.gameObject, 0f, UiStyle.Spacing);
             run.childAlignment = TextAnchor.MiddleLeft;
             UiStyle.Size(head.gameObject, -1f, 24f);
+            _headTip = UiTip.Set(head, HeadTip);
             TextMeshProUGUI title = UiStyle.CreateText("Title", head, UiStyle.SmallSize, UiStyle.AccentInk, FontStyles.Bold | FontStyles.UpperCase);
             title.text = "Needs you";
             title.characterSpacing = 3f;
@@ -74,9 +84,6 @@ namespace SimWorldHost.UI
 
             _list = UiStyle.CreateRect("Lines", transform);
             UiStyle.AddVerticalStack(_list.gameObject, 0f, 2f);
-            _calm = UiStyle.CreateText("Calm", transform, UiStyle.SmallSize, UiStyle.CardMuted, FontStyles.Italic);
-            _calm.text = "Nobody needs you right now.";
-            _calm.gameObject.SetActive(false);
         }
 
         /// <summary>The core's reason in a few words, for a row that already shows the name (the core's own sentence,
@@ -134,7 +141,10 @@ namespace SimWorldHost.UI
                 row.Reason.text = reason;
                 _lines.Add(line.Name + " | " + reason);
             }
-            _calm.gameObject.SetActive(shown == 0);
+            // With nobody listed the card is its header alone ("Needs you  0 of 23"); the sentence that used to sit
+            // under it is the header's tooltip (text cleanup, 2026-12-12).
+            _list.gameObject.SetActive(shown > 0);
+            _headTip.Text = shown == 0 ? CalmTip : HeadTip;
             gameObject.SetActive(true);
         }
 

@@ -131,7 +131,8 @@ namespace SimWorldHost.Tests
             SettlementStatusBar bar = go.AddComponent<SettlementStatusBar>();
             bar.Render(snapshot);
 
-            Assert.AreEqual(snapshot.DateTimeLabel, bar.ShownDate, "The date with its hour, as the core wrote it.");
+            Assert.AreEqual(snapshot.DateShortLabel, bar.ShownDate, "The short date with its hour, as the core wrote it.");
+            StringAssert.StartsWith(snapshot.DateTimeLabel, bar.ShownDateTip, "The long date, year and all, is the tooltip.");
             Assert.AreEqual(0, snapshot.Civilization.SettlementCount, "Precondition: no world in EditMode.");
             Assert.AreEqual("No settlement founded", bar.ShownPlace);
         }

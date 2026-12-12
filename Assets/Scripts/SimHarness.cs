@@ -469,5 +469,14 @@ namespace SimWorldHost
             TickManager tm = Find.CurrentGame != null ? Find.TickManager : null;
             return tm == null ? null : GenDate.DateFullStringAt(tm.GameStartAbsTick + (long)ticksGame, 0f);
         }
+
+        /// <summary>As <see cref="DateTimeLabelAt"/>, short: "15 Frosttide, 18h", the form
+        /// <see cref="GodViewSnapshot.DateShortLabel"/> gives for now (<see cref="GenDate.DateShortStringAt"/>).
+        /// Null with no game running.</summary>
+        public static string DateShortLabelAt(int ticksGame)
+        {
+            TickManager tm = Find.CurrentGame != null ? Find.TickManager : null;
+            return tm == null ? null : GenDate.DateShortStringAt(tm.GameStartAbsTick + (long)ticksGame, 0f);
+        }
     }
 }

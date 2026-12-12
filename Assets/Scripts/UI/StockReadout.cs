@@ -29,6 +29,11 @@ namespace SimWorldHost.UI
     /// <para/><b>Icons.</b> Each line leads with its item's icon (<c>Icons/Things/&lt;StockLine.DefName&gt;</c>,
     /// <c>Nutrition</c> for food), so wood and stone are found at a glance; an item with no icon keeps its
     /// place blank and its label says what it is.
+    ///
+    /// <para/><b>An icon stands for its word</b> (text cleanup, 2026-12-12). Where a line has its icon, the label
+    /// is not printed beside it: the row is the icon and the count, and the label is the row's tooltip
+    /// ("Granite blocks: 40"). A line with no icon keeps its label, so nothing goes unnamed.
+    /// <see cref="ShownLines"/> still reads "label count" either way.
     /// </summary>
     public sealed class StockReadout : MonoBehaviour
     {
@@ -60,6 +65,11 @@ namespace SimWorldHost.UI
 
         /// <summary>The lines on screen, top to bottom, each "label count"; empty when the panel is hidden.</summary>
         public IReadOnlyList<string> ShownLines => _shown;
+
+        /// <summary>For each line on screen, whether its label is printed (false where the icon stands for it).</summary>
+        public IReadOnlyList<bool> ShownLabelPrinted => _labelPrinted;
+
+        private readonly List<bool> _labelPrinted = new List<bool>();
 
         /// <summary>For each line on screen, the icon's sprite name, or null where the text stands alone.</summary>
         public IReadOnlyList<string> ShownIcons => _shownIcons;
@@ -123,6 +133,7 @@ namespace SimWorldHost.UI
             gameObject.SetActive(true);
 
             _shownIcons.Clear();
+            _labelPrinted.Clear();
             // How long the food lasts is the question; with nobody eating, whole units (a tenth of a meal is noise at a
             // glance, "2302.8", playtest 3).
             Add("Nutrition", FoodLabel, FoodText(settlement.FoodDays, settlement.StoredNutrition));
@@ -169,17 +180,24 @@ namespace SimWorldHost.UI
             row.Icon.sprite = icon;
             // A clear well where there is no icon, so the names still line up.
             row.Icon.color = icon != null ? Color.white : Color.clear;
-            row.Label.text = label;
+            // The icon says what it is; the word moves to the row's tooltip. No icon, the word stays.
+            row.Label.text = icon != null ? string.Empty : label;
             row.Count.text = count;
+            row.Tip.Text = LineTip(label, count);
+            _labelPrinted.Add(icon == null);
             _shown.Add(label + " " + count);
             _shownIcons.Add(icon != null ? icon.name : null);
         }
+
+        /// <summary>A line's tooltip: "Granite blocks: 40", "Food in store: 34 days".</summary>
+        public static string LineTip(string label, string count) => label + ": " + count;
 
         private Line CreateRow()
         {
             RectTransform root = UiStyle.CreateRect("Line", _linesRoot);
             UiStyle.AddHorizontalRun(root.gameObject, 0f, UiStyle.Spacing);
             var line = new Line { Root = root.gameObject };
+            line.Tip = UiTip.Set(root, null);
             line.Icon = UiStyle.CreateRect("Icon", root).gameObject.AddComponent<Image>();
             line.Icon.raycastTarget = false;
             line.Icon.preserveAspect = true;
@@ -198,6 +216,7 @@ namespace SimWorldHost.UI
             public Image Icon;
             public TextMeshProUGUI Label;
             public TextMeshProUGUI Count;
+            public UiTip Tip;
         }
     }
 }

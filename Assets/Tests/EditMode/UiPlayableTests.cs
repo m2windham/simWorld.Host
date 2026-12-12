@@ -640,7 +640,7 @@ namespace SimWorldHost.Tests
                 Assert.AreEqual(
                     $"People {town.TotalPopulation}   Food {SettlementStatusBar.FoodStat(town.FoodDays, town.MeanFoodNeed)}   Mood {Percent(town.MeanMood)}   Health {Percent(town.MeanHealth)}",
                     shell.StatusBar.ShownNeeds, "The focused settlement's own means.");
-                Assert.AreEqual(snapshot.DateTimeLabel, shell.StatusBar.ShownDate);
+                Assert.AreEqual(snapshot.DateShortLabel, shell.StatusBar.ShownDate);
                 StringAssert.EndsWith("h", shell.StatusBar.ShownDate, "The hour is on the date.");
 
                 Assert.Greater(town.Stock.Count, 0, "The founders brought nothing, so this test proved nothing about stock.");
