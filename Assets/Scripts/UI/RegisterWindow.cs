@@ -239,7 +239,7 @@ namespace SimWorldHost.UI
                     _work.Render(tile, tile.HasValue ? GodViewSnapshot.WorkPrioritiesOf(tile.Value) : null, snapshot.Edicts);
                     break;
                 case RegisterTab.Letters:
-                    _letters.Render(snapshot.Letters, snapshot.PendingLetters);
+                    _letters.Render(snapshot.Letters, snapshot.PendingLetters, snapshot.Civilizations);
                     break;
                 case RegisterTab.Chronicle:
                     _chronicle.Render(snapshot.TicksGame, snapshot.Losses, SettlementStatusBar.FindFocused(snapshot)?.NutritionPerDay ?? 0f);

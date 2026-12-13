@@ -40,6 +40,14 @@ namespace SimWorldHost.UI
 
         public string ShownFinished => _finished != null && _finished.gameObject.activeSelf ? _finished.text : null;
 
+        /// <summary>The hover on <paramref name="defName"/>'s name as drawn, or null with no such row or no tip.</summary>
+        public string ShownTip(string defName)
+        {
+            foreach (Row row in _rows)
+                if (row.Root.activeSelf && row.DefName == defName) return UiTip.Of(row.Label);
+            return null;
+        }
+
         public string ShownFeedback => _feedbackRow != null && _feedbackRow.activeSelf ? _feedback.text : null;
 
         // ---- the view model ----
@@ -75,10 +83,18 @@ namespace SimWorldHost.UI
         /// <summary>A share done as the player reads it. The seam's <c>ProgressPercent</c> is a 0-1 fraction
         /// (<c>ResearchManager.ProgressPercent</c>), despite its name; this panel once read it as 0-100 and showed
         /// 59% done as "1%" while the era list said 59%. Both now format through here.</summary>
-        public static string Percent(float fraction) =>
-            Mathf.RoundToInt(Mathf.Clamp01(fraction) * 100f).ToString(CultureInfo.InvariantCulture) + "%";
+        public static string Percent(float fraction) => ResearchTerms.Percent(fraction);
 
         public static string CostText(float cost) => "cost " + Mathf.RoundToInt(cost).ToString(CultureInfo.InvariantCulture);
+
+        /// <summary>See <see cref="ResearchTerms.TakesText"/>.</summary>
+        public static string TakesText(ResearchProjectOption p) => ResearchTerms.TakesText(p);
+
+        /// <summary>See <see cref="ResearchTerms.NeedMark"/>.</summary>
+        public static string NeedMark(ResearchProjectOption p) => ResearchTerms.NeedMark(p);
+
+        /// <summary>See <see cref="ResearchTerms.NeedTip"/>.</summary>
+        public static string NeedTip(ResearchProjectOption p) => ResearchTerms.NeedTip(p);
 
         /// <summary>The line under the header: what is being studied and how far along, by the seam's numbers.</summary>
         public static string CurrentText(ResearchOverview research)
@@ -92,19 +108,9 @@ namespace SimWorldHost.UI
             return "Studying " + research.CurrentProjectDefName + ": " + Percent(research.CurrentProjectProgressPercent) + " done.";
         }
 
-        /// <summary>The state column: progress for one being studied or begun, the core's prerequisites for a
-        /// locked one.</summary>
-        public static string StateText(ResearchProjectOption p)
-        {
-            switch (GroupOf(p))
-            {
-                case Group.Current: return "studying, " + Percent(p.ProgressPercent);
-                case Group.Locked:
-                    return p.LockedBehind.Count > 0 ? "locked behind " + string.Join(", ", p.LockedBehind) : "locked";
-                case Group.Finished: return "finished";
-                default: return p.ProgressPercent > 0f ? Percent(p.ProgressPercent) + " done" : CostText(p.Cost);
-            }
-        }
+        /// <summary>The state column: progress and the days left for one being studied, what it will take for
+        /// one that can start (<see cref="ResearchTerms.StateText"/>), the core's prerequisites for a locked one.</summary>
+        public static string StateText(ResearchProjectOption p) => ResearchTerms.StateText(p);
 
         /// <summary>"12 finished: A, B, C" or null with none.</summary>
         public static string FinishedText(IReadOnlyList<ResearchProjectOption> projects)
@@ -166,6 +172,7 @@ namespace SimWorldHost.UI
             row.DefName = p.DefName;
             row.Label.text = p.Label;
             row.Label.color = group == Group.Locked ? UiStyle.MutedInk : UiStyle.Ink;
+            UiTip.Set(row.Label, NeedTip(p));
             row.State.text = StateText(p);
             row.State.color = group == Group.Locked ? UiStyle.RefusalInk : UiStyle.MutedInk;
             row.Stripe.color = group == Group.Current ? UiStyle.Copper : group == Group.Available ? UiStyle.Thatch : UiStyle.Daub;
