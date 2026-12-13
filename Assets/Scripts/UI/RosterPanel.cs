@@ -8,16 +8,17 @@ using TMPro;
 
 namespace SimWorldHost.UI
 {
-    /// <summary>One citizen as the roster prints them: the four columns, already in words.</summary>
+    /// <summary>One citizen as the roster prints them: the five columns, already in words.</summary>
     public readonly struct RosterRow
     {
-        public RosterRow(string name, string job, string mood, string health, bool alarm)
+        public RosterRow(string name, string job, string mood, string health, bool alarm, string weapon)
         {
             Name = name;
             Job = job;
             Mood = mood;
             Health = health;
             Alarm = alarm;
+            Weapon = weapon;
         }
 
         public string Name { get; }
@@ -25,10 +26,13 @@ namespace SimWorldHost.UI
         public string Mood { get; }
         public string Health { get; }
 
+        /// <summary>The weapon in their hand (<see cref="CitizenLine.Weapon"/>), or a dash for empty hands.</summary>
+        public string Weapon { get; }
+
         /// <summary>Someone the player should look at now: down, dead, in a mental state, or at major break risk.</summary>
         public bool Alarm { get; }
 
-        public override string ToString() => Name + " | " + Job + " | " + Mood + " | " + Health;
+        public override string ToString() => Name + " | " + Job + " | " + Mood + " | " + Health + " | " + Weapon;
     }
 
     /// <summary>What the roster is ordered by: a column, lowest first unless turned.</summary>
@@ -55,6 +59,7 @@ namespace SimWorldHost.UI
         private const float NameWidth = 190f;
         private const float MoodWidth = 240f;
         private const float HealthWidth = 170f;
+        private const float WeaponWidth = 150f;
         private const float BarWidth = 48f;
 
         /// <summary>The least each column gives up to when the screen is narrow (the citizen panel open beside it at
@@ -62,6 +67,7 @@ namespace SimWorldHost.UI
         public const float MinNameWidth = 110f;
         public const float MinMoodWidth = 80f;
         public const float MinHealthWidth = 60f;
+        public const float MinWeaponWidth = 60f;
         public const float MinJobWidth = 140f;
         private const float RowHeight = 22f;
         private const string Dash = "—";
@@ -77,6 +83,9 @@ namespace SimWorldHost.UI
         private readonly TextMeshProUGUI[] _heads = new TextMeshProUGUI[4];
         private SettlementRoster _lastRoster;
         private static readonly string[] HeadNames = { "Mood", "Health", "Name", "Doing" };
+
+        /// <summary>The weapon column's head.</summary>
+        public const string WeaponHead = "Weapon";
 
         /// <summary>The order in force, and whether it is turned.</summary>
         public RosterSort Sort => _sort;
@@ -161,7 +170,15 @@ namespace SimWorldHost.UI
                 JobText(c.ActivityLabel, c.CurrentJobDefName),
                 MoodText(c.MoodLevel, c.MoodBand, c.MoodFidelity),
                 HealthText(c.HealthFraction, c.HealthFidelity, c.Downed, c.Dead, c.Sick),
-                alarm);
+                alarm,
+                WeaponText(c.Weapon));
+        }
+
+        /// <summary>The core's label for the weapon in hand ("bronze spear"); a dash for empty hands.</summary>
+        public static string WeaponText(SimWorld.Map.View.GearView weapon)
+        {
+            if (weapon == null) return Dash;
+            return string.IsNullOrEmpty(weapon.Label) ? weapon.DefName : weapon.Label;
         }
 
         /// <summary>The core's own words for the activity; its job's defName when it wrote none; a dash for neither.</summary>
@@ -228,8 +245,10 @@ namespace SimWorldHost.UI
 
             RectTransform head = UiStyle.CreateRect("Columns", transform);
             UiStyle.AddFill(head.gameObject, UiStyle.Daub);
-            Columns(head, UiStyle.MutedInk, FontStyles.Bold, out TextMeshProUGUI n, out TextMeshProUGUI j, out TextMeshProUGUI m, out TextMeshProUGUI h,
-                out Image headMood, out Image headHealth);
+            Columns(head, UiStyle.MutedInk, FontStyles.Bold, out TextMeshProUGUI n, out TextMeshProUGUI w, out TextMeshProUGUI j, out TextMeshProUGUI m,
+                out TextMeshProUGUI h, out Image headMood, out Image headHealth);
+            // Not an order: the weapon column only says who is armed with what.
+            w.text = WeaponHead;
             // The heads keep the bars' room, unseen, so each name stands over its numbers.
             foreach (Image bar in new[] { headMood, headHealth })
                 foreach (Image part in bar.transform.parent.GetComponentsInChildren<Image>(true)) part.enabled = false;
@@ -266,12 +285,13 @@ namespace SimWorldHost.UI
                 if (_heads[i] != null) _heads[i].text = HeadText((RosterSort)i, _sort, _descending);
         }
 
-        private static void Columns(Transform row, Color ink, FontStyles style, out TextMeshProUGUI name, out TextMeshProUGUI job,
-            out TextMeshProUGUI mood, out TextMeshProUGUI health, out Image moodBar, out Image healthBar)
+        private static void Columns(Transform row, Color ink, FontStyles style, out TextMeshProUGUI name, out TextMeshProUGUI weapon,
+            out TextMeshProUGUI job, out TextMeshProUGUI mood, out TextMeshProUGUI health, out Image moodBar, out Image healthBar)
         {
             UiStyle.AddHorizontalRun(row.gameObject, UiStyle.Padding, UiStyle.Padding);
             UiStyle.Size(row.gameObject, -1f, RowHeight);
             name = Cell(row, "Name", NameWidth, MinNameWidth, ink, FontStyles.Bold);
+            weapon = Cell(row, "Weapon", WeaponWidth, MinWeaponWidth, ink, style);
             job = Cell(row, "Job", -1f, MinJobWidth, ink, style);
             mood = BarCell(row, "Mood", MoodWidth, MinMoodWidth, ink, style, out moodBar);
             health = BarCell(row, "Health", HealthWidth, MinHealthWidth, ink, style, out healthBar);
@@ -356,6 +376,7 @@ namespace SimWorldHost.UI
                 line.ThingId = c.ThingId;
                 RosterRow row = Describe(c);
                 line.Name.text = row.Name;
+                line.Weapon.text = row.Weapon;
                 line.Job.text = row.Job;
                 line.Mood.text = row.Mood;
                 line.Health.text = row.Health;
@@ -386,7 +407,7 @@ namespace SimWorldHost.UI
             UiStyle.HoverTint(button, band, 0.88f, 0.78f);
             UiLever.Tag(button, Lever.ViewCitizen);
             button.onClick.AddListener(() => ClickRow(line.ThingId));
-            Columns(root, UiStyle.Ink, FontStyles.Normal, out line.Name, out line.Job, out line.Mood, out line.Health,
+            Columns(root, UiStyle.Ink, FontStyles.Normal, out line.Name, out line.Weapon, out line.Job, out line.Mood, out line.Health,
                 out line.MoodBar, out line.HealthBar);
             return line;
         }
@@ -395,6 +416,7 @@ namespace SimWorldHost.UI
         {
             public GameObject Root;
             public TextMeshProUGUI Name;
+            public TextMeshProUGUI Weapon;
             public TextMeshProUGUI Job;
             public TextMeshProUGUI Mood;
             public TextMeshProUGUI Health;
