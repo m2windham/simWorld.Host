@@ -110,18 +110,31 @@ namespace SimWorldHost.UI
         /// <summary>The fold line's text ("Later eras (4)"), or null when there is nothing to fold.</summary>
         public string ShownFold => _foldButton != null && _foldButton.gameObject.activeSelf ? _foldText.text : null;
 
-        /// <summary>The reason text shown on the row for <paramref name="defName"/>, or null with no such row.</summary>
+        /// <summary>The reason text shown on the row for <paramref name="defName"/>; null with no such row, or when the
+        /// row shows none because its live Issue button says it (<see cref="ReasonIsTheButton"/>).</summary>
         public string ShownReason(string defName)
         {
             Row row = RowFor(defName);
-            return row == null ? null : row.Reason.text;
+            return row == null || !row.Reason.gameObject.activeSelf ? null : row.Reason.text;
         }
 
-        /// <summary>The effect lines on the row for <paramref name="defName"/>, as drawn; empty when it shows none.</summary>
+        /// <summary>The hover on the row's action button: the core's "Ready to issue." where the row hides it.</summary>
+        public string ShownActionTip(string defName)
+        {
+            Row row = RowFor(defName);
+            return row == null ? null : UiTip.Of(row.Action.GetComponent<Button>());
+        }
+
+        /// <summary>Whether the core's reason for an edict in <paramref name="availability"/> only says what its live
+        /// button says ("Ready to issue."), so the row leaves it to the button's hover.</summary>
+        public static bool ReasonIsTheButton(EdictAvailability availability) => availability == EdictAvailability.Available;
+
+        /// <summary>The effect lines on the row for <paramref name="defName"/> as the player reads them, marks and
+        /// words without the colour tags; empty when it shows none.</summary>
         public string ShownEffects(string defName)
         {
             Row row = RowFor(defName);
-            return row == null || !row.Effects.gameObject.activeSelf ? string.Empty : row.Effects.text;
+            return row == null || !row.Effects.gameObject.activeSelf ? string.Empty : row.EffectsShown;
         }
 
         /// <summary>The time line on the row ("6.5 days left in force"), or null when it shows none.</summary>
@@ -272,18 +285,14 @@ namespace SimWorldHost.UI
             return -1f;
         }
 
+        /// <summary><see cref="SeamText.SidesOf"/>: the core's side for each effect line, or null.</summary>
+        public static int[] SidesOf(IReadOnlyList<string> effects, IReadOnlyList<EdictEffect> lines) => SeamText.SidesOf(effects, lines);
+
+        /// <summary><see cref="SeamText.MarkedEffectsText"/>: the lines as the panel reads them back.</summary>
+        public static string MarkedEffectsText(IReadOnlyList<string> effects, int[] sides) => SeamText.MarkedEffectsText(effects, sides);
+
         /// <summary>The core's effect lines, one per line, each marked as a point.</summary>
-        public static string EffectsText(IReadOnlyList<string> effects)
-        {
-            if (effects == null || effects.Count == 0) return string.Empty;
-            var b = new System.Text.StringBuilder(effects.Count * 48);
-            for (int i = 0; i < effects.Count; i++)
-            {
-                if (i > 0) b.Append('\n');
-                b.Append("- ").Append(effects[i]);
-            }
-            return b.ToString();
-        }
+        public static string EffectsText(IReadOnlyList<string> effects) => SeamText.EffectsText(effects);
 
         /// <summary>Builds the panel's frame inside this GameObject's rect. Idempotent.</summary>
         public void Build()
@@ -572,8 +581,14 @@ namespace SimWorldHost.UI
 
             // Verbatim. The core composes this sentence and pins it to what IssueEdict would answer; any
             // rewording here is a second description of one rule, and two descriptions drift.
+            // An edict that can be issued now says only "Ready to issue.": the live Issue button says the same, so
+            // the sentence moves to the button's hover (text cleanup, plan item 6). Refusals and "In force" stay on
+            // the row in full.
+            bool ready = ReasonIsTheButton(edict.Availability);
+            row.Reason.gameObject.SetActive(!ready);
             row.Reason.text = edict.Reason;
             row.Reason.color = control == EdictControl.None ? UiStyle.RefusalInk : UiStyle.MutedInk;
+            if (ready || UiTip.Of(row.Action.GetComponent<Button>()) != null) UiTip.Set(row.Action.GetComponent<Button>(), ready ? edict.Reason : null);
 
             bool describe = control != EdictControl.None && !string.IsNullOrEmpty(edict.Description);
             row.Description.gameObject.SetActive(describe);
@@ -581,9 +596,15 @@ namespace SimWorldHost.UI
 
             // What it does: for every edict of this era, the ones that cannot be issued yet included, so the
             // player knows what a rest or a vacant seat is keeping from them. Not under the fold.
-            string effects = folded ? string.Empty : EffectsText(edict.Effects);
+            // Gains in green with "+", costs in red with "−" (text cleanup round 2), so the trade is seen before
+            // it is read; the words stay the core's. A line the core gave no side for keeps the plain point.
+            int[] sides = folded ? null : SidesOf(edict.Effects, edict.EffectLines);
+            string effects = folded ? string.Empty : MarkedEffectsText(edict.Effects, sides);
             row.Effects.gameObject.SetActive(effects.Length > 0);
-            if (effects.Length > 0) row.Effects.text = effects;
+            row.EffectsShown = effects;
+            if (effects.Length > 0)
+                row.Effects.text = sides == null ? effects
+                    : EraPathPage.EffectText(edict.Effects, sides, UiStyle.Ink, UiStyle.GoodInk, UiStyle.RefusalInk);
 
             string time = folded ? null : TimeText(edict);
             row.Time.gameObject.SetActive(time != null);
@@ -655,6 +676,7 @@ namespace SimWorldHost.UI
 
             row.Description = UiStyle.CreateText("Description", root, UiStyle.SmallSize, UiStyle.MutedInk);
             row.Effects = UiStyle.CreateText("Effects", root, UiStyle.SmallSize, UiStyle.Ink);
+            row.Effects.richText = true;
             row.Reason = UiStyle.CreateText("Reason", root, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Bold);
             row.Time = UiStyle.CreateText("Time", root, UiStyle.SmallSize, UiStyle.MutedInk);
 
@@ -754,6 +776,7 @@ namespace SimWorldHost.UI
             public TextMeshProUGUI Label;
             public TextMeshProUGUI Description;
             public TextMeshProUGUI Effects;
+            public string EffectsShown = string.Empty;
             public TextMeshProUGUI Reason;
             public TextMeshProUGUI Time;
             public GameObject Bar;

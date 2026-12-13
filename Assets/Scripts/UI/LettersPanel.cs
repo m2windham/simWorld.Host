@@ -24,14 +24,16 @@ namespace SimWorldHost.UI
     /// (<see cref="LetterView.Location"/>). Without the art the card is
     /// a flat plaster row with a thin stripe, as before.
     ///
-    /// <para/><b>Research.</b> A <c>ResearchFinished</c> letter comes every couple of days; it is news, not
-    /// an event, so it has no card of its own. A run of them next to each other folds into one quiet card,
-    /// "Research done: Pottery, Weaving", with no text and one Dismiss for them all (<see cref="Cards"/>).
+    /// <para/><b>One card per kind per season</b> (backlog 80, <see cref="LetterFold"/>). Letters of one kind
+    /// (the core's <see cref="LetterView.FoldKind"/>: "Caravan", "A wanderer joins", "Research finished") that came
+    /// in one season of the calendar share a card: "Caravan: Red Tribe ×2, Ashfell", "Maddened beasts ×6", with the
+    /// newest one's text, place and date, each letter's title and date in the title's tooltip, and one Dismiss for
+    /// them all. A letter the core says stands alone (a decision, a threat, a death, an era turn, a report, a raid's
+    /// account) always has its own card. Playtest 3 ended with 151 unread letters, most of them the same beasts;
+    /// the Dec 11 playtest had 164 research letters in 383.
     ///
-    /// <para/><b>Repeats.</b> The same letter again (its kind and its label: "Maddened beasts") within
-    /// <see cref="FoldWindowTicks"/> of the last one joins its card, "Maddened beasts ×6", with the newest one's
-    /// text and place and one Dismiss for them all. Playtest 3 ended with 151 unread letters, most of them the
-    /// same beasts. A letter that asks for a choice never folds.
+    /// <para/><b>Research.</b> A <c>ResearchFinished</c> letter is news, not an event: its card is the quiet line
+    /// "Research done: Pottery, Weaving and 2 more" (<see cref="ResearchNotice.NoticeText"/>), with no text.
     ///
     /// <para/><b>Quest offers.</b> A letter offering a quest (<see cref="PendingLetterView.Quest"/>) is the screen a
     /// paused game opens on, so its card is laid out for the decision: the offer in a sentence, then its terms one
@@ -87,6 +89,40 @@ namespace SimWorldHost.UI
         /// (<see cref="SimHarness.DateTimeLabelAt"/>), or <see cref="DayText"/> with no game.</summary>
         public static string WhenFullText(int tick) => SimHarness.DateTimeLabelAt(tick) ?? DayText(tick);
 
+        /// <summary>The mark beside the date of news that reached the player late: it happened at a settlement they
+        /// were not watching (<see cref="LetterView.ReportedLate"/>), as a paper marks a delayed dispatch.</summary>
+        public const string LateMark = "late";
+
+        /// <summary>What the late mark's hover says.</summary>
+        public const string LateTip = "This reached you late: it happened at a settlement you were not watching.";
+
+        /// <summary>A card's date: the short date, and <see cref="LateMark"/> for late news.</summary>
+        public static string WhenText(LetterView letter) =>
+            letter.ReportedLate ? WhenText(letter.ArrivalTick) + " · " + LateMark : WhenText(letter.ArrivalTick);
+
+        /// <summary>The date's hover: the long date, and <see cref="LateTip"/> for late news.</summary>
+        public static string WhenFullText(LetterView letter) =>
+            letter.ReportedLate ? WhenFullText(letter.ArrivalTick) + "\n" + LateTip : WhenFullText(letter.ArrivalTick);
+
+        /// <summary>
+        /// The text on a card's face: the letter's one-line <see cref="LetterView.Headline"/> where it has one ("7
+        /// raiders from the Ashfell"), otherwise what happened (<see cref="LetterView.Body"/>, without "Word reaches
+        /// you late:", which the date's mark says, and without the closing reason, which is a hover away).
+        /// </summary>
+        public static string FaceText(LetterView letter) =>
+            !string.IsNullOrEmpty(letter.Headline) ? letter.Headline : letter.Body;
+
+        /// <summary>The text's hover: the full account under a headline, and the reason (<see cref="LetterView.Cause"/>)
+        /// where the letter gives one. Null when the face already says it all.</summary>
+        public static string FaceTip(LetterView letter)
+        {
+            bool headline = !string.IsNullOrEmpty(letter.Headline);
+            bool cause = !string.IsNullOrEmpty(letter.Cause);
+            if (headline && cause) return letter.Body + "\n\n" + letter.Cause;
+            if (headline) return letter.Body;
+            return cause ? letter.Cause : null;
+        }
+
         /// <summary>"Day 3, 14h": the game day counted from the start, and the hour.</summary>
         public static string DayText(int tick)
         {
@@ -118,48 +154,67 @@ namespace SimWorldHost.UI
         }
 
         /// <summary>
-        /// The cards drawn for <paramref name="letters"/>, newest first: one letter each, except that
-        /// <see cref="ResearchFinished"/> letters next to each other share one (oldest first within it).
+        /// The cards drawn for <paramref name="letters"/>, newest first, each oldest first within it: letters of one
+        /// kind that came in one season share a card (<see cref="LetterFold.Group"/>), a letter that stands alone has
+        /// its own.
         /// </summary>
         public static List<List<LetterView>> Cards(IReadOnlyList<LetterView> letters)
         {
+            List<LetterView> newest = NewestFirst(letters);
+            var items = new List<FoldItem>(newest.Count);
+            foreach (LetterView l in newest) items.Add(new FoldItem(l.FoldKind, l.ArrivalTick, SeasonOf(l.ArrivalTick), l.Label));
             var cards = new List<List<LetterView>>();
-            // The open card of each repeatable letter, by kind and label: where an older repeat goes.
-            var open = new Dictionary<(string, string), List<LetterView>>();
-            foreach (LetterView l in NewestFirst(letters))
+            foreach (List<int> card in LetterFold.Group(items))
             {
-                List<LetterView> last = cards.Count > 0 ? cards[cards.Count - 1] : null;
-                if (l.DefName == ResearchFinished)
-                {
-                    if (last != null && last[0].DefName == ResearchFinished) last.Insert(0, l);
-                    else cards.Add(new List<LetterView> { l });
-                    continue;
-                }
-                if (l.IsChoice)
-                {
-                    cards.Add(new List<LetterView> { l });
-                    continue;
-                }
-                var key = (l.DefName, l.Label);
-                // card[0] is the oldest so far: a run keeps folding while each repeat follows within the window.
-                if (open.TryGetValue(key, out List<LetterView> card) && card[0].ArrivalTick - l.ArrivalTick <= FoldWindowTicks)
-                {
-                    card.Insert(0, l);
-                    continue;
-                }
-                card = new List<LetterView> { l };
-                open[key] = card;
-                cards.Add(card);
+                var views = new List<LetterView>(card.Count);
+                foreach (int i in card) views.Add(newest[i]);
+                cards.Add(views);
             }
             return cards;
         }
 
-        /// <summary>How close, in ticks, a repeat must follow the one before it to join its card: two days.</summary>
-        public const int FoldWindowTicks = 2 * 60000;
+        /// <summary>Which season of the calendar <paramref name="tick"/> (a TicksGame value) falls in, counted from
+        /// the calendar's start, as the card's date reads it (<see cref="SimHarness.SeasonIndexAt"/>); with no game
+        /// to date it against, counted from the game's start.</summary>
+        public static int SeasonOf(int tick) => SimHarness.SeasonIndexAt(tick) ?? System.Math.Max(0, tick) / GenDate.TicksPerQuadrum;
+
+        /// <summary>How close, in ticks, a repeat must follow the one before it to join its card across a season's
+        /// turn: two days (<see cref="LetterFold.WindowTicks"/>).</summary>
+        public const int FoldWindowTicks = LetterFold.WindowTicks;
 
         /// <summary>A card's label: the letter's own, with "×N" for a folded run of repeats.</summary>
-        public static string FoldedLabel(string label, int count) =>
-            count > 1 ? label + " ×" + count.ToString(System.Globalization.CultureInfo.InvariantCulture) : label;
+        public static string FoldedLabel(string label, int count) => LetterFold.Times(label, count);
+
+        /// <summary>A card's title: for research, "Research done: Pottery, Weaving"; otherwise the letter's own
+        /// title, or the kind and its subjects for a folded card (<see cref="LetterFold.CardLabel"/>).</summary>
+        public static string CardLabel(List<LetterView> card)
+        {
+            LetterView newest = card[card.Count - 1];
+            if (newest.DefName == ResearchFinished)
+            {
+                var names = new List<string>(card.Count);
+                foreach (LetterView l in card) names.Add(ResearchName(l));
+                return ResearchNotice.NoticeText(names);
+            }
+            var labels = new List<string>(card.Count);
+            foreach (LetterView l in card) labels.Add(l.Label);
+            return LetterFold.CardLabel(labels, newest.FoldKind);
+        }
+
+        /// <summary>A folded card's title tooltip: each letter's title and short date, newest first; null for one
+        /// letter.</summary>
+        public static string CardTip(List<LetterView> card)
+        {
+            if (card.Count < 2) return null;
+            var labels = new List<string>(card.Count);
+            var dates = new List<string>(card.Count);
+            foreach (LetterView l in card)
+            {
+                labels.Add(l.Label);
+                dates.Add(WhenText(l.ArrivalTick));
+            }
+            return LetterFold.Tip(labels, dates);
+        }
 
         /// <summary>How many cards <paramref name="letters"/> make: the Letters tab's count.</summary>
         public static int CardCount(IReadOnlyList<LetterView> letters) => Cards(letters).Count;
@@ -374,28 +429,28 @@ namespace SimWorldHost.UI
             row.LetterID = letter.LetterID;
             row.LetterIDs.Clear();
             foreach (LetterView l in card) row.LetterIDs.Add(l.LetterID);
-            string label = letter.Label;
-            if (research)
-            {
-                var names = new List<string>(card.Count);
-                foreach (LetterView l in card) names.Add(ResearchName(l));
-                label = ResearchNotice.NoticeText(names);
-            }
-            else label = FoldedLabel(label, card.Count);
+            string label = CardLabel(card);
             row.Label.text = label;
-            row.When.text = WhenText(letter.ArrivalTick);
-            UiTip.Set(row.When, WhenFullText(letter.ArrivalTick));
+            // Each letter on a folded card, with its date, in the title's hover: the face says what, the tip says when.
+            string tip = CardTip(card);
+            if (tip != null || UiTip.Of(row.Label) != null) UiTip.Set(row.Label, tip);
+            row.When.text = WhenText(letter);
+            UiTip.Set(row.When, WhenFullText(letter));
             // The date keeps its whole width; a long title wraps instead of pushing it into the buttons.
             FitWhen(row.When);
             JumpSpot? spot = research ? null : JumpSpotFor(letter);
             string note = spot.HasValue ? JumpNote(letter.DefName, spot.Value.Following) : null;
             // A quest offer opens on its sentence; its terms follow one to a line instead of the letter's block.
-            string body = offer != null ? offer.Description : letter.Text;
+            // Round 2 of the text cleanup: what happened on the face, the full account and its reason a hover away.
+            string body = offer != null ? offer.Description : FaceText(letter);
             row.Text.text = note == null ? body : body + "\n" + note;
+            string bodyTip = offer != null ? null : FaceTip(letter);
+            if (bodyTip != null || UiTip.Of(row.Text) != null) UiTip.Set(row.Text, bodyTip);
             row.Text.gameObject.SetActive(!research);
             ApplyTerms(row, offer);
             row.Stripe.color = StripeColour(letter.DefName, letter.IsChoice);
-            Sprite icon = UiArt.Icon(UiArt.Letters, letter.DefName);
+            // What it is about where there is a picture for it (the disease, the animal, the raiders), else its kind.
+            Sprite icon = UiArt.Icon(UiArt.Subjects, letter.SubjectDefName) ?? UiArt.Icon(UiArt.Letters, letter.DefName);
             row.Icon.sprite = icon;
             row.Icon.gameObject.SetActive(icon != null);
 

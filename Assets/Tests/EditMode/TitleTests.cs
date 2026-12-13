@@ -90,8 +90,9 @@ namespace SimWorldHost.Tests
             Assume.That(era.NextEraLabel, Is.Not.Null, "The start era has a next one.");
             Assert.IsTrue(shell.Objective.gameObject.activeSelf);
             StringAssert.StartsWith("Reach " + era.NextEraLabel + ": ", shell.Objective.ShownLine);
-            string step = ObjectiveCard.NextStep(era, out string study);
+            string step = ObjectiveCard.NextStep(era, out string study, out string tip);
             StringAssert.EndsWith(step ?? "Every gate met.", shell.Objective.ShownLine);
+            Assert.AreEqual(tip, shell.Objective.ShownStepTip, "An unmet condition's whole line is on the hover.");
             Assert.AreEqual(study, shell.Objective.StudyTarget);
             if (study == null) return;
 
