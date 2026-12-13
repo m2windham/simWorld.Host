@@ -54,9 +54,9 @@ namespace SimWorldHost.UI
         /// <summary>The Keep button's face, or null outside pick mode.</summary>
         public string ShownKeep => PickOpen ? _keep.GetComponentInChildren<TextMeshProUGUI>(true).text : null;
 
-        /// <summary>The pick line: "The scholars have begun Pottery. 5 hours to change course."</summary>
-        public static string WindowText(string suggested, string timeLeft) =>
-            "The scholars have begun " + suggested + "." + (string.IsNullOrEmpty(timeLeft) ? "" : " " + timeLeft + " to change course.");
+        /// <summary>The pick line without a project's days or mark: "The scholars have begun Pottery. 5 hours to change
+        /// course." The notice itself draws <see cref="ResearchTerms.PickLine"/> with them.</summary>
+        public static string WindowText(string suggested, string timeLeft) => ResearchTerms.PickLine(suggested, null, timeLeft);
 
         public string ShownNotice => _text != null && gameObject.activeSelf ? _text.text : null;
 
@@ -124,9 +124,9 @@ namespace SimWorldHost.UI
             return false;
         }
 
-        /// <summary>A Study button's face: "Study Fire", and "Study Fire, toward the next era" on a gate of the
-        /// era worked toward.</summary>
-        public static string PickText(ResearchPick pick) => "Study " + pick.Label + (pick.IsEraGate ? ", toward the next era" : "");
+        /// <summary>A Study button's face without days: "Study Fire", and "Study Fire, toward the next era" on a gate
+        /// of the era worked toward. The notice draws <see cref="ResearchTerms.StudyText"/> with the days.</summary>
+        public static string PickText(ResearchPick pick) => ResearchTerms.StudyText(pick.Label, pick.IsEraGate, null);
 
         public void Build()
         {
@@ -202,7 +202,7 @@ namespace SimWorldHost.UI
             ResearchOverview research = snapshot?.Research;
             if (research != null && research.AwaitingResearchPick && !research.ChosenByPlayer)
             {
-                _window.text = WindowText(Label(research, _suggested), research.ResearchPickTimeLeftText);
+                _window.text = ResearchTerms.PickLine(Label(research, _suggested), Option(research, _suggested), research.ResearchPickTimeLeftText);
                 return;
             }
             _pickMode = false;
@@ -225,7 +225,7 @@ namespace SimWorldHost.UI
             string label = Label(research, _suggested);
             if (!gameObject.activeSelf) _names.Clear();
             _text.text = NoticeText(_names) ?? "Pick the next research";
-            _window.text = WindowText(label, research.ResearchPickTimeLeftText);
+            _window.text = ResearchTerms.PickLine(label, Option(research, _suggested), research.ResearchPickTimeLeftText);
             _window.gameObject.SetActive(true);
             _keep.GetComponentInChildren<TextMeshProUGUI>(true).text = "Keep " + label;
             _keep.gameObject.SetActive(_suggested != null);
@@ -243,9 +243,10 @@ namespace SimWorldHost.UI
             return known;
         }
 
-        private static string DescriptionOf(ResearchOverview research, string defName)
+        private static ResearchProjectOption Option(ResearchOverview research, string defName)
         {
-            foreach (ResearchProjectOption o in research.Projects) if (o.DefName == defName) return o.Description;
+            if (defName == null) return null;
+            foreach (ResearchProjectOption o in research.Projects) if (o.DefName == defName) return o;
             return null;
         }
 
@@ -285,9 +286,10 @@ namespace SimWorldHost.UI
                 _buttons[i].gameObject.SetActive(on);
                 if (!on) continue;
                 _pickDefs.Add(picks[i].DefName);
-                string text = PickText(picks[i]);
+                ResearchProjectOption option = Option(snapshot.Research, picks[i].DefName);
+                string text = ResearchTerms.StudyText(picks[i].Label, picks[i].IsEraGate, option);
                 _buttons[i].GetComponentInChildren<TextMeshProUGUI>(true).text = text;
-                UiTip.Set(_buttons[i], DescriptionOf(snapshot.Research, picks[i].DefName));
+                UiTip.Set(_buttons[i], ResearchTerms.StudyTip(option?.Description, option));
                 _shownPicks.Add(text);
             }
         }
