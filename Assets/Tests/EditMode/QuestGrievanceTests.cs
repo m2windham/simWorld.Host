@@ -22,7 +22,7 @@ namespace SimWorldHost.Tests
                 new object[]
                 {
                     "Tribute demand", "A rival civilization demands tribute or threatens reprisal.", "Varn Reach",
-                    civId, DiplomaticStanding.Hostile, -40, "140 silver", 140, 312, "nothing", "none", "a raid", 60000,
+                    civId, DiplomaticStanding.Hostile, -40, "140 silver", 140, 312, "nothing", "none", "a raid", 60000, null,
                 },
                 CultureInfo.InvariantCulture);
 
