@@ -76,6 +76,25 @@ namespace SimWorldHost.UI
 
         public string ShownFeedback => _feedbackRow != null && _feedbackRow.activeSelf ? _feedback.text : null;
 
+        /// <summary>The first shown answer labelled <paramref name="choiceLabel"/> on the card for
+        /// <paramref name="letterID"/>: whether it can be pressed, and its hover (the core's reason when it cannot).
+        /// False and null when no such answer is shown.</summary>
+        public bool ShownChoice(string letterID, string choiceLabel, out string tip)
+        {
+            tip = null;
+            foreach (Row row in _rows)
+            {
+                if (!row.Root.activeSelf || row.LetterID != letterID) continue;
+                foreach (Choice c in row.Choices)
+                {
+                    if (!c.Button.gameObject.activeSelf || c.Label.text != choiceLabel) continue;
+                    tip = UiTip.Of(c.Button);
+                    return c.Button.interactable;
+                }
+            }
+            return false;
+        }
+
         // ---- the view model ----
 
         /// <summary>When <paramref name="tick"/> (a TicksGame value) was, in the status bar's short calendar form,
@@ -447,7 +466,7 @@ namespace SimWorldHost.UI
             string bodyTip = offer != null ? null : FaceTip(letter);
             if (bodyTip != null || UiTip.Of(row.Text) != null) UiTip.Set(row.Text, bodyTip);
             row.Text.gameObject.SetActive(!research);
-            ApplyTerms(row, offer);
+            ApplyTerms(row, offer, letter.IsChoice ? asking?.TimeLeftText : null);
             row.Stripe.color = StripeColour(letter.DefName, letter.IsChoice);
             // What it is about where there is a picture for it (the disease, the animal, the raiders), else its kind.
             Sprite icon = UiArt.Icon(UiArt.Subjects, letter.SubjectDefName) ?? UiArt.Icon(UiArt.Letters, letter.DefName);
@@ -470,15 +489,21 @@ namespace SimWorldHost.UI
                 if (c >= count) continue;
                 choice.Index = choices[c].Index;
                 choice.Label.text = choices[c].Label;
-                controls += (controls.Length > 0 ? ", " : "") + choices[c].Label;
+                // An answer the core would refuse now stays on the card, greyed, with the core's reason on hover:
+                // the player sees the option exists and why it is shut, instead of pressing it to find out.
+                bool open = choices[c].CanChooseNow;
+                choice.Button.interactable = open;
+                choice.Label.color = open ? UiStyle.TimberDark : UiStyle.MutedInk;
+                UiTip.Set(choice.Button, QuestTerms.ClosedTip(choices[c].Refusal));
+                controls += (controls.Length > 0 ? ", " : "") + choices[c].Label + (open ? "" : " (closed)");
             }
             row.ChoiceRun.SetActive(count > 0);
             _shown.Add(label + " | " + row.When.text + " | " + controls);
         }
 
-        private void ApplyTerms(Row row, QuestOfferView offer)
+        private void ApplyTerms(Row row, QuestOfferView offer, string letterTimeLeft)
         {
-            List<TermLine> lines = QuestTerms.Lines(offer);
+            List<TermLine> lines = QuestTerms.Lines(offer, letterTimeLeft);
             row.Terms.SetActive(lines.Count > 0);
             while (row.TermRows.Count < lines.Count) row.TermRows.Add(CreateTerm(row));
             for (int t = 0; t < row.TermRows.Count; t++)
