@@ -42,6 +42,7 @@ namespace SimWorldHost.UI
     public static class QuestTerms
     {
         public const string From = "From";
+        public const string Grievance = "Grievance";
         public const string Asks = "Asks";
         public const string Treasury = "Treasury";
         public const string Reward = "Reward";
@@ -51,15 +52,25 @@ namespace SimWorldHost.UI
 
         /// <summary>The lines for <paramref name="offer"/>, in reading order. A line with nothing to say (no sender,
         /// no silver asked, an offer that never lapses) is left out rather than drawn empty.</summary>
-        public static List<TermLine> Lines(QuestOfferView offer) => Lines(offer, null);
+        public static List<TermLine> Lines(QuestOfferView offer) => Lines(offer, null, null);
 
         /// <summary>As <see cref="Lines(QuestOfferView)"/>; a question that is not a quest but still answers itself
         /// when its time runs out (an ally's call to arms, <see cref="PendingLetterView.TimeLeftText"/> in
         /// <paramref name="letterTimeLeft"/>) gets the one "Time left" line, so it reads as pressing as a quest
         /// does. An offer's own time wins: the two are the same clock.</summary>
-        public static List<TermLine> Lines(QuestOfferView offer, string letterTimeLeft)
+        public static List<TermLine> Lines(QuestOfferView offer, string letterTimeLeft) => Lines(offer, letterTimeLeft, null);
+
+        /// <summary>
+        /// The lines for <paramref name="offer"/> with, under the sender, what the sender holds against us
+        /// (<see cref="FactionRelationView.Grievance"/>, found in <paramref name="civilizations"/> by
+        /// <see cref="QuestOfferView.SenderCivilizationId"/>): "Things soured when you refused their tribute, 3 days
+        /// ago." A demand is read in light of the quarrel behind it, the way a court reads a claim beside the dispute
+        /// that brought it (feedback blueprint D). Left out when the core names none. With no offer, only the letter's
+        /// own "Time left" line, as <see cref="Lines(QuestOfferView, string)"/> says.
+        /// </summary>
+        public static List<TermLine> Lines(QuestOfferView offer, string letterTimeLeft, IReadOnlyList<FactionRelationView> civilizations)
         {
-            var lines = new List<TermLine>(7);
+            var lines = new List<TermLine>(8);
             if (offer == null)
             {
                 if (!string.IsNullOrEmpty(letterTimeLeft)) lines.Add(new TermLine(TimeLeft, letterTimeLeft + " to answer"));
@@ -69,6 +80,8 @@ namespace SimWorldHost.UI
             {
                 lines.Add(new TermLine(From, SenderValue(offer.Sender, offer.SenderStanding, offer.SenderGoodwill),
                     offer.SenderStanding == DiplomaticStanding.Hostile ? TermTone.Bad : TermTone.Plain));
+                string grievance = GrievanceOf(offer.SenderCivilizationId, civilizations);
+                if (!string.IsNullOrEmpty(grievance)) lines.Add(new TermLine(Grievance, Sentence(grievance), TermTone.Bad));
             }
             lines.Add(new TermLine(Asks, Sentence(offer.Asks)));
             if (offer.SilverAsked > 0 && offer.TreasurySilver.HasValue)
@@ -91,6 +104,18 @@ namespace SimWorldHost.UI
             if (!standing.HasValue || !goodwill.HasValue) return Sentence(sender);
             return Sentence(sender) + " (" + standing.Value.ToString().ToLowerInvariant() + ", goodwill "
                 + goodwill.Value.ToString(CultureInfo.InvariantCulture) + ")";
+        }
+
+        /// <summary>The core's sentence for what the civilization <paramref name="civilizationId"/> holds against us,
+        /// or null when it is not among <paramref name="civilizations"/> or holds nothing the core can name.</summary>
+        public static string GrievanceOf(string civilizationId, IReadOnlyList<FactionRelationView> civilizations)
+        {
+            if (string.IsNullOrEmpty(civilizationId) || civilizations == null) return null;
+            foreach (FactionRelationView c in civilizations)
+            {
+                if (c.CivilizationId == civilizationId) return c.Grievance;
+            }
+            return null;
         }
 
         /// <summary>"312 silver now, enough" or "80 silver now, 60 short".</summary>

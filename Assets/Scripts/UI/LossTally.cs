@@ -30,11 +30,39 @@ namespace SimWorldHost.UI
             return Line(losses.TotalDeaths, causes, losses.TotalStructuresDestroyed);
         }
 
+        /// <summary>
+        /// As <see cref="Line(LossSummary)"/>, with the food the land was kept from yielding
+        /// (<see cref="LossSummary.TotalNutritionDenied"/>: drought, blight, raiders) counted in days of the town's
+        /// own eating (<paramref name="nutritionPerDay"/>, <see cref="SettlementSummary.NutritionPerDay"/>): "· food
+        /// for 40 days". Famine read as noise in the engagement playtests; a harvest lost is told in what it would
+        /// have fed, the way a chronicler counts a failed year in hungry months, not in bushels.
+        /// </summary>
+        public static string Line(LossSummary losses, float nutritionPerDay)
+        {
+            if (losses == null) return null;
+            var causes = new List<KeyValuePair<DeathCause, int>>();
+            foreach (DeathCauseLine c in losses.DeathsByCause) causes.Add(new KeyValuePair<DeathCause, int>(c.Cause, c.Count));
+            return Line(losses.TotalDeaths, causes, losses.TotalStructuresDestroyed, FoodDays(losses.TotalNutritionDenied, nutritionPerDay));
+        }
+
+        /// <summary>Whole days of eating that <paramref name="nutrition"/> stands for at <paramref name="perDay"/>;
+        /// 0 under one day or with nobody to feed, where a count of days means nothing.</summary>
+        public static int FoodDays(float nutrition, float perDay)
+        {
+            if (perDay <= 0f || nutrition <= 0f) return 0;
+            return (int)System.Math.Round(nutrition / perDay);
+        }
+
         /// <summary>"Lost so far: 12 people (5 to wounds, 4 to hunger, 3 to cold or heat) · 7 buildings"; the
         /// causes most first, ties in the core's order; a part with nothing in it is left out; null for no loss.</summary>
-        public static string Line(int deaths, IReadOnlyList<KeyValuePair<DeathCause, int>> causes, int buildings)
+        public static string Line(int deaths, IReadOnlyList<KeyValuePair<DeathCause, int>> causes, int buildings) =>
+            Line(deaths, causes, buildings, 0);
+
+        /// <summary>As <see cref="Line(int, IReadOnlyList{KeyValuePair{DeathCause, int}}, int)"/>, ending with "food
+        /// for N days" when <paramref name="foodDays"/> is above 0.</summary>
+        public static string Line(int deaths, IReadOnlyList<KeyValuePair<DeathCause, int>> causes, int buildings, int foodDays)
         {
-            if (deaths <= 0 && buildings <= 0) return null;
+            if (deaths <= 0 && buildings <= 0 && foodDays <= 0) return null;
             var b = new StringBuilder(Head, 128);
             if (deaths > 0)
             {
@@ -56,6 +84,11 @@ namespace SimWorldHost.UI
                 if (deaths > 0) b.Append("  ·  ");
                 b.Append(Count(buildings, "building", "buildings"));
             }
+            if (foodDays > 0)
+            {
+                if (deaths > 0 || buildings > 0) b.Append("  ·  ");
+                b.Append(FoodText(foodDays));
+            }
             return b.ToString();
         }
 
@@ -71,6 +104,40 @@ namespace SimWorldHost.UI
             foreach (StructureLossLine s in losses.StructuresDestroyedBySource) buildings.Add(new KeyValuePair<string, int>(s.Source, s.StructuresDestroyed));
             return Tip(people, buildings, label);
         }
+
+        /// <summary>As <see cref="Tip(LossSummary, Func{string, string})"/>, then the food each source cost in days of
+        /// the town's eating ("Drought: food for 30 days"), most first; a source under a day is left out.</summary>
+        public static string Tip(LossSummary losses, Func<string, string> label, float nutritionPerDay)
+        {
+            if (losses == null) return null;
+            string tip = Tip(losses, label);
+            var food = new List<KeyValuePair<string, int>>();
+            foreach (NutritionLossLine n in losses.NutritionDeniedBySource)
+                food.Add(new KeyValuePair<string, int>(n.Source, FoodDays(n.NutritionDenied, nutritionPerDay)));
+            string foodTip = FoodTip(food, label);
+            if (foodTip == null) return tip;
+            return tip == null ? foodTip : tip + "\n" + foodTip;
+        }
+
+        /// <summary>One line per source of lost food, most days first: "Drought: food for 30 days".</summary>
+        public static string FoodTip(IReadOnlyList<KeyValuePair<string, int>> daysBySource, Func<string, string> label)
+        {
+            var list = new List<KeyValuePair<string, int>>();
+            if (daysBySource != null) foreach (KeyValuePair<string, int> s in daysBySource) if (s.Value > 0 && !string.IsNullOrEmpty(s.Key)) list.Add(s);
+            if (list.Count == 0) return null;
+            list = StableByCountDescending(list);
+            var b = new StringBuilder(64);
+            foreach (KeyValuePair<string, int> s in list)
+            {
+                if (b.Length > 0) b.Append('\n');
+                string name = label != null ? label(s.Key) : s.Key;
+                b.Append(QuestTerms.Sentence(string.IsNullOrEmpty(name) ? s.Key : name)).Append(": ").Append(FoodText(s.Value));
+            }
+            return b.ToString();
+        }
+
+        /// <summary>"food for 1 day", "food for 40 days".</summary>
+        public static string FoodText(int days) => "food for " + Count(days, "day", "days");
 
         /// <summary>As <see cref="Tip(LossSummary, Func{string, string})"/>, from the counts themselves.</summary>
         public static string Tip(IReadOnlyList<KeyValuePair<string, int>> people, IReadOnlyList<KeyValuePair<string, int>> buildings,

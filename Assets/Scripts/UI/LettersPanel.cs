@@ -44,6 +44,7 @@ namespace SimWorldHost.UI
     [DisallowMultipleComponent]
     public sealed class LettersPanel : MonoBehaviour
     {
+        private IReadOnlyList<FactionRelationView> _civilizations;
         private const float ButtonHeight = 26f;
         private const float DismissWidth = 92f;
         private const float StripeWidth = 4f;
@@ -409,9 +410,16 @@ namespace SimWorldHost.UI
         /// <summary>Back to one page: the window does this when the page is left.</summary>
         public void FirstPage() => _limit = PageSize;
 
-        public void Render(IReadOnlyList<LetterView> letters, IReadOnlyList<PendingLetterView> pending)
+        public void Render(IReadOnlyList<LetterView> letters, IReadOnlyList<PendingLetterView> pending) =>
+            Render(letters, pending, null);
+
+        /// <summary>As <see cref="Render(IReadOnlyList{LetterView}, IReadOnlyList{PendingLetterView})"/>, with the
+        /// civilizations a quest offer's sender is looked up in for what they hold against us.</summary>
+        public void Render(IReadOnlyList<LetterView> letters, IReadOnlyList<PendingLetterView> pending,
+            IReadOnlyList<FactionRelationView> civilizations)
         {
             Build();
+            _civilizations = civilizations;
             _shown.Clear();
             _shownTerms.Clear();
 
@@ -503,7 +511,7 @@ namespace SimWorldHost.UI
 
         private void ApplyTerms(Row row, QuestOfferView offer, string letterTimeLeft)
         {
-            List<TermLine> lines = QuestTerms.Lines(offer, letterTimeLeft);
+            List<TermLine> lines = QuestTerms.Lines(offer, letterTimeLeft, _civilizations);
             row.Terms.SetActive(lines.Count > 0);
             while (row.TermRows.Count < lines.Count) row.TermRows.Add(CreateTerm(row));
             for (int t = 0; t < row.TermRows.Count; t++)
@@ -643,7 +651,7 @@ namespace SimWorldHost.UI
             _feedback.color = result.Outcome == GodCommandOutcome.Done ? UiStyle.Ink : UiStyle.RefusalInk;
             UiCues.Answer(result.Outcome == GodCommandOutcome.Done);
             GodViewSnapshot after = GodViewSnapshot.Capture();
-            Render(after.Letters, after.PendingLetters);
+            Render(after.Letters, after.PendingLetters, after.Civilizations);
         }
 
         /// <summary>Holds the date at the width of its text, so the row's layout shrinks the title (which wraps) and
