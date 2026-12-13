@@ -29,7 +29,8 @@ namespace SimWorldHost.UI
         /// <summary>The weapon in their hand (<see cref="CitizenLine.Weapon"/>), or a dash for empty hands.</summary>
         public string Weapon { get; }
 
-        /// <summary>Someone the player should look at now: down, dead, in a mental state, or at major break risk.</summary>
+        /// <summary>Someone the player should look at now: down, dead, in a mental state, at major break risk, or
+        /// going hungry.</summary>
         public bool Alarm { get; }
 
         public override string ToString() => Name + " | " + Job + " | " + Mood + " | " + Health + " | " + Weapon;
@@ -42,7 +43,7 @@ namespace SimWorldHost.UI
     /// The Citizens screen of the <see cref="RegisterWindow"/>: one row per citizen of the focused settlement
     /// (<see cref="GodViewSnapshot.CitizensOf"/>), with what they are doing, their mood and their health, in
     /// the seam's order. The question it answers is "who needs me?": a row for someone down, dead, in a
-    /// mental state or at major break risk is drawn in the refusal colour.
+    /// mental state, at major break risk or going hungry is drawn in the refusal colour.
     ///
     /// <para/><b>Only what the seam measured.</b> A value the core did not track at this citizen's tier
     /// (<see cref="CitizenFidelity.NotTracked"/>) prints as a dash, and a coarse or sampled one carries a
@@ -164,12 +165,13 @@ namespace SimWorldHost.UI
         public static RosterRow Describe(CitizenLine c)
         {
             bool alarm = c.Dead || c.Downed || c.MentalStateDefName != null
-                         || (c.MoodBand.HasValue && c.MoodBand.Value >= MentalBreakIntensity.Major);
+                         || (c.MoodBand.HasValue && c.MoodBand.Value >= MentalBreakIntensity.Major)
+                         || NeedTerms.Urgent(c.CriticalNeedDefNames, c.Dead);
             return new RosterRow(
                 c.Name,
                 JobText(c.ActivityLabel, c.CurrentJobDefName),
                 MoodText(c.MoodLevel, c.MoodBand, c.MoodFidelity),
-                HealthText(c.HealthFraction, c.HealthFidelity, c.Downed, c.Dead, c.Sick),
+                NeedTerms.Health(HealthText(c.HealthFraction, c.HealthFidelity, c.Downed, c.Dead, c.Sick), c.CriticalNeedDefNames, c.Dead),
                 alarm,
                 WeaponText(c.Weapon));
         }
@@ -380,6 +382,9 @@ namespace SimWorldHost.UI
                 line.Job.text = row.Job;
                 line.Mood.text = row.Mood;
                 line.Health.text = row.Health;
+                // Which need hurts and what it asks for, on the health cell's hover.
+                string needTip = NeedTerms.Tip(c.CriticalNeedDefNames, c.Dead);
+                if (needTip != null || UiTip.Of(line.Health) != null) UiTip.Set(line.Health, needTip);
                 Color ink = row.Alarm ? UiStyle.RefusalInk : UiStyle.Ink;
                 line.Name.color = line.Job.color = line.Mood.color = line.Health.color = ink;
                 bool moodTracked = c.MoodLevel.HasValue && c.MoodFidelity != CitizenFidelity.NotTracked;
