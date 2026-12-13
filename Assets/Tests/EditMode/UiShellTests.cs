@@ -70,8 +70,16 @@ namespace SimWorldHost.Tests
             int refused = 0;
             foreach (EdictOption option in edicts)
             {
-                Assert.AreEqual(option.Reason, panel.ShownReason(option.DefName),
-                    $"'{option.DefName}': the reason must be the core's sentence, character for character.");
+                if (StyledEdictPanel.ReasonIsTheButton(option.Availability))
+                {
+                    Assert.IsNull(panel.ShownReason(option.DefName), $"'{option.DefName}': the live Issue button says it.");
+                    Assert.AreEqual(option.Reason, panel.ShownActionTip(option.DefName), "The core's sentence, on the button's hover.");
+                }
+                else
+                {
+                    Assert.AreEqual(option.Reason, panel.ShownReason(option.DefName),
+                        $"'{option.DefName}': the reason must be the core's sentence, character for character.");
+                }
 
                 string control = panel.ShownControl(option.DefName);
                 switch (option.Availability)
