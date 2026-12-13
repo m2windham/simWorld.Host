@@ -46,6 +46,7 @@ namespace SimWorldHost.Tests
                     "if your treasury is short when it falls due, none is paid and the same happens as if you had refused",
                     "goodwill with Varn Reach falls by 15, and being hostile they raid you 2 days later with a force sized to the demand; "
                     + "ignoring the offer counts as refusing; no offer like it comes for 30 days", ticksLeft,
+                    null, // canPayNow (core #204): reflection fills no optional parameter; null reads the treasury as before
                 },
                 CultureInfo.InvariantCulture);
 
