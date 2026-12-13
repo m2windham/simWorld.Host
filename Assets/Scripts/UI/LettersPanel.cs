@@ -89,6 +89,40 @@ namespace SimWorldHost.UI
         /// (<see cref="SimHarness.DateTimeLabelAt"/>), or <see cref="DayText"/> with no game.</summary>
         public static string WhenFullText(int tick) => SimHarness.DateTimeLabelAt(tick) ?? DayText(tick);
 
+        /// <summary>The mark beside the date of news that reached the player late: it happened at a settlement they
+        /// were not watching (<see cref="LetterView.ReportedLate"/>), as a paper marks a delayed dispatch.</summary>
+        public const string LateMark = "late";
+
+        /// <summary>What the late mark's hover says.</summary>
+        public const string LateTip = "This reached you late: it happened at a settlement you were not watching.";
+
+        /// <summary>A card's date: the short date, and <see cref="LateMark"/> for late news.</summary>
+        public static string WhenText(LetterView letter) =>
+            letter.ReportedLate ? WhenText(letter.ArrivalTick) + " · " + LateMark : WhenText(letter.ArrivalTick);
+
+        /// <summary>The date's hover: the long date, and <see cref="LateTip"/> for late news.</summary>
+        public static string WhenFullText(LetterView letter) =>
+            letter.ReportedLate ? WhenFullText(letter.ArrivalTick) + "\n" + LateTip : WhenFullText(letter.ArrivalTick);
+
+        /// <summary>
+        /// The text on a card's face: the letter's one-line <see cref="LetterView.Headline"/> where it has one ("7
+        /// raiders from the Ashfell"), otherwise what happened (<see cref="LetterView.Body"/>, without "Word reaches
+        /// you late:", which the date's mark says, and without the closing reason, which is a hover away).
+        /// </summary>
+        public static string FaceText(LetterView letter) =>
+            !string.IsNullOrEmpty(letter.Headline) ? letter.Headline : letter.Body;
+
+        /// <summary>The text's hover: the full account under a headline, and the reason (<see cref="LetterView.Cause"/>)
+        /// where the letter gives one. Null when the face already says it all.</summary>
+        public static string FaceTip(LetterView letter)
+        {
+            bool headline = !string.IsNullOrEmpty(letter.Headline);
+            bool cause = !string.IsNullOrEmpty(letter.Cause);
+            if (headline && cause) return letter.Body + "\n\n" + letter.Cause;
+            if (headline) return letter.Body;
+            return cause ? letter.Cause : null;
+        }
+
         /// <summary>"Day 3, 14h": the game day counted from the start, and the hour.</summary>
         public static string DayText(int tick)
         {
@@ -400,19 +434,23 @@ namespace SimWorldHost.UI
             // Each letter on a folded card, with its date, in the title's hover: the face says what, the tip says when.
             string tip = CardTip(card);
             if (tip != null || UiTip.Of(row.Label) != null) UiTip.Set(row.Label, tip);
-            row.When.text = WhenText(letter.ArrivalTick);
-            UiTip.Set(row.When, WhenFullText(letter.ArrivalTick));
+            row.When.text = WhenText(letter);
+            UiTip.Set(row.When, WhenFullText(letter));
             // The date keeps its whole width; a long title wraps instead of pushing it into the buttons.
             FitWhen(row.When);
             JumpSpot? spot = research ? null : JumpSpotFor(letter);
             string note = spot.HasValue ? JumpNote(letter.DefName, spot.Value.Following) : null;
             // A quest offer opens on its sentence; its terms follow one to a line instead of the letter's block.
-            string body = offer != null ? offer.Description : letter.Text;
+            // Round 2 of the text cleanup: what happened on the face, the full account and its reason a hover away.
+            string body = offer != null ? offer.Description : FaceText(letter);
             row.Text.text = note == null ? body : body + "\n" + note;
+            string bodyTip = offer != null ? null : FaceTip(letter);
+            if (bodyTip != null || UiTip.Of(row.Text) != null) UiTip.Set(row.Text, bodyTip);
             row.Text.gameObject.SetActive(!research);
             ApplyTerms(row, offer);
             row.Stripe.color = StripeColour(letter.DefName, letter.IsChoice);
-            Sprite icon = UiArt.Icon(UiArt.Letters, letter.DefName);
+            // What it is about where there is a picture for it (the disease, the animal, the raiders), else its kind.
+            Sprite icon = UiArt.Icon(UiArt.Subjects, letter.SubjectDefName) ?? UiArt.Icon(UiArt.Letters, letter.DefName);
             row.Icon.sprite = icon;
             row.Icon.gameObject.SetActive(icon != null);
 

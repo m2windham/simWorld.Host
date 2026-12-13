@@ -447,7 +447,7 @@ namespace SimWorldHost.Tests
                 for (int i = 0; i < panel.ShownRows.Count; i++)
                 {
                     LetterView newest = cards[i][cards[i].Count - 1];
-                    StringAssert.StartsWith(LettersPanel.CardLabel(cards[i]) + " | " + LettersPanel.WhenText(newest.ArrivalTick) + " | ", panel.ShownRows[i]);
+                    StringAssert.StartsWith(LettersPanel.CardLabel(cards[i]) + " | " + LettersPanel.WhenText(newest) + " | ", panel.ShownRows[i]);
                     if (newest.IsChoice) Assert.IsFalse(panel.ClickDismiss(newest.LetterID), "A question has no Dismiss.");
                 }
 

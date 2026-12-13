@@ -16,7 +16,7 @@ namespace SimWorldHost.UI
     /// <para/><b>Icon folders</b>, one per kind of handle, since an era and an item can share a defName:
     /// <c>Things</c> (<c>StockLine.DefName</c>, plus <c>Nutrition</c>), <c>Needs</c> (NeedDef), <c>Mood</c>
     /// (<c>Mood_*</c>, <c>Break_*</c>, <c>MentalState</c>, <c>Health_*</c>), <c>Alerts</c>
-    /// (<c>AlertView.DefName</c>), <c>Eras</c> (EraDef), <c>Letters</c> (LetterDef), <c>Speed</c>, <c>Dock</c> (the dock's labels).
+    /// (<c>AlertView.DefName</c>), <c>Eras</c> (EraDef), <c>Letters</c> (LetterDef), <c>Subjects</c> (a letter's subject def), <c>Speed</c>, <c>Dock</c> (the dock's labels).
     /// </summary>
     public static class UiArt
     {
@@ -27,6 +27,11 @@ namespace SimWorldHost.UI
         public const string Eras = "Eras";
         public const string Letters = "Letters";
         public const string Speed = "Speed";
+
+        /// <summary>What a letter is about, by <c>LetterView.SubjectDefName</c> (the disease, the animal kind, the
+        /// raiders' faction, the research project). A letter card falls back to its kind's icon in
+        /// <see cref="Letters"/> until one exists (requested in docs/requests/ui-text-cleanup-icons.md).</summary>
+        public const string Subjects = "Subjects";
 
         /// <summary>The dock's buttons, by label: People, Build, Work, Research, Letters, Realm, Chronicle
         /// (requested in docs/requests/ui-dusk-icons.md; a button draws its initial until one arrives).</summary>
