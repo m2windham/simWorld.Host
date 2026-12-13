@@ -44,6 +44,9 @@ namespace SimWorldHost.UI
 
         public string ShownIdeology => _ideology != null ? _ideology.text : null;
 
+        /// <summary>The creed line's hover as set, or null.</summary>
+        public string ShownIdeologyTip => _ideology != null ? UiTip.Of(_ideology) : null;
+
         public string ShownEmpty => _empty != null && _empty.gameObject.activeSelf ? _empty.text : null;
 
         public string ShownFeedback => _feedbackRow != null && _feedbackRow.activeSelf ? _feedback.text : null;
@@ -54,15 +57,14 @@ namespace SimWorldHost.UI
 
         // ---- the view model ----
 
-        /// <summary>"Our creed: Name. Memes: A, B. Precepts: C, D." in the core's labels, or that none has formed.</summary>
-        public static string IdeologyText(IdeologySummary ideology)
-        {
-            if (ideology == null) return "Our creed: none has formed.";
-            string text = "Our creed: " + ideology.Name + ".";
-            if (ideology.Memes.Count > 0) text += " Memes: " + string.Join(", ", ideology.Memes) + ".";
-            if (ideology.Precepts.Count > 0) text += " Precepts: " + string.Join(", ", ideology.Precepts) + ".";
-            return text;
-        }
+        /// <summary>The creed line (<see cref="CreedTerms.Line"/>): its name and tenets, in the core's labels, or that
+        /// none has formed.</summary>
+        public static string IdeologyText(IdeologySummary ideology) =>
+            ideology == null ? CreedTerms.NoneFormed : CreedTerms.Line(ideology.Name, ideology.Memes);
+
+        /// <summary>The creed line's hover: its customs (<see cref="CreedTerms.Tip"/>), or null.</summary>
+        public static string IdeologyTip(IdeologySummary ideology) =>
+            ideology == null ? null : CreedTerms.Tip(ideology.Memes, ideology.Precepts);
 
         /// <summary>"hostile, goodwill -40, at war" — the seam's standing and numbers; "defeated" says so first.</summary>
         public static string StandingText(FactionRelationView c)
@@ -143,6 +145,7 @@ namespace SimWorldHost.UI
             _shown.Clear();
 
             _ideology.text = IdeologyText(ideology);
+            UiTip.Set(_ideology, IdeologyTip(ideology));
             _empty.gameObject.SetActive(civilizations.Count == 0);
             while (_rows.Count < civilizations.Count) _rows.Add(CreateRow());
             for (int i = 0; i < _rows.Count; i++)
