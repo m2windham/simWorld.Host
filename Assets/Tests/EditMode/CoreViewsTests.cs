@@ -94,34 +94,38 @@ namespace SimWorldHost.Tests
                 Assert.IsNotNull(group, "An option before any group's name.");
                 byGroup[group].Add(line.Replace(" (greyed)", ""));
             }
-            CollectionAssert.IsSubsetOf(seen, BuildPanel.Groups);
-            Assert.AreEqual(BuildPanel.Groups.Where(seen.Contains).ToList(), seen, "Groups in the host's order.");
+            var headings = new List<string>();
+            var orders = new List<int>();
+            foreach (BuildableOption o in catalogue.Options)
+            {
+                string heading = BuildPanel.HeadingOf(o);
+                if (headings.Contains(heading)) continue;
+                headings.Add(heading);
+                orders.Add(o.CategoryOrder);
+            }
+            CollectionAssert.AreEquivalent(headings, seen, "Every heading the catalogue has, once.");
+            List<int> drawnOrders = seen.Select(h => orders[headings.IndexOf(h)]).ToList();
+            CollectionAssert.IsOrdered(drawnOrders, "Headings in the core's order.");
             foreach (KeyValuePair<string, List<string>> g in byGroup)
             {
-                List<string> inCore = catalogue.Options.Where(o => BuildPanel.GroupOf(o.DefName) == g.Key).Select(o => o.Label).ToList();
+                List<string> inCore = catalogue.Options.Where(o => BuildPanel.HeadingOf(o) == g.Key).Select(o => o.Label).ToList();
                 CollectionAssert.AreEqual(inCore, g.Value, $"'{g.Key}' keeps the catalogue's order.");
             }
         }
 
         [TestCase("Wall", "Walls and doors")]
-        [TestCase("WallSandstone", "Walls and doors")]
-        [TestCase("WallEarth", "Walls and doors")]
         [TestCase("Door", "Walls and doors")]
         [TestCase("Bed", "Beds and furniture")]
-        [TestCase("SculptureJade", "Beds and furniture")]
         [TestCase("StorageHut", "Stores")]
-        [TestCase("Granary", "Stores")]
-        [TestCase("AutomatedDepot", "Stores")]
-        [TestCase("ResearchBench", "Workshops")]
-        [TestCase("TableButcher", "Workshops")]
-        [TestCase("Smithy", "Workshops")]
-        [TestCase("SmeltingFurnace", "Workshops")]
-        [TestCase("FueledStove", "Workshops")]
-        [TestCase("Campfire", "Other")]
-        [TestCase("PassiveCooler", "Other")]
-        public void EachOptionHasAGroup(string defName, string group)
+        [TestCase("Campfire", "Heat and cold")]
+        public void EachOptionGoesUnderTheCoresHeadingInTheHostsWords(string defName, string heading)
         {
-            Assert.AreEqual(group, BuildPanel.GroupOf(defName));
+            UiShell shell = _world.StartedShell(out int _);
+            BuildPanel panel = shell.BuildPanel;
+            panel.RefreshCatalogue();
+            BuildableOption o = panel.Catalogue.Find(defName);
+            Assert.IsNotNull(o, $"Precondition: a new game's catalogue lists {defName}.");
+            Assert.AreEqual(heading, BuildPanel.HeadingOf(o), $"Under the core's '{o.CategoryDefName}'.");
         }
 
         [Test]
@@ -300,6 +304,50 @@ namespace SimWorldHost.Tests
             Assert.AreEqual(char.ToUpperInvariant(b.Label[0]) + b.Label.Substring(1), CellInspector.PlaceTitle(lines), "Named by its own label.");
             Assert.IsTrue(lines.Any(l => l.Label == "Kind" && l.Value == "workbench"));
             if (!string.IsNullOrEmpty(thing.StuffDefName)) Assert.IsTrue(lines.Any(l => l.Label == "Made of"));
+        }
+
+        [Test]
+        public void ABlueprintSaysWhatItWillBeMadeOf()
+        {
+            UiShell shell = _world.StartedShell(out int _);
+            BuildPanel panel = shell.BuildPanel;
+            panel.RefreshCatalogue();
+            BuildableOption wall = panel.Catalogue.Options.FirstOrDefault(o => o.CanPlace && o.Stuffs.Count > 0);
+            Assert.IsNotNull(wall, "Precondition: something made of stuff may be built.");
+            string stuff = wall.Stuffs[wall.Stuffs.Count - 1].DefName;
+
+            MapViewSnapshot before = MapViewSnapshot.Capture();
+            IntVec3 placed = IntVec3.Invalid;
+            for (int r = 4; r < 40 && placed == IntVec3.Invalid; r++)
+            {
+                var cell = new IntVec3(before.SizeX / 2 + r, 0, before.SizeZ / 2 + r);
+                if (MapCommands.PlaceBlueprint(wall.DefName, cell, default, stuff).Changed) placed = cell;
+            }
+            Assert.AreNotEqual(IntVec3.Invalid, placed, "Precondition: a blueprint was placed.");
+
+            ThingView blueprint = MapViewSnapshot.Capture().AllThings()
+                .First(t => t.Category == ThingCategory.Blueprint && t.Position == placed);
+            Assert.AreEqual(stuff, blueprint.StuffDefName, "The core carries the stuff chosen.");
+            var lines = new List<InspectorLine>();
+            CellInspector.DescribeThing(blueprint, lines);
+            Assert.IsTrue(lines.Any(l => l.Label == CellInspector.BlueprintStuffLabel && l.Value == DefLabels.LabelOf(stuff)),
+                string.Join(" | ", lines.Select(l => l.Text)));
+        }
+
+        [Test]
+        public void EachRosterRowSaysWhatWeaponItsCitizenHolds()
+        {
+            UiShell shell = _world.StartedShell(out int _);
+            shell.OpenTab(RegisterTab.Citizens);
+            shell.Refresh();
+            SettlementRoster roster = GodViewSnapshot.CitizensOf(MapViewSnapshot.Capture().Tile);
+            foreach (CitizenLine c in roster.Citizens)
+            {
+                string expected = c.Weapon == null ? "—" : string.IsNullOrEmpty(c.Weapon.Label) ? c.Weapon.DefName : c.Weapon.Label;
+                Assert.AreEqual(expected, RosterPanel.Describe(c).Weapon, c.Name);
+            }
+            Transform head = shell.Register.Roster.transform.Find("Columns");
+            Assert.AreEqual(RosterPanel.WeaponHead, head.Find("Weapon").GetComponent<TextMeshProUGUI>().text);
         }
 
         [Test]

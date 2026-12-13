@@ -78,8 +78,9 @@ namespace SimWorldHost.UI
     /// <see cref="BuildableOption"/> is one button: placeable ones in the settlement's colours, ones still to be
     /// researched greyed (<see cref="BuildableOption.CanPlace"/> false). Choosing a greyed one places nothing: it
     /// shows <see cref="BuildableOption.Reason"/> verbatim and the research it needs, the same sentence
-    /// <see cref="MapCommands.PlaceBlueprint"/> would refuse with. The core has no categories, so the host sorts the
-    /// options into <see cref="Groups"/> by defName (<see cref="GroupOf"/>), keeping the core's order within each.
+    /// <see cref="MapCommands.PlaceBlueprint"/> would refuse with. The options go under the core's own headings
+    /// (<see cref="BuildableOption.CategoryDefName"/>, ordered by <see cref="BuildableOption.CategoryOrder"/>), keeping the
+    /// core's order within each; the words on screen are the host's (<see cref="HeadingOf"/>).
     /// The list scrolls in a view no taller than <see cref="ListMaxHeight"/>, so the edicts keep their room.
     ///
     /// <para/><b>Cost and stuff.</b> The option chosen shows its cost against what the town holds
@@ -159,35 +160,27 @@ namespace SimWorldHost.UI
         /// <summary>How often the catalogue is read again while the Build list is on screen.</summary>
         public const float CatalogueSeconds = 5f;
 
-        /// <summary>The groups the Build list is sorted into, in the order drawn. The core's catalogue has no
-        /// categories; these are the host's, by <see cref="GroupOf"/>.</summary>
-        public static readonly string[] Groups = { "Walls and doors", "Beds and furniture", "Stores", "Workshops", "Other" };
-
-        /// <summary>The stores, from the storage hut through every era's form of it (the art in
-        /// <c>Resources/Models</c>: <c>StorageHut</c>, <c>Granary</c> ... <c>AutomatedDepot</c>).</summary>
-        public static readonly HashSet<string> StoreDefNames = new HashSet<string>
+        /// <summary>The host's words for the core's build headings, by <see cref="BuildableOption.CategoryDefName"/>.
+        /// A heading not named here shows the core's own <see cref="BuildableOption.CategoryLabel"/>.</summary>
+        public static readonly Dictionary<string, string> HeadingWords = new Dictionary<string, string>
         {
-            "StorageHut", "Granary", "Storehouse", "Horreum", "TitheBarn", "Warehouse", "DistributionCentre", "AutomatedDepot",
+            { "Structure", "Walls and doors" },
+            { "Furniture", "Beds and furniture" },
+            { "Storage", "Stores" },
+            { "Production", "Workshops" },
+            { "Temperature", "Heat and cold" },
+            { "Power", "Power" },
+            { "Art", "Art" },
+            { "Misc", "Other" },
         };
 
-        /// <summary>Words in a defName that make it a place of work: a bench, a table, a forge.</summary>
-        private static readonly string[] WorkWords =
+        /// <summary>The heading an option is drawn under: the host's words for its core heading, else the core's label
+        /// with a capital.</summary>
+        public static string HeadingOf(BuildableOption o)
         {
-            "Table", "Bench", "Smithy", "Forge", "Furnace", "Stove", "Kiln", "Loom", "Mill", "Press", "Workshop", "Brewery",
-        };
-
-        private static readonly string[] FurnitureWords = { "Bed", "Sculpture", "Chair", "Stool", "Shelf", "Torch", "Lamp" };
-
-        /// <summary>Which of <see cref="Groups"/> an option goes under, by its defName: walls and doors first, then
-        /// stores, then anything that names a bench or a forge, then beds and other furniture, else "Other".</summary>
-        public static string GroupOf(string defName)
-        {
-            if (string.IsNullOrEmpty(defName)) return Groups[4];
-            if (defName.StartsWith("Wall", System.StringComparison.Ordinal) || defName.Contains("Door")) return Groups[0];
-            if (StoreDefNames.Contains(defName)) return Groups[2];
-            foreach (string w in WorkWords) if (defName.Contains(w)) return Groups[3];
-            foreach (string w in FurnitureWords) if (defName.Contains(w)) return Groups[1];
-            return Groups[4];
+            if (HeadingWords.TryGetValue(o.CategoryDefName, out string words)) return words;
+            string label = o.CategoryLabel;
+            return string.IsNullOrEmpty(label) ? o.CategoryDefName : char.ToUpperInvariant(label[0]) + label.Substring(1);
         }
 
         /// <summary>The chosen option's name line: its label, its footprint when bigger than one cell, and its era.</summary>
@@ -630,15 +623,34 @@ namespace SimWorldHost.UI
             return sb.ToString();
         }
 
-        /// <summary>The options as <see cref="Groups"/>, each in the catalogue's order; an empty group is left out.</summary>
+        /// <summary>The options under their headings (<see cref="HeadingOf"/>), the headings in the core's
+        /// <see cref="BuildableOption.CategoryOrder"/> and each heading's options in the catalogue's order.</summary>
         public static List<(string group, List<BuildableOption> options)> Grouped(BuildCatalogue c)
         {
-            var groups = new List<(string, List<BuildableOption>)>();
-            foreach (string g in Groups)
+            var byCategory = new Dictionary<string, (int order, List<BuildableOption> options)>();
+            var categories = new List<string>();
+            foreach (BuildableOption o in c.Options)
             {
-                var options = new List<BuildableOption>();
-                foreach (BuildableOption o in c.Options) if (GroupOf(o.DefName) == g) options.Add(o);
-                if (options.Count > 0) groups.Add((g, options));
+                if (!byCategory.TryGetValue(o.CategoryDefName, out var entry))
+                {
+                    entry = (o.CategoryOrder, new List<BuildableOption>());
+                    byCategory[o.CategoryDefName] = entry;
+                    categories.Add(o.CategoryDefName);
+                }
+                entry.options.Add(o);
+            }
+            // A stable sort: two headings with the same order keep the catalogue's.
+            var ordered = new List<string>(categories);
+            ordered.Sort((a, b) =>
+            {
+                int byOrder = byCategory[a].order.CompareTo(byCategory[b].order);
+                return byOrder != 0 ? byOrder : categories.IndexOf(a).CompareTo(categories.IndexOf(b));
+            });
+            var groups = new List<(string, List<BuildableOption>)>(ordered.Count);
+            foreach (string category in ordered)
+            {
+                List<BuildableOption> options = byCategory[category].options;
+                groups.Add((HeadingOf(options[0]), options));
             }
             return groups;
         }
