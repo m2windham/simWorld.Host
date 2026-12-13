@@ -37,7 +37,7 @@ namespace SimWorldHost.Tests
         private static QuestOfferView Offer(
             string sender = "Varn Reach", DiplomaticStanding? standing = DiplomaticStanding.Hostile, int? goodwill = -40,
             string asks = "140 silver from your treasury, handed over 5 days after you accept", int silver = 140,
-            int? treasury = 312, int? ticksLeft = 3 * 60000) =>
+            int? treasury = 312, int? ticksLeft = 3 * 60000, bool? canPayNow = null) =>
             (QuestOfferView)Activator.CreateInstance(typeof(QuestOfferView), BindingFlags.NonPublic | BindingFlags.Instance, null,
                 new object[]
                 {
@@ -46,7 +46,7 @@ namespace SimWorldHost.Tests
                     "if your treasury is short when it falls due, none is paid and the same happens as if you had refused",
                     "goodwill with Varn Reach falls by 15, and being hostile they raid you 2 days later with a force sized to the demand; "
                     + "ignoring the offer counts as refusing; no offer like it comes for 30 days", ticksLeft,
-                    null, // canPayNow (core #204): reflection fills no optional parameter; null reads the treasury as before
+                    canPayNow, // core #204: reflection fills no optional parameter; null reads the treasury as before
                 },
                 CultureInfo.InvariantCulture);
 
@@ -76,8 +76,16 @@ namespace SimWorldHost.Tests
         public void AShortTreasurySaysByHowMuchInTheBadTone()
         {
             TermLine treasury = QuestTerms.Lines(Offer(treasury: 80)).Single(l => l.Label == QuestTerms.Treasury);
-            Assert.AreEqual("80 silver now, 60 short", treasury.Value);
+            Assert.AreEqual("80 silver now, 60 short, and too few goods to make it up", treasury.Value);
             Assert.AreEqual(TermTone.Bad, treasury.Tone);
+        }
+
+        [Test]
+        public void AShortPurseTheGoodsCoverReadsAsPayable()
+        {
+            TermLine treasury = QuestTerms.Lines(Offer(treasury: 80, canPayNow: true)).Single(l => l.Label == QuestTerms.Treasury);
+            Assert.AreEqual("80 silver now; goods make up the other 60", treasury.Value);
+            Assert.AreEqual(TermTone.Good, treasury.Tone, "The core says the hand-over goes through.");
         }
 
         [Test]
