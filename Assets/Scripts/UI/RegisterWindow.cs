@@ -242,7 +242,7 @@ namespace SimWorldHost.UI
                     _letters.Render(snapshot.Letters, snapshot.PendingLetters);
                     break;
                 case RegisterTab.Chronicle:
-                    _chronicle.Render(snapshot.TicksGame, snapshot.Losses);
+                    _chronicle.Render(snapshot.TicksGame, snapshot.Losses, SettlementStatusBar.FindFocused(snapshot)?.NutritionPerDay ?? 0f);
                     break;
                 case RegisterTab.Research:
                     _research.Render(snapshot.Research);
