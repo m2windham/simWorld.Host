@@ -70,6 +70,9 @@ namespace SimWorldHost.Tests
         public void TheFirstLetterBringsItsHintOnceAndTheGameKeepsRunning()
         {
             UiShell shell = _world.StartedShell(out int _);
+            // A desktop screen, whatever the test runner has: at a headless 640 the stock card rises over the dock and
+            // rightly leaves the hint no room (UiShell.StockOverDock).
+            ((RectTransform)shell.StatusBar.transform.parent).sizeDelta = new Vector2(1920f, 1080f);
             var pacer = new FakePacer { TicksPerSecond = 30f };
             shell.Bind(pacer, _world.Harness);
             shell.Refresh();
@@ -99,6 +102,7 @@ namespace SimWorldHost.Tests
         public void HintsOffFromTheCardOrTheMenu()
         {
             UiShell shell = _world.StartedShell(out int _);
+            ((RectTransform)shell.StatusBar.transform.parent).sizeDelta = new Vector2(1920f, 1080f); // as above
             shell.Refresh();
             Find.LetterStack.ReceiveLetter(new StandardLetter { def = LetterDefOf.NeutralEvent, label = "News", text = "Something." });
             shell.Refresh();
