@@ -361,6 +361,8 @@ namespace SimWorldHost.UI
                 foreach (TraitLine t in c.Traits) names.Add(t.Label);
                 lines.Add(new DetailLine(string.Join(", ", names), null, DetailTone.Neutral));
             }
+            // Who they are bound to, before what they are good at: a parish register names the family first.
+            lines.AddRange(KinTerms.Lines(c.Relationships));
             lines.Add(new DetailLine(KnowHowHeading, null, DetailTone.Heading));
             if (c.SkillsFidelity == CitizenFidelity.NotTracked || c.Skills.Count == 0)
             {
