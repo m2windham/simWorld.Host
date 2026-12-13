@@ -126,15 +126,19 @@ namespace SimWorldHost.UI
         /// <summary>As <see cref="Render(int)"/>, with the town's toll so far (<see cref="GodViewSnapshot.Losses"/>)
         /// above the entries: how many died and of what, and how many buildings were lost, with who and what took
         /// them on the hover (<see cref="LossTally"/>).</summary>
-        public void Render(int ticksGame, LossSummary losses)
+        public void Render(int ticksGame, LossSummary losses) => Render(ticksGame, losses, 0f);
+
+        /// <summary>As <see cref="Render(int, LossSummary)"/>, with the food lost counted in days of the town's own
+        /// eating (<paramref name="nutritionPerDay"/>; 0 leaves the food out).</summary>
+        public void Render(int ticksGame, LossSummary losses, float nutritionPerDay)
         {
             Build();
-            string tally = LossTally.Line(losses);
+            string tally = LossTally.Line(losses, nutritionPerDay);
             _lossBand.SetActive(tally != null);
             if (tally != null)
             {
                 if (_losses.text != tally) _losses.text = tally;
-                UiTip.Set(_losses, LossTally.Tip(losses, DefLabels.LabelOf));
+                UiTip.Set(_losses, LossTally.Tip(losses, DefLabels.LabelOf, nutritionPerDay));
             }
             _feed.Follow(ticksGame);
             _feed.Append(GodViewSnapshot.ChronicleSince(_feed.LastTick));

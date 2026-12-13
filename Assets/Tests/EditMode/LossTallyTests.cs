@@ -87,7 +87,8 @@ namespace SimWorldHost.Tests
             GodViewSnapshot snap = GodViewSnapshot.Capture();
             shell.Register.Render(snap);
 
-            Assert.AreEqual(LossTally.Line(snap.Losses), shell.Register.Chronicle.ShownLosses);
+            Assert.AreEqual(LossTally.Line(snap.Losses, SettlementStatusBar.FindFocused(snap)?.NutritionPerDay ?? 0f),
+                shell.Register.Chronicle.ShownLosses);
             StringAssert.Contains("1 to wounds", shell.Register.Chronicle.ShownLosses);
             StringAssert.Contains(": 1 person", shell.Register.Chronicle.ShownLossesTip);
             StringAssert.DoesNotContain("ManhunterPack", shell.Register.Chronicle.ShownLossesTip, "The source is named in content's words.");
