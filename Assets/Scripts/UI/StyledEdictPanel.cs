@@ -110,12 +110,24 @@ namespace SimWorldHost.UI
         /// <summary>The fold line's text ("Later eras (4)"), or null when there is nothing to fold.</summary>
         public string ShownFold => _foldButton != null && _foldButton.gameObject.activeSelf ? _foldText.text : null;
 
-        /// <summary>The reason text shown on the row for <paramref name="defName"/>, or null with no such row.</summary>
+        /// <summary>The reason text shown on the row for <paramref name="defName"/>; null with no such row, or when the
+        /// row shows none because its live Issue button says it (<see cref="ReasonIsTheButton"/>).</summary>
         public string ShownReason(string defName)
         {
             Row row = RowFor(defName);
-            return row == null ? null : row.Reason.text;
+            return row == null || !row.Reason.gameObject.activeSelf ? null : row.Reason.text;
         }
+
+        /// <summary>The hover on the row's action button: the core's "Ready to issue." where the row hides it.</summary>
+        public string ShownActionTip(string defName)
+        {
+            Row row = RowFor(defName);
+            return row == null ? null : UiTip.Of(row.Action.GetComponent<Button>());
+        }
+
+        /// <summary>Whether the core's reason for an edict in <paramref name="availability"/> only says what its live
+        /// button says ("Ready to issue."), so the row leaves it to the button's hover.</summary>
+        public static bool ReasonIsTheButton(EdictAvailability availability) => availability == EdictAvailability.Available;
 
         /// <summary>The effect lines on the row for <paramref name="defName"/> as the player reads them, marks and
         /// words without the colour tags; empty when it shows none.</summary>
@@ -569,8 +581,14 @@ namespace SimWorldHost.UI
 
             // Verbatim. The core composes this sentence and pins it to what IssueEdict would answer; any
             // rewording here is a second description of one rule, and two descriptions drift.
+            // An edict that can be issued now says only "Ready to issue.": the live Issue button says the same, so
+            // the sentence moves to the button's hover (text cleanup, plan item 6). Refusals and "In force" stay on
+            // the row in full.
+            bool ready = ReasonIsTheButton(edict.Availability);
+            row.Reason.gameObject.SetActive(!ready);
             row.Reason.text = edict.Reason;
             row.Reason.color = control == EdictControl.None ? UiStyle.RefusalInk : UiStyle.MutedInk;
+            if (ready || UiTip.Of(row.Action.GetComponent<Button>()) != null) UiTip.Set(row.Action.GetComponent<Button>(), ready ? edict.Reason : null);
 
             bool describe = control != EdictControl.None && !string.IsNullOrEmpty(edict.Description);
             row.Description.gameObject.SetActive(describe);
