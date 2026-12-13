@@ -378,6 +378,9 @@ namespace SimWorldHost.UI
                 line.ThingId = c.ThingId;
                 RosterRow row = Describe(c);
                 line.Name.text = row.Name;
+                // How old they are, and whether a child, on the name's hover.
+                string ageTip = c.Dead ? null : AgeTerms.RosterTip(c.AgeBiologicalYears, c.LifeStageLabel);
+                if (ageTip != null || UiTip.Of(line.Name) != null) UiTip.Set(line.Name, ageTip);
                 line.Weapon.text = row.Weapon;
                 line.Job.text = row.Job;
                 line.Mood.text = row.Mood;

@@ -285,6 +285,8 @@ namespace SimWorldHost.UI
             // Who and what they are doing.
             if (c.Dead) lines.Add(new DetailLine("Dead", null, DetailTone.Bad));
             else if (c.Downed) lines.Add(new DetailLine("Down", "cannot walk", DetailTone.Bad));
+            string age = AgeTerms.Panel(c.AgeBiologicalYears, c.AgeChronologicalYears);
+            if (age != null) lines.Add(new DetailLine(AgeTerms.Label, age, DetailTone.Neutral));
             if (!string.IsNullOrEmpty(c.MentalStateLabel)) lines.Add(new DetailLine("State of mind", c.MentalStateLabel, DetailTone.Bad));
             string doing = !string.IsNullOrEmpty(c.ActivityLabel) ? c.ActivityLabel : c.CurrentJobLabel;
             if (!string.IsNullOrEmpty(doing)) lines.Add(new DetailLine("Doing", doing, DetailTone.Neutral));
