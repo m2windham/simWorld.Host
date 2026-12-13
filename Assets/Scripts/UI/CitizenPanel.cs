@@ -372,6 +372,9 @@ namespace SimWorldHost.UI
             {
                 lines.AddRange(SkillLines(c.Skills));
             }
+
+            // Last, what happened to them: the town's chronicle where it names them.
+            lines.AddRange(StoryTerms.Lines(c.History, LettersPanel.WhenText));
             return lines;
         }
 
