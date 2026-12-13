@@ -11,7 +11,7 @@ Same format as `ui-dusk-icons.md`: white on transparent, 64 x 64, drawn for 18-2
 | `Dusk/Needs/` | `Health` | the word "Health" in the status bar's figures | `SettlementStatusBar` (`StatIcons`, last row) |
 | `Speed/` | `Play` | the word "Play" on the pause button while paused | `TimeControls` |
 | `Dock/` or a new `Actions/` | `JumpTo`, `Dismiss` | "Jump to" and "Dismiss" on every letter card | `LettersPanel` |
-| new `Chronicle/` | one per chronicle category | the "Category:" prefix on each chronicle line | needs the category as data on the seam first (core request) |
+| new `Chronicle/` | one per chronicle category (`ChronicleLine.Category`: "Birth", "Death", "Edict issued", an incident's defName) | the "Category:" prefix on each chronicle line, which moves to the hover | `ChroniclePanel` (the category is on the seam now) |
 | new `Subjects/` | one per letter subject: disease (HediffDef), animal (PawnKindDef), raiding faction (FactionDef), research project | the letter kind's icon on a card about one of these | `LettersPanel` (`LetterView.SubjectDefName`) |
 | `Letters/` or new `Actions/` | `Late` | the word "late" beside the date on news that reached you late | `LettersPanel.LateMark` |
 | new `Weather/` | one per weather def | the weather word in the clock card | `SettlementStatusBar.WeatherText` |
