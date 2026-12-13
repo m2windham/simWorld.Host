@@ -119,7 +119,27 @@ namespace SimWorldHost.UI
                 EventLocationView where = mark.Location;
                 AddSpots(tile, where.Tile, where.Cell, where.AffectedCells, mark.LetterDefName, _spots);
             }
+
+            AddAlertSpots(tile, god.Alerts, _spots);
         }
+
+        /// <summary>
+        /// A mark on each place an alert up on <paramref name="focusedTile"/> points at (<see cref="AlertView.Cells"/>):
+        /// the middle of the edge a sighted war party will come in by, in the threat colour, for as long as the alert
+        /// is up rather than <see cref="LifeSeconds"/>. A real town's lookouts kept pointing until the band came.
+        /// </summary>
+        public static void AddAlertSpots(int focusedTile, IReadOnlyList<AlertView> alerts, List<MarkSpot> into)
+        {
+            if (alerts == null) return;
+            foreach (AlertView alert in alerts)
+            {
+                if (alert.SettlementTile != focusedTile || alert.Cells == null) continue;
+                foreach (IntVec3 c in alert.Cells) into.Add(new MarkSpot(new Vector2Int(c.x, c.z), true, AlertMarkKind));
+            }
+        }
+
+        /// <summary>The letter kind whose colour an alert's place is marked in: a threat's.</summary>
+        public const string AlertMarkKind = "ThreatBig";
 
         private void Update()
         {

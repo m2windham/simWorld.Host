@@ -1420,6 +1420,7 @@ namespace SimWorldHost.UI
             _title.Build();
             _title.Bind(TitleContinue, TitleNewWorld, () => SetMenuOpen(true), () => SetMenuOpen(true));
             _alerts.Bind(ShowCitizen);
+            _alerts.BindLook(JumpTo);
         }
 
         private static Button TopButton(Transform parent, string text, Lever lever)

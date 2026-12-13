@@ -71,6 +71,12 @@ namespace SimWorldHost.UI
         private readonly List<string> _shownCulprits = new List<string>();
         private readonly List<int> _culpritIds = new List<int>();
         private System.Action<int> _open;
+        private System.Func<JumpSpot, bool> _look;
+        private readonly List<Button> _looks = new List<Button>();
+        private readonly List<JumpSpot> _lookSpots = new List<JumpSpot>();
+        private readonly List<string> _shownLooks = new List<string>();
+        private int _sizeTile = int.MinValue;
+        private int _sizeX, _sizeZ;
         private IReadOnlyList<AlertView> _heldAlerts;
         private int? _heldTile;
         private bool _hasHeld;
@@ -89,6 +95,12 @@ namespace SimWorldHost.UI
 
         /// <summary>What a culprit button does: the shell opens that citizen's <see cref="CitizenPanel"/>.</summary>
         public void Bind(System.Action<int> open) => _open = open;
+
+        /// <summary>What a "Look west" button does: the shell pans the camera to the place, as a letter's "Jump to".</summary>
+        public void BindLook(System.Func<JumpSpot, bool> look) => _look = look;
+
+        /// <summary>Words on the look buttons under the open explanation ("Look west").</summary>
+        public IReadOnlyList<string> ShownLooks => _shownLooks;
 
         /// <summary>The chips as drawn, by label.</summary>
         public IReadOnlyList<string> ShownChips => _shown;
@@ -413,7 +425,63 @@ namespace SimWorldHost.UI
                 }
             }
             for (int i = 0; i < _culprits.Count; i++) _culprits[i].gameObject.SetActive(i < shown);
-            _culpritRun.gameObject.SetActive(shown > 0);
+
+            // Where an alert points with nobody there yet (a war party's edge): a button that looks there.
+            _shownLooks.Clear();
+            _lookSpots.Clear();
+            int looks = 0;
+            if (alert != null && _tile.HasValue && alert.Cells.Count > 0)
+            {
+                MapSize(_tile.Value);
+                foreach (SimWorld.Map.IntVec3 cell in alert.Cells)
+                {
+                    if (shown + looks >= MaxCulprits) break;
+                    string edge = AlertPlaces.EdgeName(cell.x, cell.z, _sizeX, _sizeZ);
+                    if (_looks.Count <= looks) _looks.Add(CreateLook());
+                    Button button = _looks[looks];
+                    button.GetComponentInChildren<TextMeshProUGUI>().text = AlertPlaces.LookLabel(edge);
+                    UiTip.Set(button, AlertPlaces.LookTip(edge));
+                    _lookSpots.Add(new JumpSpot(_tile.Value, cell.x, cell.z, true));
+                    _shownLooks.Add(AlertPlaces.LookLabel(edge));
+                    looks++;
+                }
+            }
+            for (int i = 0; i < _looks.Count; i++) _looks[i].gameObject.SetActive(i < looks);
+            _culpritRun.gameObject.SetActive(shown + looks > 0);
+        }
+
+        /// <summary>The open map's size, read once per settlement, for naming the edge a look button points at.</summary>
+        private void MapSize(int tile)
+        {
+            if (_sizeTile == tile) return;
+            SimWorld.Map.View.MapViewSnapshot map = SimWorld.Map.View.MapViewSnapshot.Capture();
+            if (!map.HasMap) { _sizeX = _sizeZ = 0; return; }
+            _sizeTile = tile;
+            _sizeX = map.SizeX;
+            _sizeZ = map.SizeZ;
+        }
+
+        private Button CreateLook()
+        {
+            Button button = UiStyle.CreateButton("Look", _culpritRun, UiStyle.Accent, UiStyle.TimberDark, out TextMeshProUGUI label);
+            label.fontSize = UiStyle.SmallSize;
+            UiStyle.Size(button.gameObject, 110f, 24f);
+            UiLever.Tag(button, Lever.JumpToEvent);
+            int slot = _looks.Count; // this button's index once added
+            button.onClick.AddListener(() =>
+            {
+                if (slot < _lookSpots.Count) _look?.Invoke(_lookSpots[slot]);
+            });
+            return button;
+        }
+
+        /// <summary>Clicks the look button reading <paramref name="label"/>, as a player would. False when none shows it.</summary>
+        public bool ClickLook(string label)
+        {
+            int i = _shownLooks.IndexOf(label);
+            if (i < 0) return false;
+            _looks[i].onClick.Invoke();
+            return true;
         }
 
         private Button CreateCulprit()
