@@ -826,6 +826,9 @@ namespace SimWorldHost.UI
             }
         }
 
+        /// <summary>The label of a blueprint's stuff line: what the planned thing will be made of.</summary>
+        public const string BlueprintStuffLabel = "To be made of";
+
         /// <summary>One thing on the cell: its name as a heading (left out with <paramref name="heading"/> false, when it
         /// is described as a building above), natural rock said as such, then what it is made of, its stack, condition,
         /// growth, build progress, switch and fuel.</summary>
@@ -833,7 +836,9 @@ namespace SimWorldHost.UI
         {
             if (heading) into.Add(new InspectorLine(null, DefLabels.LabelOf(t.DefName), nameof(ThingView.DefName), heading: true));
             if (t.IsNaturalRock) into.Add(new InspectorLine(null, "Natural rock", nameof(ThingView.IsNaturalRock)));
-            AddIfAny(into, "Made of", DefLabels.LabelOf(t.StuffDefName), nameof(ThingView.StuffDefName));
+            // A blueprint carries the stuff the player chose for it (core backlog 11): say it as a plan.
+            AddIfAny(into, t.Category == ThingCategory.Blueprint ? BlueprintStuffLabel : "Made of", DefLabels.LabelOf(t.StuffDefName),
+                nameof(ThingView.StuffDefName));
             if (t.StackCount > 1)
             {
                 into.Add(new InspectorLine("Stack", t.StackCount.ToString(CultureInfo.InvariantCulture), nameof(ThingView.StackCount)));
