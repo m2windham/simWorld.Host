@@ -162,6 +162,11 @@ namespace SimWorldHost.UI
             row.Standing.text = StandingText(c);
             row.Standing.color = c.Standing == DiplomaticStanding.Hostile ? UiStyle.RefusalInk : UiStyle.Ink;
             row.Treaties.text = TreatiesText(c.Treaties);
+            // What turned them against us, in the core's words ("Things soured when you refused their tribute,
+            // 3 days ago."), only while there is something the core can name (FactionRelationView.Grievance).
+            string grievance = SeamText.GrievanceText(c.Grievance);
+            row.Grievance.gameObject.SetActive(grievance != null);
+            row.Grievance.text = grievance ?? "";
             row.Stripe.color = c.AtWar ? UiStyle.RoofTile : c.Standing == DiplomaticStanding.Ally ? UiStyle.Copper : UiStyle.Thatch;
 
             string control = ControlFor(c);
@@ -231,6 +236,8 @@ namespace SimWorldHost.UI
                 Show(row.AtWar ? GodCommands.MakePeace(row.CivilizationId) : GodCommands.DeclareWar(row.CivilizationId)));
 
             row.Treaties = UiStyle.CreateText("Treaties", root, UiStyle.SmallSize, UiStyle.MutedInk);
+            row.Grievance = UiStyle.CreateText("Grievance", root, UiStyle.SmallSize, UiStyle.RefusalInk, FontStyles.Italic);
+            row.Grievance.gameObject.SetActive(false);
 
             // The treaties on offer as a run of buttons, then one line per treaty the core would refuse.
             RectTransform run = UiStyle.CreateRect("SignTreaty", root);
@@ -281,6 +288,17 @@ namespace SimWorldHost.UI
             return false;
         }
 
+        /// <summary>The grievance line under <paramref name="civilizationId"/>'s row, or null when it is hidden.</summary>
+        public string ShownGrievance(string civilizationId)
+        {
+            foreach (Row row in _rows)
+            {
+                if (row.Root.activeSelf && row.CivilizationId == civilizationId)
+                    return row.Grievance.gameObject.activeSelf ? row.Grievance.text : null;
+            }
+            return null;
+        }
+
         /// <summary>The refused-treaty lines under <paramref name="civilizationId"/>'s row ("Treaty: reason", one
         /// per line), or null when every treaty can be signed.</summary>
         public string ShownTreatyReason(string civilizationId)
@@ -308,6 +326,7 @@ namespace SimWorldHost.UI
             public TextMeshProUGUI Kind;
             public TextMeshProUGUI Standing;
             public TextMeshProUGUI Treaties;
+            public TextMeshProUGUI Grievance;
             public Button Action;
             public TextMeshProUGUI ActionLabel;
             public string CivilizationId;
