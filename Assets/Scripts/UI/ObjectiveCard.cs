@@ -29,6 +29,9 @@ namespace SimWorldHost.UI
         /// <summary>Both lines as one: "Reach Classical: 2 of 5  ·  Next: Writing".</summary>
         public string ShownLine => _line == null ? null : _goal.text + "  ·  " + _line.text;
 
+        /// <summary>The hover on the next step: the core's whole line for an unmet condition, else null.</summary>
+        public string ShownStepTip => _line == null ? null : UiTip.Of(_line);
+
         /// <summary>The gate Study would start, or null when the button is hidden.</summary>
         public string StudyTarget => _study != null && _study.gameObject.activeSelf ? _studyDef : null;
 
@@ -43,9 +46,16 @@ namespace SimWorldHost.UI
         /// <summary>The next step toward <paramref name="era"/>'s next era: the gate being studied, else the first
         /// that can start now (its handle in <paramref name="study"/>), else the first missing gate and what it
         /// needs, else the first unmet condition's own text. Null when nothing is left.</summary>
-        public static string NextStep(EraOutlook era, out string study)
+        public static string NextStep(EraOutlook era, out string study) => NextStep(era, out study, out _);
+
+        /// <summary>As <see cref="NextStep(EraOutlook, out string)"/>, but an unmet condition is named by its short
+        /// label ("Half the people under a roof") and its whole line, in the core's words with what holds it up and
+        /// the lever that starts it, comes back in <paramref name="tip"/> for the hover. The card is one line 250
+        /// wide: the whole line there ends in an ellipsis before the lever, the one part the player can act on.</summary>
+        public static string NextStep(EraOutlook era, out string study, out string tip)
         {
             study = null;
+            tip = null;
             IReadOnlyList<EraGateLine> gates = era.MissingGates;
             if (gates != null)
             {
@@ -63,7 +73,7 @@ namespace SimWorldHost.UI
             }
             if (era.Conditions != null)
                 foreach (EraConditionLine c in era.Conditions)
-                    if (!c.IsMet) return c.Text;
+                    if (!c.IsMet) return ObjectiveStep.Condition(c.Label, c.Text, out tip);
             return null;
         }
 
@@ -104,7 +114,7 @@ namespace SimWorldHost.UI
             gameObject.SetActive(show);
             if (!show) return was;
 
-            string next = NextStep(era, out _studyDef);
+            string next = NextStep(era, out _studyDef, out string tip);
             int done, total;
             if (era.GatesTotal > 0)
             {
@@ -120,6 +130,7 @@ namespace SimWorldHost.UI
             _goal.text = ObjectiveText(era.NextEraLabel, done, total, null);
             _line.text = next == null ? "Every gate met." : "Next: " + next;
             _line.color = UiStyle.CardInk;
+            UiTip.Set(_line, tip);
             _study.gameObject.SetActive(_studyDef != null);
             if (_studyDef != null) UiTip.Set(_study, DescriptionOf(research, _studyDef));
             UiTip.Set(_goal, "The next era, and how many of its gates are done. Click the badge for the whole list.");
