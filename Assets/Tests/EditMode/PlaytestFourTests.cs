@@ -136,7 +136,7 @@ namespace SimWorldHost.Tests
             DefDatabase<ResearchProjectDef>.AllDefs.Take(count).ToArray();
 
         [Test]
-        public void ResearchLettersSideBySideShareOneQuietCard()
+        public void ResearchLettersInOneSeasonShareOneQuietCard()
         {
             UiShell shell = _world.StartedShell(out _);
             shell.Refresh();
@@ -148,18 +148,41 @@ namespace SimWorldHost.Tests
 
             GodViewSnapshot god = GodViewSnapshot.Capture();
             List<List<LetterView>> cards = LettersPanel.Cards(god.Letters);
-            int before = god.Letters.Count(l => l.DefName != LettersPanel.ResearchFinished);
-            Assert.AreEqual(before + 2, cards.Count, "Two research cards: the pair folds, the lone one stands.");
-            Assert.AreEqual(1, cards[0].Count);
-            List<LetterView> pair = cards.First(c => c.Count == 2);
-            Assert.AreEqual(p[0].LabelCap.ToString(), LettersPanel.ResearchName(pair[0]), "Oldest first within the card.");
+            List<LetterView> research = cards[0];
+            Assert.AreEqual(3, research.Count, "Backlog 80: a season's research is one card, a visitor between them or not.");
+            Assert.IsTrue(research.All(l => l.DefName == LettersPanel.ResearchFinished));
+            Assert.AreEqual(p[0].LabelCap.ToString(), LettersPanel.ResearchName(research[0]), "Oldest first within the card.");
+            Assert.AreEqual(1, cards.Count(c => c.Any(l => l.DefName == LettersPanel.ResearchFinished)));
 
             shell.RegisterTabs.Click(RegisterTab.Letters);
-            string row = shell.Register.Letters.ShownRows.First(r => r.StartsWith("Research done: " + LettersPanel.ResearchName(pair[0]) + ", "));
+            string row = shell.Register.Letters.ShownRows.First(r => r.StartsWith("Research done: " + LettersPanel.ResearchName(research[0]) + ", "));
             StringAssert.DoesNotContain("Jump to", row);
-            Assert.IsTrue(shell.Register.Letters.ClickDismiss(pair[1].LetterID), "The folded card has one Dismiss.");
-            Assert.IsFalse(GodViewSnapshot.Capture().Letters.Any(l => l.LetterID == pair[0].LetterID || l.LetterID == pair[1].LetterID),
+            Assert.IsNotNull(LettersPanel.CardTip(research), "Each letter on the card, with its date, in the title's hover.");
+            Assert.IsTrue(shell.Register.Letters.ClickDismiss(research[2].LetterID), "The folded card has one Dismiss.");
+            Assert.IsFalse(GodViewSnapshot.Capture().Letters.Any(l => l.DefName == LettersPanel.ResearchFinished),
                 "Its Dismiss dismisses every letter in it.");
+        }
+
+        [Test]
+        public void LettersOfOneKindInOneSeasonShareACardAndADecisionStandsAlone()
+        {
+            UiShell shell = _world.StartedShell(out _);
+            shell.Refresh();
+            Find.LetterStack.ReceiveLetter("Caravan: Red Tribe", "Traders came.", LetterDefOf.NeutralEvent);
+            Find.LetterStack.ReceiveLetter("Caravan: Ashfell", "Traders came.", LetterDefOf.NeutralEvent);
+            Find.LetterStack.ReceiveLetter("Caravan: Red Tribe", "Traders came again.", LetterDefOf.NeutralEvent);
+            Find.LetterStack.ReceiveLetter("Raid: the Ashfell", "They came.", LetterDefOf.ThreatBig);
+            Find.LetterStack.ReceiveLetter("Raid: the Ashfell", "They came again.", LetterDefOf.ThreatBig);
+
+            List<List<LetterView>> cards = LettersPanel.Cards(GodViewSnapshot.Capture().Letters);
+            List<LetterView> caravans = cards.Single(c => c.Any(l => l.Label.StartsWith("Caravan")));
+            Assert.AreEqual(3, caravans.Count);
+            Assert.AreEqual("Caravan: Red Tribe ×2, Ashfell", LettersPanel.CardLabel(caravans));
+            Assert.AreEqual("Traders came again.", caravans[caravans.Count - 1].Text, "The card reads as its newest letter.");
+            Assert.AreEqual(2, cards.Count(c => c.Any(l => l.Label.StartsWith("Raid"))), "A threat always has its own card.");
+
+            shell.RegisterTabs.Click(RegisterTab.Letters);
+            Assert.IsTrue(shell.Register.Letters.ShownRows.Any(r => r.StartsWith("Caravan: Red Tribe ×2, Ashfell")));
         }
 
         [Test]
