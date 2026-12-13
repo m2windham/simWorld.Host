@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using SimWorld.God.View;
+using SimWorld.Map.View;
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
@@ -94,6 +95,8 @@ namespace SimWorldHost.UI
         private readonly List<string> _shown = new List<string>();
         private RectTransform _list;
         private TextMeshProUGUI _empty;
+        private TextMeshProUGUI _losses;
+        private GameObject _lossBand;
 
         public ChronicleFeed Feed => _feed;
 
@@ -104,21 +107,47 @@ namespace SimWorldHost.UI
         {
             if (_list != null) return;
             UiStyle.AddVerticalStack(gameObject, 0f, 0f);
+            // Above the scroll, so the town's toll stays in view however far back the entries go.
+            RectTransform band = UiStyle.CreateRect("LossBand", transform);
+            int pad = Mathf.RoundToInt(UiStyle.Padding);
+            UiStyle.AddVerticalStack(band.gameObject, 0f, 0f).padding = new RectOffset(pad, pad, pad / 2, 0);
+            _losses = UiStyle.CreateText("Losses", band, UiStyle.SmallSize, UiStyle.Ink);
+            _losses.alignment = TextAlignmentOptions.TopLeft;
+            _lossBand = band.gameObject;
+            _lossBand.SetActive(false);
             _list = UiScroll.Create(transform, horizontal: false, padding: UiStyle.Padding, spacing: UiStyle.Spacing);
             _empty = UiStyle.CreateText("Empty", _list, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Italic);
             _empty.text = "Nothing has been recorded yet.";
         }
 
         /// <summary>Takes what is new since the feed's last tick and draws the feed.</summary>
-        public void Render(int ticksGame)
+        public void Render(int ticksGame) => Render(ticksGame, null);
+
+        /// <summary>As <see cref="Render(int)"/>, with the town's toll so far (<see cref="GodViewSnapshot.Losses"/>)
+        /// above the entries: how many died and of what, and how many buildings were lost, with who and what took
+        /// them on the hover (<see cref="LossTally"/>).</summary>
+        public void Render(int ticksGame, LossSummary losses)
         {
             Build();
+            string tally = LossTally.Line(losses);
+            _lossBand.SetActive(tally != null);
+            if (tally != null)
+            {
+                if (_losses.text != tally) _losses.text = tally;
+                UiTip.Set(_losses, LossTally.Tip(losses, DefLabels.LabelOf));
+            }
             _feed.Follow(ticksGame);
             _feed.Append(GodViewSnapshot.ChronicleSince(_feed.LastTick));
             Draw();
         }
 
         public void Reset() => _feed.Reset();
+
+        /// <summary>The tally of what the town has lost, as drawn above the entries; null when it is hidden.</summary>
+        public string ShownLosses => _lossBand != null && _lossBand.activeSelf ? _losses.text : null;
+
+        /// <summary>The hover on the tally: who and what took them; null when there is none.</summary>
+        public string ShownLossesTip => _lossBand != null && _lossBand.activeSelf ? UiTip.Of(_losses) : null;
 
         private void Draw()
         {
