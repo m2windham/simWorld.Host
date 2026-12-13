@@ -10,6 +10,15 @@ namespace SimWorldHost.UI
     /// </summary>
     public static class SeamText
     {
+        /// <summary>
+        /// The diplomacy row's grievance line: the core's own sentence for what turned a civilization against us
+        /// (<c>FactionRelationView.Grievance</c>, "Things soured when you refused their tribute, 3 days ago."),
+        /// verbatim, or null when the core can name nothing. Peoples remember a slight, and a player who can see the
+        /// cause can mend it: a goodwill figure alone says how far things fell, not why.
+        /// </summary>
+        public static string GrievanceText(string grievance) =>
+            string.IsNullOrWhiteSpace(grievance) ? null : grievance.Trim();
+
         /// <summary>Which way each of <paramref name="effects"/> cuts for the town (+1 a gain, -1 a cost, 0 either
         /// way), read from the core's <see cref="EdictOption.EffectLines"/>; null when those lines are missing or do not
         /// match the words line for line, so a stale or partial reading never inks the wrong line.</summary>
@@ -58,5 +67,15 @@ namespace SimWorldHost.UI
         /// <summary>The words a chronicle row shows for <paramref name="entry"/>: after a mark for its kind
         /// (<paramref name="marked"/>), only <see cref="ChronicleEntryText.MarkedText"/>; else the whole line.</summary>
         public static string LineText(ChronicleEntryText entry, bool marked) => marked ? entry.MarkedText : entry.Text;
+
+        /// <summary>
+        /// The citizen card's idle line: the core's own sentence for why this person is standing about
+        /// (<c>CitizenView.WhyNotWorking</c>, "Every kind of work is switched off for Kel."), verbatim, or null when
+        /// they are busy or accounted for. A person standing about reads as a bug unless someone says why, and the
+        /// core already knows (feedback blueprint: put a fact the core computes in front of the player). Shown only
+        /// while it applies, so a busy person's card carries no extra line.
+        /// </summary>
+        public static string IdleText(string whyNotWorking) =>
+            string.IsNullOrWhiteSpace(whyNotWorking) ? null : whyNotWorking.Trim();
     }
 }
