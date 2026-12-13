@@ -310,7 +310,9 @@ namespace SimWorldHost.Tests
             SimWorld.God.View.GodViewSnapshot god = SimWorld.God.View.GodViewSnapshot.Capture();
             List<ResearchPick> picks = ResearchNotice.Picks(god.Research.Projects, god.Era.MissingGates, ResearchNotice.MaxPicks);
             Assert.That(picks.Count, Is.InRange(1, ResearchNotice.MaxPicks));
-            CollectionAssert.AreEqual(picks.Select(ResearchNotice.PickText), shell.Notice.ShownPicks);
+            CollectionAssert.AreEqual(
+                picks.Select(p => ResearchTerms.StudyText(p.Label, p.IsEraGate, god.Research.Projects.Single(o => o.DefName == p.DefName))),
+                shell.Notice.ShownPicks);
             foreach (ResearchPick pick in picks)
             {
                 SimWorld.God.View.ResearchProjectOption o = god.Research.Projects.Single(p => p.DefName == pick.DefName);

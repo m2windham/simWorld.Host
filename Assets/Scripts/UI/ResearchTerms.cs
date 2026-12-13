@@ -66,6 +66,37 @@ namespace SimWorldHost.UI
             return (p.ProgressPercent > 0f ? Percent(p.ProgressPercent) + " done, " : "") + TakesText(p) + Marked(p);
         }
 
+        /// <summary>
+        /// The pick notice's line: "The scholars have begun Pottery, about 4 days; the age waits on it. 5 hours to
+        /// change course." The days and the mark come from <paramref name="option"/> (null: the line without them),
+        /// so the question can be answered without opening the research screen (onboarding blueprint C6).
+        /// </summary>
+        public static string PickLine(string label, ResearchProjectOption option, string timeLeft)
+        {
+            string line = "The scholars have begun " + label;
+            if (option != null && option.DaysLeftText != null) line += ", about " + option.DaysLeftText;
+            string mark = option == null ? null : NeedMark(option);
+            if (mark == "the age waits on it") line += "; the age waits on it";
+            else if (mark != null) line += "; it leads to the next age";
+            return line + "." + (string.IsNullOrEmpty(timeLeft) ? "" : " " + timeLeft + " to change course.");
+        }
+
+        /// <summary>A Study button's face: "Study Fire, about 2 days", and ", toward the next era" on a gate of the
+        /// era worked toward. Without a pace (<paramref name="option"/> null or no days) it is the name alone: the
+        /// points go on the hover, since a bare number on a button reads as the price to pick it.</summary>
+        public static string StudyText(string label, bool isEraGate, ResearchProjectOption option) =>
+            "Study " + label
+            + (option != null && option.DaysLeftText != null ? ", about " + option.DaysLeftText : "")
+            + (isEraGate ? ", toward the next era" : "");
+
+        /// <summary>A Study button's hover: the project's description, then <see cref="NeedTip"/>.</summary>
+        public static string StudyTip(string description, ResearchProjectOption option)
+        {
+            string need = option == null ? null : NeedTip(option);
+            if (string.IsNullOrEmpty(description)) return need;
+            return need == null ? description : description + "\n\n" + need;
+        }
+
         private static string Marked(ResearchProjectOption p)
         {
             string mark = NeedMark(p);
