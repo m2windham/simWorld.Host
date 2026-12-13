@@ -86,8 +86,10 @@ namespace SimWorldHost.UI
             lines.Add(new TermLine(Asks, Sentence(offer.Asks)));
             if (offer.SilverAsked > 0 && offer.TreasurySilver.HasValue)
             {
-                bool enough = offer.TreasurySilver.Value >= offer.SilverAsked;
-                lines.Add(new TermLine(Treasury, TreasuryValue(offer.TreasurySilver.Value, offer.SilverAsked),
+                // Whether it can be paid is the core's (QuestOfferView.CanPayNow): a short purse is made up in goods,
+                // as Danegeld was paid in plate and cloth as well as coin.
+                bool enough = offer.CanPayNow ?? offer.TreasurySilver.Value >= offer.SilverAsked;
+                lines.Add(new TermLine(Treasury, TreasuryValue(offer.TreasurySilver.Value, offer.SilverAsked, enough),
                     enough ? TermTone.Good : TermTone.Bad));
             }
             lines.Add(new TermLine(Reward, Sentence(offer.Reward)));
@@ -118,11 +120,19 @@ namespace SimWorldHost.UI
             return null;
         }
 
-        /// <summary>"312 silver now, enough" or "80 silver now, 60 short".</summary>
-        public static string TreasuryValue(int held, int asked)
+        /// <summary>"312 silver now, enough" or "80 silver now, 60 short", read from the silver alone.</summary>
+        public static string TreasuryValue(int held, int asked) => TreasuryValue(held, asked, held >= asked);
+
+        /// <summary>The treasury line with the core's word on whether the whole sum can be handed over
+        /// (<paramref name="canPay"/>, <see cref="QuestOfferView.CanPayNow"/>), which counts the goods that make up a
+        /// short purse: "312 silver now, enough", "80 silver now; goods make up the other 60", or "80 silver now, 60
+        /// short, and too few goods to make it up".</summary>
+        public static string TreasuryValue(int held, int asked, bool canPay)
         {
-            string now = held.ToString(CultureInfo.InvariantCulture) + " silver now, ";
-            return held >= asked ? now + "enough" : now + (asked - held).ToString(CultureInfo.InvariantCulture) + " short";
+            string now = held.ToString(CultureInfo.InvariantCulture) + " silver now";
+            if (held >= asked) return now + ", enough";
+            string gap = (asked - held).ToString(CultureInfo.InvariantCulture);
+            return canPay ? now + "; goods make up the other " + gap : now + ", " + gap + " short, and too few goods to make it up";
         }
 
         /// <summary>The hover on an answer the core says cannot be given now
