@@ -85,12 +85,6 @@ namespace SimWorldHost.UI
 
         public ChronicleFeed Feed => _feed;
 
-        /// <summary>The tally of what the town has lost, as drawn above the entries; null when it is hidden.</summary>
-        public string ShownLosses => _lossBand != null && _lossBand.activeSelf ? _losses.text : null;
-
-        /// <summary>The hover on the tally: who and what took them; null when there is none.</summary>
-        public string ShownLossesTip => _lossBand != null && _lossBand.activeSelf ? UiTip.Of(_losses) : null;
-
         /// <summary>Rows as drawn, newest first: "when | text".</summary>
         public IReadOnlyList<string> ShownRows => _shown;
 
@@ -133,6 +127,12 @@ namespace SimWorldHost.UI
         }
 
         public void Reset() => _feed.Reset();
+
+        /// <summary>The tally of what the town has lost, as drawn above the entries; null when it is hidden.</summary>
+        public string ShownLosses => _lossBand != null && _lossBand.activeSelf ? _losses.text : null;
+
+        /// <summary>The hover on the tally: who and what took them; null when there is none.</summary>
+        public string ShownLossesTip => _lossBand != null && _lossBand.activeSelf ? UiTip.Of(_losses) : null;
 
         private void Draw()
         {
