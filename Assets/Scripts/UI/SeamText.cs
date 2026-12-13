@@ -10,6 +10,15 @@ namespace SimWorldHost.UI
     /// </summary>
     public static class SeamText
     {
+        /// <summary>
+        /// The diplomacy row's grievance line: the core's own sentence for what turned a civilization against us
+        /// (<c>FactionRelationView.Grievance</c>, "Things soured when you refused their tribute, 3 days ago."),
+        /// verbatim, or null when the core can name nothing. Peoples remember a slight, and a player who can see the
+        /// cause can mend it: a goodwill figure alone says how far things fell, not why.
+        /// </summary>
+        public static string GrievanceText(string grievance) =>
+            string.IsNullOrWhiteSpace(grievance) ? null : grievance.Trim();
+
         /// <summary>Which way each of <paramref name="effects"/> cuts for the town (+1 a gain, -1 a cost, 0 either
         /// way), read from the core's <see cref="EdictOption.EffectLines"/>; null when those lines are missing or do not
         /// match the words line for line, so a stale or partial reading never inks the wrong line.</summary>
