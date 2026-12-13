@@ -745,6 +745,18 @@ ICONS["Alerts/Alert_MinorBreakRisk"] = ICONS["Mood/Break_Minor"]
 ICONS["Alerts/Alert_MajorOrExtremeBreakRisk"] = ICONS["Mood/Break_Major"]
 
 
+@icon("Alerts/Alert_WarPartyComing")
+def _a_war_party(cv):
+    """A lit beacon on a watchtower: the watch has sighted a band and the town keeps the fire burning until it comes."""
+    flame(cv, 32 - 32 * 0.6, 0, 0.6)
+    cv.rect((18, 34, 46, 40), shade(P["stone_wall"], 1.1))
+    for x in (18, 28, 38):
+        cv.rect((x, 28, x + 8, 34), P["stone_wall"])
+    cv.poly([(20, 40), (44, 40), (48, 62), (16, 62)], P["stone_wall"])
+    cv.rect((20, 40, 26, 62), shade(P["stone_wall"], 1.15))
+    cv.rect((29, 48, 35, 58), INK, r=2)
+
+
 @icon("Alerts/Alert_NeedDoctor")
 def _a_doctor(cv):
     cv.rect((6, 18, 58, 56), P["plank"], r=5)
