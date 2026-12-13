@@ -132,19 +132,36 @@ namespace SimWorldHost.Tests
 
         // ---- research letters ----
 
-        private static ResearchProjectDef[] Projects(int count) =>
-            DefDatabase<ResearchProjectDef>.AllDefs.Take(count).ToArray();
+        /// <summary>Finishes projects the game can start, as research work does (finish, then the letter), until
+        /// one sends a letter of its own, and returns it. A project that opens nothing and ends no age only joins
+        /// the season's dispatch (core #190), so the first startable project is not always news.</summary>
+        internal static ResearchProjectDef FinishOneWithALetter()
+        {
+            for (int guard = 0; guard < 200; guard++)
+            {
+                ResearchProjectOption next = GodViewSnapshot.Capture().Research.Projects
+                    .FirstOrDefault(p => !p.IsFinished && p.CanStartNow);
+                if (next == null) return null;
+                ResearchProjectDef def = DefDatabase<ResearchProjectDef>.GetNamed(next.DefName);
+                int before = Find.LetterStack.LettersListForReading.Count;
+                Find.ResearchManager.FinishProject(def);
+                ResearchFinishedLetter.Send(def, null);
+                if (Find.LetterStack.LettersListForReading.Count > before) return def;
+            }
+            return null;
+        }
 
         [Test]
         public void ResearchLettersSideBySideShareOneQuietCard()
         {
             UiShell shell = _world.StartedShell(out _);
             shell.Refresh();
-            ResearchProjectDef[] p = Projects(3);
-            ResearchFinishedLetter.Send(p[0], null);
-            ResearchFinishedLetter.Send(p[1], null);
+            var p = new ResearchProjectDef[3];
+            p[0] = FinishOneWithALetter();
+            p[1] = FinishOneWithALetter();
             Find.LetterStack.ReceiveLetter("Visitors", "Someone came.", LetterDefOf.NeutralEvent);
-            ResearchFinishedLetter.Send(p[2], null);
+            p[2] = FinishOneWithALetter();
+            Assert.IsNotNull(p[2], "A new game has three projects whose finish is news.");
 
             GodViewSnapshot god = GodViewSnapshot.Capture();
             List<List<LetterView>> cards = LettersPanel.Cards(god.Letters);
@@ -168,11 +185,11 @@ namespace SimWorldHost.Tests
             UiShell shell = _world.StartedShell(out _);
             shell.Refresh();
             Assert.IsNull(shell.Notice.ShownNotice);
-            ResearchProjectDef[] p = Projects(2);
-            ResearchFinishedLetter.Send(p[0], null);
+            var p = new ResearchProjectDef[2];
+            p[0] = FinishOneWithALetter();
             shell.Refresh();
             Assert.AreEqual("Research done: " + p[0].LabelCap, shell.Notice.ShownNotice);
-            ResearchFinishedLetter.Send(p[1], null);
+            p[1] = FinishOneWithALetter();
             shell.Refresh();
             Assert.AreEqual("Research done: " + p[0].LabelCap + ", " + p[1].LabelCap, shell.Notice.ShownNotice);
         }
