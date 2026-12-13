@@ -10,16 +10,28 @@ namespace SimWorldHost.UI
     /// thought it worth remembering (<see cref="ChronicleLine.IsMoment"/>).</summary>
     public readonly struct ChronicleEntryText
     {
-        public ChronicleEntryText(int tick, string text, bool isMoment)
+        public ChronicleEntryText(int tick, string text, bool isMoment, string category = null, string detail = null)
         {
             Tick = tick;
             Text = text;
             IsMoment = isMoment;
+            Category = category;
+            Detail = detail;
         }
 
         public int Tick { get; }
         public string Text { get; }
         public bool IsMoment { get; }
+
+        /// <summary>The core's kind for the line (<see cref="ChronicleLine.Category"/>); null when not known.</summary>
+        public string Category { get; }
+
+        /// <summary>The words without the category's prefix (<see cref="ChronicleLine.Detail"/>); null when not known.</summary>
+        public string Detail { get; }
+
+        /// <summary>The words shown beside a mark for <see cref="Category"/>: the detail when there is one, else the
+        /// whole line. Without a mark the row shows <see cref="Text"/>, prefix and all, so nothing is lost.</summary>
+        public string MarkedText => string.IsNullOrEmpty(Detail) ? Text : Detail;
     }
 
     /// <summary>
@@ -51,16 +63,16 @@ namespace SimWorldHost.UI
             if (ticksGame < LastTick) Reset();
         }
 
-        public void Append(int tick, string text, bool isMoment)
+        public void Append(int tick, string text, bool isMoment, string category = null, string detail = null)
         {
-            _entries.Add(new ChronicleEntryText(tick, text, isMoment));
+            _entries.Add(new ChronicleEntryText(tick, text, isMoment, category, detail));
             if (tick > LastTick) LastTick = tick;
             if (_entries.Count > Capacity) _entries.RemoveRange(0, _entries.Count - Capacity);
         }
 
         public void Append(IReadOnlyList<ChronicleLine> lines)
         {
-            foreach (ChronicleLine line in lines) Append(line.Tick, line.Text, line.IsMoment);
+            foreach (ChronicleLine line in lines) Append(line.Tick, line.Text, line.IsMoment, line.Category, line.Detail);
         }
     }
 
@@ -68,11 +80,14 @@ namespace SimWorldHost.UI
     /// The Chronicle screen of the <see cref="RegisterWindow"/>: the civilization's history as the core wrote
     /// it, newest first, each line with its day. Moments, the entries the core judged worth remembering, are
     /// in bold. Read only while the screen is open, from where it left off (<see cref="ChronicleFeed"/>).
+    /// A line whose kind has an icon (<see cref="UiArt.Chronicle"/>) shows the icon and the words after the kind's
+    /// prefix, with the whole line a hover away; a line without one shows its words whole (text cleanup round 2).
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class ChroniclePanel : MonoBehaviour
     {
         private const float WhenWidth = 210f; // "Day 15 of Reaptide, 5500, 23h" on one line
+        private const float MarkSize = 18f;
 
         private readonly ChronicleFeed _feed = new ChronicleFeed();
         private readonly List<Row> _rows = new List<Row>();
@@ -82,7 +97,7 @@ namespace SimWorldHost.UI
 
         public ChronicleFeed Feed => _feed;
 
-        /// <summary>Rows as drawn, newest first: "when | text".</summary>
+        /// <summary>Rows as drawn, newest first: "when | text", the text as the row shows it.</summary>
         public IReadOnlyList<string> ShownRows => _shown;
 
         public void Build()
@@ -124,12 +139,21 @@ namespace SimWorldHost.UI
                     row.Tick = entry.Tick;
                     row.Source = entry.Text;
                     row.When.text = LettersPanel.WhenText(entry.Tick);
-                    row.Text.text = entry.Text;
+                    Sprite mark = UiArt.Icon(UiArt.Chronicle, entry.Category);
+                    row.Mark.sprite = mark;
+                    row.Mark.gameObject.SetActive(mark != null);
+                    row.Text.text = LineText(entry, mark != null);
+                    string tip = mark != null && row.Text.text != entry.Text ? entry.Text : null;
+                    if (tip != null || UiTip.Of(row.Text) != null) UiTip.Set(row.Text, tip);
                 }
                 row.Text.fontStyle = entry.IsMoment ? FontStyles.Bold : FontStyles.Normal;
-                _shown.Add(row.When.text + " | " + entry.Text);
+                _shown.Add(row.When.text + " | " + row.Text.text);
             }
         }
+
+        /// <summary>The words a row shows for <paramref name="entry"/>: after a mark for its kind
+        /// (<paramref name="marked"/>), only <see cref="ChronicleEntryText.MarkedText"/>; else the whole line.</summary>
+        public static string LineText(ChronicleEntryText entry, bool marked) => SeamText.LineText(entry, marked);
 
         private Row CreateRow()
         {
@@ -141,6 +165,12 @@ namespace SimWorldHost.UI
             row.When = UiStyle.CreateText("When", root, UiStyle.SmallSize, UiStyle.MutedInk);
             row.When.alignment = TextAlignmentOptions.TopLeft;
             UiStyle.Size(row.When.gameObject, WhenWidth, -1f);
+            RectTransform mark = UiStyle.CreateRect("Mark", root);
+            row.Mark = mark.gameObject.AddComponent<Image>();
+            row.Mark.raycastTarget = false;
+            row.Mark.preserveAspect = true;
+            UiStyle.Size(mark.gameObject, MarkSize, MarkSize);
+            mark.gameObject.SetActive(false);
             row.Text = UiStyle.CreateText("Text", root, UiStyle.SmallSize, UiStyle.Ink);
             row.Text.alignment = TextAlignmentOptions.TopLeft;
             UiStyle.Size(row.Text.gameObject, -1f, -1f).flexibleWidth = 1f;
@@ -151,6 +181,7 @@ namespace SimWorldHost.UI
         {
             public GameObject Root;
             public TextMeshProUGUI When;
+            public Image Mark;
             public TextMeshProUGUI Text;
             public int Tick;
             public string Source;
