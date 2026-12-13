@@ -100,16 +100,11 @@ namespace SimWorldHost.Tests
             shell.Refresh();
             Assert.IsNull(shell.Notice.ShownNotice, "What a new game starts with finished is not news.");
 
-            ResearchProjectOption next = null;
-            foreach (ResearchProjectOption p in GodViewSnapshot.Capture().Research.Projects)
-            {
-                if (!p.IsFinished && p.CanStartNow) { next = p; break; }
-            }
-            Assert.IsNotNull(next, "A new game has a project it can start.");
-            ResearchFinishedLetter.Send(DefDatabase<ResearchProjectDef>.GetNamed(next.DefName), null);
+            ResearchProjectDef next = PlaytestFourTests.FinishOneWithALetter();
+            Assert.IsNotNull(next, "A new game has a project whose finish is news.");
 
             shell.Refresh();
-            StringAssert.Contains(next.Label.ToLowerInvariant(), shell.Notice.ShownNotice.ToLowerInvariant());
+            StringAssert.Contains(next.LabelCap.ToString().ToLowerInvariant(), shell.Notice.ShownNotice.ToLowerInvariant());
         }
 
         [Test]
