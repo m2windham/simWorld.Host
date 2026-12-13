@@ -356,6 +356,8 @@ namespace SimWorldHost.UI
                 line.ThingId = c.ThingId;
                 RosterRow row = Describe(c);
                 line.Name.text = row.Name;
+                // What they carry, a hover away: the roster stays four columns, the weapon is there when asked for.
+                UiTip.Set(line.Name, c.Dead ? null : GearText.InHand(c.Weapon));
                 line.Job.text = row.Job;
                 line.Mood.text = row.Mood;
                 line.Health.text = row.Health;

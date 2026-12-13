@@ -53,6 +53,12 @@ namespace SimWorldHost.UI
             return label + " (" + (era ? eraLabel : Condition(fraction)) + ")";
         }
 
+        /// <summary>What a person has in hand, for the roster's hover over their name (backlog 11,
+        /// <c>CitizenLine.Weapon</c>): "In hand: bronze spear (Bronze age)"; "Nothing in hand." when empty-handed, so a
+        /// raid's eve shows who can fight.</summary>
+        public static string InHand(GearView weapon) =>
+            weapon == null ? "Nothing in hand." : "In hand: " + Compact(weapon.Label, weapon.EraLabel, weapon.HitPointsFraction);
+
         /// <summary>The worn pieces, in the order worn, as one running line ("parka (40%), shirt"); null for none.</summary>
         public static string WornLine(IReadOnlyList<GearView> gear)
         {

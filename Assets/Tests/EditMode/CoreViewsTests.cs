@@ -94,34 +94,29 @@ namespace SimWorldHost.Tests
                 Assert.IsNotNull(group, "An option before any group's name.");
                 byGroup[group].Add(line.Replace(" (greyed)", ""));
             }
-            CollectionAssert.IsSubsetOf(seen, BuildPanel.Groups);
-            Assert.AreEqual(BuildPanel.Groups.Where(seen.Contains).ToList(), seen, "Groups in the host's order.");
+            List<string> headings = catalogue.Options.OrderBy(o => o.CategoryOrder).Select(o => BuildHeadings.HeadingOf(o.CategoryLabel))
+                .Distinct().ToList();
+            Assert.AreEqual(headings, seen, "The core's headings, in the core's order.");
             foreach (KeyValuePair<string, List<string>> g in byGroup)
             {
-                List<string> inCore = catalogue.Options.Where(o => BuildPanel.GroupOf(o.DefName) == g.Key).Select(o => o.Label).ToList();
+                List<string> inCore = catalogue.Options.Where(o => BuildHeadings.HeadingOf(o.CategoryLabel) == g.Key).Select(o => o.Label).ToList();
                 CollectionAssert.AreEqual(inCore, g.Value, $"'{g.Key}' keeps the catalogue's order.");
             }
         }
 
-        [TestCase("Wall", "Walls and doors")]
-        [TestCase("WallSandstone", "Walls and doors")]
-        [TestCase("WallEarth", "Walls and doors")]
-        [TestCase("Door", "Walls and doors")]
-        [TestCase("Bed", "Beds and furniture")]
-        [TestCase("SculptureJade", "Beds and furniture")]
-        [TestCase("StorageHut", "Stores")]
-        [TestCase("Granary", "Stores")]
-        [TestCase("AutomatedDepot", "Stores")]
-        [TestCase("ResearchBench", "Workshops")]
-        [TestCase("TableButcher", "Workshops")]
-        [TestCase("Smithy", "Workshops")]
-        [TestCase("SmeltingFurnace", "Workshops")]
-        [TestCase("FueledStove", "Workshops")]
-        [TestCase("Campfire", "Other")]
-        [TestCase("PassiveCooler", "Other")]
-        public void EachOptionHasAGroup(string defName, string group)
+        [TestCase("Wall", "Structure")]
+        [TestCase("Door", "Structure")]
+        [TestCase("Bed", "Furniture")]
+        [TestCase("StorageHut", "Storage")]
+        [TestCase("ResearchBench", "Production")]
+        [TestCase("Smithy", "Production")]
+        public void EachOptionIsUnderTheCoresHeading(string defName, string heading)
         {
-            Assert.AreEqual(group, BuildPanel.GroupOf(defName));
+            UiShell shell = _world.StartedShell(out int _);
+            shell.BuildPanel.RefreshCatalogue();
+            BuildableOption option = shell.BuildPanel.Catalogue.Find(defName);
+            if (option == null) Assert.Ignore(defName + " is not in this game's catalogue.");
+            Assert.AreEqual(heading, BuildHeadings.HeadingOf(option.CategoryLabel));
         }
 
         [Test]
