@@ -188,6 +188,9 @@ namespace SimWorldHost.UI
                 if (offer == null) continue;
                 sign.TreatyDefName = treaties[t].DefName;
                 sign.Label.text = SignLabel(treaties[t]);
+                // What the seal commits us to: the treaty's own description, whether it stops war or opens trade,
+                // and how long it binds.
+                UiTip.Set(sign.Button, TreatyTerms.Tip(treaties[t], c.AtWar));
                 if (!offer.CanSign) refused.Add(RefusedText(treaties[t], offer));
             }
             row.TreatyReason.gameObject.SetActive(refused.Count > 0);
