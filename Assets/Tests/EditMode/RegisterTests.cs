@@ -441,20 +441,23 @@ namespace SimWorldHost.Tests
                 LettersPanel panel = shell.Register.Letters;
 
                 GodViewSnapshot snapshot = GodViewSnapshot.Capture();
-                List<LetterView> ordered = LettersPanel.NewestFirst(snapshot.Letters);
-                Assert.AreEqual(ordered.Count, panel.ShownRows.Count);
-                for (int i = 0; i < ordered.Count; i++)
+                // One card per letter, except that one season's letters of one kind share a card (backlog 80).
+                List<List<LetterView>> cards = LettersPanel.Cards(snapshot.Letters);
+                Assert.AreEqual(System.Math.Min(cards.Count, LettersPanel.PageSize), panel.ShownRows.Count);
+                for (int i = 0; i < panel.ShownRows.Count; i++)
                 {
-                    StringAssert.StartsWith(ordered[i].Label + " | " + LettersPanel.WhenText(ordered[i].ArrivalTick) + " | ", panel.ShownRows[i]);
-                    if (ordered[i].IsChoice) Assert.IsFalse(panel.ClickDismiss(ordered[i].LetterID), "A question has no Dismiss.");
+                    LetterView newest = cards[i][cards[i].Count - 1];
+                    StringAssert.StartsWith(LettersPanel.CardLabel(cards[i]) + " | " + LettersPanel.WhenText(newest) + " | ", panel.ShownRows[i]);
+                    if (newest.IsChoice) Assert.IsFalse(panel.ClickDismiss(newest.LetterID), "A question has no Dismiss.");
                 }
 
-                LetterView news = ordered.Find(l => !l.IsChoice);
-                if (news == null) Assert.Inconclusive("The new game had no plain letter; Dismiss was not exercised.");
+                List<LetterView> lone = cards.Take(panel.ShownRows.Count).FirstOrDefault(c => c.Count == 1 && !c[0].IsChoice);
+                if (lone == null) Assert.Inconclusive("The new game had no plain letter on a card of its own; Dismiss was not exercised.");
+                LetterView news = lone[0];
                 Assert.IsTrue(panel.ClickDismiss(news.LetterID));
                 Assert.IsNotEmpty(panel.ShownFeedback, "The core's answer is shown.");
                 Assert.IsFalse(GodViewSnapshot.Capture().Letters.Any(l => l.LetterID == news.LetterID), "The core took it off the stack.");
-                Assert.AreEqual(ordered.Count - 1, panel.ShownRows.Count, "And the screen no longer shows it.");
+                Assert.AreEqual(System.Math.Min(cards.Count - 1, LettersPanel.PageSize), panel.ShownRows.Count, "And the screen no longer shows it.");
             }
             finally
             {

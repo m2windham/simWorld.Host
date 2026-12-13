@@ -478,5 +478,17 @@ namespace SimWorldHost
             TickManager tm = Find.CurrentGame != null ? Find.TickManager : null;
             return tm == null ? null : GenDate.DateShortStringAt(tm.GameStartAbsTick + (long)ticksGame, 0f);
         }
+
+        /// <summary>Which season of the calendar a past game tick falls in, as a running count of quadrums from the
+        /// calendar's start, on the same absolute tick and longitude as <see cref="DateShortLabelAt"/>, so two letters
+        /// whose dates name the same season count as one. Null with no game running.</summary>
+        public static int? SeasonIndexAt(int ticksGame)
+        {
+            TickManager tm = Find.CurrentGame != null ? Find.TickManager : null;
+            if (tm == null) return null;
+            long abs = tm.GameStartAbsTick + (long)ticksGame;
+            long q = abs >= 0 ? abs / GenDate.TicksPerQuadrum : (abs - GenDate.TicksPerQuadrum + 1) / GenDate.TicksPerQuadrum;
+            return (int)q;
+        }
     }
 }
