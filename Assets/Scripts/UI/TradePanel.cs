@@ -73,12 +73,14 @@ namespace SimWorldHost.UI
             return t.TraderKindLabel + from + ", at " + t.SettlementName;
         }
 
-        /// <summary>"Leaves in 2 d 5 h. Caravan silver 840; Oakmere holds 120. Negotiator: Ada."</summary>
+        /// <summary>"Leaves in 2 d 5 h. Caravan silver 840; Oakmere holds 120. Negotiator: Ada, 8% better prices.
+        /// Treaty: 5% more." What the prices gain and from whom (<see cref="TradeTerms.Gains"/>).</summary>
         public static string Details(VisitingTraderView t)
         {
             string text = "Leaves in " + Duration(t.TicksUntilDeparture) + ". Caravan silver " + Count(t.TraderSilver)
                 + "; " + t.SettlementName + " holds " + Count(t.SettlementSilver) + ".";
-            return string.IsNullOrEmpty(t.NegotiatorName) ? text : text + " Negotiator: " + t.NegotiatorName + ".";
+            string gains = TradeTerms.Gains(t.NegotiatorName, t.NegotiatorPriceGain, t.TreatyPriceGain);
+            return gains == null ? text : text + " " + gains;
         }
 
         /// <summary>"Trust: Wary, goodwill -20. Buy prices 15% higher, sell prices 13% lower." — the tier, the

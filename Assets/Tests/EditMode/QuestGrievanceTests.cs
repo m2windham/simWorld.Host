@@ -43,7 +43,7 @@ namespace SimWorldHost.Tests
         [Test]
         public void TheSendersGrievanceFollowsTheFromLine()
         {
-            List<TermLine> lines = QuestTerms.Lines(Offer(), new[] { Civ("F_Other", "something else"), Civ("F_Varn", Soured) });
+            List<TermLine> lines = QuestTerms.Lines(Offer(), null, new[] { Civ("F_Other", "something else"), Civ("F_Varn", Soured) });
             Assert.AreEqual(QuestTerms.From, lines[0].Label);
             Assert.AreEqual(QuestTerms.Grievance, lines[1].Label);
             Assert.AreEqual("Things soured when you refused their tribute, 3 days ago.", lines[1].Value);
@@ -53,10 +53,10 @@ namespace SimWorldHost.Tests
         [Test]
         public void NoGrievanceLineWhenTheCoreNamesNoneOrTheSenderIsUnknown()
         {
-            Assert.IsFalse(QuestTerms.Lines(Offer(), new[] { Civ("F_Varn", null) }).Any(l => l.Label == QuestTerms.Grievance));
-            Assert.IsFalse(QuestTerms.Lines(Offer(civId: null), new[] { Civ("F_Varn", Soured) }).Any(l => l.Label == QuestTerms.Grievance));
-            Assert.IsFalse(QuestTerms.Lines(Offer(), null).Any(l => l.Label == QuestTerms.Grievance));
-            Assert.AreEqual(QuestTerms.Lines(Offer()).Count, QuestTerms.Lines(Offer(), null).Count);
+            Assert.IsFalse(QuestTerms.Lines(Offer(), null, new[] { Civ("F_Varn", null) }).Any(l => l.Label == QuestTerms.Grievance));
+            Assert.IsFalse(QuestTerms.Lines(Offer(civId: null), null, new[] { Civ("F_Varn", Soured) }).Any(l => l.Label == QuestTerms.Grievance));
+            Assert.IsFalse(QuestTerms.Lines(Offer(), null, null).Any(l => l.Label == QuestTerms.Grievance));
+            Assert.AreEqual(QuestTerms.Lines(Offer()).Count, QuestTerms.Lines(Offer(), null, null).Count);
         }
 
         [Test]

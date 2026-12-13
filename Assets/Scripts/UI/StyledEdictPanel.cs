@@ -250,8 +250,9 @@ namespace SimWorldHost.UI
         }
 
         /// <summary>
-        /// The row's time line: the days an issued edict has left in force, or the days of rest still to run;
-        /// null when neither applies (an edict that stands until rescinded, or one not issued and not resting).
+        /// The row's time line: the days an issued edict has left in force, the days of rest still to run, or for
+        /// one that stands until rescinded, how long it has stood (<see cref="EdictTerms.StandingText(EdictOption)"/>);
+        /// null for one not issued and not resting.
         /// The rest is also in the core's reason ("Can be issued again in ..."), so the line only adds the
         /// length of the whole rest it is counting down.
         /// </summary>
@@ -266,7 +267,9 @@ namespace SimWorldHost.UI
             {
                 return "Resting: " + Days(e.CooldownDaysLeft) + " of " + Days(e.CooldownDays) + " to go";
             }
-            return null;
+            // An edict that stands until rescinded: how long it has stood and what its cost has grown to
+            // (EdictTerms, feedback D).
+            return EdictTerms.StandingText(e);
         }
 
         /// <summary>The share of the row's bar to fill: time left in force over the whole term, or rest left over

@@ -52,19 +52,30 @@ namespace SimWorldHost.UI
 
         /// <summary>The lines for <paramref name="offer"/>, in reading order. A line with nothing to say (no sender,
         /// no silver asked, an offer that never lapses) is left out rather than drawn empty.</summary>
-        public static List<TermLine> Lines(QuestOfferView offer) => Lines(offer, null);
+        public static List<TermLine> Lines(QuestOfferView offer) => Lines(offer, null, null);
+
+        /// <summary>As <see cref="Lines(QuestOfferView)"/>; a question that is not a quest but still answers itself
+        /// when its time runs out (an ally's call to arms, <see cref="PendingLetterView.TimeLeftText"/> in
+        /// <paramref name="letterTimeLeft"/>) gets the one "Time left" line, so it reads as pressing as a quest
+        /// does. An offer's own time wins: the two are the same clock.</summary>
+        public static List<TermLine> Lines(QuestOfferView offer, string letterTimeLeft) => Lines(offer, letterTimeLeft, null);
 
         /// <summary>
         /// The lines for <paramref name="offer"/> with, under the sender, what the sender holds against us
         /// (<see cref="FactionRelationView.Grievance"/>, found in <paramref name="civilizations"/> by
         /// <see cref="QuestOfferView.SenderCivilizationId"/>): "Things soured when you refused their tribute, 3 days
         /// ago." A demand is read in light of the quarrel behind it, the way a court reads a claim beside the dispute
-        /// that brought it (feedback blueprint D). Left out when the core names none.
+        /// that brought it (feedback blueprint D). Left out when the core names none. With no offer, only the letter's
+        /// own "Time left" line, as <see cref="Lines(QuestOfferView, string)"/> says.
         /// </summary>
-        public static List<TermLine> Lines(QuestOfferView offer, IReadOnlyList<FactionRelationView> civilizations)
+        public static List<TermLine> Lines(QuestOfferView offer, string letterTimeLeft, IReadOnlyList<FactionRelationView> civilizations)
         {
             var lines = new List<TermLine>(8);
-            if (offer == null) return lines;
+            if (offer == null)
+            {
+                if (!string.IsNullOrEmpty(letterTimeLeft)) lines.Add(new TermLine(TimeLeft, letterTimeLeft + " to answer"));
+                return lines;
+            }
             if (!string.IsNullOrEmpty(offer.Sender))
             {
                 lines.Add(new TermLine(From, SenderValue(offer.Sender, offer.SenderStanding, offer.SenderGoodwill),
@@ -113,6 +124,21 @@ namespace SimWorldHost.UI
             string now = held.ToString(CultureInfo.InvariantCulture) + " silver now, ";
             return held >= asked ? now + "enough" : now + (asked - held).ToString(CultureInfo.InvariantCulture) + " short";
         }
+
+        /// <summary>The hover on an answer the core says cannot be given now
+        /// (<see cref="PendingLetterChoiceView.Refusal"/>): "Not possible now: nobody fit to fight is at home." Null
+        /// for an answer that can be given, which keeps no hover.</summary>
+        public static string ClosedTip(string refusal)
+        {
+            if (string.IsNullOrEmpty(refusal)) return null;
+            string text = Sentence(refusal.Trim());
+            char last = text[text.Length - 1];
+            if (last != '.' && last != '!' && last != '?') text += ".";
+            return ClosedHead + text;
+        }
+
+        /// <summary>The words before a closed answer's reason.</summary>
+        public const string ClosedHead = "Not possible now: ";
 
         /// <summary>The core's phrase as the start of a line: its first letter capitalised, nothing else changed.</summary>
         public static string Sentence(string phrase) =>

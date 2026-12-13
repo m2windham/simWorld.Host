@@ -38,6 +38,7 @@ namespace SimWorldHost.UI
         private TextMeshProUGUI _name;
         private TextMeshProUGUI _mood;
         private TextMeshProUGUI _role;
+        private TextMeshProUGUI _idle;
         private readonly List<(TextMeshProUGUI label, TextMeshProUGUI value)> _rows = new List<(TextMeshProUGUI, TextMeshProUGUI)>();
         private readonly List<string> _shownReasons = new List<string>();
         private RectTransform _line;
@@ -60,6 +61,9 @@ namespace SimWorldHost.UI
         public string ShownName => _name != null ? _name.text : null;
         public string ShownMood => _mood != null ? _mood.text : null;
         public string ShownRole => _role != null ? _role.text : null;
+
+        /// <summary>The idle line as drawn, or null when it is hidden.</summary>
+        public string ShownIdle => _idle != null && _idle.gameObject.activeSelf ? _idle.text : null;
 
         /// <summary>The reasons as drawn, each "label | signed offset", strongest first.</summary>
         public IReadOnlyList<string> ShownReasons => _shownReasons;
@@ -105,6 +109,9 @@ namespace SimWorldHost.UI
             _mood.textWrappingMode = TextWrappingModes.NoWrap;
 
             _role = UiStyle.CreateText("Role", transform, UiStyle.SmallSize, UiStyle.CardMuted);
+            // Why they stand about, when they do: the core's own sentence (CitizenView.WhyNotWorking).
+            _idle = UiStyle.CreateText("Idle", transform, UiStyle.SmallSize, UiStyle.CardBad, FontStyles.Italic);
+            _idle.gameObject.SetActive(false);
 
             for (int i = 0; i < Reasons; i++)
             {
@@ -208,6 +215,9 @@ namespace SimWorldHost.UI
             bool risk = view.MoodBand.HasValue && view.MoodBand.Value != SimWorld.MindState.MentalBreakIntensity.None;
             _mood.color = risk ? UiStyle.CardBad : UiStyle.CardGood;
             _role.text = RoleText(view.RoleLabel ?? view.OfficeLabel, view.ActivityLabel);
+            string idle = SeamText.IdleText(view.WhyNotWorking);
+            _idle.gameObject.SetActive(idle != null);
+            _idle.text = idle ?? "";
 
             _shownReasons.Clear();
             List<ThoughtLine> strongest = Strongest(view.Thoughts, Reasons);
