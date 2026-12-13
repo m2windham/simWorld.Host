@@ -303,13 +303,11 @@ namespace SimWorldHost.Tests
         {
             UiShell shell = _world.StartedShell(out int _);
             shell.Refresh();
-            SimWorld.God.View.GodViewSnapshot god = SimWorld.God.View.GodViewSnapshot.Capture();
-            SimWorld.God.View.ResearchProjectOption done = god.Research.Projects.First(p => !p.IsFinished && p.CanStartNow);
-            SimWorld.Research.ResearchFinishedLetter.Send(SimWorld.Defs.DefDatabase<SimWorld.Research.ResearchProjectDef>.GetNamed(done.DefName), null);
+            Assert.IsNotNull(PlaytestFourTests.FinishOneWithALetter(), "A new game has a project whose finish is news.");
             shell.Refresh();
             Assert.IsNotNull(shell.Notice.ShownNotice);
 
-            god = SimWorld.God.View.GodViewSnapshot.Capture();
+            SimWorld.God.View.GodViewSnapshot god = SimWorld.God.View.GodViewSnapshot.Capture();
             List<ResearchPick> picks = ResearchNotice.Picks(god.Research.Projects, god.Era.MissingGates, ResearchNotice.MaxPicks);
             Assert.That(picks.Count, Is.InRange(1, ResearchNotice.MaxPicks));
             CollectionAssert.AreEqual(picks.Select(ResearchNotice.PickText), shell.Notice.ShownPicks);
