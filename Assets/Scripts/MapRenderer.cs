@@ -1281,6 +1281,23 @@ namespace SimWorldHost
         /// 0 for anything too tall to be lain on.</summary>
         public static float RestHeightFor(float top) => top > 0f && top <= RestMaxTop ? top * RestShareOfTop : 0f;
 
+        /// <summary>Where a sleeper lies on each bed model: the top of its mattress, measured under the middle of
+        /// the bed. A share of the model's top missed every bed with a canopy, posts or a tall headboard
+        /// (Medieval, Industrial, Information, Exotic): they stand above <see cref="RestMaxTop"/>, so their
+        /// sleepers lay on the floor inside the bed. Read from the art, not the meshes: the models are not
+        /// readable at run time. A test measures every bed model against this table.</summary>
+        public static readonly IReadOnlyDictionary<string, float> MattressTopByBedFamily = new Dictionary<string, float>
+        {
+            { "Bed_SticksAndStones", 0.12f },
+            { "Bed_Agrarian", 0.33f },
+            { "Bed_Bronze", 0.34f },
+            { "Bed", 0.387f },
+            { "Bed_Medieval", 0.45f },
+            { "Bed_Industrial", 0.41f },
+            { "Bed_Information", 0.46f },
+            { "Bed_Exotic", 0.593f },
+        };
+
         /// <summary>The rest height on cell (<paramref name="x"/>, <paramref name="z"/>); 0 off the map.</summary>
         public float RestAt(int x, int z)
         {
@@ -1302,7 +1319,8 @@ namespace SimWorldHost
                 if (t.Category != ThingCategory.Building) continue;
                 string key = BatchKeyFor(EraFamily(t.DefName), t.ThingId);
                 if (!_prefabByBatchKey.ContainsKey(key)) continue;
-                float rest = RestHeightFor(ModelTopFor(key));
+                float mattress;
+                float rest = MattressTopByBedFamily.TryGetValue(EraFamily(t.DefName), out mattress) ? mattress : RestHeightFor(ModelTopFor(key));
                 if (rest <= 0f) continue;
                 int sx = Mathf.Max(1, t.OccupiedSize.x), sz = Mathf.Max(1, t.OccupiedSize.z);
                 for (int z = t.OccupiedMin.z; z < t.OccupiedMin.z + sz; z++)
