@@ -52,6 +52,17 @@ namespace SimWorldHost.Tests
             Assert.AreEqual("Lamp_Industrial", EraLooks.LookFor("Lamp", "Information", late));
         }
 
+        [TestCase("SticksAndStones", "DiningTable_SticksAndStones")]
+        [TestCase("Agrarian", null)]
+        [TestCase("Medieval", null)]
+        [TestCase("Industrial", "DiningTable_Industrial")]
+        [TestCase("Exotic", "DiningTable_Information")]
+        public void The_trestle_table_serves_from_farming_to_the_middle_ages(string era, string expected)
+        {
+            var art = Art("DiningTable_SticksAndStones", "DiningTable_Industrial", "DiningTable_Information");
+            Assert.AreEqual(expected, EraLooks.LookFor("DiningTable", era, art));
+        }
+
         [Test]
         public void A_thing_with_no_looks_or_an_unknown_era_keeps_its_own_model()
         {
