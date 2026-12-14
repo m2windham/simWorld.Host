@@ -41,6 +41,55 @@ namespace SimWorldHost.Tests
         }
 
         [Test]
+        public void EveryBedModelHasItsMattressHeight()
+        {
+            int measured = 0;
+            foreach (var bed in MapRenderer.MattressTopByBedFamily)
+                foreach (string variant in new[] { "a", "b", "c", "d" })
+                {
+                    var model = Resources.Load<GameObject>("Models/" + bed.Key + "_" + variant);
+                    if (model == null) continue;
+                    MeshFilter filter = model.GetComponentInChildren<MeshFilter>();
+                    float surface = MattressUnderMiddle(filter.sharedMesh, filter.transform.localToWorldMatrix);
+                    Assert.AreEqual(bed.Value, surface, 0.02f, $"{model.name}: the mattress under the middle of the bed");
+                    measured++;
+                }
+            Assert.GreaterOrEqual(measured, MapRenderer.MattressTopByBedFamily.Count, "every bed family has a model");
+            CollectionAssert.IsSubsetOf(new[] { "Bed_Medieval", "Bed_Industrial", "Bed_Information", "Bed_Exotic" },
+                new List<string>(MapRenderer.MattressTopByBedFamily.Keys), "the tall beds lie their sleepers on the mattress");
+        }
+
+        /// <summary>The highest face at or below <see cref="MapRenderer.RestMaxTop"/> straight under the middle of
+        /// the mesh's footprint: a bed's mattress under its canopy.</summary>
+        private static float MattressUnderMiddle(Mesh mesh, Matrix4x4 model)
+        {
+            Vector3[] v = mesh.vertices;
+            int[] tris = mesh.triangles;
+            var w = new Vector3[v.Length];
+            float minX = float.MaxValue, maxX = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue;
+            for (int i = 0; i < v.Length; i++)
+            {
+                Vector3 p = w[i] = model.MultiplyPoint3x4(v[i]);
+                minX = Mathf.Min(minX, p.x); maxX = Mathf.Max(maxX, p.x);
+                minZ = Mathf.Min(minZ, p.z); maxZ = Mathf.Max(maxZ, p.z);
+            }
+            float cx = (minX + maxX) * 0.5f, cz = (minZ + maxZ) * 0.5f, best = 0f;
+            for (int t = 0; t + 2 < tris.Length; t += 3)
+            {
+                Vector3 a = w[tris[t]], b = w[tris[t + 1]], c = w[tris[t + 2]];
+                float d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+                if (Mathf.Abs(d) < 1e-9f) continue;
+                float wa = ((b.z - c.z) * (cx - c.x) + (c.x - b.x) * (cz - c.z)) / d;
+                float wb = ((c.z - a.z) * (cx - c.x) + (a.x - c.x) * (cz - c.z)) / d;
+                float wc = 1f - wa - wb;
+                if (wa < 0f || wb < 0f || wc < 0f) continue;
+                float y = wa * a.y + wb * b.y + wc * c.y;
+                if (y <= MapRenderer.RestMaxTop && y > best) best = y;
+            }
+            return best;
+        }
+
+        [Test]
         public void ALyingBodyIsLiftedByWhatItLiesOn()
         {
             Matrix4x4 floor = MapRenderer.LyingMatrix(new Vector3(3.5f, 0f, 3.5f), 0f, 1f, 0.2f, Matrix4x4.identity);
