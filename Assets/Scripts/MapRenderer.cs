@@ -1263,6 +1263,81 @@ namespace SimWorldHost
             else System.Array.Clear(_massGrid, 0, cells);
             if (_restGrid == null || _restGrid.Length != cells) _restGrid = new float[cells];
             else System.Array.Clear(_restGrid, 0, cells);
+            if (_bedGrid == null || _bedGrid.Length != cells) _bedGrid = new BedUnder[cells];
+            else System.Array.Clear(_bedGrid, 0, cells);
+        }
+
+        /// <summary>The bed a body lying on a cell lies in, if any: which way the bed faces, the middle of its
+        /// footprint and its length head to foot. A sleeper takes the bed's direction from this, not its own:
+        /// the simulation never turns a pawn to fit the bed it gets into, so the pawn's facing is just the way
+        /// it last walked. Written per chunk beside <see cref="_restGrid"/>.</summary>
+        private BedUnder[] _bedGrid;
+
+        private struct BedUnder
+        {
+            public bool Has;
+            public int Turns;
+            public Vector2 Centre;
+            public float Length;
+        }
+
+        /// <summary>True for a bed: every bed is in <see cref="MattressTopByBedFamily"/> under its own
+        /// defName, whatever age's look it wears.</summary>
+        public static bool IsBed(string defName) => defName != null && MattressTopByBedFamily.ContainsKey(defName);
+
+        /// <summary>How far in from the bed's head edge the top of a sleeper's head lies: the pillow, not the
+        /// headboard. Every bed model puts its pillow end at -Z and its head edge within 0.1 of the footprint's
+        /// edge; 0.2 in puts the head on the pillow of each of them.</summary>
+        public const float SleeperHeadInset = 0.2f;
+
+        /// <summary>Which way a bed's head end lies from its middle, on the ground plane, for a bed turned
+        /// <paramref name="quarterTurns"/> (its Rot4). The bed models put the head at -Z, and the simulation's
+        /// sleeping slot (the bed's own Position, the back of its footprint) is the same end at every facing.</summary>
+        public static Vector3 BedHeadDirection(int quarterTurns) => Quaternion.Euler(0f, 90f * quarterTurns, 0f) * Vector3.back;
+
+        /// <summary>
+        /// A sleeper lying in a bed the way a person does: along the bed, on their back, the head on the pillow
+        /// at the bed's head end and the feet toward its foot, whatever way they walked in. Across the bed the
+        /// body keeps its own cell (each slot of a wider bed has its own column); along it the body is placed
+        /// from the head end. <paramref name="cellCentre"/>'s y is the mattress it lies on.
+        /// </summary>
+        public static Matrix4x4 SleeperMatrix(Vector3 cellCentre, int bedQuarterTurns, Vector2 bedCentre, float bedLength,
+            float size, float back, Matrix4x4 model)
+        {
+            return LyingMatrix(SleeperMiddle(cellCentre, bedQuarterTurns, bedCentre, bedLength, size),
+                SleeperYaw(bedQuarterTurns), size, back, model);
+        }
+
+        /// <summary>The yaw a sleeper lies at in a bed turned <paramref name="bedQuarterTurns"/>:
+        /// <see cref="LyingMatrix"/> lays the head toward +Z of its yaw, so this turns +Z onto
+        /// <see cref="BedHeadDirection"/>.</summary>
+        public static float SleeperYaw(int bedQuarterTurns) => 90f * bedQuarterTurns + 180f;
+
+        /// <summary>The middle of a sleeper's body, from head to feet, as <see cref="SleeperMatrix"/> lays it.</summary>
+        public static Vector3 SleeperMiddle(Vector3 cellCentre, int bedQuarterTurns, Vector2 bedCentre, float bedLength, float size)
+        {
+            Vector3 head = BedHeadDirection(bedQuarterTurns);
+            var centre = new Vector3(bedCentre.x, cellCentre.y, bedCentre.y);
+            Vector3 offset = cellCentre - centre;
+            offset.y = 0f;
+            Vector3 across = offset - head * Vector3.Dot(offset, head);
+            return centre + across + head * (0.5f * bedLength - SleeperHeadInset - 0.5f * size);
+        }
+
+        /// <summary>The bed under cell (<paramref name="x"/>, <paramref name="z"/>), as a sleeper lies in it;
+        /// false off the map or where no finished bed stands.</summary>
+        public bool TryBedUnder(int x, int z, out int quarterTurns, out Vector2 centre, out float length)
+        {
+            quarterTurns = 0;
+            centre = Vector2.zero;
+            length = 0f;
+            if (_bedGrid == null || x < 0 || z < 0 || x >= _sizeX || z >= _sizeZ) return false;
+            BedUnder bed = _bedGrid[z * _sizeX + x];
+            if (!bed.Has) return false;
+            quarterTurns = bed.Turns;
+            centre = bed.Centre;
+            length = bed.Length;
+            return true;
         }
 
         /// <summary>How high above the ground a body lying on each cell rests: the bed (or other low
@@ -1310,13 +1385,17 @@ namespace SimWorldHost
             if (_restGrid == null) return;
             for (int z = chunk.MinZ; z < chunk.MinZ + chunk.Height && z < _sizeZ; z++)
                 for (int x = chunk.MinX; x < chunk.MinX + chunk.Width && x < _sizeX; x++)
+                {
                     _restGrid[z * _sizeX + x] = 0f;
+                    if (_bedGrid != null) _bedGrid[z * _sizeX + x] = default(BedUnder);
+                }
 
             IReadOnlyList<ThingView> things = chunk.Things;
             for (int i = 0; i < things.Count; i++)
             {
                 ThingView t = things[i];
                 if (t.Category != ThingCategory.Building) continue;
+                if (_bedGrid != null && IsBed(t.DefName) && t.BuildProgress >= 1f) MarkBed(t);
                 string key = BatchKeyFor(EraFamily(t.DefName), t.ThingId);
                 if (!_prefabByBatchKey.ContainsKey(key)) continue;
                 float mattress;
@@ -1327,6 +1406,25 @@ namespace SimWorldHost
                     for (int x = t.OccupiedMin.x; x < t.OccupiedMin.x + sx; x++)
                         if (x >= 0 && z >= 0 && x < _sizeX && z < _sizeZ && rest > _restGrid[z * _sizeX + x]) _restGrid[z * _sizeX + x] = rest;
             }
+        }
+
+        /// <summary>Marks every cell of bed <paramref name="t"/>'s footprint with the bed a body there lies in.</summary>
+        private void MarkBed(ThingView t)
+        {
+            int sx = Mathf.Max(1, t.OccupiedSize.x), sz = Mathf.Max(1, t.OccupiedSize.z);
+            int turns = ((t.Rotation.AsInt % 4) + 4) % 4;
+            var bed = new BedUnder
+            {
+                Has = true,
+                Turns = turns,
+                Centre = new Vector2(t.OccupiedMin.x + sx * 0.5f, t.OccupiedMin.z + sz * 0.5f),
+                // OccupiedSize is already turned to the map, so the bed's length lies along z when it faces
+                // north or south and along x when it faces east or west.
+                Length = turns % 2 == 0 ? sz : sx,
+            };
+            for (int z = t.OccupiedMin.z; z < t.OccupiedMin.z + sz; z++)
+                for (int x = t.OccupiedMin.x; x < t.OccupiedMin.x + sx; x++)
+                    if (x >= 0 && z >= 0 && x < _sizeX && z < _sizeZ) _bedGrid[z * _sizeX + x] = bed;
         }
 
         private readonly Dictionary<string, float> _modelTopByBatchKey = new Dictionary<string, float>();
@@ -1952,8 +2050,20 @@ namespace SimWorldHost
 
                 if (d.Lying)
                 {
-                    pos.y = r + RestAt(Mathf.FloorToInt(d.To.x), Mathf.FloorToInt(d.To.z));
-                    list.Add(Matrix4x4.TRS(pos, Quaternion.Euler(90f, 0f, 0f), new Vector3(r * 2f, half, r * 2f)));
+                    int cx = Mathf.FloorToInt(d.To.x), cz = Mathf.FloorToInt(d.To.z);
+                    pos.y = r + RestAt(cx, cz);
+                    Quaternion lie = Quaternion.Euler(90f, 0f, 0f);
+                    int turns;
+                    Vector2 bedCentre;
+                    float bedLength;
+                    if (TryBedUnder(cx, cz, out turns, out bedCentre, out bedLength))
+                    {
+                        // In a bed, the capsule lies along it with the head on the pillow, as a model body does.
+                        float length = 2f * half;
+                        pos = SleeperMiddle(pos, turns, bedCentre, bedLength, length);
+                        lie = Quaternion.Euler(0f, SleeperYaw(turns), 0f) * lie;
+                    }
+                    list.Add(Matrix4x4.TRS(pos, lie, new Vector3(r * 2f, half, r * 2f)));
                 }
                 else
                 {
@@ -1978,8 +2088,16 @@ namespace SimWorldHost
             Matrix4x4 body;
             if (d.Lying)
             {
-                pos.y = RestAt(Mathf.FloorToInt(d.To.x), Mathf.FloorToInt(d.To.z));
-                body = LyingMatrix(pos, d.Yaw, s, ModelBackFor(d.ModelKey), Matrix4x4.identity);
+                int cx = Mathf.FloorToInt(d.To.x), cz = Mathf.FloorToInt(d.To.z);
+                pos.y = RestAt(cx, cz);
+                int turns;
+                Vector2 bedCentre;
+                float bedLength;
+                // In a bed a sleeper lies along it, head on the pillow (SleeperMatrix); anywhere else a lying
+                // body keeps its own facing and its own cell.
+                body = TryBedUnder(cx, cz, out turns, out bedCentre, out bedLength)
+                    ? SleeperMatrix(pos, turns, bedCentre, bedLength, s, ModelBackFor(d.ModelKey), Matrix4x4.identity)
+                    : LyingMatrix(pos, d.Yaw, s, ModelBackFor(d.ModelKey), Matrix4x4.identity);
             }
             else
             {
