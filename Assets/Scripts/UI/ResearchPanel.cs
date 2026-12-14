@@ -135,12 +135,21 @@ namespace SimWorldHost.UI
             return n == 0 ? null : n.ToString(CultureInfo.InvariantCulture) + " finished";
         }
 
-        /// <summary>The finished projects' names, one to a line, for the hover on <see cref="FinishedText"/>.</summary>
+        /// <summary>How many finished names the hover lists before "and N more".</summary>
+        public const int FinishedTipNames = 12;
+
+        /// <summary>The finished projects' names for the hover on <see cref="FinishedText"/>: the last
+        /// <see cref="FinishedTipNames"/> in the seam's order, joined so they wrap into a short paragraph, then
+        /// "and N more". One name to a line ran to 68 lines by the Industrial age and the card was cut off at
+        /// 1280x720 (DougPC, PR 65).</summary>
         public static string FinishedTip(IReadOnlyList<ResearchProjectOption> projects)
         {
             var labels = new List<string>();
             foreach (ResearchProjectOption p in projects) if (GroupOf(p) == Group.Finished) labels.Add(p.Label);
-            return labels.Count == 0 ? null : string.Join("\n", labels);
+            if (labels.Count == 0) return null;
+            int skip = Mathf.Max(0, labels.Count - FinishedTipNames);
+            string names = string.Join(", ", labels.GetRange(skip, labels.Count - skip));
+            return skip == 0 ? names + "." : names + ", and " + skip.ToString(CultureInfo.InvariantCulture) + " more.";
         }
 
         /// <summary>Whether a row shows its description under it: only the one being studied, as a tech tree shows
