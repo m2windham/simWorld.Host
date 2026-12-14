@@ -97,6 +97,45 @@ namespace SimWorldHost.Tests
             Assert.AreEqual("Campfire_Exotic", EraLooks.LookFor("Campfire", "Exotic", art));
         }
 
+        [TestCase("Heater")]
+        [TestCase("Cooler")]
+        [TestCase("Battery")]
+        public void The_shipped_electric_machines_are_todays_look_between_the_industrial_and_exotic(string defName)
+        {
+            var art = Art(defName + "_Industrial", defName + "_Exotic");
+            Assert.AreEqual(defName + "_Industrial", EraLooks.LookFor(defName, "Industrial", art));
+            Assert.IsNull(EraLooks.LookFor(defName, "Information", art));
+            Assert.AreEqual(defName + "_Exotic", EraLooks.LookFor(defName, "Exotic", art));
+        }
+
+        [TestCase("TrapIED")]
+        [TestCase("TrapIEDIncendiary")]
+        public void A_buried_charge_is_a_powder_mine_then_a_shell_then_todays_then_a_smart_mine(string defName)
+        {
+            var art = Art(defName + "_Medieval", defName + "_Industrial", defName + "_Exotic");
+            Assert.AreEqual(defName + "_Medieval", EraLooks.LookFor(defName, "Medieval", art));
+            Assert.AreEqual(defName + "_Industrial", EraLooks.LookFor(defName, "Industrial", art));
+            Assert.IsNull(EraLooks.LookFor(defName, "Information", art));
+            Assert.AreEqual(defName + "_Exotic", EraLooks.LookFor(defName, "Exotic", art));
+        }
+
+        [Test]
+        public void Spike_traps_and_passive_coolers_keep_their_own_model_until_their_first_later_look()
+        {
+            var spikes = Art("TrapSpike_Classical", "TrapSpike_Medieval", "TrapSpike_Industrial",
+                "TrapSpike_Information", "TrapSpike_Exotic");
+            Assert.IsNull(EraLooks.LookFor("TrapSpike", "Agrarian", spikes));
+            Assert.IsNull(EraLooks.LookFor("TrapSpike", "Bronze", spikes));
+            Assert.AreEqual("TrapSpike_Classical", EraLooks.LookFor("TrapSpike", "Classical", spikes));
+            Assert.AreEqual("TrapSpike_Information", EraLooks.LookFor("TrapSpike", "Information", spikes));
+
+            var coolers = Art("PassiveCooler_Classical", "PassiveCooler_Medieval", "PassiveCooler_Industrial",
+                "PassiveCooler_Information", "PassiveCooler_Exotic");
+            Assert.IsNull(EraLooks.LookFor("PassiveCooler", "Bronze", coolers));
+            Assert.AreEqual("PassiveCooler_Medieval", EraLooks.LookFor("PassiveCooler", "Medieval", coolers));
+            Assert.AreEqual("PassiveCooler_Exotic", EraLooks.LookFor("PassiveCooler", "Exotic", coolers));
+        }
+
         [Test]
         public void A_thing_with_no_looks_or_an_unknown_era_keeps_its_own_model()
         {
