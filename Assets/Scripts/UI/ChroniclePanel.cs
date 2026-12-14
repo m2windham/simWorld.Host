@@ -173,8 +173,13 @@ namespace SimWorldHost.UI
                     row.Source = entry.Text;
                     row.When.text = LettersPanel.WhenText(entry.Tick);
                     Sprite mark = UiArt.Icon(UiArt.Chronicle, entry.Category);
-                    row.Mark.sprite = mark;
-                    row.Mark.gameObject.SetActive(mark != null);
+                    // No mark for the exact category: the family's mark, tinted, beside the whole line (UI round 2).
+                    string family = mark == null ? ChronicleMarks.FamilyOf(entry.Category) : null;
+                    Sprite familyMark = ChronicleMarks.Mark(family);
+                    row.Mark.sprite = mark ?? familyMark;
+                    row.Mark.color = familyMark != null && mark == null ? ChronicleMarks.InkOf(family) : Color.white;
+                    row.Mark.gameObject.SetActive(row.Mark.sprite != null);
+                    row.Family = familyMark != null && mark == null ? family : null;
                     row.Text.text = LineText(entry, mark != null);
                     string tip = mark != null && row.Text.text != entry.Text ? entry.Text : null;
                     if (tip != null || UiTip.Of(row.Text) != null) UiTip.Set(row.Text, tip);
@@ -210,9 +215,21 @@ namespace SimWorldHost.UI
             return row;
         }
 
+        /// <summary>Each shown row's family mark (<see cref="ChronicleMarks"/>), or null, newest first, for tests.</summary>
+        public IReadOnlyList<string> ShownFamilies
+        {
+            get
+            {
+                var families = new List<string>();
+                foreach (Row row in _rows) if (row.Root.activeSelf) families.Add(row.Family);
+                return families;
+            }
+        }
+
         private sealed class Row
         {
             public GameObject Root;
+            public string Family;
             public TextMeshProUGUI When;
             public Image Mark;
             public TextMeshProUGUI Text;

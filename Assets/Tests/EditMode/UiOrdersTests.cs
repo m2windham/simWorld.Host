@@ -118,6 +118,8 @@ namespace SimWorldHost.Tests
                     var face = (RectTransform)shell.CitizenCard.transform.Find($"Actions/{button}/Fill");
                     Assert.GreaterOrEqual(face.rect.height, 20f, $"The card's {button} button is drawn, not only its label.");
                 }
+                Assert.IsNotNull(UiGlyph.Of(shell.CitizenCard.transform.Find("Actions/Close").GetComponent<UnityEngine.UI.Button>()),
+                    "Close is a cross, with the word on hover (UI round 2).");
                 Assert.IsTrue(shell.OrderCitizen(), "The card's Order selects where they stand.");
                 OrdersPanel orders = shell.Inspector.Orders;
                 Assert.IsTrue(orders.gameObject.activeInHierarchy, "The card's Order offers their orders.");

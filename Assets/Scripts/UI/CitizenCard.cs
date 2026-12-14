@@ -130,22 +130,30 @@ namespace SimWorldHost.UI
 
             RectTransform actions = UiStyle.CreateRect("Actions", transform);
             HorizontalLayoutGroup run = UiStyle.AddHorizontalRun(actions.gameObject, 0f, UiStyle.Spacing);
-            run.childForceExpandWidth = true;
+            // Order and Full sheet share the row; Close is a small cross at its end, as on any card you can dismiss.
+            run.childForceExpandWidth = false;
             run.childForceExpandHeight = true; // the buttons have no height of their own: the row's 28 is theirs
             UiStyle.Size(actions.gameObject, -1f, 28f);
             Button order = UiStyle.CreateButton("Order", actions, UiStyle.Accent, UiStyle.TimberDark, out TextMeshProUGUI orderLabel);
             orderLabel.text = "Order";
             orderLabel.fontSize = UiStyle.SmallSize;
+            UiStyle.Size(order.gameObject, -1f, -1f).flexibleWidth = 1f;
             UiLever.Tag(order, Lever.ShowOrders);
             order.onClick.AddListener(() => _order?.Invoke());
             Button sheet = UiStyle.CreateButton("FullSheet", actions, new Color(1f, 1f, 1f, 0.12f), UiStyle.CardInk, out TextMeshProUGUI sheetLabel);
             sheetLabel.text = "Full sheet";
             sheetLabel.fontSize = UiStyle.SmallSize;
+            UiStyle.Size(sheet.gameObject, -1f, -1f).flexibleWidth = 1f;
             UiLever.Tag(sheet, Lever.ViewCitizen);
             sheet.onClick.AddListener(() => { if (_id.HasValue) _fullSheet?.Invoke(_id.Value); });
             Button close = UiStyle.CreateButton("Close", actions, new Color(1f, 1f, 1f, 0.12f), UiStyle.CardInk, out TextMeshProUGUI closeLabel);
             closeLabel.text = "Close";
             closeLabel.fontSize = UiStyle.SmallSize;
+            Sprite cross = UiArt.Icon(UiArt.Actions, "Close");
+            UiGlyph.Set(close, closeLabel, cross, UiStyle.CardInk, 7f);
+            UiTip.Set(close, "Close");
+            LayoutElement closeSize = UiStyle.Size(close.gameObject, cross != null ? 28f : -1f, -1f);
+            closeSize.flexibleWidth = cross != null ? 0f : 1f;
             UiLever.Tag(close, Lever.CloseCitizen);
             close.onClick.AddListener(Close);
 

@@ -18,6 +18,8 @@ Same format as `ui-dusk-icons.md`: white on transparent, 64 x 64, drawn for 18-2
 
 **Delivered 2026-12-14 (UI round 2):** `Dusk/Needs/Health`, `Actions/JumpTo`, `Actions/Dismiss` and
 `Actions/Close`, drawn by `tools/art2d/glyphs.py`. Play uses the existing `Speed/Speed1` triangle, so no
-`Play` file was needed. Still open: `Chronicle/`, `Subjects/`, `Late`, `Weather/`.
+`Play` file was needed. Batch 3 added `ChronicleMarks/` (eight family marks beside the whole line; see
+`ChronicleMarks.cs`) and put `Actions/Close` on the citizen card and panel. Still open: per-category `Chronicle/`
+icons (which would also drop the word), `Subjects/`, `Late`, `Weather/`.
 
 A panel picks an icon up as soon as the file imports (`UiArt.Icon` returns null until then).
