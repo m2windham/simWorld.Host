@@ -85,16 +85,30 @@ def model_families() -> "dict[str, list[str]]":
     return families
 
 
-def is_drawn(family: str, defnames: "set[str]") -> bool:
+def core_era_defnames(core: str) -> "set[str]":
+    """Every EraDef defName the core ships: the suffixes an era look may carry (Assets/Scripts/EraLooks.cs)."""
+    names = set()
+    for path in glob.glob(os.path.join(core, "Data", "Core", "Defs", "EraDefs", "**", "*.xml"), recursive=True):
+        with open(path, encoding="utf-8") as f:
+            names.update(m.group(1).strip() for m in re.finditer(r"<defName>([^<]+)</defName>", f.read()))
+    return names
+
+
+def is_drawn(family: str, defnames: "set[str]", eras: "set[str]" = frozenset()) -> bool:
     """Whether the renderer will ever ask for this family.
 
     Either a ThingDef carries the name, or the family is `<X>Mass` and `X` is a ThingDef: MapRenderer
     draws `XMass` in place of `X` on a cell whose four orthogonal neighbours are also `X`
     (MapRenderer.MassSuffix), so that family is reached through `X` although no def is named for it.
+    Or it is an era look, `<X>_<Era>` with `X` a ThingDef and `Era` an EraDef: MapRenderer draws it in
+    place of `X` while the town is in that era (EraLooks).
     """
     if family in defnames:
         return True
-    return family.endswith(MASS_SUFFIX) and family[: -len(MASS_SUFFIX)] in defnames
+    if family.endswith(MASS_SUFFIX) and family[: -len(MASS_SUFFIX)] in defnames:
+        return True
+    base, _, era = family.rpartition("_")
+    return bool(base) and era in eras and base in defnames
 
 
 def main(argv: "list[str]") -> int:
@@ -105,14 +119,15 @@ def main(argv: "list[str]") -> int:
 
     core = find_core(explicit)
     defnames = core_thing_defnames(core)
+    eras = core_era_defnames(core)
     families = model_families()
     if not families:
         raise SystemExit(
             "No models found under Assets/Resources/Models/. Run from the repository root."
         )
 
-    resolved = {k: v for k, v in families.items() if is_drawn(k, defnames)}
-    orphaned = {k: v for k, v in families.items() if not is_drawn(k, defnames)}
+    resolved = {k: v for k, v in families.items() if is_drawn(k, defnames, eras)}
+    orphaned = {k: v for k, v in families.items() if not is_drawn(k, defnames, eras)}
 
     print(f"Core:   {core}  ({len(defnames)} ThingDefs)")
     print(f"Models: {len(families)} families, {sum(len(v) for v in families.values())} files")
