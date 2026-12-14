@@ -75,6 +75,28 @@ namespace SimWorldHost.Tests
             Assert.AreEqual("FueledStove_Information", EraLooks.LookFor("FueledStove", "Exotic", art));
         }
 
+        [TestCase("SticksAndStones", "StorageHut_SticksAndStones")]
+        [TestCase("Classical", "StorageHut_Classical")]
+        [TestCase("Medieval", null)]
+        [TestCase("Industrial", "StorageHut_Industrial")]
+        [TestCase("Exotic", "StorageHut_Exotic")]
+        public void The_log_hut_is_the_medieval_store_between_its_own_looks(string era, string expected)
+        {
+            var art = Art("StorageHut_SticksAndStones", "StorageHut_Agrarian", "StorageHut_Bronze",
+                "StorageHut_Classical", "StorageHut_Industrial", "StorageHut_Information", "StorageHut_Exotic");
+            Assert.AreEqual(expected, EraLooks.LookFor("StorageHut", era, art));
+        }
+
+        [Test]
+        public void The_stone_ring_fire_is_the_stone_age_look_and_later_ages_wear_their_own()
+        {
+            var art = Art("Campfire_Agrarian", "Campfire_Medieval", "Campfire_Exotic");
+            Assert.IsNull(EraLooks.LookFor("Campfire", "SticksAndStones", art));
+            Assert.AreEqual("Campfire_Agrarian", EraLooks.LookFor("Campfire", "Classical", art));
+            Assert.AreEqual("Campfire_Medieval", EraLooks.LookFor("Campfire", "Information", art));
+            Assert.AreEqual("Campfire_Exotic", EraLooks.LookFor("Campfire", "Exotic", art));
+        }
+
         [Test]
         public void A_thing_with_no_looks_or_an_unknown_era_keeps_its_own_model()
         {
