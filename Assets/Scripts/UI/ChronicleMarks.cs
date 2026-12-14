@@ -70,7 +70,7 @@ namespace SimWorldHost.UI
         // An incident's line carries its defName as its category; these words in it say the family.
         private static readonly (string Word, string Family)[] IncidentWords =
         {
-            ("Raid", Conflict), ("Siege", Conflict), ("Manhunter", Conflict), ("Ambush", Conflict), ("Infestation", Conflict),
+            ("Raid", Conflict), ("Siege", Conflict), ("ManhunterPack", Conflict), ("Ambush", Conflict), ("Infestation", Conflict),
             ("Trader", Diplomacy), ("Caravan", Diplomacy), ("Visitor", Diplomacy), ("Wanderer", Diplomacy), ("Refugee", Diplomacy),
             ("Quest", Diplomacy),
             ("Eclipse", Nature), ("Flare", Nature), ("Aurora", Nature), ("ColdSnap", Nature), ("HeatWave", Nature),
