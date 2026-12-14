@@ -78,6 +78,7 @@ namespace SimWorldHost
                 _byDefName[kv.Key] = kv.Value.ToArray();
             }
             EraLooks.ClearCache();   // which era looks exist may have changed with the files
+            WallLooks.ClearCache();
         }
 
         /// <summary>

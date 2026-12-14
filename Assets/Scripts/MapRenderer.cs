@@ -207,6 +207,8 @@ namespace SimWorldHost
         private readonly HouseKitLayer _houseKit = new HouseKitLayer(); // kit roofs, chimneys, windows (HouseKit)
         private readonly List<RoofBlocks.Block> _roofBlocks = new List<RoofBlocks.Block>();
         private readonly List<RoofBlocks.Plot> _plots = new List<RoofBlocks.Plot>(); // dwelling plots, for the berms
+        private readonly List<WallLooks.HousePlot> _housePlots = new List<WallLooks.HousePlot>(); // for wall looks
+        private string _housePlotsKey = "";   // what the wall looks were last drawn for
         private int _sizeX;
         private int _sizeZ;
 
@@ -1119,6 +1121,31 @@ namespace SimWorldHost
         {
             _plots.Clear();
             for (int i = 0; i < dwellings.Count; i++) _plots.Add(PlotFor(dwellings[i]));
+            SetHousePlots(dwellings);
+        }
+
+        /// <summary>
+        /// The houses' plots and ages, for <see cref="WallLooks"/>: a house's walls and door wear the age it was
+        /// built for. Read on every delta, like the plots; when a house is planned, rebuilt or given its age the
+        /// walls are drawn again (every chunk, as a change of era does: houses change rarely).
+        /// </summary>
+        private void SetHousePlots(IReadOnlyList<DwellingView> dwellings)
+        {
+            _housePlots.Clear();
+            var key = new System.Text.StringBuilder();
+            for (int i = 0; i < dwellings.Count; i++)
+            {
+                DwellingView d = dwellings[i];
+                _housePlots.Add(new WallLooks.HousePlot(d.OccupiedMin.x, d.OccupiedMin.z, d.OccupiedSize.x, d.OccupiedSize.z,
+                    d.EraDefName, d.BuiltTick));
+                key.Append(d.DwellingId).Append(':').Append(d.EraDefName).Append(':').Append(d.OccupiedMin.x).Append(',')
+                    .Append(d.OccupiedMin.z).Append(',').Append(d.OccupiedSize.x).Append(',').Append(d.OccupiedSize.z).Append(';');
+            }
+            string k = key.ToString();
+            if (string.Equals(k, _housePlotsKey, System.StringComparison.Ordinal)) return;
+            _housePlotsKey = k;
+            foreach (KeyValuePair<int, MapViewChunk> kv in _chunkViews)
+                if (!_pendingChunks.ContainsKey(kv.Key)) QueueChunk(_pendingChunks, _pendingOrder, kv.Value);
         }
 
         /// <summary>A dwelling as the roof mesh reads it: its plot, its facing and its roof style. Shared with
@@ -1551,13 +1578,18 @@ namespace SimWorldHost
                 // also turned by its id (MassTurn); a boulder and everything else keeps the thing's own facing.
                 bool isMass = false;
                 string family = sx > 1f || sz > 1f ? t.DefName : FamilyFor(t.DefName, t.Position.x, t.Position.z, out isMass);
-                family = EraFamily(family);   // a bed, grave or bench wears its look for the town's era
                 int quarterTurns = isMass ? t.Rotation.AsInt + MassTurn(t.ThingId) : t.Rotation.AsInt;
-                // A wall of stone blocks wears the stone wall's own model; any other stuff-built wall or door
-                // keeps its model and takes the stuff's colour (StuffTintFor).
+                // A wall of stone blocks wears the stone wall's own model, before any age's look.
                 string stuffArt = StuffModelFor(family, t.StuffDefName);
                 if (stuffArt != null && VisualRegistry.Resolve(stuffArt, t.ThingId) != null) family = stuffArt;
                 else stuffArt = null;
+                if (stuffArt == null && WallLooks.Handles(family))
+                {
+                    // A wall or door wears the age of the house it belongs to, or the town's on its own (WallLooks).
+                    string houseEra = WallLooks.HouseEraAt(_housePlots, t.Position.x, t.Position.z, out bool inHouse);
+                    family = WallLooks.FamilyFor(family, t.StuffDefName, houseEra, inHouse, _drawnEra);
+                }
+                else family = EraFamily(family);   // a bed, grave or bench wears its look for the town's era
                 string key = BatchKeyFor(family, t.ThingId);
                 if (t.Category == ThingCategory.Plant) _plantKeys.Add(key);
                 else if (t.Category == ThingCategory.Building && t.DefName.StartsWith("Wall", System.StringComparison.Ordinal)) _wallKeys.Add(key);
@@ -1569,7 +1601,8 @@ namespace SimWorldHost
                 }
                 // The tint goes in before the matrix, at the matrix's index; a key that has carried a tint
                 // keeps one per matrix (zero for none) so the two lists stay parallel.
-                Vector4 stuffTint = stuffArt == null && IsStuffBuilt(t.DefName) ? StuffTintFor(t.StuffDefName) : Vector4.zero;
+                // A wall or door in its own model takes the stuff's colour; an age's look is already its material.
+                Vector4 stuffTint = IsStuffBuilt(family) ? StuffTintFor(t.StuffDefName) : Vector4.zero;
                 List<Vector4> tints;
                 if (stuffTint.w > 0f && !stuffTints.TryGetValue(key, out tints))
                 {
@@ -2215,7 +2248,9 @@ namespace SimWorldHost
             _ghostDefName = defName;
             // The solid model at half alpha, not the blueprint outline: an outline at half alpha is too
             // faint to see at ViewSize 8, and the preview's job is to show what will stand here.
-            string key = BatchKeyFor(EraFamily(defName), 0);
+            // A wall or door placed now goes up in the town's age, as WallLooks draws it once built.
+            string family = WallLooks.Handles(defName) ? WallLooks.FamilyFor(defName, null, null, false, _drawnEra) : EraFamily(defName);
+            string key = BatchKeyFor(family, 0);
             if (!_prefabByBatchKey.ContainsKey(key)) key = BatchKeyFor(BlueprintPrefix + defName, 0);
             _ghostKey = key;
             _ghostIsFallback = !_prefabByBatchKey.ContainsKey(key);
