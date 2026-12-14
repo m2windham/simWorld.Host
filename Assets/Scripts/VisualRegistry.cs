@@ -77,6 +77,7 @@ namespace SimWorldHost
                 kv.Value.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
                 _byDefName[kv.Key] = kv.Value.ToArray();
             }
+            EraLooks.ClearCache();   // which era looks exist may have changed with the files
         }
 
         /// <summary>

@@ -289,6 +289,9 @@ namespace SimWorldHost
         // ---- changed chunks waiting for their rebuild: the newest view of each, oldest first ----
         private readonly Dictionary<int, MapViewChunk> _pendingChunks = new Dictionary<int, MapViewChunk>();
         private readonly List<int> _pendingOrder = new List<int>();
+
+        // ---- era looks: the town's era the built chunks were drawn for (EraLooks) ----
+        private string _drawnEra;
         private readonly System.Diagnostics.Stopwatch _chunkClock = new System.Diagnostics.Stopwatch();
 
         /// <summary>
@@ -553,6 +556,9 @@ namespace SimWorldHost
             }
             using (ChunksMarker.Auto())
             {
+                // Before the delta's chunks, so a chunk the delta also changed is rebuilt at its newer view.
+                string era = CurrentEra();
+                if (!string.Equals(era, _drawnEra, System.StringComparison.Ordinal)) RedrawForEra(era);
                 for (int i = 0; i < delta.ChangedChunks.Count; i++) QueueChunk(_pendingChunks, _pendingOrder, delta.ChangedChunks[i]);
                 RebuildPendingChunks();
             }
@@ -570,12 +576,33 @@ namespace SimWorldHost
             Status = $"{_sizeX}x{_sizeZ} — tick {delta.TicksGame} — {_pawns.Count} pawns, {_thingBatches.Count} batches";
         }
 
+        /// <summary>The civilization's era as the god view last saw it, or null before the first capture.</summary>
+        private static string CurrentEra() => SimWorldHost.UI.UiShell.LatestSnapshot?.Era?.CurrentEraDefName;
+
+        /// <summary>The model family a thing is drawn as in the era the chunks are built for (see
+        /// <see cref="EraLooks"/>): an era look such as <c>Bed_SticksAndStones</c>, or the defName itself.</summary>
+        private string EraFamily(string defName) => EraLooks.FamilyFor(defName, _drawnEra);
+
+        /// <summary>
+        /// The town has entered another era: every built chunk is queued again from its last view, so beds,
+        /// graves and benches change to the new era's look over the next few frames, inside the usual rebuild
+        /// budget. A chunk already waiting keeps its newer view. The placement ghost resolves again too.
+        /// </summary>
+        private void RedrawForEra(string era)
+        {
+            _drawnEra = era;
+            _ghostDefName = null;
+            foreach (KeyValuePair<int, MapViewChunk> kv in _chunkViews)
+                if (!_pendingChunks.ContainsKey(kv.Key)) QueueChunk(_pendingChunks, _pendingOrder, kv.Value);
+        }
+
         private void BuildScene(MapViewSnapshot snapshot)
         {
             SizeMassGrid(snapshot.SizeX, snapshot.SizeZ, snapshot.ChunksX);
             RebuildTerrain(snapshot.Terrain);
             SetPlots(snapshot.Dwellings);
             RebuildRoofs(snapshot.Roofs);
+            _drawnEra = CurrentEra();
             for (int i = 0; i < snapshot.Chunks.Count; i++) RebuildChunk(snapshot.Chunks[i]);
             SetPawns(snapshot.Pawns, snapshot.TicksGame);
             _nextRepullTime = Time.unscaledTime + _repullSeconds;
@@ -1246,7 +1273,7 @@ namespace SimWorldHost
             {
                 ThingView t = things[i];
                 if (t.Category != ThingCategory.Building) continue;
-                string key = BatchKeyFor(t.DefName, t.ThingId);
+                string key = BatchKeyFor(EraFamily(t.DefName), t.ThingId);
                 if (!_prefabByBatchKey.ContainsKey(key)) continue;
                 float rest = RestHeightFor(ModelTopFor(key));
                 if (rest <= 0f) continue;
@@ -1524,6 +1551,7 @@ namespace SimWorldHost
                 // also turned by its id (MassTurn); a boulder and everything else keeps the thing's own facing.
                 bool isMass = false;
                 string family = sx > 1f || sz > 1f ? t.DefName : FamilyFor(t.DefName, t.Position.x, t.Position.z, out isMass);
+                family = EraFamily(family);   // a bed, grave or bench wears its look for the town's era
                 int quarterTurns = isMass ? t.Rotation.AsInt + MassTurn(t.ThingId) : t.Rotation.AsInt;
                 // A wall of stone blocks wears the stone wall's own model; any other stuff-built wall or door
                 // keeps its model and takes the stuff's colour (StuffTintFor).
@@ -2187,7 +2215,7 @@ namespace SimWorldHost
             _ghostDefName = defName;
             // The solid model at half alpha, not the blueprint outline: an outline at half alpha is too
             // faint to see at ViewSize 8, and the preview's job is to show what will stand here.
-            string key = BatchKeyFor(defName, 0);
+            string key = BatchKeyFor(EraFamily(defName), 0);
             if (!_prefabByBatchKey.ContainsKey(key)) key = BatchKeyFor(BlueprintPrefix + defName, 0);
             _ghostKey = key;
             _ghostIsFallback = !_prefabByBatchKey.ContainsKey(key);
