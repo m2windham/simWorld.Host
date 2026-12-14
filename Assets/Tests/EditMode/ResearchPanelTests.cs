@@ -59,6 +59,8 @@ namespace SimWorldHost.Tests
             Assert.AreEqual(ordered.Count, panel.ShownRows.Count);
             Assert.AreEqual(ResearchPanel.CurrentText(research), panel.ShownCurrent);
             Assert.AreEqual(ResearchPanel.FinishedText(research.Projects), panel.ShownFinished);
+            Assert.AreEqual(ResearchPanel.FinishedTip(research.Projects), panel.ShownFinishedTip);
+            Assert.LessOrEqual(panel.ShownDescriptions, 1, "Only the project being studied describes itself in its row.");
 
             bool sawLocked = false;
             for (int i = 0; i < ordered.Count; i++)

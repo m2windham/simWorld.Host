@@ -17,6 +17,8 @@ namespace SimWorldHost.UI
         public const string Explainer =
             "A war party sets out from one of our towns with its best fighters and food from its granary, fights the band "
             + "at its camp, and the survivors march home. What happened there is told in a letter when they return.";
+        /// <summary>The explainer as the panel's line shows it; <see cref="Explainer"/> is on its hover.</summary>
+        public const string ExplainerShort = "A war party marches to the camp, fights, and comes home.";
         public const string AwayHeading = "War parties away";
         public const string FewerLabel = "-";
         public const string MoreLabel = "+";

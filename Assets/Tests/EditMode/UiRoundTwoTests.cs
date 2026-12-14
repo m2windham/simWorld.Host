@@ -27,6 +27,11 @@ namespace SimWorldHost.Tests
         [TestCase("JumpTo")]
         [TestCase("Dismiss")]
         [TestCase("Close")]
+        [TestCase("Info")]
+        [TestCase("Expand")]
+        [TestCase("Collapse")]
+        [TestCase("Check")]
+        [TestCase("Pending")]
         public void TheActionGlyphsImportAsSprites(string handle)
         {
             Assert.IsNotNull(UiArt.Icon(UiArt.Actions, handle), "Actions/" + handle + " should load as a sprite.");
@@ -135,6 +140,30 @@ namespace SimWorldHost.Tests
         {
             foreach (char c in StockReadout.AllText + StockReadout.FewerText) Assert.IsFalse(char.IsDigit(c));
             Assert.AreEqual("+18 more", StockReadout.RestText(18));
+        }
+
+        // ---- batch 4: help lines, the edict fold's chevron, the era goals' checklist ----
+
+        [Test]
+        public void AHelpLineShowsTheShortWordsWithItsMarkAndTheWholeOnHover()
+        {
+            var host = new GameObject("Host", typeof(RectTransform));
+            _created.Add(host);
+            TextMeshProUGUI line = UiHelpLine.Create("Help", host.transform, "Short.", "The whole story.", Color.black);
+            Assert.AreEqual("Short.", line.text);
+            Assert.AreEqual("The whole story.", UiHelpLine.TipOf(line));
+            Assert.IsTrue(UiHelpLine.HasMark(line));
+        }
+
+        [Test]
+        public void TheStandingExplanationsAreOneShortLineEach()
+        {
+            foreach (string s in new[] { WorkPrioritiesPanel.LegendShort, StrikeTerms.ExplainerShort })
+            {
+                Assert.LessOrEqual(s.Length, 60, s);
+            }
+            Assert.Less(WorkPrioritiesPanel.LegendShort.Length, WorkPrioritiesPanel.Legend.Length);
+            Assert.Less(StrikeTerms.ExplainerShort.Length, StrikeTerms.Explainer.Length);
         }
     }
 }

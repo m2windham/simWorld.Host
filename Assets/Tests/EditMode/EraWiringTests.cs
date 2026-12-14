@@ -64,12 +64,12 @@ namespace SimWorldHost.Tests
         public void AnEdictSaysItsTimeInForceOrItsRest()
         {
             EdictOption active = Edict("HarvestFeast", EdictAvailability.Active, duration: 5f, remaining: 2f);
-            Assert.AreEqual("2 days left in force, of 5 days", StyledEdictPanel.TimeText(active));
+            Assert.AreEqual("2 of 5 days left", StyledEdictPanel.TimeText(active));
             Assert.AreEqual(0.4f, StyledEdictPanel.TimeFraction(active), 1e-4f);
 
             EdictOption resting = Edict("HarvestFeast", EdictAvailability.Cooldown, "Can be issued again in 6 days.",
                 duration: 5f, cooldown: 10f, cooldownLeft: 6f);
-            Assert.AreEqual("Resting: 6 days of 10 days to go", StyledEdictPanel.TimeText(resting));
+            Assert.AreEqual("Resting, 6 of 10 days left", StyledEdictPanel.TimeText(resting));
             Assert.AreEqual(0.6f, StyledEdictPanel.TimeFraction(resting), 1e-4f);
             Assert.AreEqual(EdictControl.None, StyledEdictPanel.ControlFor(EdictAvailability.Cooldown));
 
@@ -82,9 +82,15 @@ namespace SimWorldHost.Tests
         public void TheFoldSaysWhichErasItHolds()
         {
             Assert.IsNull(StyledEdictPanel.FoldText(0, 0, false));
-            Assert.AreEqual("Later eras (3)  - show", StyledEdictPanel.FoldText(3, 0, false));
-            Assert.AreEqual("Left behind (2)  - hide", StyledEdictPanel.FoldText(0, 2, true));
-            Assert.AreEqual("Other eras (5)  - show", StyledEdictPanel.FoldText(3, 2, false));
+            Assert.AreEqual("Later eras (3)", StyledEdictPanel.FoldText(3, 0, false));
+            Assert.AreEqual("Left behind (2)", StyledEdictPanel.FoldText(0, 2, true));
+            Assert.AreEqual("Other eras (5)", StyledEdictPanel.FoldText(3, 2, false));
+            // Open or shut is the chevron's to say, and what a click does is the hover's (UI round 2, batch 4).
+            Assert.AreEqual("Expand", StyledEdictPanel.FoldGlyph(false));
+            Assert.AreEqual("Collapse", StyledEdictPanel.FoldGlyph(true));
+            StringAssert.StartsWith("Show", StyledEdictPanel.FoldTip(3, 0, false));
+            StringAssert.StartsWith("Fold", StyledEdictPanel.FoldTip(3, 0, true));
+            Assert.IsNull(StyledEdictPanel.FoldTip(0, 0, false));
             Assert.AreEqual("- Food eaten -20%\n- Mood -5", StyledEdictPanel.EffectsText(new[] { "Food eaten -20%", "Mood -5" }));
         }
 
@@ -104,13 +110,18 @@ namespace SimWorldHost.Tests
             panel.Render(before);
             Assert.IsFalse(panel.IsOpen, "The first read of a game is only the baseline.");
             Assert.IsTrue(panel.IsFolded("RaiseTheRoofs"), "An edict of a later era folds away.");
-            Assert.AreEqual("Later eras (1)  - show", panel.ShownFold);
+            Assert.AreEqual("Later eras (1)", panel.ShownFold);
+            Assert.AreEqual(StyledEdictPanel.FoldTip(1, 0, false), panel.ShownFoldTip);
+            Assert.AreEqual("Expand", panel.ShownFoldGlyph);
+            panel.ShowOtherEras(true);
+            Assert.AreEqual("Collapse", panel.ShownFoldGlyph);
+            panel.ShowOtherEras(false);
 
             panel.SetOpen(true);
             Assert.AreEqual("- Food eaten -20%", panel.ShownEffects("LeanRations"));
-            Assert.AreEqual("3 days left in force, of 8 days", panel.ShownTime("LeanRations"));
+            Assert.AreEqual("3 of 8 days left", panel.ShownTime("LeanRations"));
             Assert.AreEqual("Can be issued again in 6 days.", panel.ShownReason("HarvestFeast"), "The core's reason, verbatim.");
-            Assert.AreEqual("Resting: 6 days of 10 days to go", panel.ShownTime("HarvestFeast"));
+            Assert.AreEqual("Resting, 6 of 10 days left", panel.ShownTime("HarvestFeast"));
             Assert.AreEqual(0.6f, panel.ShownBar("HarvestFeast"), 1e-4f);
             panel.SetOpen(false);
 
@@ -151,11 +162,15 @@ namespace SimWorldHost.Tests
         [Test]
         public void AConditionIsTheCoresLineMarkedDoneOrNot()
         {
-            Assert.AreEqual("Not yet: Food in store for 10 days: 8.5 days' worth held",
+            // The core's words whole, and a tick or an empty ring before them, as a checklist has (UI round 2, batch 4).
+            Assert.AreEqual("Food in store for 10 days: 8.5 days' worth held",
                 EraPanel.ConditionText("Food in store for 10 days: 8.5 days' worth held", false));
-            Assert.AreEqual("Done: Food in store for 10 days: 95 days' worth held",
+            Assert.AreEqual("Food in store for 10 days: 95 days' worth held",
                 EraPanel.ConditionText("Food in store for 10 days: 95 days' worth held", true),
                 "A reading past its target is said as it is, never as \"(95 of 10)\".");
+            Assert.AreEqual("Check", EraPanel.ConditionMark(true));
+            Assert.AreEqual("Pending", EraPanel.ConditionMark(false));
+            Assert.AreNotEqual(EraPanel.ConditionTip(true), EraPanel.ConditionTip(false));
         }
 
         [Test]
