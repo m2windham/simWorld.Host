@@ -13,6 +13,9 @@ UI round 2 (2026-12-14), from docs/requests/ui-text-cleanup-icons.md:
     Actions/Dismiss  a letter card's "Dismiss" (a cross)
     Actions/Close    a panel's close button (the same cross)
     Dusk/Needs/Health  the status bar's Health figure (a heart with a pulse line through it)
+
+Batch 3: ChronicleMarks/<Family>, the chronicle's family marks (Conflict, Diplomacy, Life, Death, Food, Progress,
+Edict, Nature), chosen by ChronicleMarks.cs.
 """
 
 from __future__ import annotations
@@ -121,6 +124,92 @@ def _health(g: Glyph) -> None:
     g.line(pts, closed=True)
     # A pulse through it, as the alert set's life-threatening glyph has, so it reads as health, not love.
     g.line([(4.2, 12.4), (8.2, 12.4), (9.9, 9.4), (12.6, 15.4), (14.5, 12.4), (19.8, 12.4)])
+
+
+# ---- Chronicle family marks (UI round 2, batch 3): one per kind of history, tinted by ChronicleMarks in code. ----
+
+
+def _arc(cx: float, cy: float, r: float, a0: float, a1: float, n: int = 40) -> list[tuple[float, float]]:
+    return [(cx + r * math.cos(math.radians(a0 + (a1 - a0) * i / n)), cy + r * math.sin(math.radians(a0 + (a1 - a0) * i / n))) for i in range(n + 1)]
+
+
+def _leaf(a: tuple[float, float], b: tuple[float, float], bulge: float) -> list[tuple[float, float]]:
+    """A lens from a to b, each side bowed out by bulge (units)."""
+    (ax, ay), (bx, by) = a, b
+    dx, dy = bx - ax, by - ay
+    length = math.hypot(dx, dy)
+    nx, ny = -dy / length, dx / length
+    pts = []
+    for side in (1, -1):
+        rng = range(0, 21) if side == 1 else range(20, -1, -1)
+        for i in rng:
+            t = i / 20
+            k = math.sin(math.pi * t) * bulge * side
+            pts.append((ax + dx * t + nx * k, ay + dy * t + ny * k))
+    return pts
+
+
+@glyph("ChronicleMarks/Conflict")
+def _conflict(g: Glyph) -> None:
+    g.line([(19, 5), (6, 18)])
+    g.line([(5, 5), (18, 18)])
+    g.line([(5.5, 14.5), (9.5, 18.5)])
+    g.line([(14.5, 18.5), (18.5, 14.5)])
+    g.line([(6, 18), (4, 20)])
+    g.line([(18, 18), (20, 20)])
+
+
+@glyph("ChronicleMarks/Diplomacy")
+def _diplomacy(g: Glyph) -> None:
+    g.line([(6, 3), (6, 21)])
+    g.line([(6, 4), (18.5, 4), (15.5, 8.5), (18.5, 13), (6, 13)])
+
+
+@glyph("ChronicleMarks/Life")
+def _life(g: Glyph) -> None:
+    g.line([(12, 21), (12, 11)])
+    g.line(_leaf((12, 14), (5, 8), 2.6), closed=True)
+    g.line(_leaf((12, 11), (19, 4.5), 2.8), closed=True)
+
+
+@glyph("ChronicleMarks/Death")
+def _death(g: Glyph) -> None:
+    g.line([(6.5, 19)] + _arc(12, 10, 5.5, 180, 360) + [(17.5, 19)])
+    g.line([(4, 20), (20, 20)])
+    g.line([(10, 12), (14, 12)])
+
+
+@glyph("ChronicleMarks/Food")
+def _food(g: Glyph) -> None:
+    g.line([(12, 21), (12, 4)])
+    for y in (6.5, 11, 15.5):
+        g.line([(7.5, y), (12, y + 3)])
+        g.line([(16.5, y), (12, y + 3)])
+
+
+@glyph("ChronicleMarks/Progress")
+def _progress(g: Glyph) -> None:
+    pts = []
+    for i in range(10):
+        r = 9.5 if i % 2 == 0 else 4.2
+        a = math.radians(-90 + 36 * i)
+        pts.append((12 + r * math.cos(a), 12.8 + r * math.sin(a)))
+    g.line(pts, closed=True)
+
+
+@glyph("ChronicleMarks/Edict")
+def _edict(g: Glyph) -> None:
+    g.line([(6, 3.5), (15, 3.5), (18.5, 7), (18.5, 20.5), (6, 20.5)], closed=True)
+    for y in (10, 13.5, 17):
+        g.line([(9.5, y), (15, y)])
+
+
+@glyph("ChronicleMarks/Nature")
+def _nature(g: Glyph) -> None:
+    g.ring(12, 12, 4)
+    for i in range(8):
+        a = math.radians(45 * i)
+        g.line([(12 + 7 * math.cos(a), 12 + 7 * math.sin(a)), (12 + 9.5 * math.cos(a), 12 + 9.5 * math.sin(a))])
 
 
 def render(path: str) -> Image.Image:

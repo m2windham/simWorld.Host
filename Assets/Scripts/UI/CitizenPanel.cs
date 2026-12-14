@@ -490,6 +490,8 @@ namespace SimWorldHost.UI
             UiStyle.Size(_title.gameObject, -1f, 30f).flexibleWidth = 1f;
             Button close = UiStyle.CreateButton("Close", header, UiStyle.Plank, UiStyle.Plaster, out TextMeshProUGUI x);
             x.text = "x";
+            UiGlyph.Set(close, x, UiArt.Icon(UiArt.Actions, "Close"), UiStyle.Plaster, 6f);
+            UiTip.Set(close, "Close");
             UiStyle.Size(close.gameObject, 26f, 24f);
             UiLever.Tag(close, Lever.CloseCitizen);
             close.onClick.AddListener(Close);

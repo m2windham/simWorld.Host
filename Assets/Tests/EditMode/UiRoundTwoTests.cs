@@ -82,5 +82,59 @@ namespace SimWorldHost.Tests
             foreach (AttentionReason reason in System.Enum.GetValues(typeof(AttentionReason)))
                 Assert.LessOrEqual(NeedsYou.ReasonText(reason).Length, 24, reason.ToString());
         }
+
+        // ---- batch 3 ----
+
+        [Test]
+        public void EveryChronicleFamilyHasAMark()
+        {
+            foreach (string family in ChronicleMarks.Families)
+                Assert.IsNotNull(ChronicleMarks.Mark(family), "ChronicleMarks/" + family + " should load as a sprite.");
+            Assert.IsNotNull(UiArt.Icon(UiArt.Actions, "Close"));
+        }
+
+        [TestCase("Raid", ChronicleMarks.Conflict)]
+        [TestCase("War party sighted", ChronicleMarks.Conflict)]
+        [TestCase("RaidEnemy", ChronicleMarks.Conflict)]
+        [TestCase("ManhunterPack", ChronicleMarks.Conflict)]
+        [TestCase("Treaty signed", ChronicleMarks.Diplomacy)]
+        [TestCase("TraderCaravanArrival", ChronicleMarks.Diplomacy)]
+        [TestCase("Birth", ChronicleMarks.Life)]
+        [TestCase("Divorce", ChronicleMarks.Life)]
+        [TestCase("Death", ChronicleMarks.Death)]
+        [TestCase("Hunger", ChronicleMarks.Food)]
+        [TestCase("Era reached", ChronicleMarks.Progress)]
+        [TestCase("Edict issued", ChronicleMarks.Edict)]
+        [TestCase("Eclipse", ChronicleMarks.Nature)]
+        [TestCase("SolarFlare", ChronicleMarks.Nature)]
+        public void AChronicleLineFindsItsFamily(string category, string family)
+        {
+            Assert.AreEqual(family, ChronicleMarks.FamilyOf(category));
+        }
+
+        [TestCase(null)]
+        [TestCase("")]
+        [TestCase("Something nobody files")]
+        [TestCase("SelfTame")]
+        public void ALineWithNoKnownFamilyGetsNoMarkRatherThanAWrongOne(string category)
+        {
+            Assert.IsNull(ChronicleMarks.FamilyOf(category));
+        }
+
+        [Test]
+        public void AFamilyMarkKeepsTheLinesWholeWords()
+        {
+            // A family covers both "Wedding" and "Divorce", so its mark cannot stand in for the word: the row shows
+            // the whole line. Only a mark for the exact category (UiArt.Chronicle) shortens it to the detail.
+            var entry = new ChronicleEntryText(10, "Divorce: Ana and Bo part ways.", false, "Divorce", "Ana and Bo part ways.");
+            Assert.AreEqual(entry.Text, ChroniclePanel.LineText(entry, marked: false));
+        }
+
+        [Test]
+        public void TheStockFoldSaysWhatAClickDoesAndLeavesTheCountToTheMoreLine()
+        {
+            foreach (char c in StockReadout.AllText + StockReadout.FewerText) Assert.IsFalse(char.IsDigit(c));
+            Assert.AreEqual("+18 more", StockReadout.RestText(18));
+        }
     }
 }

@@ -146,8 +146,15 @@ namespace SimWorldHost.UI
             int unlisted = stock.Count - listed;
             _rest.gameObject.SetActive(unlisted > 0);
             if (unlisted > 0) _rest.text = RestText(unlisted);
-            _toggleLabel.text = _full ? "fewer" : stock.Count > MaxLines ? "all " + stock.Count.ToString(CultureInfo.InvariantCulture) : "";
+            // The "+N more" line already gives the count, so the fold says only what a click does.
+            _toggleLabel.text = _full ? FewerText : stock.Count > MaxLines ? AllText : "";
         }
+
+        /// <summary>The fold's words while folded, where the store has more kinds than the card lists.</summary>
+        public const string AllText = "show all";
+
+        /// <summary>The fold's words while opened out.</summary>
+        public const string FewerText = "show fewer";
 
         /// <summary>The line for the <paramref name="unlisted"/> kinds not listed: "+2 more".</summary>
         public static string RestText(int unlisted) => "+" + unlisted.ToString(CultureInfo.InvariantCulture) + " more";
