@@ -84,7 +84,7 @@ namespace SimWorldHost.Tests
         }
 
         [Test]
-        public void Every_era_look_ships_four_variants()
+        public void Every_era_named_model_family_ships_four_variants()
         {
             string dir = Path.Combine(Application.dataPath, "Resources", "Models");
             foreach (string era in EraLooks.Ladder)
@@ -93,6 +93,8 @@ namespace SimWorldHost.Tests
                 {
                     string family = Path.GetFileNameWithoutExtension(a);
                     family = family.Substring(0, family.Length - 2);
+                    // Building stages (Frame_Furnishing_Bronze and the like) ship one model; they are not era looks.
+                    if (family.StartsWith("Blueprint_") || family.StartsWith("Frame_")) continue;
                     foreach (char v in "bcd")
                         Assert.IsTrue(File.Exists(Path.Combine(dir, family + "_" + v + ".fbx")), family + " has no variant " + v);
                 }
