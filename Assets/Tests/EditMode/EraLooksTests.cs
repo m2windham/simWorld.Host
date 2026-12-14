@@ -53,14 +53,26 @@ namespace SimWorldHost.Tests
         }
 
         [TestCase("SticksAndStones", "DiningTable_SticksAndStones")]
-        [TestCase("Agrarian", null)]
+        [TestCase("Agrarian", "DiningTable_Agrarian")]
+        [TestCase("Classical", "DiningTable_Classical")]
         [TestCase("Medieval", null)]
         [TestCase("Industrial", "DiningTable_Industrial")]
-        [TestCase("Exotic", "DiningTable_Information")]
-        public void The_trestle_table_serves_from_farming_to_the_middle_ages(string era, string expected)
+        [TestCase("Information", "DiningTable_Information")]
+        [TestCase("Exotic", "DiningTable_Exotic")]
+        public void The_trestle_table_is_the_medieval_look_between_its_own_looks(string era, string expected)
         {
-            var art = Art("DiningTable_SticksAndStones", "DiningTable_Industrial", "DiningTable_Information");
+            var art = Art("DiningTable_SticksAndStones", "DiningTable_Agrarian", "DiningTable_Classical",
+                "DiningTable_Industrial", "DiningTable_Information", "DiningTable_Exotic");
             Assert.AreEqual(expected, EraLooks.LookFor("DiningTable", era, art));
+        }
+
+        [Test]
+        public void The_iron_range_serves_only_the_industrial_age()
+        {
+            var art = Art("FueledStove_Medieval", "FueledStove_Information");
+            Assert.AreEqual("FueledStove_Medieval", EraLooks.LookFor("FueledStove", "Medieval", art));
+            Assert.IsNull(EraLooks.LookFor("FueledStove", "Industrial", art));
+            Assert.AreEqual("FueledStove_Information", EraLooks.LookFor("FueledStove", "Exotic", art));
         }
 
         [Test]
