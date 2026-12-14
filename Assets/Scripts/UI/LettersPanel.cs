@@ -275,7 +275,7 @@ namespace SimWorldHost.UI
 
         /// <summary>The stripe colour for a letter kind: its palette swatch, or the panel's own fallbacks.</summary>
         /// <summary>
-        /// What "Jump to" shows, said on the card where it is not the obvious: for a threat or a visitor whose
+        /// What "Jump to" shows, said on its hover where it is not the obvious: for a threat or a visitor whose
         /// subjects are no longer on a map (dead, gone), the place is where they arrived. Null when it follows
         /// them (<paramref name="following"/>), and where the place is the event itself (a quake, a death).
         /// </summary>
@@ -288,11 +288,20 @@ namespace SimWorldHost.UI
                 case "ThreatSmall":
                 case "NeutralEvent":
                 case "PositiveEvent":
-                    return "Jump to shows where they arrived.";
+                    return "It shows where they arrived.";
                 default:
                     return null;
             }
         }
+
+        /// <summary>The "Jump to" button's hover: what it does, then <see cref="JumpNote"/> where there is one.</summary>
+        public static string JumpTip(string note) => note == null ? JumpTipText : JumpTipText + " " + note;
+
+        /// <summary>The "Jump to" button's hover where it needs no note.</summary>
+        public const string JumpTipText = "Jump to: show where it happened on the map.";
+
+        /// <summary>The "Dismiss" button's hover.</summary>
+        public const string DismissTip = "Dismiss: put this letter away.";
 
         /// <summary>Where "Jump to" goes for <paramref name="letter"/>: see
         /// <see cref="JumpSpotFor(IReadOnlyList{JumpSpot}, EventLocationView)"/>. Null when it has nowhere.</summary>
@@ -470,7 +479,8 @@ namespace SimWorldHost.UI
             // A quest offer opens on its sentence; its terms follow one to a line instead of the letter's block.
             // Round 2 of the text cleanup: what happened on the face, the full account and its reason a hover away.
             string body = offer != null ? offer.Description : FaceText(letter);
-            row.Text.text = note == null ? body : body + "\n" + note;
+            // Where "Jump to" goes is a hover on the button, not a line on every card (UI round 2).
+            row.Text.text = body;
             string bodyTip = offer != null ? null : FaceTip(letter);
             if (bodyTip != null || UiTip.Of(row.Text) != null) UiTip.Set(row.Text, bodyTip);
             row.Text.gameObject.SetActive(!research);
@@ -484,6 +494,7 @@ namespace SimWorldHost.UI
             row.Spot = spot;
             bool jump = spot.HasValue;
             row.Jump.gameObject.SetActive(jump);
+            if (jump) UiTip.Set(row.Jump, JumpTip(note));
             row.Dismiss.gameObject.SetActive(!letter.IsChoice);
             string controls = jump ? "Jump to" : "";
             if (!letter.IsChoice) controls += (controls.Length > 0 ? ", " : "") + "Dismiss";
@@ -599,7 +610,11 @@ namespace SimWorldHost.UI
             row.Dismiss = UiStyle.CreateButton("Dismiss", top, UiStyle.Plank, UiStyle.Plaster, out TextMeshProUGUI dismiss);
             dismiss.text = "Dismiss";
             dismiss.fontSize = UiStyle.SmallSize;
-            UiStyle.Size(row.Dismiss.gameObject, DismissWidth, ButtonHeight);
+            // A cross, as on any notification you can clear, with the word on hover; the word where there is no art.
+            Sprite cross = UiArt.Icon(UiArt.Actions, "Dismiss");
+            UiGlyph.Set(row.Dismiss, dismiss, cross, UiStyle.Plaster);
+            UiTip.Set(row.Dismiss, DismissTip);
+            UiStyle.Size(row.Dismiss.gameObject, cross != null ? ButtonHeight : DismissWidth, ButtonHeight);
             UiLever.Tag(row.Dismiss, Lever.DismissLetter);
             row.Dismiss.onClick.AddListener(() =>
             {
@@ -611,7 +626,11 @@ namespace SimWorldHost.UI
             row.Jump = UiStyle.CreateButton("JumpTo", top, UiStyle.Thatch, UiStyle.TimberDark, out TextMeshProUGUI jump);
             jump.text = "Jump to";
             jump.fontSize = UiStyle.SmallSize;
-            UiStyle.Size(row.Jump.gameObject, JumpWidth, ButtonHeight);
+            // A locate mark, as a map app's "show me" button, with what it shows on hover.
+            Sprite locate = UiArt.Icon(UiArt.Actions, "JumpTo");
+            UiGlyph.Set(row.Jump, jump, locate, UiStyle.TimberDark);
+            UiTip.Set(row.Jump, JumpTipText);
+            UiStyle.Size(row.Jump.gameObject, locate != null ? ButtonHeight : JumpWidth, ButtonHeight);
             UiLever.Tag(row.Jump, Lever.JumpToEvent);
             row.Jump.onClick.AddListener(() =>
             {

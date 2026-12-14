@@ -16,7 +16,7 @@ namespace SimWorldHost.UI
     /// <para/><b>Icon folders</b>, one per kind of handle, since an era and an item can share a defName:
     /// <c>Things</c> (<c>StockLine.DefName</c>, plus <c>Nutrition</c>), <c>Needs</c> (NeedDef), <c>Mood</c>
     /// (<c>Mood_*</c>, <c>Break_*</c>, <c>MentalState</c>, <c>Health_*</c>), <c>Alerts</c>
-    /// (<c>AlertView.DefName</c>), <c>Eras</c> (EraDef), <c>Letters</c> (LetterDef), <c>Subjects</c> (a letter's subject def), <c>Chronicle</c> (a chronicle line's category), <c>Speed</c>, <c>Dock</c> (the dock's labels).
+    /// (<c>AlertView.DefName</c>), <c>Eras</c> (EraDef), <c>Letters</c> (LetterDef), <c>Subjects</c> (a letter's subject def), <c>Chronicle</c> (a chronicle line's category), <c>Speed</c>, <c>Dock</c> (the dock's labels), <c>Actions</c> (a button's action).
     /// </summary>
     public static class UiArt
     {
@@ -41,6 +41,10 @@ namespace SimWorldHost.UI
         /// <summary>The dock's buttons, by label: People, Build, Work, Research, Letters, Realm, Chronicle
         /// (requested in docs/requests/ui-dusk-icons.md; a button draws its initial until one arrives).</summary>
         public const string Dock = "Dock";
+
+        /// <summary>White glyphs for actions a button takes: <c>JumpTo</c> (show where it is), <c>Dismiss</c>,
+        /// <c>Close</c>. Drawn by tools/art2d/glyphs.py.</summary>
+        public const string Actions = "Actions";
 
         private static readonly Dictionary<string, Sprite> Cache = new Dictionary<string, Sprite>();
 

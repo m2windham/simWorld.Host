@@ -54,16 +54,28 @@ namespace SimWorldHost.Tests
             Assert.AreEqual("ate without table", CitizenPanel.ThoughtText("ate without table", 1));
         }
 
-        [TestCase(0.62f, "comfortably above breaking", DetailTone.Good)]
-        [TestCase(0.50f, "steady, a fair way above breaking", DetailTone.Good)]
-        [TestCase(0.40f, "holding, but close to low spirits", DetailTone.Neutral)]
-        [TestCase(0.30f, "low spirits: an outburst could come", DetailTone.Bad)]
-        [TestCase(0.15f, "near breaking: a bad breakdown could come", DetailTone.Bad)]
-        [TestCase(0.05f, "at breaking point: anything could set them off", DetailTone.Bad)]
-        public void BreakRiskIsReadAgainstTheCoresThresholds(float mood, string expected, DetailTone tone)
+        [TestCase(0.62f, "comfortable", DetailTone.Good, "well above breaking")]
+        [TestCase(0.50f, "steady", DetailTone.Good, "a fair way above breaking")]
+        [TestCase(0.40f, "close to low spirits", DetailTone.Neutral, "a little more weight")]
+        [TestCase(0.30f, "low spirits", DetailTone.Bad, "an outburst could come")]
+        [TestCase(0.15f, "near breaking", DetailTone.Bad, "a bad breakdown could come")]
+        [TestCase(0.05f, "at breaking point", DetailTone.Bad, "anything could set them off")]
+        public void BreakRiskIsReadAgainstTheCoresThresholds(float mood, string expected, DetailTone tone, string tipHas)
         {
             Assert.AreEqual(expected, CitizenPanel.BreakRiskText(mood, 0.35f, 0.20f, 0.10f, out DetailTone got));
             Assert.AreEqual(tone, got);
+            // The face is one short phrase; what it could lead to is on the hover.
+            Assert.LessOrEqual(expected.Length, 20, "The Spirits value fits on one line.");
+            StringAssert.Contains(tipHas, CitizenPanel.BreakRiskTip(mood, 0.35f, 0.20f, 0.10f));
+        }
+
+        [TestCase("researching.", "researching")]
+        [TestCase("hauling wood", "hauling wood")]
+        [TestCase("thinking...", "thinking...")]
+        [TestCase(null, null)]
+        public void DoingDropsTheSentencesFullStop(string activity, string expected)
+        {
+            Assert.AreEqual(expected, CitizenPanel.DoingText(activity));
         }
 
         [Test]
@@ -161,15 +173,21 @@ namespace SimWorldHost.Tests
             CollectionAssert.AreEqual(expected, shown);
             Assert.AreEqual(view.FullName, shell.Citizen.ShownTitle);
 
-            // The reasons, in the core's order (worst first), each with its signed offset.
-            int at = shown.IndexOf("Mood");
+            // The reasons, the same ones stacked (UI round 2), worst first, each with its signed offset.
+            int at = shown.FindIndex(l => l == "Mood" || l.StartsWith("Mood | "));
             Assert.GreaterOrEqual(at, 0, "There is a mood section.");
-            for (int i = 0; i < view.Thoughts.Count; i++)
+            Assert.AreEqual(1, shown.FindAll(l => l == "Mood" || l.StartsWith("Mood | ")).Count, "Mood is drawn once, as its heading.");
+            var reasons = CitizenPanel.ReasonLines(view.Thoughts);
+            for (int i = 0; i < reasons.Count; i++)
             {
-                ThoughtLine t = view.Thoughts[i];
-                string line = CitizenPanel.ThoughtText(t.Label, t.Count) + " | " + CitizenPanel.Signed(t.MoodOffset);
+                string line = CitizenPanel.ThoughtText(reasons[i].Label, reasons[i].Count) + " | " + CitizenPanel.Signed(reasons[i].Offset);
                 Assert.Contains(line, shown);
-                if (i > 0) Assert.LessOrEqual(view.Thoughts[i - 1].MoodOffset, t.MoodOffset, "Worst first.");
+                Assert.AreEqual(1, shown.FindAll(l => l == line).Count, reasons[i].Label + " is one line.");
+                if (i > 0) Assert.LessOrEqual(reasons[i - 1].Offset, reasons[i].Offset, "Worst first.");
+            }
+            for (int i = 1; i < view.Thoughts.Count; i++)
+            {
+                Assert.LessOrEqual(view.Thoughts[i - 1].MoodOffset, view.Thoughts[i].MoodOffset, "The core lists worst first.");
             }
             if (view.MoodLevel.HasValue && view.BreakThresholdMinor.HasValue)
             {

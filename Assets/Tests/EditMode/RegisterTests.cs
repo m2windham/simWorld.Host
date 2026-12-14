@@ -67,7 +67,8 @@ namespace SimWorldHost.Tests
         }
 
         [TestCase("hauling wood", "HaulToCell", "hauling wood")]
-        [TestCase(null, "HaulToCell", "HaulToCell")]
+        [TestCase("hauling.", "HaulToCell", "hauling")]
+        [TestCase(null, "HaulToCell", "Haul")]
         [TestCase("", null, "—")]
         public void TheActivityIsTheCoresWords(string activity, string job, string expected)
         {

@@ -108,11 +108,13 @@ namespace SimWorldHost.UI
 
             Button pause = UiStyle.CreateButton("Pause", inner, Quiet, UiStyle.CardInk, out _pauseLabel);
             _pauseLabel.fontSize = UiStyle.SmallSize;
-            UiStyle.Size(pause.gameObject, 64f, ButtonHeight);
+            // A play or pause mark, as on any media player, where the art exists; the word otherwise.
+            UiStyle.Size(pause.gameObject, UiArt.Icon(UiArt.Speed, "Pause", true) != null ? 30f : 64f, ButtonHeight);
+            _pause = pause;
             UiLever.Tag(pause, Lever.Pause);
             pause.GetComponent<UiButtonSound>().Silence(); // the audio director voices pause and speed changes
             pause.onClick.AddListener(TogglePause);
-            UiTip.Set(pause, "Pause or run the world (Space).");
+            UiTip.Set(pause, PauseTip(false));
             _pauseFill = (Image)pause.targetGraphic;
 
             _speedFills = new Image[SpeedMultipliers.Length];
@@ -143,6 +145,10 @@ namespace SimWorldHost.UI
         private static readonly Color Quiet = new Color(1f, 1f, 1f, 0.10f);
 
         private Image _pauseFill;
+        private Button _pause;
+
+        /// <summary>The pause button's hover: what pressing it does now.</summary>
+        public static string PauseTip(bool paused) => paused ? "Run the world (Space)." : "Pause the world (Space).";
 
         /// <summary>Attaches the pacer. Its current rate becomes speed 1.</summary>
         public void Bind(ITickPacer pacer)
@@ -190,6 +196,9 @@ namespace SimWorldHost.UI
             int current = _pacer.Paused ? -1 : CurrentSpeed;
             _pauseFill.color = _pacer.Paused ? UiStyle.Accent : Quiet;
             _pauseLabel.color = _pacer.Paused ? UiStyle.TimberDark : UiStyle.CardInk;
+            // Paused, the button offers play (the clock beside it already says "Paused"); running, it offers pause.
+            UiGlyph.Set(_pause, _pauseLabel, UiArt.Icon(UiArt.Speed, _pacer.Paused ? "Speed1" : "Pause", true), _pauseLabel.color);
+            UiTip.Set(_pause, PauseTip(_pacer.Paused));
             for (int i = 0; i < _speedFills.Length; i++)
             {
                 // The running speed is filled with the accent, dark ink on it (4.6:1 stone to 7.7:1 dusk).

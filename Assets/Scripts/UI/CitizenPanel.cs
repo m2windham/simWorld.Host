@@ -27,16 +27,20 @@ namespace SimWorldHost.UI
     /// <summary>One line of the citizen panel: a label, its value already in words, and its tone.</summary>
     public readonly struct DetailLine
     {
-        public DetailLine(string label, string value, DetailTone tone)
+        public DetailLine(string label, string value, DetailTone tone, string tip = null)
         {
             Label = label;
             Value = value;
             Tone = tone;
+            Tip = tip;
         }
 
         public string Label { get; }
         public string Value { get; }
         public DetailTone Tone { get; }
+
+        /// <summary>What the row says on hover: the long form of a short value, or what a row stands in for. Null for none.</summary>
+        public string Tip { get; }
 
         public override string ToString() => string.IsNullOrEmpty(Value) ? Label : Label + " | " + Value;
     }
@@ -109,9 +113,10 @@ namespace SimWorldHost.UI
         }
 
         /// <summary>
-        /// Their spirits: where the mood stands against the core's break thresholds (all 0-1), in plain words
-        /// rather than points against a line. Under a threshold it names the band and what it could lead to;
-        /// above them all it says how much give is left. Null with no mood or no thresholds.
+        /// Their spirits: where the mood stands against the core's break thresholds (all 0-1), as the band's
+        /// short word for the row's face (UI round 2: the old clauses wrapped onto two lines). Under a threshold
+        /// it names the band; above them all, how much give is left. <see cref="BreakRiskTip"/> carries what each
+        /// band could lead to. Null with no mood or no thresholds.
         /// </summary>
         public static string BreakRiskText(float? mood, float? minor, float? major, float? extreme, out DetailTone tone)
         {
@@ -119,18 +124,77 @@ namespace SimWorldHost.UI
             if (!mood.HasValue || !minor.HasValue || !major.HasValue || !extreme.HasValue) return null;
             float m = mood.Value;
             tone = DetailTone.Bad;
-            if (m < extreme.Value) return RosterPanel.BreakBandText(MentalBreakIntensity.Extreme) + ": anything could set them off";
-            if (m < major.Value) return RosterPanel.BreakBandText(MentalBreakIntensity.Major) + ": a bad breakdown could come";
-            if (m < minor.Value) return RosterPanel.BreakBandText(MentalBreakIntensity.Minor) + ": an outburst could come";
+            if (m < extreme.Value) return RosterPanel.BreakBandText(MentalBreakIntensity.Extreme);
+            if (m < major.Value) return RosterPanel.BreakBandText(MentalBreakIntensity.Major);
+            if (m < minor.Value) return RosterPanel.BreakBandText(MentalBreakIntensity.Minor);
             // Above every threshold: how much give there is before low spirits, in words, not points against a line.
             float margin = m - minor.Value;
             if (margin < 0.10f)
             {
                 tone = DetailTone.Neutral;
-                return "holding, but close to low spirits";
+                return "close to low spirits";
             }
             tone = DetailTone.Good;
-            return margin < 0.25f ? "steady, a fair way above breaking" : "comfortably above breaking";
+            return margin < 0.25f ? "steady" : "comfortable";
+        }
+
+        /// <summary>The Spirits row's hover: what the band <see cref="BreakRiskText"/> names could lead to, in the
+        /// words the row used to carry on its face. Null with no mood or no thresholds.</summary>
+        public static string BreakRiskTip(float? mood, float? minor, float? major, float? extreme)
+        {
+            if (!mood.HasValue || !minor.HasValue || !major.HasValue || !extreme.HasValue) return null;
+            float m = mood.Value;
+            string why;
+            if (m < extreme.Value) why = "anything could set them off.";
+            else if (m < major.Value) why = "a bad breakdown could come.";
+            else if (m < minor.Value) why = "an outburst could come.";
+            else if (m - minor.Value < 0.10f) why = "holding, but a little more weight would bring an outburst near.";
+            else if (m - minor.Value < 0.25f) why = "a fair way above breaking.";
+            else why = "well above breaking.";
+            return "Spirits: how close their mood is to breaking. Now " + why;
+        }
+
+        /// <summary>
+        /// Mood reasons as the panel lists them: reasons with the same words and the same pull's sign stand as one
+        /// line, their counts and offsets summed ("Given the cold shoulder x2, -4"), worst first. The core keeps a
+        /// social reason once per other person; listed apart they read as a bug and push other reasons off the
+        /// card (UI round 2). Order among equal pulls keeps the core's.
+        /// </summary>
+        public static List<(string Label, int Count, float Offset)> ReasonLines(IReadOnlyList<ThoughtLine> thoughts)
+        {
+            var merged = new List<(string Label, int Count, float Offset)>();
+            if (thoughts == null) return merged;
+            foreach (ThoughtLine t in thoughts)
+            {
+                int count = Mathf.Max(1, t.Count);
+                int at = merged.FindIndex(m => m.Label == t.Label && Mathf.Sign(m.Offset) == Mathf.Sign(t.MoodOffset));
+                if (at < 0) merged.Add((t.Label, count, t.MoodOffset));
+                else merged[at] = (t.Label, merged[at].Count + count, merged[at].Offset + t.MoodOffset);
+            }
+            // A stable sort: List.Sort is not, so order by (offset, first seen).
+            var order = new List<int>(merged.Count);
+            for (int i = 0; i < merged.Count; i++) order.Add(i);
+            order.Sort((a, b) =>
+            {
+                int byOffset = merged[a].Offset.CompareTo(merged[b].Offset);
+                return byOffset != 0 ? byOffset : a.CompareTo(b);
+            });
+            var sorted = new List<(string Label, int Count, float Offset)>(merged.Count);
+            foreach (int i in order) sorted.Add(merged[i]);
+            return sorted;
+        }
+
+        /// <summary>What a citizen is doing, as a row's value: the core's words without the sentence's full stop
+        /// ("researching." reads "researching"). Null stays null.</summary>
+        public static string DoingText(string activity)
+        {
+            if (string.IsNullOrEmpty(activity)) return activity;
+            string text = activity.Trim();
+            while (text.EndsWith(".", System.StringComparison.Ordinal) && !text.EndsWith("...", System.StringComparison.Ordinal))
+            {
+                text = text.Substring(0, text.Length - 1).TrimEnd();
+            }
+            return text;
         }
 
         /// <summary>
@@ -175,6 +239,9 @@ namespace SimWorldHost.UI
             DetailTone tone = level < 0.25f ? DetailTone.Bad : level >= 0.75f ? DetailTone.Good : DetailTone.Neutral;
             return new DetailLine(label, RosterPanel.Measured(level, fidelity), tone);
         }
+
+        /// <summary>The Mood need's defName: the Needs list skips it, since the Mood heading carries the figure.</summary>
+        public const string MoodNeedDefName = "Mood";
 
         /// <summary>The label of the line that reads the mood against the break thresholds.</summary>
         public const string SpiritsLabel = "Spirits";
@@ -288,20 +355,29 @@ namespace SimWorldHost.UI
             string age = AgeTerms.Panel(c.AgeBiologicalYears, c.AgeChronologicalYears);
             if (age != null) lines.Add(new DetailLine(AgeTerms.Label, age, DetailTone.Neutral));
             if (!string.IsNullOrEmpty(c.MentalStateLabel)) lines.Add(new DetailLine("State of mind", c.MentalStateLabel, DetailTone.Bad));
-            string doing = !string.IsNullOrEmpty(c.ActivityLabel) ? c.ActivityLabel : c.CurrentJobLabel;
-            if (!string.IsNullOrEmpty(doing)) lines.Add(new DetailLine("Doing", doing, DetailTone.Neutral));
-            if (!string.IsNullOrEmpty(c.CurrentJobLabel) && c.CurrentJobLabel != doing)
+            // Doing says it; the job's own name, a second row that only ever repeated it ("researching." over
+            // "research"), moves to Doing's hover.
+            string doing = DoingText(!string.IsNullOrEmpty(c.ActivityLabel) ? c.ActivityLabel : c.CurrentJobLabel);
+            if (!string.IsNullOrEmpty(doing))
             {
-                lines.Add(new DetailLine("Job", c.CurrentJobLabel, DetailTone.Neutral));
+                string jobTip = !string.IsNullOrEmpty(c.CurrentJobLabel) && DoingText(c.CurrentJobLabel) != doing
+                    ? "Job: " + c.CurrentJobLabel
+                    : null;
+                lines.Add(new DetailLine("Doing", doing, DetailTone.Neutral, jobTip));
             }
             if (!string.IsNullOrEmpty(c.RoleLabel)) lines.Add(new DetailLine("Role", c.RoleLabel, DetailTone.Neutral));
             if (!string.IsNullOrEmpty(c.OfficeLabel)) lines.Add(new DetailLine("Office", c.OfficeLabel, DetailTone.Neutral));
 
-            // Mood, the break line, then why.
-            lines.Add(new DetailLine("Mood", null, DetailTone.Heading));
-            lines.Add(new DetailLine("Mood", RosterPanel.MoodText(c.MoodLevel, null, c.MoodFidelity), DetailTone.Neutral));
+            // Mood, its figure on the heading (it was a heading, a row and a need, three times), the break line,
+            // then why.
+            lines.Add(new DetailLine("Mood", RosterPanel.MoodText(c.MoodLevel, null, c.MoodFidelity), DetailTone.Heading,
+                "Mood: how they feel. The reasons below add up to it."));
             string risk = BreakRiskText(c.MoodLevel, c.BreakThresholdMinor, c.BreakThresholdMajor, c.BreakThresholdExtreme, out DetailTone riskTone);
-            if (risk != null) lines.Add(new DetailLine(SpiritsLabel, risk, riskTone));
+            if (risk != null)
+            {
+                lines.Add(new DetailLine(SpiritsLabel, risk, riskTone,
+                    BreakRiskTip(c.MoodLevel, c.BreakThresholdMinor, c.BreakThresholdMajor, c.BreakThresholdExtreme)));
+            }
             if (c.ThoughtsFidelity == CitizenFidelity.NotTracked)
             {
                 lines.Add(new DetailLine("Nobody is tracking their thoughts at this tier.", null, DetailTone.Muted));
@@ -312,9 +388,9 @@ namespace SimWorldHost.UI
             }
             else
             {
-                foreach (ThoughtLine t in c.Thoughts)
+                foreach ((string label, int count, float offset) in ReasonLines(c.Thoughts))
                 {
-                    lines.Add(new DetailLine(ThoughtText(t.Label, t.Count), Signed(t.MoodOffset), ToneOf(t.MoodOffset)));
+                    lines.Add(new DetailLine(ThoughtText(label, count), Signed(offset), ToneOf(offset)));
                 }
                 lines.Add(new DetailLine("All reasons together", Signed(c.ThoughtsMoodOffset), ToneOf(c.ThoughtsMoodOffset)));
             }
@@ -327,16 +403,20 @@ namespace SimWorldHost.UI
             }
             else
             {
-                foreach (NeedLine n in c.Needs) lines.Add(NeedText(n.Label, n.Level, n.Fidelity));
+                // Mood is a need to the core, and already the Mood heading's figure above.
+                foreach (NeedLine n in c.Needs)
+                {
+                    if (n.DefName == MoodNeedDefName) continue;
+                    lines.Add(NeedText(n.Label, n.Level, n.Fidelity));
+                }
             }
 
             // Health: the urgent first.
-            lines.Add(new DetailLine("Health", null, DetailTone.Heading));
             lines.Add(new DetailLine("Health",
                 c.HealthFraction.HasValue && c.HealthFidelity != CitizenFidelity.NotTracked
                     ? RosterPanel.Measured(c.HealthFraction.Value, c.HealthFidelity)
                     : "—",
-                DetailTone.Neutral));
+                DetailTone.Heading));
             if (c.BleedRateTotal > 0f) lines.Add(new DetailLine("Bleeding", BleedText(c.BleedRateTotal), DetailTone.Bad));
             if (c.NeedsTending) lines.Add(new DetailLine("Needs tending", "a doctor should see them", DetailTone.Bad));
             if (c.HediffFidelity == CitizenFidelity.NotTracked)
@@ -471,6 +551,7 @@ namespace SimWorldHost.UI
                 row.Label.fontStyle = heading ? FontStyles.Bold : FontStyles.Normal;
                 row.Value.text = line.Value ?? "";
                 row.Value.gameObject.SetActive(!string.IsNullOrEmpty(line.Value));
+                if (line.Tip != null || UiTip.Of(row.Label) != null) UiTip.Set(row.Label, line.Tip);
                 // A whole-row sentence ("Nobody is tracking ...") takes the full width.
                 float labelWidth = string.IsNullOrEmpty(line.Value) ? Width
                     : line.Value.IndexOf('\n') >= 0 ? ListLabelWidth : LabelWidth;
