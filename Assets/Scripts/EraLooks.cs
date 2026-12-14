@@ -79,6 +79,8 @@ namespace SimWorldHost
         public static string FamilyFor(string defName, string eraDefName)
         {
             if (string.IsNullOrEmpty(defName)) return defName;
+            // A wall or door wears the age it was built in, not the town's: WallLooks decides those.
+            if (WallLooks.Handles(defName)) return defName;
             if (!string.Equals(eraDefName, _cachedEra, StringComparison.Ordinal))
             {
                 Cache.Clear();
