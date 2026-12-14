@@ -145,6 +145,70 @@ def _pending(g: Glyph) -> None:
     g.ring(12, 12, 6.5)
 
 
+# ---- UI round 2, batch 5: the clock card's weather, one per WeatherDef (white, tinted in code). ----
+
+
+def _cloud(g: Glyph, dy: float = 0.0) -> None:
+    pts = [(6.5, 16 + dy)]
+    pts += _arc(7.5, 13 + dy, 3, 110, 250, 16)
+    pts += _arc(12, 10.5 + dy, 4.3, 200, 340, 24)
+    pts += _arc(16.5, 13 + dy, 3, 280, 450, 16)
+    g.line(pts, closed=True)
+
+
+@glyph("Weather/Clear")
+def _clear(g: Glyph) -> None:
+    g.ring(12, 12, 4)
+    for i in range(8):
+        a = math.radians(45 * i)
+        g.line([(12 + 6.6 * math.cos(a), 12 + 6.6 * math.sin(a)), (12 + 9 * math.cos(a), 12 + 9 * math.sin(a))])
+
+
+@glyph("Weather/Fog")
+def _fog(g: Glyph) -> None:
+    g.line([(4, 8), (17, 8)])
+    g.line([(7, 12), (20, 12)])
+    g.line([(4, 16), (17, 16)])
+
+
+def _drops(g: Glyph, xs: list[float]) -> None:
+    for x in xs:
+        g.line([(x + 1, 15.5), (x - 0.5, 19.5)])
+
+
+@glyph("Weather/Rain")
+def _rain(g: Glyph) -> None:
+    _cloud(g, -4)
+    _drops(g, [8, 12, 16])
+
+
+@glyph("Weather/FoggyRain")
+def _foggy_rain(g: Glyph) -> None:
+    _cloud(g, -4)
+    _drops(g, [9.5, 14.5])
+    g.line([(5, 21), (19, 21)])
+
+
+@glyph("Weather/RainyThunderstorm")
+def _storm(g: Glyph) -> None:
+    _cloud(g, -4)
+    g.line([(13, 13.5), (10, 17.5), (13.5, 17.5), (10.5, 21.5)])
+
+
+@glyph("Weather/SnowGentle")
+def _snow(g: Glyph) -> None:
+    for i in range(3):
+        a = math.radians(90 + 60 * i)
+        g.line([(12 + 8 * math.cos(a), 12 + 8 * math.sin(a)), (12 - 8 * math.cos(a), 12 - 8 * math.sin(a))])
+
+
+@glyph("Weather/SnowHard")
+def _snowstorm(g: Glyph) -> None:
+    _cloud(g, -4)
+    for x, y in ((7.5, 16), (12, 18), (16.5, 16), (9.5, 21), (14.5, 21)):
+        g.dot(x, y, 1.3)
+
+
 @glyph("Dusk/Needs/Health")
 def _health(g: Glyph) -> None:
     # The heart curve x = 16 sin^3 t, y = 13 cos t - 5 cos 2t - 2 cos 3t - cos 4t, fitted to 20 x 18 units.

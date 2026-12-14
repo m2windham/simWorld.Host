@@ -148,6 +148,8 @@ namespace SimWorldHost.Tests
             Assert.IsNotNull(trader.FactionGoodwill, "Precondition: the caravan has a civilization.");
             StringAssert.Contains(TradePanel.TrustText(trader), panel.ShownHeaders[0]);
             StringAssert.Contains("goodwill " + trader.FactionGoodwill.Value, panel.ShownHeaders[0]);
+            // The price effect sits on the trust line's hover; the columns already carry it (UI round 2, batch 5).
+            StringAssert.EndsWith(TradePanel.PriceEffect(trader.TrustBuyPriceFactor, trader.TrustSellPriceFactor), panel.ShownTrustTip);
 
             TradeLineView held = trader.Goods.FirstOrDefault(g => g.CountSettlementHas > 0);
             Assert.IsNotNull(held, "Precondition: the settlement holds something to give.");

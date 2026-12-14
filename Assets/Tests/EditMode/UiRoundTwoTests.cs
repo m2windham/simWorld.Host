@@ -24,6 +24,25 @@ namespace SimWorldHost.Tests
             _created.Clear();
         }
 
+        [TestCase("Clear")]
+        [TestCase("Fog")]
+        [TestCase("Rain")]
+        [TestCase("FoggyRain")]
+        [TestCase("RainyThunderstorm")]
+        [TestCase("SnowGentle")]
+        [TestCase("SnowHard")]
+        public void EveryWeatherHasAGlyph(string weatherDefName)
+        {
+            Assert.IsNotNull(UiArt.Icon(UiArt.Weather, weatherDefName), "Weather/" + weatherDefName + " should load as a sprite.");
+        }
+
+        [Test]
+        public void TheWeatherLineDropsTheWordWhenTheGlyphSaysIt()
+        {
+            Assert.AreEqual("Winter  ·  -4 °C", SettlementStatusBar.WeatherLine("Winter", "Rain", -3.6f, true));
+            Assert.AreEqual("Winter  ·  Rain  ·  -4 °C", SettlementStatusBar.WeatherLine("Winter", "Rain", -3.6f, false));
+        }
+
         [TestCase("JumpTo")]
         [TestCase("Dismiss")]
         [TestCase("Close")]

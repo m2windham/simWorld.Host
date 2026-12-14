@@ -983,7 +983,8 @@ namespace SimWorldHost.UI
         public static string RectModeText(BuildMode mode, string defName, RectDrag drag, Vector2Int? mapSize = null)
         {
             string what = ModeLabel(mode, defName);
-            if (!drag.InProgress) return what + ": drag across the ground, or click two corners. Right click or Esc stops.";
+            // The hint a drawing tool gives: the two gestures and the way out, no more (UI round 2, batch 5).
+            if (!drag.InProgress) return what + ": drag, or click two corners. Esc stops.";
             (Vector3Int from, Vector3Int to) = RectDrag.ClampedToMap(drag.Anchor.Value, drag.Current, mapSize);
             Vector2Int size = RectDrag.SizeOf(from, to);
             string dims = size.x + " by " + size.y + ", " + (size.x * size.y) + " cell" + (size.x * size.y == 1 ? "" : "s");
