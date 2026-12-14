@@ -183,7 +183,8 @@ namespace SimWorldHost.UI
             _actions = actions;
             UiStyle.AddVerticalStack(actions.gameObject, UiStyle.Padding, 2f);
             Button cancel = UiStyle.CreateButton("Cancel", actions, UiStyle.Plank, UiStyle.Plaster, out TextMeshProUGUI label);
-            label.text = "Cancel designation";
+            label.text = "Cancel mark";
+            UiTip.Set(cancel, "Take the order off this tile, so nobody comes to work it.");
             UiStyle.Size(cancel.gameObject, -1f, 28f);
             UiLever.Tag(cancel, Lever.CancelDesignation);
             cancel.onClick.AddListener(() => CancelHere());

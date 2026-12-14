@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using SimWorld.God.View;
+using SimWorld.Map.View;
 using SimWorld.MindState;
 using UnityEngine;
 using UnityEngine.UI;
@@ -183,11 +184,12 @@ namespace SimWorldHost.UI
             return string.IsNullOrEmpty(weapon.Label) ? weapon.DefName : weapon.Label;
         }
 
-        /// <summary>The core's own words for the activity; its job's defName when it wrote none; a dash for neither.</summary>
+        /// <summary>The core's own words for the activity, without the sentence's full stop; its job's label when it
+        /// wrote none (content's label, never the raw defName); a dash for neither.</summary>
         public static string JobText(string activityLabel, string currentJobDefName)
         {
-            if (!string.IsNullOrEmpty(activityLabel)) return activityLabel;
-            if (!string.IsNullOrEmpty(currentJobDefName)) return currentJobDefName;
+            if (!string.IsNullOrEmpty(activityLabel)) return CitizenPanel.DoingText(activityLabel);
+            if (!string.IsNullOrEmpty(currentJobDefName)) return DefLabels.LabelOf(currentJobDefName);
             return Dash;
         }
 

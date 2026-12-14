@@ -60,7 +60,7 @@ namespace SimWorldHost.Tests
             Assert.IsTrue(bar.ShownStatIcons[0], "People: the dock's People glyph.");
             Assert.IsTrue(bar.ShownStatIcons[1], "Food: the food need's glyph.");
             Assert.IsTrue(bar.ShownStatIcons[2], "Mood: the mood glyph.");
-            Assert.IsFalse(bar.ShownStatIcons[3], "Health has no glyph yet, so its word stays.");
+            Assert.IsTrue(bar.ShownStatIcons[3], "Health: the heart glyph (UI round 2).");
             string[] names = { "People", "Food", "Mood", "Health" };
             for (int i = 0; i < names.Length; i++)
                 StringAssert.StartsWith(names[i] + ":", SettlementStatusBar.StatTips[i], "The tip names the figure the icon stands for.");

@@ -91,14 +91,14 @@ namespace SimWorldHost.UI
         /// <summary>
         /// Each figure's icon, in <see cref="StatNames"/> order, as (folder, handle). Where the art exists the icon
         /// stands in for the word (text cleanup, 2026-12-12) and the word opens the figure's tooltip; where it does not
-        /// (Health has no glyph yet, requested in docs/requests/ui-text-cleanup-icons.md) the word stays.
+        /// the word stays. Health's glyph (a heart with a pulse) came with UI round 2, 2026-12-14.
         /// </summary>
         private static readonly string[,] StatIcons =
         {
             { UiArt.Dock, "People" },
             { UiArt.Needs, "Food" },
             { UiArt.Needs, "Mood" },
-            { null, null },
+            { UiArt.Needs, "Health" },
         };
 
         /// <summary>The four figures' tooltips, in <see cref="StatNames"/> order. Each opens with the figure's name,

@@ -169,9 +169,30 @@ namespace SimWorldHost.UI
             return picked;
         }
 
-        /// <summary>The role line: their role or office and what they are doing, as the core words them.</summary>
+        /// <summary>The <paramref name="count"/> merged reasons (<see cref="CitizenPanel.ReasonLines"/>) that move the
+        /// mood most, either way, strongest first (ties keep their order): the same pick as <see cref="Strongest"/>,
+        /// made after the same reasons are stacked, so two "Given the cold shoulder" never take two of three slots.</summary>
+        public static List<(string Label, int Count, float Offset)> StrongestReasons(
+            List<(string Label, int Count, float Offset)> reasons, int count)
+        {
+            var picked = new List<(string Label, int Count, float Offset)>(count);
+            if (reasons == null) return picked;
+            foreach (var r in reasons)
+            {
+                int at = picked.Count;
+                while (at > 0 && Mathf.Abs(picked[at - 1].Offset) < Mathf.Abs(r.Offset)) at--;
+                if (at >= count) continue;
+                picked.Insert(at, r);
+                if (picked.Count > count) picked.RemoveAt(count);
+            }
+            return picked;
+        }
+
+        /// <summary>The role line: their role or office and what they are doing, as the core words them, without the
+        /// sentence's full stop.</summary>
         public static string RoleText(string role, string activity)
         {
+            activity = CitizenPanel.DoingText(activity);
             bool hasRole = !string.IsNullOrEmpty(role), hasActivity = !string.IsNullOrEmpty(activity);
             if (hasRole && hasActivity) return role + "  ·  " + activity;
             if (hasRole) return role;
@@ -220,17 +241,17 @@ namespace SimWorldHost.UI
             _idle.text = idle ?? "";
 
             _shownReasons.Clear();
-            List<ThoughtLine> strongest = Strongest(view.Thoughts, Reasons);
+            List<(string Label, int Count, float Offset)> strongest = StrongestReasons(CitizenPanel.ReasonLines(view.Thoughts), Reasons);
             for (int i = 0; i < _rows.Count; i++)
             {
                 (TextMeshProUGUI label, TextMeshProUGUI value) = _rows[i];
                 bool on = i < strongest.Count;
                 label.transform.parent.gameObject.SetActive(on);
                 if (!on) continue;
-                ThoughtLine t = strongest[i];
-                label.text = CitizenPanel.ThoughtText(t.Label, t.Count);
-                value.text = CitizenPanel.Signed(t.MoodOffset);
-                value.color = t.MoodOffset < 0f ? UiStyle.CardBad : UiStyle.CardGood;
+                (string reason, int count, float offset) = strongest[i];
+                label.text = CitizenPanel.ThoughtText(reason, count);
+                value.text = CitizenPanel.Signed(offset);
+                value.color = offset < 0f ? UiStyle.CardBad : UiStyle.CardGood;
                 _shownReasons.Add(label.text + " | " + value.text);
             }
         }

@@ -11,8 +11,8 @@ namespace SimWorldHost.UI
     /// "Needs you", bottom left over the map (B3 "Nightwatch", 2026-12-06): only the citizens the player should look
     /// at now, as the core ranks them (<see cref="GodViewSnapshot.NeedsYou"/>, most severe first), up to
     /// <see cref="MaxRows"/>. Each line is a dot in its severity's colour, the name, the core's reason in a few words
-    /// and "Go", which pans the camera to them. The header counts them against everyone ("2 of 23 · all people"),
-    /// and "all people" opens the full roster. Who is listed, why and how badly are the core's; the host only words
+    /// and "Go", which pans the camera to them. The header counts them against everyone ("2 of 23", then "All people"),
+    /// and "All people" opens the full roster. Who is listed, why and how badly are the core's; the host only words
     /// the reason short enough for a row (<see cref="ReasonText"/>).
     /// </summary>
     [DisallowMultipleComponent]
@@ -73,7 +73,7 @@ namespace SimWorldHost.UI
             UiStyle.Size(_count.gameObject, -1f, -1f).flexibleWidth = 1f;
             _count.alignment = TextAlignmentOptions.Right;
             Button all = UiStyle.CreateButton("AllPeople", head, new Color(1f, 1f, 1f, 0f), UiStyle.AccentInk, out TextMeshProUGUI allLabel);
-            allLabel.text = "· all people";
+            allLabel.text = "All people";
             allLabel.fontSize = UiStyle.SmallSize;
             allLabel.fontStyle = FontStyles.Underline;
             allLabel.textWrappingMode = TextWrappingModes.NoWrap;
@@ -95,7 +95,7 @@ namespace SimWorldHost.UI
                 case AttentionReason.Downed: return "Down, can't get up";
                 case AttentionReason.MentalBreak: return "Having a break";
                 case AttentionReason.Starving: return "Starving";
-                case AttentionReason.BreakRisk: return "Mood low enough to break";
+                case AttentionReason.BreakRisk: return "Close to breaking";
                 case AttentionReason.Sick: return "Sick";
                 case AttentionReason.Hungry: return "Very hungry";
                 case AttentionReason.NoWorkAllowed: return "All work switched off";
@@ -187,7 +187,11 @@ namespace SimWorldHost.UI
             row.Go = UiStyle.CreateButton("Go", root, new Color(1f, 1f, 1f, 0.12f), UiStyle.AccentInk, out TextMeshProUGUI go);
             go.text = "Go";
             go.fontSize = UiStyle.SmallSize;
-            UiStyle.Size(row.Go.gameObject, 40f, 22f);
+            // The same locate mark as a letter's "Jump to": show them on the map.
+            Sprite locate = UiArt.Icon(UiArt.Actions, "JumpTo");
+            UiGlyph.Set(row.Go, go, locate, UiStyle.AccentInk, 4f);
+            UiTip.Set(row.Go, "Show them on the map.");
+            UiStyle.Size(row.Go.gameObject, locate != null ? 22f : 40f, 22f);
             UiLever.Tag(row.Go, Lever.FocusCitizen);
             row.Go.onClick.AddListener(() => _go?.Invoke(row.Id));
             return row;
