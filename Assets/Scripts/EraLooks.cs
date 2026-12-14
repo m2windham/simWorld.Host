@@ -32,9 +32,9 @@ namespace SimWorldHost
         /// <summary>
         /// Where a thing's own model belongs on the ladder, for things whose own model sits between two looks:
         /// the shipped plank bed is a Classical bed, the shipped iron range an Industrial stove, and the shipped
-        /// lectern, trestle table, forge, loom and the butcher's and stonecutter's benches are Medieval. Walking
-        /// back from the town's era, reaching this era means the own model is the newest look. A thing not
-        /// listed keeps its own model only before its first look.
+        /// lectern, trestle table, forge, loom, log storage hut and the butcher's and stonecutter's benches are
+        /// Medieval. Walking back from the town's era, reaching this era means the own model is the newest look.
+        /// A thing not listed keeps its own model only before its first look.
         /// </summary>
         public static readonly IReadOnlyDictionary<string, string> BaseEra = new Dictionary<string, string>
         {
@@ -46,6 +46,7 @@ namespace SimWorldHost
             { "TableStonecutter", "Medieval" },
             { "Smithy", "Medieval" },
             { "FueledStove", "Industrial" },
+            { "StorageHut", "Medieval" },
         };
 
         /// <summary>
