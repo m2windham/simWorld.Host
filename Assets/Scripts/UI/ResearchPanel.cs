@@ -38,6 +38,20 @@ namespace SimWorldHost.UI
 
         public string ShownCurrent => _current != null ? _current.text : null;
 
+        /// <summary>The finished projects' names on the finished line's hover.</summary>
+        public string ShownFinishedTip => ShownFinished != null ? UiTip.Of(_finished) : null;
+
+        /// <summary>How many rows show a description under them.</summary>
+        public int ShownDescriptions
+        {
+            get
+            {
+                int n = 0;
+                foreach (Row row in _rows) if (row.Root.activeSelf && row.Description.gameObject.activeSelf) n++;
+                return n;
+            }
+        }
+
         public string ShownFinished => _finished != null && _finished.gameObject.activeSelf ? _finished.text : null;
 
         /// <summary>The hover on <paramref name="defName"/>'s name as drawn, or null with no such row or no tip.</summary>
@@ -112,14 +126,32 @@ namespace SimWorldHost.UI
         /// one that can start (<see cref="ResearchTerms.StateText"/>), the core's prerequisites for a locked one.</summary>
         public static string StateText(ResearchProjectOption p) => ResearchTerms.StateText(p);
 
-        /// <summary>"12 finished: A, B, C" or null with none.</summary>
+        /// <summary>"12 finished", or null with none. The names are on its hover (<see cref="FinishedTip"/>): by the
+        /// Industrial age the list ran to a paragraph under every row (UI round 2, batch 4).</summary>
         public static string FinishedText(IReadOnlyList<ResearchProjectOption> projects)
+        {
+            int n = 0;
+            foreach (ResearchProjectOption p in projects) if (GroupOf(p) == Group.Finished) n++;
+            return n == 0 ? null : n.ToString(CultureInfo.InvariantCulture) + " finished";
+        }
+
+        /// <summary>The finished projects' names, one to a line, for the hover on <see cref="FinishedText"/>.</summary>
+        public static string FinishedTip(IReadOnlyList<ResearchProjectOption> projects)
         {
             var labels = new List<string>();
             foreach (ResearchProjectOption p in projects) if (GroupOf(p) == Group.Finished) labels.Add(p.Label);
-            if (labels.Count == 0) return null;
-            return labels.Count.ToString(CultureInfo.InvariantCulture) + " finished: " + string.Join(", ", labels);
+            return labels.Count == 0 ? null : string.Join("\n", labels);
         }
+
+        /// <summary>Whether a row shows its description under it: only the one being studied, as a tech tree shows
+        /// the detail of the one picked. Every other row's is on its name's hover (<see cref="RowTip"/>).</summary>
+        public static bool DescribesInRow(ResearchProjectOption p) =>
+            GroupOf(p) == Group.Current && !string.IsNullOrEmpty(p.Description);
+
+        /// <summary>The hover on a row's name: the description, then what it costs and takes
+        /// (<see cref="ResearchTerms.StudyTip"/>, the same words the Study pick in a notice shows).</summary>
+        public static string RowTip(ResearchProjectOption p) =>
+            ResearchTerms.StudyTip(GroupOf(p) == Group.Locked ? null : p.Description, p);
 
         // ---- the screen ----
 
@@ -162,6 +194,7 @@ namespace SimWorldHost.UI
             string finished = FinishedText(research.Projects);
             _finished.gameObject.SetActive(finished != null);
             _finished.text = finished ?? "";
+            UiTip.Set(_finished, FinishedTip(research.Projects));
             _finished.transform.SetAsLastSibling();
         }
 
@@ -172,14 +205,15 @@ namespace SimWorldHost.UI
             row.DefName = p.DefName;
             row.Label.text = p.Label;
             row.Label.color = group == Group.Locked ? UiStyle.MutedInk : UiStyle.Ink;
-            UiTip.Set(row.Label, NeedTip(p));
+            UiTip.Set(row.Label, RowTip(p));
             row.State.text = StateText(p);
             row.State.color = group == Group.Locked ? UiStyle.RefusalInk : UiStyle.MutedInk;
             row.Stripe.color = group == Group.Current ? UiStyle.Copper : group == Group.Available ? UiStyle.Thatch : UiStyle.Daub;
             row.Study.gameObject.SetActive(study);
 
-            // A locked project's description is noise beside what it waits on; the rest carry the core's text.
-            bool describe = group != Group.Locked && !string.IsNullOrEmpty(p.Description);
+            // A locked project's description is noise beside what it waits on; the one being studied keeps its
+            // text in the row, and the rest carry it on their name's hover (UI round 2, batch 4).
+            bool describe = DescribesInRow(p);
             row.Description.gameObject.SetActive(describe);
             if (describe) row.Description.text = p.Description;
 

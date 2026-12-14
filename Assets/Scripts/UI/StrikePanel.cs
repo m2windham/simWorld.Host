@@ -45,6 +45,7 @@ namespace SimWorldHost.UI
         private TextMeshProUGUI _feedback;
         private TextMeshProUGUI _empty;
         private TextMeshProUGUI _noneAway;
+        private TextMeshProUGUI _explainer;
 
         /// <summary>Rows as drawn: "title | details | controls", the last "-, 3, +, All, Send 3 fighters" when the
         /// strike can go, the core's reason when it cannot.</summary>
@@ -56,6 +57,11 @@ namespace SimWorldHost.UI
         public string ShownEmpty => _empty != null && _empty.gameObject.activeSelf ? _empty.text : null;
 
         public string ShownNoneAway => _noneAway != null && _noneAway.gameObject.activeSelf ? _noneAway.text : null;
+
+        /// <summary>The explainer line as shown, and the whole explainer on its hover.</summary>
+        public string ShownExplainer => _explainer != null ? _explainer.text : null;
+
+        public string ShownExplainerTip => UiHelpLine.TipOf(_explainer);
 
         public string ShownFeedback => _feedbackRow != null && _feedbackRow.activeSelf ? _feedback.text : null;
 
@@ -91,7 +97,7 @@ namespace SimWorldHost.UI
 
             RectTransform top = UiStyle.CreateRect("Notes", transform);
             UiStyle.AddVerticalStack(top.gameObject, UiStyle.Padding, 2f);
-            UiStyle.CreateText("Explainer", top, UiStyle.SmallSize, UiStyle.MutedInk).text = StrikeTerms.Explainer;
+            _explainer = UiHelpLine.Create("Explainer", top, StrikeTerms.ExplainerShort, StrikeTerms.Explainer, UiStyle.MutedInk);
             _feedbackRow = UiStyle.CreateText("Feedback", top, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Italic).gameObject;
             _feedback = _feedbackRow.GetComponent<TextMeshProUGUI>();
             _feedbackRow.SetActive(false);

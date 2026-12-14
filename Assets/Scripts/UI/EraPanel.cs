@@ -41,13 +41,18 @@ namespace SimWorldHost.UI
         private TextMeshProUGUI _progress;
         private RectTransform _barFill;
         private TextMeshProUGUI _research;
-        private TextMeshProUGUI _conditions;
+        private RectTransform _conditions;
+        private readonly List<ConditionRow> _conditionRows = new List<ConditionRow>();
+        private readonly List<string> _shownConditionMarks = new List<string>();
         private TextMeshProUGUI _opened;
         private TextMeshProUGUI _renewal;
         private TextMeshProUGUI _rivals;
 
         public IReadOnlyList<string> ShownGates => _shownGates;
         public IReadOnlyList<string> ShownConditions => _shownConditions;
+
+        /// <summary>The mark before each goal shown, in order: <see cref="ConditionMark"/>'s name.</summary>
+        public IReadOnlyList<string> ShownConditionMarks => _shownConditionMarks;
         public string ShownTitle => _title != null ? _title.text : null;
         public string ShownProgress => _progress != null ? _progress.text : null;
         public float ShownBar => _barFill != null ? _barFill.anchorMax.x : -1f;
@@ -113,7 +118,14 @@ namespace SimWorldHost.UI
         /// 95 days' worth held"), marked done or not from <see cref="EraConditionLine.IsMet"/>. The reading, the
         /// target and the unit are never recomposed here; the fourth playtest's "(95 of 10)" came from doing that.
         /// </summary>
-        public static string ConditionText(string coreText, bool met) => (met ? "Done: " : "Not yet: ") + coreText;
+        public static string ConditionText(string coreText, bool met) => coreText;
+
+        /// <summary>The mark before a goal's line, as a checklist has one: a tick once it is met, an empty ring while it
+        /// is not (UI round 2, batch 4; it replaced the "Done: " and "Not yet: " in front of the core's words).</summary>
+        public static string ConditionMark(bool met) => met ? "Check" : "Pending";
+
+        /// <summary>The hover on a goal's line: the word the mark stands for.</summary>
+        public static string ConditionTip(bool met) => met ? "Met." : "Not met yet.";
 
         /// <summary>One kind of structure in the renewal: how many stand in this era's form or the last, of all of
         /// them, and how many are being rebuilt now.</summary>
@@ -174,7 +186,8 @@ namespace SimWorldHost.UI
             UiStyle.AddFill(_barFill.gameObject, UiStyle.Copper).raycastTarget = false;
 
             _research = UiStyle.CreateText("Research", transform, UiStyle.SmallSize, UiStyle.Ink);
-            _conditions = UiStyle.CreateText("Conditions", transform, UiStyle.SmallSize, UiStyle.Ink);
+            _conditions = UiStyle.CreateRect("Conditions", transform);
+            UiStyle.AddVerticalStack(_conditions.gameObject, 0f, 1f);
             _opened = UiStyle.CreateText("Opened", transform, UiStyle.SmallSize, UiStyle.MutedInk);
             _renewal = UiStyle.CreateText("Renewal", transform, UiStyle.SmallSize, UiStyle.Ink);
             _rivals = UiStyle.CreateText("Rivals", transform, UiStyle.SmallSize, UiStyle.MutedInk);
@@ -219,16 +232,24 @@ namespace SimWorldHost.UI
             }
             SetText(_research, _builder.ToString());
 
-            _builder.Clear();
+            _shownConditionMarks.Clear();
             for (int i = 0; i < era.Conditions.Count; i++)
             {
                 EraConditionLine c = era.Conditions[i];
                 string line = ConditionText(c.Text, c.IsMet);
                 _shownConditions.Add(line);
-                if (i > 0) _builder.Append('\n');
-                _builder.Append(line);
+                _shownConditionMarks.Add(ConditionMark(c.IsMet));
+                if (i == _conditionRows.Count) _conditionRows.Add(NewConditionRow());
+                ConditionRow row = _conditionRows[i];
+                row.Root.SetActive(true);
+                row.Text.text = line;
+                row.Mark.sprite = UiArt.Icon(UiArt.Actions, ConditionMark(c.IsMet));
+                row.Mark.color = c.IsMet ? UiStyle.GoodInk : UiStyle.MutedInk;
+                row.Mark.enabled = row.Mark.sprite != null;
+                UiTip.Set(row.Root.transform, ConditionTip(c.IsMet));
             }
-            SetText(_conditions, _builder.ToString());
+            for (int i = era.Conditions.Count; i < _conditionRows.Count; i++) _conditionRows[i].Root.SetActive(false);
+            _conditions.gameObject.SetActive(era.Conditions.Count > 0);
 
             SetText(_opened, OpenedText(era, edicts));
             SetText(_renewal, RenewalText(era.Renewal));
@@ -277,6 +298,31 @@ namespace SimWorldHost.UI
             // The core's own words for why nothing is being rebuilt now.
             if (!string.IsNullOrEmpty(r.WaitingFor)) b.Append("\nRebuilding waits: ").Append(r.WaitingFor);
             return b.ToString();
+        }
+
+        private ConditionRow NewConditionRow()
+        {
+            var row = new ConditionRow();
+            RectTransform root = UiStyle.CreateRect("Goal", _conditions);
+            row.Root = root.gameObject;
+            UiStyle.AddHorizontalRun(row.Root, 0f, 4f).childAlignment = TextAnchor.UpperLeft;
+            RectTransform mark = UiStyle.CreateRect("Mark", root);
+            row.Mark = mark.gameObject.AddComponent<Image>();
+            row.Mark.raycastTarget = false;
+            row.Mark.preserveAspect = true;
+            UiStyle.Size(mark.gameObject, ConditionMarkSize, ConditionMarkSize);
+            row.Text = UiStyle.CreateText("Text", root, UiStyle.SmallSize, UiStyle.Ink);
+            row.Text.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+            return row;
+        }
+
+        private const float ConditionMarkSize = 13f;
+
+        private sealed class ConditionRow
+        {
+            public GameObject Root;
+            public Image Mark;
+            public TextMeshProUGUI Text;
         }
 
         private static void SetText(TextMeshProUGUI text, string value)

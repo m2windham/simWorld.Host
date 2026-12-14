@@ -73,6 +73,13 @@ namespace SimWorldHost.UI
 
         public string ShownLegend => _legend != null ? _legend.text : null;
 
+        /// <summary>The whole key, on the legend line's hover.</summary>
+        public string ShownLegendTip => UiHelpLine.TipOf(_legend);
+
+        /// <summary>The key as the line shows it: the order of the four words and what a blank cell means. The rest
+        /// (<see cref="Legend"/>) is on its hover, read once (UI round 2, batch 4).</summary>
+        public const string LegendShort = "First, then Soon, Later, Last. Blank: left alone.";
+
         /// <summary>The grid's key, in the core's words for <see cref="WorkPriorityRow.ManualPriorities"/>.</summary>
         public const string Legend =
             "First is taken up before Soon, Soon before Later, Later before Last; an empty cell is work they leave alone. "
@@ -151,8 +158,7 @@ namespace SimWorldHost.UI
             RectTransform top = UiStyle.CreateRect("Notes", transform);
             UiStyle.AddVerticalStack(top.gameObject, UiStyle.Padding, 2f);
             _orders = UiStyle.CreateText("StandingOrders", top, UiStyle.SmallSize, UiStyle.Ink);
-            _legend = UiStyle.CreateText("Legend", top, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Italic);
-            _legend.text = Legend;
+            _legend = UiHelpLine.Create("Legend", top, LegendShort, Legend, UiStyle.MutedInk, FontStyles.Italic);
             _feedbackRow = UiStyle.CreateText("Feedback", top, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Italic).gameObject;
             _feedback = _feedbackRow.GetComponent<TextMeshProUGUI>();
             _feedbackRow.SetActive(false);

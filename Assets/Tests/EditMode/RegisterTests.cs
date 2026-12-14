@@ -287,7 +287,9 @@ namespace SimWorldHost.Tests
         {
             UiShell shell = NewShell();
             shell.RegisterTabs.Click(RegisterTab.Work);
-            Assert.AreEqual(WorkPrioritiesPanel.Legend, shell.Register.Work.ShownLegend);
+            // The line says the order; the whole key, grey cells included, is on its hover (UI round 2, batch 4).
+            Assert.AreEqual(WorkPrioritiesPanel.LegendShort, shell.Register.Work.ShownLegend);
+            Assert.AreEqual(WorkPrioritiesPanel.Legend, shell.Register.Work.ShownLegendTip);
             StringAssert.Contains("Grey: this citizen's work is only switched on or off, not put in order", WorkPrioritiesPanel.Legend);
         }
 

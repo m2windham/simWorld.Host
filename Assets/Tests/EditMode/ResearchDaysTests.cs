@@ -82,7 +82,9 @@ namespace SimWorldHost.Tests
                 ResearchPanel panel = shell.Register.Research;
                 ResearchOverview research = GodViewSnapshot.Capture().Research;
                 ResearchProjectOption open = research.Projects.First(p => !p.IsFinished);
-                Assert.AreEqual(ResearchTerms.NeedTip(open), panel.ShownTip(open.DefName));
+                // The name's hover is the description, then the need (UI round 2, batch 4).
+                Assert.AreEqual(ResearchPanel.RowTip(open), panel.ShownTip(open.DefName));
+                StringAssert.EndsWith(ResearchTerms.NeedTip(open), panel.ShownTip(open.DefName));
             }
             finally
             {

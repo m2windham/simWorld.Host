@@ -82,6 +82,8 @@ namespace SimWorldHost.UI
         private TextMeshProUGUI _toggleText;
         private Button _foldButton;
         private TextMeshProUGUI _foldText;
+        private Image _foldMark;
+        private const float FoldMarkSize = 12f;
         private LayoutElement _size;
         private LayoutElement _spacer;
         private bool _open;
@@ -108,6 +110,11 @@ namespace SimWorldHost.UI
         public bool OtherErasShown => _otherOpen;
 
         /// <summary>The fold line's text ("Later eras (4)"), or null when there is nothing to fold.</summary>
+        /// <summary>The fold line's hover and the name of the chevron beside it, or null.</summary>
+        public string ShownFoldTip => ShownFold != null ? UiTip.Of(_foldButton) : null;
+
+        public string ShownFoldGlyph => ShownFold != null && _foldMark.sprite != null ? _foldMark.sprite.name : null;
+
         public string ShownFold => _foldButton != null && _foldButton.gameObject.activeSelf ? _foldText.text : null;
 
         /// <summary>The reason text shown on the row for <paramref name="defName"/>; null with no such row, or when the
@@ -238,7 +245,29 @@ namespace SimWorldHost.UI
             int n = later + past;
             if (n == 0) return null;
             string what = past == 0 ? "Later eras" : later == 0 ? "Left behind" : "Other eras";
-            return what + " (" + n.ToString(CultureInfo.InvariantCulture) + ")" + (open ? "  - hide" : "  - show");
+            // The chevron beside it says open or shut, as a file tree's does, so the words only name the fold
+            // (UI round 2, batch 4); what a click does is on the hover (FoldTip).
+            return what + " (" + n.ToString(CultureInfo.InvariantCulture) + ")";
+        }
+
+        /// <summary>The fold line's hover: what a click on it does.</summary>
+        public static string FoldTip(int later, int past, bool open)
+        {
+            if (later + past == 0) return null;
+            if (open) return "Fold these edicts away.";
+            if (past == 0) return "Show the edicts later eras will open, and what each waits on.";
+            if (later == 0) return "Show the edicts this town has left behind.";
+            return "Show the edicts of eras not reached yet and of eras left behind.";
+        }
+
+        /// <summary>The chevron beside the fold line: across while shut, down while open.</summary>
+        public static string FoldGlyph(bool open) => open ? "Collapse" : "Expand";
+
+        /// <summary>A count of days with no unit: "2", "4.5", rounded up as <see cref="Days"/> rounds.</summary>
+        public static string Number(float days)
+        {
+            float d = Mathf.Ceil(days * 10f - 1e-4f) / 10f;
+            return d.ToString("0.#", CultureInfo.InvariantCulture);
         }
 
         /// <summary>"1 day", "4.5 days": the core's own way of writing days (<c>EdictOption.Days</c>), rounded
@@ -261,11 +290,12 @@ namespace SimWorldHost.UI
             if ((e.Availability == EdictAvailability.Active || e.Availability == EdictAvailability.Suspended)
                 && e.DaysRemaining.HasValue)
             {
-                return Days(e.DaysRemaining.Value) + " left in force, of " + Days(e.DurationDays);
+                // "2 of 5 days left": the bar under it shows the same share (UI round 2, batch 4).
+                return Number(e.DaysRemaining.Value) + " of " + Days(e.DurationDays) + " left";
             }
             if (e.Availability == EdictAvailability.Cooldown && e.CooldownDaysLeft > 0f)
             {
-                return "Resting: " + Days(e.CooldownDaysLeft) + " of " + Days(e.CooldownDays) + " to go";
+                return "Resting, " + Number(e.CooldownDaysLeft) + " of " + Days(e.CooldownDays) + " left";
             }
             // An edict that stands until rescinded: how long it has stood and what its cost has grown to
             // (EdictTerms, feedback D).
@@ -355,7 +385,21 @@ namespace SimWorldHost.UI
 
             _foldButton = UiStyle.CreateButton("Fold", _list, UiStyle.Daub, UiStyle.Ink, out _foldText);
             _foldText.fontSize = UiStyle.SmallSize;
+            _foldText.alignment = TextAlignmentOptions.Left;
+            // Room on the left for the chevron: the label's own rect starts after it.
+            _foldText.rectTransform.offsetMin = new Vector2(_foldText.rectTransform.offsetMin.x + FoldMarkSize + 10f,
+                _foldText.rectTransform.offsetMin.y);
             UiStyle.Size(_foldButton.gameObject, -1f, 24f);
+            RectTransform chevron = UiStyle.CreateRect("Chevron", _foldText.transform.parent);
+            chevron.anchorMin = new Vector2(0f, 0.5f);
+            chevron.anchorMax = new Vector2(0f, 0.5f);
+            chevron.pivot = new Vector2(0f, 0.5f);
+            chevron.sizeDelta = new Vector2(FoldMarkSize, FoldMarkSize);
+            chevron.anchoredPosition = new Vector2(6f, 0f);
+            _foldMark = chevron.gameObject.AddComponent<Image>();
+            _foldMark.raycastTarget = false;
+            _foldMark.preserveAspect = true;
+            _foldMark.color = UiStyle.Ink;
             UiLever.Tag(_foldButton, Lever.ShowOtherEraEdicts);
             _foldButton.onClick.AddListener(ToggleOtherEras);
             _foldButton.gameObject.SetActive(false);
@@ -549,7 +593,11 @@ namespace SimWorldHost.UI
         {
             string fold = FoldText(_later, _past, _otherOpen);
             _foldButton.gameObject.SetActive(fold != null);
-            if (fold != null) _foldText.text = fold;
+            if (fold == null) return;
+            _foldText.text = fold;
+            _foldMark.sprite = UiArt.Icon(UiArt.Actions, FoldGlyph(_otherOpen));
+            _foldMark.enabled = _foldMark.sprite != null;
+            UiTip.Set(_foldButton, FoldTip(_later, _past, _otherOpen));
         }
 
         private void Fill(List<Row> rows, RectTransform parent, List<EdictOption> edicts, bool folded)

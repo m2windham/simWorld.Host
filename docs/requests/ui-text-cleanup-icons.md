@@ -22,4 +22,9 @@ Same format as `ui-dusk-icons.md`: white on transparent, 64 x 64, drawn for 18-2
 `ChronicleMarks.cs`) and put `Actions/Close` on the citizen card and panel. Still open: per-category `Chronicle/`
 icons (which would also drop the word), `Subjects/`, `Late`, `Weather/`.
 
+Batch 4 added `Actions/Info` (the help mark before a panel's one-line explanation, whole text on hover:
+`UiHelpLine`, used by the work grid's key and the war-party note), `Actions/Expand` and `Actions/Collapse` (the
+chevron on the edict list's era fold) and `Actions/Check` and `Actions/Pending` (the era goals' checklist marks,
+in place of "Done: " and "Not yet: ").
+
 A panel picks an icon up as soon as the file imports (`UiArt.Icon` returns null until then).

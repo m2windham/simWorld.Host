@@ -111,6 +111,40 @@ def _close(g: Glyph) -> None:
     _cross(g)
 
 
+# ---- UI round 2, batch 4: help, fold and checklist marks. ----
+
+
+@glyph("Actions/Info")
+def _info(g: Glyph) -> None:
+    # The usual "i in a circle": hover me for the longer story.
+    g.ring(12, 12, 9)
+    g.dot(12, 7.6, 1.5)
+    g.line([(12, 11), (12, 16.8)])
+
+
+@glyph("Actions/Expand")
+def _expand(g: Glyph) -> None:
+    # A folded list points across, as a file tree's closed folder does.
+    g.line([(9.5, 6), (15.5, 12), (9.5, 18)])
+
+
+@glyph("Actions/Collapse")
+def _collapse(g: Glyph) -> None:
+    # An open one points down at what it shows.
+    g.line([(6, 9.5), (12, 15.5), (18, 9.5)])
+
+
+@glyph("Actions/Check")
+def _check(g: Glyph) -> None:
+    g.line([(5, 12.5), (10, 17.5), (19, 7)])
+
+
+@glyph("Actions/Pending")
+def _pending(g: Glyph) -> None:
+    # The empty box of a checklist line still to do, drawn as a ring to sit beside the round check.
+    g.ring(12, 12, 6.5)
+
+
 @glyph("Dusk/Needs/Health")
 def _health(g: Glyph) -> None:
     # The heart curve x = 16 sin^3 t, y = 13 cos t - 5 cos 2t - 2 cos 3t - cos 4t, fitted to 20 x 18 units.

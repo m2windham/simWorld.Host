@@ -80,6 +80,7 @@ namespace SimWorldHost.Tests
                 EraConditionLine c = era.Conditions[i];
                 Assert.AreEqual(EraPanel.ConditionText(c.Text, c.IsMet), panel.ShownConditions[i]);
                 StringAssert.EndsWith(c.Text, panel.ShownConditions[i], "The core's own words, whole.");
+                Assert.AreEqual(EraPanel.ConditionMark(c.IsMet), panel.ShownConditionMarks[i]);
             }
             StringAssert.StartsWith("Rebuilt in recent forms: ", panel.ShownRenewal);
 
