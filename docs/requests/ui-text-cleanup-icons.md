@@ -27,4 +27,9 @@ Batch 4 added `Actions/Info` (the help mark before a panel's one-line explanatio
 chevron on the edict list's era fold) and `Actions/Check` and `Actions/Pending` (the era goals' checklist marks,
 in place of "Done: " and "Not yet: ").
 
+Batch 5 added `Weather/<WeatherDef>` (one white glyph per weather: Clear, Fog, Rain, FoggyRain,
+RainyThunderstorm, SnowGentle, SnowHard), drawn on the clock card in place of the weather's word; the hover keeps
+the words. The trade screen's trust line lost its price note to the hover, and the build tool's drag hint is one
+short sentence. A new weather in the core shows its word until its glyph is drawn.
+
 A panel picks an icon up as soon as the file imports (`UiArt.Icon` returns null until then).

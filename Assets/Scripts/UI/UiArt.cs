@@ -46,6 +46,10 @@ namespace SimWorldHost.UI
         /// <c>Close</c>. Drawn by tools/art2d/glyphs.py.</summary>
         public const string Actions = "Actions";
 
+        /// <summary>White glyphs for the weather, one per WeatherDef by its defName (<c>Clear</c>, <c>Rain</c>,
+        /// <c>SnowHard</c>...), shown on the clock card. Drawn by tools/art2d/glyphs.py.</summary>
+        public const string Weather = "Weather";
+
         private static readonly Dictionary<string, Sprite> Cache = new Dictionary<string, Sprite>();
 
         /// <summary>White trim with cut corners: <see cref="UiStyle.DecoratePanel"/>'s outer image.</summary>

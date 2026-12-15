@@ -64,6 +64,8 @@ namespace SimWorldHost.UI
         private TextMeshProUGUI _date;
         private TextMeshProUGUI _weather;
         private UiTip _weatherTip;
+        private Image _weatherMark;
+        private const float WeatherMarkSize = 14f;
         private UiTip _badgeTip;
         private string _historyShown = string.Empty;
         private const string BadgeTip = "Your settlement and its era. The ring fills toward the next era; click for what it still needs.";
@@ -131,6 +133,9 @@ namespace SimWorldHost.UI
 
         /// <summary>The weather line under the date: "Winter · Rain · 4 °C".</summary>
         public string ShownWeather => _weather != null ? _weather.text : null;
+
+        /// <summary>The weather glyph's name as shown beside the line (null: none shown), for tests.</summary>
+        public string ShownWeatherMark => _weatherMark != null && _weatherMark.gameObject.activeSelf && _weatherMark.sprite != null ? _weatherMark.sprite.name : null;
         public string ShownTime => _time != null ? _time.text : null;
         public string ShownEra => _era != null ? _era.text : null;
 
@@ -370,6 +375,17 @@ namespace SimWorldHost.UI
             _weather.overflowMode = TextOverflowModes.Ellipsis;
             _weather.alignment = TextAlignmentOptions.MidlineLeft;
             _weatherTip = UiTip.Set(_weather, WeatherTip);
+            // The weather as a glyph, as a weather app shows it; the line then keeps the season and the air.
+            RectTransform mark = UiStyle.CreateRect("WeatherMark", clock);
+            mark.anchorMin = mark.anchorMax = new Vector2(0f, 0f);
+            mark.pivot = new Vector2(0f, 0.5f);
+            mark.anchoredPosition = new Vector2(UiStyle.Padding, UiStyle.Spacing + (Height * 0.5f - 2f - UiStyle.Spacing) * 0.5f);
+            mark.sizeDelta = new Vector2(WeatherMarkSize, WeatherMarkSize);
+            _weatherMark = mark.gameObject.AddComponent<Image>();
+            _weatherMark.raycastTarget = false;
+            _weatherMark.preserveAspect = true;
+            _weatherMark.color = UiStyle.CardMuted;
+            _weatherMark.gameObject.SetActive(false);
 
             // The era panel hangs under the badge, over everything built after the bar.
             RectTransform gates = UiStyle.CreateRect("EraGates", transform);
@@ -437,6 +453,7 @@ namespace SimWorldHost.UI
                 _lastSnapshot = null;
                 _date.text = string.Empty;
                 _weather.text = string.Empty;
+                ShowWeatherMark(null);
                 _eraFull = _eraShort = null;
                 _era.text = string.Empty;
                 ShowPath(null);
@@ -470,12 +487,17 @@ namespace SimWorldHost.UI
                 _badgeTip.Text = history.Length == 0 ? BadgeTip : BadgeTip + "\nPaths taken: " + history;
             }
             AmbienceView ambience = snapshot.FocusedSettlementTile.HasValue ? GodViewSnapshot.AmbienceAt(snapshot.FocusedSettlementTile.Value) : null;
-            string weather = ambience == null ? string.Empty : WeatherText(ambience.SeasonLabel, ambience.WeatherLabel, ambience.OutdoorTemperature);
+            Sprite weatherMark = ambience == null ? null : UiArt.Icon(UiArt.Weather, ambience.WeatherDefName);
+            ShowWeatherMark(weatherMark);
+            string weather = ambience == null ? string.Empty
+                : WeatherLine(ambience.SeasonLabel, ambience.WeatherLabel, ambience.OutdoorTemperature, weatherMark != null);
             if (weather != _weather.text)
             {
                 _weather.text = weather;
-                // The line is cut short when long ("Permanent summer · ..."): the tip says it whole.
-                _weatherTip.Text = weather.Length == 0 ? WeatherTip : weather + "\n" + WeatherTip;
+                // The line is cut short when long ("Permanent summer · ..."), and drops the weather's word when its
+                // glyph shows: the tip says it whole, words and all.
+                string whole = ambience == null ? string.Empty : WeatherText(ambience.SeasonLabel, ambience.WeatherLabel, ambience.OutdoorTemperature);
+                _weatherTip.Text = whole.Length == 0 ? WeatherTip : whole + "\n" + WeatherTip;
             }
         }
 
@@ -487,6 +509,28 @@ namespace SimWorldHost.UI
             if (!string.IsNullOrEmpty(weather)) text = weather + "  ·  " + text;
             if (!string.IsNullOrEmpty(season)) text = season + "  ·  " + text;
             return text;
+        }
+
+        /// <summary>The line beside the weather glyph: with a glyph (<paramref name="marked"/>) the weather's word
+        /// goes, as the glyph says it ("Winter  ·  -4 °C"); without one, <see cref="WeatherText"/> whole.</summary>
+        public static string WeatherLine(string season, string weather, float celsius, bool marked)
+        {
+            return WeatherText(season, marked ? null : weather, celsius);
+        }
+
+        private void ShowWeatherMark(Sprite sprite)
+        {
+            if (_weatherMark == null) return;
+            bool shown = sprite != null;
+            if (shown) _weatherMark.sprite = sprite;
+            if (_weatherMark.gameObject.activeSelf != shown) _weatherMark.gameObject.SetActive(shown);
+            var line = (RectTransform)_weather.transform;
+            float left = UiStyle.Padding + (shown ? WeatherMarkSize + 4f : 0f);
+            if (line.anchoredPosition.x != left)
+            {
+                line.anchoredPosition = new Vector2(left, line.anchoredPosition.y);
+                line.sizeDelta = new Vector2(WeatherWidth - (shown ? WeatherMarkSize + 4f : 0f), line.sizeDelta.y);
+            }
         }
 
         /// <summary>Shows <paramref name="line"/> under the era (null: no line) and sizes the badge and the gates under it.</summary>

@@ -58,6 +58,9 @@ namespace SimWorldHost.UI
         /// the silver gift line when there is one), joined by " / ".</summary>
         public IReadOnlyList<string> ShownHeaders => _shownHeaders;
 
+        /// <summary>The hover on the first caravan's trust line, or null with none shown.</summary>
+        public string ShownTrustTip => _blocks.Count > 0 && _blocks[0].Root.activeSelf ? UiTip.Of(_blocks[0].Trust) : null;
+
         public string ShownEmpty => _empty != null && _empty.gameObject.activeSelf ? _empty.text : null;
 
         public string ShownFeedback => _feedbackRow != null && _feedbackRow.activeSelf ? _feedback.text : null;
@@ -77,8 +80,9 @@ namespace SimWorldHost.UI
         /// Treaty: 5% more." What the prices gain and from whom (<see cref="TradeTerms.Gains"/>).</summary>
         public static string Details(VisitingTraderView t)
         {
-            string text = "Leaves in " + Duration(t.TicksUntilDeparture) + ". Caravan silver " + Count(t.TraderSilver)
-                + "; " + t.SettlementName + " holds " + Count(t.SettlementSilver) + ".";
+            // A market stall's two facts, short: when it packs up and the silver on each side (UI round 2, batch 5).
+            string text = "Leaves in " + Duration(t.TicksUntilDeparture) + ". Silver: " + Count(t.TraderSilver) + " theirs, "
+                + Count(t.SettlementSilver) + " ours.";
             string gains = TradeTerms.Gains(t.NegotiatorName, t.NegotiatorPriceGain, t.TreatyPriceGain);
             return gains == null ? text : text + " " + gains;
         }
@@ -88,8 +92,17 @@ namespace SimWorldHost.UI
         public static string TrustText(VisitingTraderView t)
         {
             string goodwill = t.FactionGoodwill.HasValue ? ", goodwill " + Count(t.FactionGoodwill.Value) : ", no civilization";
-            return "Trust: " + t.TrustTier + goodwill + ". " + PriceEffect(t.TrustBuyPriceFactor, t.TrustSellPriceFactor);
+            // What trust does to prices is already in the Buy at and Sell at columns; the words for it are on the
+            // line's hover (TrustTip), as a shop's price tag shows the price and the reason sits behind it.
+            return "Trust: " + t.TrustTier + goodwill;
         }
+
+        /// <summary>The hover on the trust line: what the tier does to the prices shown.</summary>
+        public static string TrustTip(VisitingTraderView t) =>
+            "Their trust in us sets the prices: " + PriceEffect(t.TrustBuyPriceFactor, t.TrustSellPriceFactor);
+
+        /// <summary>The hover on the Gift all column.</summary>
+        public const string GiftAllTip = "Goodwill that giving all of it would win.";
 
         /// <summary>"Buy prices 15% higher, sell prices 13% lower." or "Prices as usual." from the two factors.</summary>
         public static string PriceEffect(float buyFactor, float sellFactor)
@@ -183,6 +196,7 @@ namespace SimWorldHost.UI
             block.Title.text = Title(trader);
             block.Details.text = Details(trader);
             block.Trust.text = TrustText(trader);
+            UiTip.Set(block.Trust, TrustTip(trader));
 
             string noTrade = NoTradeText(trader);
             block.NoTrade.gameObject.SetActive(noTrade != null);
@@ -261,7 +275,7 @@ namespace SimWorldHost.UI
             Cell(columns, "Ours", NumberWidth, UiStyle.MutedInk, FontStyles.Bold);
             Cell(columns, "Buy at", NumberWidth, UiStyle.MutedInk, FontStyles.Bold);
             Cell(columns, "Sell at", NumberWidth, UiStyle.MutedInk, FontStyles.Bold);
-            Cell(columns, "Gift all", NumberWidth, UiStyle.MutedInk, FontStyles.Bold);
+            UiTip.Set(Cell(columns, "Gift all", NumberWidth, UiStyle.MutedInk, FontStyles.Bold), GiftAllTip);
             return block;
         }
 
