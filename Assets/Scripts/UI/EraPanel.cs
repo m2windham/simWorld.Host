@@ -57,6 +57,7 @@ namespace SimWorldHost.UI
         public string ShownProgress => _progress != null ? _progress.text : null;
         public float ShownBar => _barFill != null ? _barFill.anchorMax.x : -1f;
         public string ShownOpened => _opened != null && _opened.gameObject.activeSelf ? _opened.text : null;
+        public string ShownOpenedTip => _opened != null ? UiTip.Of(_opened) : null;
         public string ShownRenewal => _renewal != null && _renewal.gameObject.activeSelf ? _renewal.text : null;
         public string ShownRivals => _rivals != null && _rivals.gameObject.activeSelf ? _rivals.text : null;
 
@@ -252,26 +253,45 @@ namespace SimWorldHost.UI
             _conditions.gameObject.SetActive(era.Conditions.Count > 0);
 
             SetText(_opened, OpenedText(era, edicts));
+            UiTip.Set(_opened, OpenedTip(era, edicts));
             SetText(_renewal, RenewalText(era.Renewal));
             SetText(_rivals, RivalText(era.RivalEraLabel, era.RivalLead,
                 string.IsNullOrEmpty(era.RivalArmsEraDefName) ? null : DefLabels.LabelOf(era.RivalArmsEraDefName)));
         }
 
-        /// <summary>What the era the civilization is in opened: its edicts, buildings and houses, by label.</summary>
+        /// <summary>What the era the civilization is in opened, as counts on one line ("This era opened: 3 edicts,
+        /// 5 buildings, 1 house"); the names are on the line's tooltip (<see cref="OpenedTip"/>). The panel listed
+        /// every name inline, which ran to a paragraph by the Bronze age (text cleanup: names behind a hover).</summary>
         public static string OpenedText(EraOutlook era, IReadOnlyList<EdictOption> edicts)
+        {
+            var parts = new List<string>(3);
+            AddCount(parts, era.EdictsOpenedHere, "edict", "edicts");
+            AddCount(parts, era.BuildingsOfThisEra, "building", "buildings");
+            AddCount(parts, era.DwellingsOfThisEra, "house", "houses");
+            return parts.Count == 0 ? string.Empty : "This era opened: " + string.Join(", ", parts);
+        }
+
+        /// <summary>The names behind <see cref="OpenedText"/>'s counts: its edicts, buildings and houses, by label.</summary>
+        public static string OpenedTip(EraOutlook era, IReadOnlyList<EdictOption> edicts)
         {
             var b = new StringBuilder(256);
             AppendList(b, "Edicts", era.EdictsOpenedHere, d => EdictLabel(d, edicts));
             AppendList(b, "Buildings", era.BuildingsOfThisEra, DefLabels.LabelOf);
             AppendList(b, "Houses", era.DwellingsOfThisEra, DefLabels.LabelOf);
-            return b.Length == 0 ? string.Empty : "This era opened:\n" + b;
+            return b.ToString();
+        }
+
+        private static void AddCount(List<string> parts, IReadOnlyList<string> defNames, string one, string many)
+        {
+            if (defNames == null || defNames.Count == 0) return;
+            parts.Add(defNames.Count.ToString(CultureInfo.InvariantCulture) + " " + (defNames.Count == 1 ? one : many));
         }
 
         private static void AppendList(StringBuilder b, string head, IReadOnlyList<string> defNames, System.Func<string, string> label)
         {
             if (defNames == null || defNames.Count == 0) return;
             if (b.Length > 0) b.Append('\n');
-            b.Append("  ").Append(head).Append(": ");
+            b.Append(head).Append(": ");
             for (int i = 0; i < defNames.Count; i++)
             {
                 if (i > 0) b.Append(", ");
