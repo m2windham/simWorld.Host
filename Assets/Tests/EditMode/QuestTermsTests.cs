@@ -47,6 +47,7 @@ namespace SimWorldHost.Tests
                     "goodwill with Varn Reach falls by 15, and being hostile they raid you 2 days later with a force sized to the demand; "
                     + "ignoring the offer counts as refusing; no offer like it comes for 30 days", ticksLeft,
                     canPayNow, // core #204: reflection fills no optional parameter; null reads the treasury as before
+                    null, null, // core #214: days of food now and with them, for refugee offers only
                 },
                 CultureInfo.InvariantCulture);
 
