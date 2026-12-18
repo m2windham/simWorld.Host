@@ -84,6 +84,16 @@ namespace SimWorldHost.Tests
             }
             StringAssert.StartsWith("Rebuilt in recent forms: ", panel.ShownRenewal);
 
+            // What the era opened is counts on the panel and the names on the line's hover.
+            string opened = EraPanel.OpenedText(era, GodViewSnapshot.Capture().Edicts);
+            if (string.IsNullOrEmpty(opened)) Assert.IsNull(panel.ShownOpened);
+            else
+            {
+                Assert.AreEqual(opened, panel.ShownOpened);
+                StringAssert.DoesNotContain("\n", panel.ShownOpened, "One line: the names are behind the hover.");
+                Assert.AreEqual(EraPanel.OpenedTip(era, GodViewSnapshot.Capture().Edicts), panel.ShownOpenedTip);
+            }
+
             shell.StatusBar.ToggleGates();
             Assert.IsFalse(shell.StatusBar.GatesOpen);
             CollectionAssert.IsEmpty(shell.StatusBar.ShownGates);
