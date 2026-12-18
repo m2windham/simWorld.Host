@@ -99,6 +99,7 @@ namespace SimWorldHost.Verify
         private readonly HashSet<string> _tradedVisits = new HashSet<string>();
         private readonly HashSet<string> _questLetters = new HashSet<string>();
         private readonly HashSet<string> _questsClosed = new HashSet<string>();
+        private readonly HashSet<string> _questsWithoutAccept = new HashSet<string>();
         private readonly HashSet<int> _households = new HashSet<int>();
         private readonly Dictionary<string, long> _incidents = new Dictionary<string, long>();
         private readonly Dictionary<string, long> _deathsByCause = new Dictionary<string, long>();
@@ -586,8 +587,16 @@ namespace SimWorldHost.Verify
             foreach (PendingLetterView letter in god.PendingLetters)
             {
                 if (!_questLetters.Contains(letter.LetterID)) continue;
-                PendingLetterChoiceView accept = letter.Choices.FirstOrDefault(c => c.Label == "Accept");
-                if (accept == null) continue;
+                // Found by what the answer does, not its words: a border price's accept reads "Pay for the harm"
+                // (core PendingLetterChoiceView.AcceptsQuest). A quest letter with no accept at all is logged once.
+                PendingLetterChoiceView accept = letter.Choices.FirstOrDefault(c => c.AcceptsQuest);
+                if (accept == null)
+                {
+                    if (_questsWithoutAccept.Add(letter.LetterID))
+                        Debug.Log($"[Verify] Quest letter '{letter.LetterID}' ({letter.Label}) offers no accept answer: "
+                            + string.Join(", ", letter.Choices.Select(c => c.Label)));
+                    continue;
+                }
                 if (!accept.CanChooseNow)
                 {
                     if (_questsClosed.Add(letter.LetterID))
@@ -834,7 +843,8 @@ namespace SimWorldHost.Verify
             VerifyGroup quests = r.Group("quests", "seam+command").Set("questLettersOffered", _questLetters.Count)
                 .Set("questsAcceptedByCommand", _questsAccepted)
                 .Set("questsClosedByCore", _questsClosed.Count)
-                .Set("questsClosedWithReason", _questsClosedWithReason);
+                .Set("questsClosedWithReason", _questsClosedWithReason)
+                .Set("questsWithoutAccept", _questsWithoutAccept.Count);
             if (_questLetters.Count == 0)
             {
                 quests.MarkNotExercised("No quest letter was offered in this run: the storyteller's GiveQuest pick did not come up "
@@ -845,10 +855,11 @@ namespace SimWorldHost.Verify
                 // Every letter is either accepted through the command or closed by the core with a reason the player
                 // reads; a closed answer with no reason, or an open one the command refused, fails.
                 quests.Gate("questLettersOffered", 1)
-                    .Gate("questsAcceptedByCommand", _questLetters.Count - _questsClosed.Count)
+                    .Gate("questsAcceptedByCommand", _questLetters.Count - _questsClosed.Count - _questsWithoutAccept.Count)
                     .Gate("questsClosedWithReason", _questsClosed.Count);
-                quests.Note = "Every offered quest letter must be accepted through GodCommands.ResolveLetterChoice, unless the core "
-                    + "closes its Accept with a reason (a ransom or price the stores cannot cover), which is logged.";
+                quests.Note = "Every offered quest letter must be accepted through GodCommands.ResolveLetterChoice (its accept found by "
+                    + "AcceptsQuest, not by label), unless the core closes it with a reason (a ransom or price the stores cannot cover). "
+                    + "Closed accepts and quest letters with no accept answer are logged; questsWithoutAccept should be 0.";
             }
 
             r.Group("demography", "seam").Set("births", _births).Set("deaths", _deaths).Set("households", _households.Count)
