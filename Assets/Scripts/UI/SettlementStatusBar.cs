@@ -494,8 +494,8 @@ namespace SimWorldHost.UI
             if (weather != _weather.text)
             {
                 _weather.text = weather;
-                // The line is cut short when long ("Permanent summer · ..."), and drops the weather's word when its
-                // glyph shows: the tip says it whole, words and all.
+                // The line is cut short at its end when long (the season goes first, the air never), and drops the
+                // weather's word when its glyph shows: the tip says it whole, words and all.
                 string whole = ambience == null ? string.Empty : WeatherText(ambience.SeasonLabel, ambience.WeatherLabel, ambience.OutdoorTemperature);
                 _weatherTip.Text = whole.Length == 0 ? WeatherTip : whole + "\n" + WeatherTip;
             }
@@ -511,11 +511,17 @@ namespace SimWorldHost.UI
             return text;
         }
 
-        /// <summary>The line beside the weather glyph: with a glyph (<paramref name="marked"/>) the weather's word
-        /// goes, as the glyph says it ("Winter  ·  -4 °C"); without one, <see cref="WeatherText"/> whole.</summary>
+        /// <summary>The line beside the weather glyph, the air first, as a weather app puts it: "-4 °C  ·  Winter".
+        /// The line is narrow and cut at its end, so a long season ("Permanent summer") is what loses letters,
+        /// never the temperature the player reads it for; the tip still says it whole. With a glyph
+        /// (<paramref name="marked"/>) the weather's word goes, as the glyph says it; without one it follows the
+        /// air: "-4 °C  ·  Rain  ·  Winter".</summary>
         public static string WeatherLine(string season, string weather, float celsius, bool marked)
         {
-            return WeatherText(season, marked ? null : weather, celsius);
+            string text = Mathf.RoundToInt(celsius).ToString(CultureInfo.InvariantCulture) + " °C";
+            if (!marked && !string.IsNullOrEmpty(weather)) text += "  ·  " + weather;
+            if (!string.IsNullOrEmpty(season)) text += "  ·  " + season;
+            return text;
         }
 
         private void ShowWeatherMark(Sprite sprite)

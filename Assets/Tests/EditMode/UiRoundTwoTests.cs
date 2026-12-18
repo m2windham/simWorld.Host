@@ -39,8 +39,19 @@ namespace SimWorldHost.Tests
         [Test]
         public void TheWeatherLineDropsTheWordWhenTheGlyphSaysIt()
         {
-            Assert.AreEqual("Winter  ·  -4 °C", SettlementStatusBar.WeatherLine("Winter", "Rain", -3.6f, true));
-            Assert.AreEqual("Winter  ·  Rain  ·  -4 °C", SettlementStatusBar.WeatherLine("Winter", "Rain", -3.6f, false));
+            Assert.AreEqual("-4 °C  ·  Winter", SettlementStatusBar.WeatherLine("Winter", "Rain", -3.6f, true));
+            Assert.AreEqual("-4 °C  ·  Rain  ·  Winter", SettlementStatusBar.WeatherLine("Winter", "Rain", -3.6f, false));
+        }
+
+        /// <summary>The clock card's weather line is narrow and cut at its end: the temperature leads, so a long
+        /// season name ("Permanent summer") loses its letters and the air never does.</summary>
+        [Test]
+        public void TheWeatherLinePutsTheAirFirstSoALongSeasonCannotHideIt()
+        {
+            string line = SettlementStatusBar.WeatherLine("Permanent summer", "Clear", 31.4f, true);
+            StringAssert.StartsWith("31 °C", line);
+            StringAssert.EndsWith("Permanent summer", line);
+            Assert.AreEqual("12 °C", SettlementStatusBar.WeatherLine(null, null, 12f, true));
         }
 
         [TestCase("JumpTo")]
