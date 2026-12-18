@@ -4,6 +4,7 @@ using System.IO;
 using System.Text;
 using SimWorld.Map.View;
 using SimWorldHost.UI;
+using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.Profiling;
 using UnityEngine.UI;
@@ -20,21 +21,41 @@ namespace SimWorldHost
     /// CPU and GPU time (median and p90, from FrameTimingManager when the build records it), managed and native
     /// memory, the game tick and the exceptions seen so far. At the end it writes <c>soak.txt</c> with the whole
     /// run's figures and quits through <see cref="Application.Quit"/>.</item>
+    /// <item><c>-soak-pause-minutes M</c>: the last M minutes run with the clock paused, so the per-minute lines
+    /// show what a frame costs with the world still against the same world moving.</item>
     /// <item><c>-soak-quit</c>: three seconds after the title is up it presses the title's Quit button.</item>
     /// </list>
     /// A press is the button's own <c>onClick</c>, the code a click runs. Autosave is switched off so a soak never
     /// rotates the player's own autosaves. Per-frame work is histogram increments only: no allocation.
+    ///
+    /// <para/>Where the time goes, for a release player with no Profiler: each frame is split into the harness's
+    /// ticking, the host's own script work (<see cref="FrameSections"/>, Update and LateUpdate less the ticking) and
+    /// the engine's rest (layout, culling, drawing, waiting on the GPU or the display), with Unity's "Main Thread"
+    /// recorder beside them where the player records it. Frame times are binned to 2 s: the 250 ms ceiling this had
+    /// before hid how slow a slow run was.
     /// </summary>
     public sealed class SoakDriver : MonoBehaviour
     {
         private const float BinMs = 0.1f;
-        private const int Bins = 2500; // 0 to 250 ms; anything slower lands in the last bin.
+        private const int Bins = 20000; // 0 to 2000 ms; anything slower lands in the last bin.
 
         private readonly int[] _frameAll = new int[Bins];
         private readonly int[] _frameMinute = new int[Bins];
         private readonly int[] _cpuAll = new int[Bins];
         private readonly int[] _gpuAll = new int[Bins];
         private readonly FrameTiming[] _timing = new FrameTiming[1];
+        private readonly int[] _tickAll = new int[Bins];
+        private readonly int[] _scriptAll = new int[Bins];
+        private readonly int[] _engineAll = new int[Bins];
+        private readonly int[] _mainAll = new int[Bins];
+        private readonly int[] _tickMinute = new int[Bins];
+        private readonly int[] _scriptMinute = new int[Bins];
+        private readonly int[] _engineMinute = new int[Bins];
+        private readonly int[] _mainMinute = new int[Bins];
+        private ProfilerRecorder _mainThread;
+        private float _lastTickMs;
+        private float _pauseMinutes;
+        private bool _pausing;
 
         private string _outDir;
         private bool _quitOnly;
@@ -69,11 +90,25 @@ namespace SimWorldHost
             if (i >= 0 && i + 1 < args.Length) driver._outDir = args[i + 1];
             int m = Array.IndexOf(args, "-soak-minutes");
             if (m >= 0 && m + 1 < args.Length) float.TryParse(args[m + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out driver._minutes);
+            int p = Array.IndexOf(args, "-soak-pause-minutes");
+            if (p >= 0 && p + 1 < args.Length) float.TryParse(args[p + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out driver._pauseMinutes);
+            FrameSections.Install(driver.gameObject);
             DontDestroyOnLoad(driver.gameObject);
         }
 
         private void OnEnable() => Application.logMessageReceivedThreaded += Seen;
-        private void OnDisable() => Application.logMessageReceivedThreaded -= Seen;
+        private void OnDisable()
+        {
+            Application.logMessageReceivedThreaded -= Seen;
+            if (_mainThread.Valid) _mainThread.Dispose();
+        }
+
+        // After every Update, so the harness has ticked: the frame's tick time, read by the next frame's Sample
+        // beside that frame's other figures.
+        private void LateUpdate()
+        {
+            if (_harness != null) _lastTickMs = _harness.LastFrameTickMs;
+        }
 
         private void Seen(string message, string stack, LogType type)
         {
@@ -126,6 +161,12 @@ namespace SimWorldHost
                     Next(now);
                     return;
                 case 4:
+                    if (!_pausing && _pauseMinutes > 0f && now - _runStart >= (_minutes - _pauseMinutes) * 60f)
+                    {
+                        _pausing = true;
+                        _harness.Paused = true;
+                        Debug.Log("[Soak] pausing the clock for the last " + F(_pauseMinutes) + " min");
+                    }
                     Sample();
                     if (now >= _nextCheck) Check(now);
                     if (now >= _nextMinute) Minute(now);
@@ -147,6 +188,7 @@ namespace SimWorldHost
         private void Check(float now)
         {
             _nextCheck = now + 1f;
+            if (_pausing) return;
             if (!_harness.Paused && _harness.TicksPerSecond >= _fastTps) return;
             _resumes++;
             var waiting = new StringBuilder();
@@ -178,7 +220,9 @@ namespace SimWorldHost
             Directory.CreateDirectory(_outDir);
             _log = new StreamWriter(Path.Combine(_outDir, "soak_minutes.tsv"), false) { AutoFlush = true };
             _log.WriteLine("minute\twall_s\ttick\tframe_med_ms\tframe_p90_ms\tmono_used_mb\tgc_heap_mb\tnative_alloc_mb\treserved_mb\texceptions\terrors\tresumes\tachieved_tps"
-                + "\tmono_after_gc_mb\tgameobjects\ttmp_texts\ttextures\tmeshes\tmaterials\tpawns\tthings\tletters");
+                + "\tmono_after_gc_mb\tgameobjects\ttmp_texts\ttextures\tmeshes\tmaterials\tpawns\tthings\tletters"
+                + "\ttick_med_ms\thost_script_med_ms\tengine_med_ms\tmain_thread_med_ms\tpaused");
+            _mainThread = ProfilerRecorder.StartNew(ProfilerCategory.Internal, "Main Thread", 1);
             _runStart = now;
             _nextMinute = now + 60f;
             _startTick = MapViewSnapshot.Capture().TicksGame;
@@ -189,8 +233,21 @@ namespace SimWorldHost
 
         private void Sample()
         {
-            Add(_frameAll, Time.unscaledDeltaTime * 1000f);
-            Add(_frameMinute, Time.unscaledDeltaTime * 1000f);
+            float frameMs = Time.unscaledDeltaTime * 1000f;
+            Add(_frameAll, frameMs);
+            Add(_frameMinute, frameMs);
+            // The last whole frame, split: ticking, the host's scripts, and the engine's rest.
+            float update = FrameSections.UpdateMs, late = FrameSections.LateUpdateMs;
+            float script = FrameSections.HostScriptMs(update, late, _lastTickMs);
+            float engine = FrameSections.EngineMs(frameMs, update, late);
+            Add(_tickAll, _lastTickMs); Add(_tickMinute, _lastTickMs);
+            Add(_scriptAll, script); Add(_scriptMinute, script);
+            Add(_engineAll, engine); Add(_engineMinute, engine);
+            if (_mainThread.Valid && _mainThread.LastValue > 0)
+            {
+                float main = _mainThread.LastValue * 1e-6f;
+                Add(_mainAll, main); Add(_mainMinute, main);
+            }
             FrameTimingManager.CaptureFrameTimings();
             if (FrameTimingManager.GetLatestTimings(1, _timing) == 1)
             {
@@ -252,8 +309,14 @@ namespace SimWorldHost
                 Resources.FindObjectsOfTypeAll<Mesh>().Length,
                 Resources.FindObjectsOfTypeAll<Material>().Length,
                 map.Pawns.Count, things,
-                SimWorld.God.View.GodViewSnapshot.Capture().Letters.Count));
+                SimWorld.God.View.GodViewSnapshot.Capture().Letters.Count,
+                F(Quantile(_tickMinute, 0.5f)), F(Quantile(_scriptMinute, 0.5f)), F(Quantile(_engineMinute, 0.5f)),
+                F(Quantile(_mainMinute, 0.5f)), _harness.Paused ? 1 : 0));
             Array.Clear(_frameMinute, 0, Bins);
+            Array.Clear(_tickMinute, 0, Bins);
+            Array.Clear(_scriptMinute, 0, Bins);
+            Array.Clear(_engineMinute, 0, Bins);
+            Array.Clear(_mainMinute, 0, Bins);
         }
 
         private void Finish(float now)
@@ -266,6 +329,9 @@ namespace SimWorldHost
             sb.AppendLine($"frames: {Count(_frameAll)}; frame ms median {F(Quantile(_frameAll, 0.5f))}, p90 {F(Quantile(_frameAll, 0.9f))}, p99 {F(Quantile(_frameAll, 0.99f))}");
             sb.AppendLine($"cpu main ms (FrameTimingManager, {Count(_cpuAll)} frames): median {F(Quantile(_cpuAll, 0.5f))}, p90 {F(Quantile(_cpuAll, 0.9f))}");
             sb.AppendLine($"gpu ms ({Count(_gpuAll)} frames): median {F(Quantile(_gpuAll, 0.5f))}, p90 {F(Quantile(_gpuAll, 0.9f))}");
+            sb.AppendLine($"split ms, median / p90: ticking {F(Quantile(_tickAll, 0.5f))} / {F(Quantile(_tickAll, 0.9f))}, host scripts {F(Quantile(_scriptAll, 0.5f))} / {F(Quantile(_scriptAll, 0.9f))}, engine rest {F(Quantile(_engineAll, 0.5f))} / {F(Quantile(_engineAll, 0.9f))}");
+            sb.AppendLine($"main thread ms (Profiler recorder, {Count(_mainAll)} frames): median {F(Quantile(_mainAll, 0.5f))}, p90 {F(Quantile(_mainAll, 0.9f))}");
+            if (_pauseMinutes > 0f) sb.AppendLine($"clock paused for the last {F(_pauseMinutes)} min: see the paused column in soak_minutes.tsv");
             sb.AppendLine($"clock stopped or slowed and pressed on: {_resumes} times (see [Soak] lines in the log)");
             sb.AppendLine($"mono used MB: {Mb(_startMono)} -> {Mb(Profiler.GetMonoUsedSizeLong())}");
             sb.AppendLine($"native allocated MB: {Mb(_startNative)} -> {Mb(Profiler.GetTotalAllocatedMemoryLong())}");
