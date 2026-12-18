@@ -98,6 +98,7 @@ namespace SimWorldHost.Verify
         private readonly HashSet<string> _traderVisits = new HashSet<string>();
         private readonly HashSet<string> _tradedVisits = new HashSet<string>();
         private readonly HashSet<string> _questLetters = new HashSet<string>();
+        private readonly HashSet<string> _questsClosed = new HashSet<string>();
         private readonly HashSet<int> _households = new HashSet<int>();
         private readonly Dictionary<string, long> _incidents = new Dictionary<string, long>();
         private readonly Dictionary<string, long> _deathsByCause = new Dictionary<string, long>();
@@ -120,7 +121,7 @@ namespace SimWorldHost.Verify
         private long _terrainTypes, _thingsAtStart, _plantsAtStart, _defsLoaded, _mapDefNames;
         private long _spawned, _despawned, _chunkBumps, _buildingsCompleted, _blueprintsSeen, _framesSeen, _mealsAppeared, _newPawns;
         private long _movingSamples, _needChanges, _skillUps, _incidentsTotal, _raids, _deaths, _births, _injuryDeaths;
-        private long _researchSteps, _researchSet, _trades, _goodwillChanges, _questsAccepted, _storedUnitChanges;
+        private long _researchSteps, _researchSet, _trades, _goodwillChanges, _questsAccepted, _questsClosedWithReason, _storedUnitChanges;
         private long _statEvals, _statChanges, _opinionChanges, _weatherChanges, _officesHeldMax;
         private long _edictsIssued, _edictsRescinded, _godDone, _godRefused, _blueprintsPlaced, _zonesMarked, _mapRefused;
         private long _roundTripEqual, _saveBytes, _ticksAfterLoad, _hourSamples, _worldTiles, _factions, _saveDiffLines;
@@ -578,12 +579,25 @@ namespace SimWorldHost.Verify
                 if (Count(GodCommands.RescindEdict(_edictIssued))) _edictsRescinded++;
             }
 
-            // Quests: accept every offered quest.
+            // Quests: accept every offered quest whose Accept the core says can be carried out now. A ransom or a border
+            // price is handed over the moment it is accepted, and the core closes that answer, with its reason, while the
+            // stores cannot cover it (core QuestAcceptRefusal): pressing it anyway is the impossible answer the Letters
+            // screen greys out, not a defect of the seam. Such a letter is logged once, with the core's own words.
             foreach (PendingLetterView letter in god.PendingLetters)
             {
                 if (!_questLetters.Contains(letter.LetterID)) continue;
                 PendingLetterChoiceView accept = letter.Choices.FirstOrDefault(c => c.Label == "Accept");
-                if (accept != null && Count(GodCommands.ResolveLetterChoice(letter.LetterID, accept.Index))) _questsAccepted++;
+                if (accept == null) continue;
+                if (!accept.CanChooseNow)
+                {
+                    if (_questsClosed.Add(letter.LetterID))
+                    {
+                        if (!string.IsNullOrEmpty(accept.Refusal)) _questsClosedWithReason++;
+                        Debug.Log($"[Verify] Quest '{letter.LetterID}' cannot be accepted now: {accept.Refusal}");
+                    }
+                    continue;
+                }
+                if (Count(GodCommands.ResolveLetterChoice(letter.LetterID, accept.Index))) _questsAccepted++;
             }
 
             // Trade: one trade with each caravan that stands on our tile, selling one unit if the trader can pay,
@@ -818,7 +832,9 @@ namespace SimWorldHost.Verify
             // letter to an accepted quest, so that is the gate: every quest letter offered is accepted through
             // GodCommands.ResolveLetterChoice, as the Letters screen does. None offered: not exercised, not failed.
             VerifyGroup quests = r.Group("quests", "seam+command").Set("questLettersOffered", _questLetters.Count)
-                .Set("questsAcceptedByCommand", _questsAccepted);
+                .Set("questsAcceptedByCommand", _questsAccepted)
+                .Set("questsClosedByCore", _questsClosed.Count)
+                .Set("questsClosedWithReason", _questsClosedWithReason);
             if (_questLetters.Count == 0)
             {
                 quests.MarkNotExercised("No quest letter was offered in this run: the storyteller's GiveQuest pick did not come up "
@@ -826,8 +842,13 @@ namespace SimWorldHost.Verify
             }
             else
             {
-                quests.Gate("questLettersOffered", 1).Gate("questsAcceptedByCommand", _questLetters.Count);
-                quests.Note = "Every offered quest letter must be accepted through GodCommands.ResolveLetterChoice.";
+                // Every letter is either accepted through the command or closed by the core with a reason the player
+                // reads; a closed answer with no reason, or an open one the command refused, fails.
+                quests.Gate("questLettersOffered", 1)
+                    .Gate("questsAcceptedByCommand", _questLetters.Count - _questsClosed.Count)
+                    .Gate("questsClosedWithReason", _questsClosed.Count);
+                quests.Note = "Every offered quest letter must be accepted through GodCommands.ResolveLetterChoice, unless the core "
+                    + "closes its Accept with a reason (a ransom or price the stores cannot cover), which is logged.";
             }
 
             r.Group("demography", "seam").Set("births", _births).Set("deaths", _deaths).Set("households", _households.Count)

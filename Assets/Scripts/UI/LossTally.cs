@@ -102,7 +102,7 @@ namespace SimWorldHost.UI
             foreach (DeathSourceLine s in losses.DeathsBySource) people.Add(new KeyValuePair<string, int>(s.Source, s.Count));
             var buildings = new List<KeyValuePair<string, int>>();
             foreach (StructureLossLine s in losses.StructuresDestroyedBySource) buildings.Add(new KeyValuePair<string, int>(s.Source, s.StructuresDestroyed));
-            return Tip(people, buildings, label);
+            return Tip(people, losses.UnattributedDeaths, buildings, label);
         }
 
         /// <summary>As <see cref="Tip(LossSummary, Func{string, string})"/>, then the food each source cost in days of
@@ -141,10 +141,23 @@ namespace SimWorldHost.UI
 
         /// <summary>As <see cref="Tip(LossSummary, Func{string, string})"/>, from the counts themselves.</summary>
         public static string Tip(IReadOnlyList<KeyValuePair<string, int>> people, IReadOnlyList<KeyValuePair<string, int>> buildings,
-            Func<string, string> label)
+            Func<string, string> label) => Tip(people, 0, buildings, label);
+
+        /// <summary>
+        /// As above, with the deaths no event is blamed for (old age, hunger, an illness or wound nothing brought) after
+        /// the named sources as "Other causes: 2 people", so the hover accounts for every death the line counts (release
+        /// verify, Dec 18: three dead on the line, one on the hover). What each died of is on the line itself.
+        /// </summary>
+        public static string Tip(IReadOnlyList<KeyValuePair<string, int>> people, int unattributedDeaths,
+            IReadOnlyList<KeyValuePair<string, int>> buildings, Func<string, string> label)
         {
             var b = new StringBuilder(128);
             AppendSources(b, people, "person", "people", label);
+            if (unattributedDeaths > 0)
+            {
+                if (b.Length > 0) b.Append('\n');
+                b.Append("Other causes: ").Append(Count(unattributedDeaths, "person", "people"));
+            }
             AppendSources(b, buildings, "building", "buildings", label);
             return b.Length == 0 ? null : b.ToString();
         }
