@@ -1223,7 +1223,9 @@ namespace SimWorldHost
         // ------------------------------------------------------------------ things
 
         /// <summary>A mass family for a defName: its id in <see cref="_massGrid"/> (0 when the defName has no
-        /// mass art, which is nearly every defName) and the family's name, composed once.</summary>
+        /// mass art, which is nearly every defName) and the family's name, composed once. A fence
+        /// (<see cref="FenceLinks"/>) takes an id too, so the grid knows its neighbours, but has no name: it
+        /// joins its neighbours rather than filling in between them.</summary>
         private readonly struct MassFamily
         {
             public MassFamily(int id, string name)
@@ -1244,7 +1246,9 @@ namespace SimWorldHost
             if (_massByDefName.TryGetValue(defName, out mass)) return mass;
 
             string family = defName + MassSuffix;
-            mass = VisualRegistry.Has(family) ? new MassFamily(_massByDefName.Count + 1, family) : default(MassFamily);
+            if (VisualRegistry.Has(family)) mass = new MassFamily(_massByDefName.Count + 1, family);
+            else if (FenceLinks.Links(defName) && VisualRegistry.Has(defName)) mass = new MassFamily(_massByDefName.Count + 1, null);
+            else mass = default(MassFamily);
             _massByDefName[defName] = mass;
             return mass;
         }
@@ -1465,13 +1469,37 @@ namespace SimWorldHost
         {
             isMass = false;
             MassFamily mass = MassFor(defName);
-            if (mass.Id == 0) return defName;
+            if (mass.Id == 0 || mass.Name == null) return defName;
             if (x <= 0 || z <= 0 || x >= _sizeX - 1 || z >= _sizeZ - 1) return defName;
 
             int i = z * _sizeX + x;
             isMass = _massGrid[i - 1] == mass.Id && _massGrid[i + 1] == mass.Id
                 && _massGrid[i - _sizeX] == mass.Id && _massGrid[i + _sizeX] == mass.Id;
             return isMass ? mass.Name : defName;
+        }
+
+        /// <summary>
+        /// The batch key a fence on (<paramref name="x"/>, <paramref name="z"/>) draws, and its turn: the piece
+        /// of its look (<paramref name="family"/>, which may be an era's) that reaches exactly the neighbouring
+        /// cells holding fence too, read from <see cref="_massGrid"/> like a rock field's (<see cref="FenceLinks"/>).
+        /// A cell on the map's edge simply has no neighbour on that side. A look without all four pieces keeps
+        /// <paramref name="key"/> and the thing's own turn.
+        /// </summary>
+        private string FenceKeyFor(string defName, string family, int x, int z, string key, ref int quarterTurns)
+        {
+            int id = MassFor(defName).Id;
+            if (id == 0 || VisualRegistry.VariantCount(family) < 4) return key;
+
+            int i = z * _sizeX + x;
+            int neighbours = 0;
+            if (x + 1 < _sizeX && _massGrid[i + 1] == id) neighbours |= FenceLinks.East;
+            if (z > 0 && _massGrid[i - _sizeX] == id) neighbours |= FenceLinks.South;
+            if (x > 0 && _massGrid[i - 1] == id) neighbours |= FenceLinks.West;
+            if (z + 1 < _sizeZ && _massGrid[i + _sizeX] == id) neighbours |= FenceLinks.North;
+
+            FenceLinks.PieceFor(neighbours, out int piece, out quarterTurns);
+            GameObject prefab = VisualRegistry.Variant(family, piece);
+            return prefab == null ? key : BatchKeyForPrefab(prefab);
         }
 
         /// <summary>
@@ -1707,6 +1735,7 @@ namespace SimWorldHost
                 }
                 else family = EraFamily(family);   // a bed, grave or bench wears its look for the town's era
                 string key = BatchKeyFor(family, t.ThingId);
+                if (FenceLinks.Links(t.DefName)) key = FenceKeyFor(t.DefName, family, t.Position.x, t.Position.z, key, ref quarterTurns);
                 if (t.Category == ThingCategory.Plant) _plantKeys.Add(key);
                 else if (t.Category == ThingCategory.Building && t.DefName.StartsWith("Wall", System.StringComparison.Ordinal)) _wallKeys.Add(key);
                 List<Matrix4x4> list;
