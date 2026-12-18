@@ -34,5 +34,22 @@ namespace SimWorldHost.Tests
             Assert.AreEqual("Warmth: this need is running out.", NeedTerms.Tip(new[] { "Warmth" }, dead: false));
             Assert.AreEqual("warmth", NeedTerms.Word("Warmth"));
         }
+
+        [Test]
+        public void TheCellNamesHungerFirstAndCountsTheRest()
+        {
+            Assert.AreEqual("100%, hungry +1", NeedTerms.ShortHealth("100%", new[] { NeedTerms.Rest, NeedTerms.Food }, dead: false));
+            Assert.AreEqual("64%, sick, exhausted", NeedTerms.ShortHealth("64%, sick", new[] { NeedTerms.Rest }, dead: false));
+            Assert.AreEqual("80%", NeedTerms.ShortHealth("80%", new string[0], dead: false));
+            Assert.AreEqual("dead", NeedTerms.ShortHealth("dead", new[] { NeedTerms.Food }, dead: true));
+        }
+
+        [Test]
+        public void ALongActivityIsWholeOnTheHover()
+        {
+            Assert.AreEqual("Hauling to a construction site.", RosterPanel.JobTip("hauling to a construction site"));
+            Assert.IsNull(RosterPanel.JobTip("sleeping"));
+            Assert.IsNull(RosterPanel.JobTip(null));
+        }
     }
 }

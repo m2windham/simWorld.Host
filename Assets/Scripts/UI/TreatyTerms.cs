@@ -30,10 +30,25 @@ namespace SimWorldHost.UI
         {
             var lines = new List<string>();
             if (!string.IsNullOrWhiteSpace(description)) lines.Add(description.Trim());
-            if (nonAggression) lines.Add(atWar ? EndsWar + " " + NoWar : NoWar);
-            if (tradeAccess) lines.Add(BetterTrade);
+            // A fact the description already states is not said twice: the pact's own words say "neither side
+            // will declare war", and saying it again in other words reads as a different promise.
+            bool saysNoWar = Says(description, "declare war", "aggression");
+            if (nonAggression)
+            {
+                if (atWar) lines.Add(saysNoWar ? EndsWar : EndsWar + " " + NoWar);
+                else if (!saysNoWar) lines.Add(NoWar);
+            }
+            if (tradeAccess && !Says(description, "better price")) lines.Add(BetterTrade);
             lines.Add(LastsText(durationDays));
             return string.Join("\n", lines);
+        }
+
+        static bool Says(string description, params string[] words)
+        {
+            if (string.IsNullOrEmpty(description)) return false;
+            foreach (string w in words)
+                if (description.IndexOf(w, System.StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            return false;
         }
 
         /// <summary>"Lasts 60 days once signed.", "Lasts 1 day once signed.", or that it never lapses.</summary>

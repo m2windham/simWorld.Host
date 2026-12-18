@@ -9,9 +9,21 @@ namespace SimWorldHost.Tests
         [Test]
         public void APactSaysItStopsWarAndHowLongItBinds()
         {
-            Assert.AreEqual("Neither side will declare war on the other while this pact holds.\n"
-                            + TreatyTerms.NoWar + "\nLasts 60 days once signed.",
+            Assert.AreEqual("Neither side will declare war on the other while this pact holds.\nLasts 60 days once signed.",
                 TreatyTerms.Tip("Neither side will declare war on the other while this pact holds.", true, false, 60, atWar: false));
+        }
+
+        [Test]
+        public void APactThatDoesNotSayItKeepsThePeaceGetsTheLine()
+        {
+            StringAssert.Contains(TreatyTerms.NoWar, TreatyTerms.Tip("A pact.", true, false, 60, atWar: false));
+        }
+
+        [Test]
+        public void TradeAccessThatNamesTheBetterPriceIsNotToldTwice()
+        {
+            string tip = TreatyTerms.Tip("Trade at a better price than a caravan gets.", false, true, 60, atWar: false);
+            StringAssert.DoesNotContain(TreatyTerms.BetterTrade, tip);
         }
 
         [Test]

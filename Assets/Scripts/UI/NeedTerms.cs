@@ -45,6 +45,26 @@ namespace SimWorldHost.UI
             return text.ToString();
         }
 
+        /// <summary>The health cell as the roster prints it, short enough for its column: the health, then the most
+        /// pressing hurting need (hunger first), then "+N" for the rest: "100%, hungry +1". The full list is on the
+        /// cell's hover (<see cref="Tip"/>), so nothing is lost by the cut. The dead carry none.</summary>
+        public static string ShortHealth(string health, IReadOnlyList<string> critical, bool dead)
+        {
+            if (dead || critical == null || critical.Count == 0) return health;
+            string first = null;
+            int words = 0;
+            foreach (string defName in critical)
+            {
+                string word = Word(defName);
+                if (word == null) continue;
+                words++;
+                if (first == null || defName == Food) first = word;
+            }
+            if (first == null) return health;
+            string text = health + ", " + first;
+            return words > 1 ? text + " +" + (words - 1) : text;
+        }
+
         /// <summary>Whether a hurting need makes the row urgent: hunger does.</summary>
         public static bool Urgent(IReadOnlyList<string> critical, bool dead)
         {

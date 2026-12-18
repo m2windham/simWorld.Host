@@ -172,7 +172,7 @@ namespace SimWorldHost.UI
                 c.Name,
                 JobText(c.ActivityLabel, c.CurrentJobDefName),
                 MoodText(c.MoodLevel, c.MoodBand, c.MoodFidelity),
-                NeedTerms.Health(HealthText(c.HealthFraction, c.HealthFidelity, c.Downed, c.Dead, c.Sick), c.CriticalNeedDefNames, c.Dead),
+                NeedTerms.ShortHealth(HealthText(c.HealthFraction, c.HealthFidelity, c.Downed, c.Dead, c.Sick), c.CriticalNeedDefNames, c.Dead),
                 alarm,
                 WeaponText(c.Weapon));
         }
@@ -192,6 +192,14 @@ namespace SimWorldHost.UI
             if (!string.IsNullOrEmpty(currentJobDefName)) return DefLabels.LabelOf(currentJobDefName);
             return Dash;
         }
+
+        /// <summary>The Doing cell's hover: the whole activity when it is long enough that a narrow column may cut
+        /// it ("hauling to a construction site"); null for a short one, which the cell always shows whole.</summary>
+        public static string JobTip(string job) =>
+            job != null && job.Length > JobTipChars ? char.ToUpperInvariant(job[0]) + job.Substring(1) + "." : null;
+
+        /// <summary>Longer than this, an activity may not fit the Doing column at its narrowest.</summary>
+        public const int JobTipChars = 18;
 
         /// <summary>How close to breaking a mood band is, in the game's own words; shared by the roster and the
         /// citizen panel so the two never disagree.</summary>
@@ -345,8 +353,10 @@ namespace SimWorldHost.UI
         private static TextMeshProUGUI Cell(Transform row, string name, float width, float min, Color ink, FontStyles style)
         {
             TextMeshProUGUI text = UiStyle.CreateText(name, row, UiStyle.SmallSize, ink, style);
-            text.textWrappingMode = TextWrappingModes.Normal;
-            text.overflowMode = TextOverflowModes.Truncate;
+            // One line, cut with "..." when the column is short: a cell that wrapped was cut mid-word by the row's
+            // height ("hauling to a constructi"). The whole text is on the cell's hover where it can run long.
+            text.textWrappingMode = TextWrappingModes.NoWrap;
+            text.overflowMode = TextOverflowModes.Ellipsis;
             LayoutElement size = UiStyle.Size(text.gameObject, width, RowHeight);
             size.minWidth = min;
             if (width < 0f)
@@ -385,6 +395,9 @@ namespace SimWorldHost.UI
                 if (ageTip != null || UiTip.Of(line.Name) != null) UiTip.Set(line.Name, ageTip);
                 line.Weapon.text = row.Weapon;
                 line.Job.text = row.Job;
+                // The whole activity on the hover, for a row whose column cuts it short.
+                string jobTip = JobTip(row.Job);
+                if (jobTip != null || UiTip.Of(line.Job) != null) UiTip.Set(line.Job, jobTip);
                 line.Mood.text = row.Mood;
                 line.Health.text = row.Health;
                 // Which need hurts and what it asks for, on the health cell's hover.
