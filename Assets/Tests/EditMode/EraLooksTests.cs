@@ -137,6 +137,29 @@ namespace SimWorldHost.Tests
         }
 
         [Test]
+        public void Furnaces_and_power_pieces_keep_their_own_model_in_the_age_they_arrive()
+        {
+            var furnaces = Art("SmeltingFurnace_Classical", "SmeltingFurnace_Medieval", "SmeltingFurnace_Industrial",
+                "SmeltingFurnace_Information", "SmeltingFurnace_Exotic");
+            Assert.IsNull(EraLooks.LookFor("SmeltingFurnace", "Bronze", furnaces));
+            Assert.AreEqual("SmeltingFurnace_Medieval", EraLooks.LookFor("SmeltingFurnace", "Medieval", furnaces));
+            Assert.AreEqual("SmeltingFurnace_Exotic", EraLooks.LookFor("SmeltingFurnace", "Exotic", furnaces));
+
+            var blooms = Art("Bloomery_Medieval", "Bloomery_Industrial", "Bloomery_Information", "Bloomery_Exotic");
+            Assert.IsNull(EraLooks.LookFor("Bloomery", "Classical", blooms));
+            Assert.AreEqual("Bloomery_Industrial", EraLooks.LookFor("Bloomery", "Industrial", blooms));
+
+            var power = Art("ElectricSmelter_Information", "ElectricSmelter_Exotic", "WoodFiredGenerator_Information",
+                "WoodFiredGenerator_Exotic", "PowerConduit_Information", "PowerConduit_Exotic");
+            foreach (var piece in new[] { "ElectricSmelter", "WoodFiredGenerator", "PowerConduit" })
+            {
+                Assert.IsNull(EraLooks.LookFor(piece, "Industrial", power), piece);
+                Assert.AreEqual(piece + "_Information", EraLooks.LookFor(piece, "Information", power), piece);
+                Assert.AreEqual(piece + "_Exotic", EraLooks.LookFor(piece, "Exotic", power), piece);
+            }
+        }
+
+        [Test]
         public void A_thing_with_no_looks_or_an_unknown_era_keeps_its_own_model()
         {
             Assert.IsNull(EraLooks.LookFor("Wall", "Industrial", BedArt));
