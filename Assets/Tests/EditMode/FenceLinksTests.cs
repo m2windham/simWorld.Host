@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+
 using NUnit.Framework;
 
 namespace SimWorldHost.Tests
@@ -58,6 +61,33 @@ namespace SimWorldHost.Tests
             Assert.IsFalse(FenceLinks.Links("Wall"));
             Assert.IsFalse(FenceLinks.Links("Frame_Fence"));
             Assert.IsFalse(FenceLinks.Links("Fence_Medieval"), "An era look is drawn for a Fence thing; no thing has that defName.");
+        }
+            [TestCase("WoodLog", null)]
+        [TestCase("BlocksGranite", "Stony")]
+        [TestCase("BlocksSandstone", "Stony")]
+        [TestCase("Steel", "Metallic")]
+        [TestCase("Bronze", "Metallic")]
+        [TestCase(null, null)]
+        public void A_fences_material_is_its_stuffs_category(string stuff, string expected)
+        {
+            Assert.AreEqual(expected, FenceLinks.MaterialFor(stuff));
+        }
+
+        [Test]
+        public void Material_comes_first_and_the_age_styles_it_a_stone_wall_built_in_the_middle_ages_is_still_stone()
+        {
+            var families = new HashSet<string> { "Fence", "Fence_Medieval", "Fence_Stony", "Fence_Stony_Medieval", "Fence_Metallic" };
+            Func<string, bool> art = families.Contains;
+
+            string stone = FenceLinks.MaterialFamily("Fence", "BlocksGranite", art);
+            Assert.AreEqual("Fence_Stony", stone);
+            Assert.AreEqual("Fence_Stony_Medieval", EraLooks.LookFor(stone, "Medieval", art));
+            Assert.IsNull(EraLooks.LookFor(stone, "Agrarian", art), "Before its first age look, the material's own family.");
+
+            Assert.AreEqual("Fence", FenceLinks.MaterialFamily("Fence", "WoodLog", art), "Wood is the fence's own family.");
+            Assert.AreEqual("Fence_Metallic", FenceLinks.MaterialFamily("Fence", "Steel", art));
+            Assert.AreEqual("Fence", FenceLinks.MaterialFamily("Fence", "Steel", f => f == "Fence"),
+                "A material with no art falls back to the fence's own.");
         }
     }
 }

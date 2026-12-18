@@ -1480,13 +1480,17 @@ namespace SimWorldHost
 
         /// <summary>
         /// The batch key a fence on (<paramref name="x"/>, <paramref name="z"/>) draws, and its turn: the piece
-        /// of its look (<paramref name="family"/>, which may be an era's) that reaches exactly the neighbouring
-        /// cells holding fence too, read from <see cref="_massGrid"/> like a rock field's (<see cref="FenceLinks"/>).
-        /// A cell on the map's edge simply has no neighbour on that side. A look without all four pieces keeps
-        /// <paramref name="key"/> and the thing's own turn.
+        /// of its look that reaches exactly the neighbouring cells holding fence too, read from
+        /// <see cref="_massGrid"/> like a rock field's (<see cref="FenceLinks"/>). The look is its material's
+        /// first (<see cref="FenceLinks.MaterialFamily"/>), then that material's for the town's age; a wood
+        /// fence keeps <paramref name="family"/>, the fence's own already aged. A cell on the map's edge simply
+        /// has no neighbour on that side. A look without all four pieces keeps <paramref name="key"/> and the
+        /// thing's own turn.
         /// </summary>
-        private string FenceKeyFor(string defName, string family, int x, int z, string key, ref int quarterTurns)
+        private string FenceKeyFor(string defName, string stuffDefName, string family, int x, int z, string key, ref int quarterTurns)
         {
+            string material = FenceLinks.MaterialFamily(defName, stuffDefName, VisualRegistry.Has);
+            if (material != defName) family = EraFamily(material);
             int id = MassFor(defName).Id;
             if (id == 0 || VisualRegistry.VariantCount(family) < 4) return key;
 
@@ -1735,7 +1739,7 @@ namespace SimWorldHost
                 }
                 else family = EraFamily(family);   // a bed, grave or bench wears its look for the town's era
                 string key = BatchKeyFor(family, t.ThingId);
-                if (FenceLinks.Links(t.DefName)) key = FenceKeyFor(t.DefName, family, t.Position.x, t.Position.z, key, ref quarterTurns);
+                if (FenceLinks.Links(t.DefName)) key = FenceKeyFor(t.DefName, t.StuffDefName, family, t.Position.x, t.Position.z, key, ref quarterTurns);
                 if (t.Category == ThingCategory.Plant) _plantKeys.Add(key);
                 else if (t.Category == ThingCategory.Building && t.DefName.StartsWith("Wall", System.StringComparison.Ordinal)) _wallKeys.Add(key);
                 List<Matrix4x4> list;

@@ -1,3 +1,5 @@
+using System;
+
 namespace SimWorldHost
 {
     /// <summary>
@@ -17,8 +19,13 @@ namespace SimWorldHost
     /// </list>
     /// A quarter turn is the renderer's own (<c>Quaternion.Euler(0, 90 * turns, 0)</c>), which carries east to
     /// south, south to west, west to north and north to east; the side bits below are in that order, so a turn
-    /// is a rotation of the bits. Diagonal neighbours do not change the piece. Pure, with no Unity type, so the
-    /// whole table is tested without a scene.
+    /// is a rotation of the bits. Diagonal neighbours do not change the piece.
+    ///
+    /// <para/>Which look the pieces come from follows what the fence is built of first and the age second, as
+    /// a stone wall built in the Middle Ages is still stone: <c>Fence</c> is wood, <c>Fence_Stony</c> stone and
+    /// <c>Fence_Metallic</c> metal (the core's stuff categories), each with its own age looks
+    /// (<c>Fence_Stony_Medieval</c>) found by <see cref="EraLooks"/>; see <see cref="MaterialFamily"/>. Pure,
+    /// with no Unity type, so the whole table is tested without a scene.
     /// </summary>
     public static class FenceLinks
     {
@@ -33,6 +40,42 @@ namespace SimWorldHost
 
         /// <summary>Whether things of <paramref name="defName"/> join their neighbours rather than stand alone.</summary>
         public static bool Links(string defName) => defName == DefName;
+
+        /// <summary>
+        /// The core stuff category a stuff belongs to, as the material looks are named: <c>Stony</c> for cut
+        /// stone blocks, <c>Metallic</c> for the metals, null for wood and anything else, which wears the
+        /// fence's own (wood) family. The view hands the host a stuff's defName, not its category, so the
+        /// core's <c>stuffProps</c> categories are copied here, as <c>MapRenderer.StuffSwatchFor</c> copies its
+        /// colours.
+        /// </summary>
+        public static string MaterialFor(string stuffDefName)
+        {
+            if (string.IsNullOrEmpty(stuffDefName)) return null;
+            if (stuffDefName.StartsWith("Blocks", StringComparison.Ordinal)) return "Stony";
+            switch (stuffDefName)
+            {
+                case "Bronze":
+                case "Copper":
+                case "Iron":
+                case "Steel":
+                    return "Metallic";
+                default:
+                    return null;
+            }
+        }
+
+        /// <summary>
+        /// The family a <paramref name="defName"/> fence built of <paramref name="stuffDefName"/> draws before its
+        /// age is applied: <c>Fence_Stony</c> or <c>Fence_Metallic</c> where that material's art exists
+        /// (<paramref name="hasArt"/>, the registry's <c>Has</c> in the game), otherwise the fence's own.
+        /// </summary>
+        public static string MaterialFamily(string defName, string stuffDefName, Func<string, bool> hasArt)
+        {
+            string material = MaterialFor(stuffDefName);
+            if (material == null || hasArt == null) return defName;
+            string family = defName + "_" + material;
+            return hasArt(family) ? family : defName;
+        }
 
         /// <summary>The sides <paramref name="sides"/> become after one quarter turn.</summary>
         public static int Turn(int sides) => ((sides << 1) | (sides >> 3)) & 15;
