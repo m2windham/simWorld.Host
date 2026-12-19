@@ -60,6 +60,15 @@ namespace SimWorldHost.Tests
             Assert.IsNull(LossTally.Tip(new KeyValuePair<string, int>[0], null, d => d));
         }
 
+        [Test]
+        public void TheHoverAccountsForEveryDeathWithTheUnblamedAsOtherCauses()
+        {
+            // Release verify, Dec 18: three dead on the line, a hover naming only the earthquake.
+            string tip = LossTally.Tip(new[] { S("Earthquake", 1) }, 2, new KeyValuePair<string, int>[0], d => "earthquake");
+            Assert.AreEqual("Earthquake: 1 person\nOther causes: 2 people", tip);
+            Assert.AreEqual("Other causes: 1 person", LossTally.Tip(new KeyValuePair<string, int>[0], 1, null, d => d));
+        }
+
         // ---- the screen ----
 
         private PanelTestWorld _world;
