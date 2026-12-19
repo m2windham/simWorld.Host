@@ -591,6 +591,67 @@ namespace SimWorldHost.Tests
             });
         }
 
+        // ---------------------------------------------------------------- fences
+
+        /// <summary>
+        /// A fold of fence reads as one line: each cell draws the piece (<see cref="FenceLinks"/>) reaching
+        /// exactly its fence neighbours, turned to them, so corners turn, runs run on and the gate posts stop.
+        /// A ring x 1..5, z 1..3 with a gate gap at (3, 1).
+        /// </summary>
+        [Test]
+        public void A_fold_of_fence_draws_corners_runs_and_gate_posts_turned_to_their_neighbours()
+        {
+            RequireFenceArt();
+            var map = new TestMap();
+            map.Fill("Fence", 1, 1, 5, 3);
+            for (int x = 2; x <= 4; x++) map.Remove(x, 2);
+            map.Remove(3, 1);   // the gate
+
+            WithRenderer(map, renderer =>
+            {
+                AssertFencePiece(renderer, 1, 1, FenceLinks.Corner, 0, "south-west corner: east and north");
+                AssertFencePiece(renderer, 5, 1, FenceLinks.Corner, 3, "south-east corner: west and north");
+                AssertFencePiece(renderer, 1, 3, FenceLinks.Corner, 1, "north-west corner: east and south");
+                AssertFencePiece(renderer, 2, 3, FenceLinks.Straight, 0, "the back run, west to east");
+                AssertFencePiece(renderer, 1, 2, FenceLinks.Straight, 1, "the west side, south to north");
+                AssertFencePiece(renderer, 4, 1, FenceLinks.End, 0, "the gate post east of the gap reaches east");
+                AssertFencePiece(renderer, 2, 1, FenceLinks.End, 2, "the gate post west of the gap reaches west");
+            });
+        }
+
+        /// <summary>A neighbour taken away in the next chunk changes the piece in this one, as a rock field's
+        /// slab does: (3, 1) is in chunk 0 and (4, 1) in chunk 1.</summary>
+        [Test]
+        public void A_fence_removed_across_a_chunk_border_turns_its_neighbour_into_an_end()
+        {
+            RequireFenceArt();
+            var map = new TestMap();
+            map.Fill("Fence", 2, 1, 5, 1);
+
+            WithRenderer(map, renderer =>
+            {
+                AssertFencePiece(renderer, 3, 1, FenceLinks.Straight, 0, "Precondition: a run across the border.");
+
+                map.Remove(4, 1);
+                Rebuild(renderer, map, 1);
+                AssertFencePiece(renderer, 3, 1, FenceLinks.End, 2,
+                    "Chunk 0 was not sent again, but its cell lost the fence to its east and is now the run's end.");
+            });
+        }
+
+        private static void RequireFenceArt()
+        {
+            VisualRegistry.Reload();
+            if (VisualRegistry.VariantCount(FenceLinks.DefName) < 4) Assert.Ignore("No Fence art imported; there are no pieces to join.");
+        }
+
+        private static void AssertFencePiece(MapRenderer renderer, int x, int z, int piece, int turns, string why)
+        {
+            string key = KeyDrawnAt(renderer, x, z);
+            Assert.AreEqual(VisualRegistry.Variant(FenceLinks.DefName, piece).name, key, $"({x}, {z}) {why}");
+            Assert.AreEqual(turns, QuarterTurnsDrawnAt(renderer, x, z), $"({x}, {z}) {why}: turn");
+        }
+
         /// <summary>Which slab a cell gets is a pure function of its thing id, the same path as every other
         /// variant: stable across rebuilds, and not one slab repeated.</summary>
         [Test]

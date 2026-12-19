@@ -94,21 +94,40 @@ def core_era_defnames(core: str) -> "set[str]":
     return names
 
 
-def is_drawn(family: str, defnames: "set[str]", eras: "set[str]" = frozenset()) -> bool:
+def is_drawn(family: str, defnames: "set[str]", eras: "set[str]" = frozenset(), materials: "set[str]" = frozenset()) -> bool:
     """Whether the renderer will ever ask for this family.
 
     Either a ThingDef carries the name, or the family is `<X>Mass` and `X` is a ThingDef: MapRenderer
     draws `XMass` in place of `X` on a cell whose four orthogonal neighbours are also `X`
     (MapRenderer.MassSuffix), so that family is reached through `X` although no def is named for it.
     Or it is an era look, `<X>_<Era>` with `X` a ThingDef and `Era` an EraDef: MapRenderer draws it in
-    place of `X` while the town is in that era (EraLooks).
+    place of `X` while the town is in that era (EraLooks). Or it is a material look, `<X>_<StuffCategory>`
+    with a StuffCategoryDef, or an era look of one (`Fence_Stony_Medieval`): drawn for a thing built of
+    that stuff (FenceLinks.MaterialFamily).
     """
     if family in defnames:
         return True
     if family.endswith(MASS_SUFFIX) and family[: -len(MASS_SUFFIX)] in defnames:
         return True
-    base, _, era = family.rpartition("_")
-    return bool(base) and era in eras and base in defnames
+    base, _, last = family.rpartition("_")
+    if not base:
+        return False
+    if last in eras:
+        # An era look of a thing, or of a thing's material look (`Fence_Stony_Medieval`).
+        return is_drawn(base, defnames, frozenset(), materials)
+    # A material look, `<X>_<StuffCategory>`: drawn in place of `X` for a thing built of that stuff
+    # (FenceLinks.MaterialFamily).
+    return last in materials and base in defnames
+
+
+def core_stuff_category_defnames(core: str) -> "set[str]":
+    """Every StuffCategoryDef defName the core ships: the suffixes a material look may carry (FenceLinks)."""
+    names = set()
+    pattern = os.path.join(core, "Data", "Core", "Defs", "StuffCategoryDefs", "**", "*.xml")
+    for path in glob.glob(pattern, recursive=True):
+        with open(path, encoding="utf-8") as f:
+            names.update(m.group(1).strip() for m in re.finditer(r"<defName>([^<]+)</defName>", f.read()))
+    return names
 
 
 def main(argv: "list[str]") -> int:
@@ -120,14 +139,15 @@ def main(argv: "list[str]") -> int:
     core = find_core(explicit)
     defnames = core_thing_defnames(core)
     eras = core_era_defnames(core)
+    materials = core_stuff_category_defnames(core)
     families = model_families()
     if not families:
         raise SystemExit(
             "No models found under Assets/Resources/Models/. Run from the repository root."
         )
 
-    resolved = {k: v for k, v in families.items() if is_drawn(k, defnames, eras)}
-    orphaned = {k: v for k, v in families.items() if not is_drawn(k, defnames, eras)}
+    resolved = {k: v for k, v in families.items() if is_drawn(k, defnames, eras, materials)}
+    orphaned = {k: v for k, v in families.items() if not is_drawn(k, defnames, eras, materials)}
 
     print(f"Core:   {core}  ({len(defnames)} ThingDefs)")
     print(f"Models: {len(families)} families, {sum(len(v) for v in families.values())} files")

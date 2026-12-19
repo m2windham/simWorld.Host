@@ -115,6 +115,20 @@ namespace SimWorldHost
             return variants[(int)((mixed >> 16) % (uint)variants.Length)];
         }
 
+        /// <summary>
+        /// The variant at <paramref name="index"/> (0 for <c>_a</c>, in name order), or null when there is no
+        /// such variant. For a family whose variants are different pieces rather than looks of one, such as a
+        /// fence's end, straight, corner and tee (<see cref="FenceLinks"/>), where the piece is chosen by what
+        /// stands next to it and not by the thing id.
+        /// </summary>
+        public static GameObject Variant(string defName, int index)
+        {
+            EnsureLoaded();
+            if (string.IsNullOrEmpty(defName)) return null;
+            if (!_byDefName.TryGetValue(defName, out GameObject[] variants)) return null;
+            return index >= 0 && index < variants.Length ? variants[index] : null;
+        }
+
         public static bool Has(string defName)
         {
             EnsureLoaded();
