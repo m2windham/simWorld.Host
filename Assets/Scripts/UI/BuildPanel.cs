@@ -254,7 +254,7 @@ namespace SimWorldHost.UI
             ("Food", new[]
             {
                 "RawPotatoes", "RawRice", "RawBerries", "Meat_Generic", "Milk", "EggAnimalUnfertilized",
-                "MealSimple", "MealFine", "MealLavish", "Pemmican", "Beer",
+                "MealSimple", "MealFine", "MealLavish", "Pemmican", "Beer", "Leftovers",
             }),
             ("Materials", new[]
             {
