@@ -285,6 +285,7 @@ namespace SimWorldHost
         private readonly Dictionary<string, MassFamily> _massByDefName = new Dictionary<string, MassFamily>();
         private readonly Dictionary<int, MapViewChunk> _chunkViews = new Dictionary<int, MapViewChunk>();
         private int[] _massGrid;      // per cell: MassFamily.Id of the single-cell thing standing on it, 0 for none
+        private bool[] _openWater;    // per cell: open water (TerrainClass 0), for a channel's mouth (FenceLinks.JoinsWater)
         private int[] _massScratch;   // one chunk's worth of the same, while it is being rewritten
         private int _chunksX;
 
@@ -748,6 +749,8 @@ namespace SimWorldHost
             EnsureTexture(ref _terrainTex, "SimWorld/Terrain", layer.SizeX, layer.SizeZ);
             var pixels = new Color32[layer.Cells.Count];
             for (int i = 0; i < pixels.Length; i++) pixels[i] = palette[layer.Cells[i]];
+            if (_openWater == null || _openWater.Length != pixels.Length) _openWater = new bool[pixels.Length];
+            for (int i = 0; i < pixels.Length; i++) _openWater[i] = palette[layer.Cells[i]].a == 0;
             _terrainTex.SetPixels32(pixels);
             _terrainTex.Apply(false);
 
@@ -1485,7 +1488,9 @@ namespace SimWorldHost
         /// first (<see cref="FenceLinks.MaterialFamily"/>), then that material's for the town's age; a wood
         /// fence keeps <paramref name="family"/>, the fence's own already aged. A cell on the map's edge simply
         /// has no neighbour on that side. A look without all four pieces keeps <paramref name="key"/> and the
-        /// thing's own turn.
+        /// thing's own turn. The same serves every line that joins (<see cref="FenceLinks.Links"/>): a channel
+        /// also counts open water beside it as joined, so its mouth opens onto the river, and a look with a fifth
+        /// piece draws that crossing where all four sides join.
         /// </summary>
         private string FenceKeyFor(string defName, string stuffDefName, string family, int x, int z, string key, ref int quarterTurns)
         {
@@ -1500,8 +1505,15 @@ namespace SimWorldHost
             if (z > 0 && _massGrid[i - _sizeX] == id) neighbours |= FenceLinks.South;
             if (x > 0 && _massGrid[i - 1] == id) neighbours |= FenceLinks.West;
             if (z + 1 < _sizeZ && _massGrid[i + _sizeX] == id) neighbours |= FenceLinks.North;
+            if (FenceLinks.JoinsWater(defName) && _openWater != null && _openWater.Length == _sizeX * _sizeZ)
+            {
+                if (x + 1 < _sizeX && _openWater[i + 1]) neighbours |= FenceLinks.East;
+                if (z > 0 && _openWater[i - _sizeX]) neighbours |= FenceLinks.South;
+                if (x > 0 && _openWater[i - 1]) neighbours |= FenceLinks.West;
+                if (z + 1 < _sizeZ && _openWater[i + _sizeX]) neighbours |= FenceLinks.North;
+            }
 
-            FenceLinks.PieceFor(neighbours, out int piece, out quarterTurns);
+            FenceLinks.PieceFor(neighbours, VisualRegistry.VariantCount(family) > FenceLinks.Cross, out int piece, out quarterTurns);
             GameObject prefab = VisualRegistry.Variant(family, piece);
             return prefab == null ? key : BatchKeyForPrefab(prefab);
         }
