@@ -30,7 +30,6 @@ public static class StageAges
     private const int RowWidth = 26;
     private const int PatchW = RowWidth + 2, PatchH = 26;
     private const int FenceDepth = 5;
-    private const float FenceViewSize = 7f;
     private const int RedrawTimeoutFrames = 900;
     private static readonly string[] FenceStuffs = { "WoodLog", "BlocksGranite", "Steel" };
 
@@ -41,8 +40,9 @@ public static class StageAges
     private static MapRenderer _renderer;
     private static FieldInfo _eraField, _drawnEraField;
     private static object _research, _savedEra;
-    private static Vector3 _piecesCentre, _fencesCentre;
-    private static float _piecesViewSize;
+    // Footprints of what was spawned, in cells (x, z, width, depth), for framing each shot on what is there.
+    private static readonly List<RectInt> PieceCells = new List<RectInt>(), FenceCells = new List<RectInt>();
+    private const float PieceHeight = 2.5f, FenceHeight = 1.2f, FrameMargin = 1.2f;
     private static Canvas[] _canvases;
     private static int _age, _shot, _frame, _captured = -1;
     private static bool _warm, _dayNight, _waitingRedraw;
@@ -66,6 +66,8 @@ public static class StageAges
         _label = label;
         Directory.CreateDirectory(outDir);
         Notes.Clear();
+        PieceCells.Clear();
+        FenceCells.Clear();
         _dayNight = HostOptions.DayNight;
         HostOptions.DayNight = false;
         _harness.Paused = false;
@@ -128,8 +130,26 @@ public static class StageAges
         }
         if (Time.frameCount - _frame < 20) return;
         string what = _shot == 0 ? "pieces" : "fences";
+        if (_age == 0) NoteWhereTheShotLands(what);
         ScreenCapture.CaptureScreenshot(Path.Combine(_outDir, $"{_label}_ages_{_age:00}_{EraLooks.Ladder[_age]}_{what}.png"));
         _captured = Time.frameCount;
+    }
+
+    /// <summary>Where the middle of what this shot frames lands on screen as it is taken (0.5, 0.5 is the centre), and
+    /// where the camera's pivot is: if the two disagree with the frame asked for, something moved the camera.</summary>
+    private static void NoteWhereTheShotLands(string what)
+    {
+        Camera camera = _cam.GetComponent<Camera>();
+        if (camera == null) return;
+        List<RectInt> cells = _shot == 0 ? PieceCells : FenceCells;
+        if (cells.Count == 0) return;
+        float x = 0f, z = 0f;
+        foreach (RectInt r in cells) { x += r.x + r.width * 0.5f; z += r.y + r.height * 0.5f; }
+        x /= cells.Count;
+        z /= cells.Count;
+        Vector3 at = new Vector3(x, _renderer.RestAt(Mathf.FloorToInt(x), Mathf.FloorToInt(z)), z);
+        Vector3 v = camera.WorldToViewportPoint(at);
+        Notes.AppendLine($"{what} shot: their middle {at} lands at viewport ({v.x:0.00}, {v.y:0.00}); pivot {_cam.Pivot}, view size {_cam.ViewSize:0.0}, screen {Screen.width}x{Screen.height}, camera aspect {camera.aspect:0.00}");
     }
 
     private static void SetAge(string eraDefName)
@@ -145,9 +165,43 @@ public static class StageAges
     private static void Frame()
     {
         bool pieces = _shot == 0;
-        _cam.Pivot = pieces ? _piecesCentre : _fencesCentre;
-        _cam.ViewSize = pieces ? _piecesViewSize : FenceViewSize;
+        FrameOn(pieces ? PieceCells : FenceCells, pieces ? PieceHeight : FenceHeight, out Vector3 pivot, out float viewSize);
+        _cam.Pivot = pivot;
+        _cam.ViewSize = viewSize;
         _frame = Time.frameCount;
+        if (_age == 0)
+            Notes.AppendLine($"{(pieces ? "pieces" : "fences")} frame: pivot asked {pivot}, held {_cam.Pivot}; view size asked {viewSize:0.0}, held {_cam.ViewSize:0.0}");
+    }
+
+    /// <summary>
+    /// The pivot and view size that put <paramref name="cells"/> in the middle of the screen with a margin,
+    /// measured where they are drawn: each footprint's corners at the ground they rest on and at
+    /// <paramref name="height"/> above it, put into the camera's own frame, so a raised patch or a long row on
+    /// the diagonal still lands in the centre. The pivot is taken back down to the ground plane along the view,
+    /// which leaves the picture the same under an orthographic camera.
+    /// </summary>
+    private static void FrameOn(List<RectInt> cells, float height, out Vector3 pivot, out float viewSize)
+    {
+        Quaternion rotation = Quaternion.Euler(IsoCamera.Pitch, IsoCamera.Yaw, 0f);
+        Quaternion toCamera = Quaternion.Inverse(rotation);
+        float minX = float.MaxValue, maxX = float.MinValue, minY = float.MaxValue, maxY = float.MinValue;
+        foreach (RectInt r in cells)
+            for (int i = 0; i < 8; i++)
+            {
+                int cx = r.x + ((i & 1) == 0 ? 0 : r.width), cz = r.y + ((i & 2) == 0 ? 0 : r.height);
+                float ground = _renderer.RestAt(Mathf.Clamp(cx, r.x, r.x + r.width - 1), Mathf.Clamp(cz, r.y, r.y + r.height - 1));
+                Vector3 c = toCamera * new Vector3(cx, ground + ((i & 4) == 0 ? 0f : height), cz);
+                minX = Mathf.Min(minX, c.x); maxX = Mathf.Max(maxX, c.x);
+                minY = Mathf.Min(minY, c.y); maxY = Mathf.Max(maxY, c.y);
+            }
+        if (cells.Count == 0) { pivot = _cam.Pivot; viewSize = _cam.ViewSize; return; }
+        Vector3 forward = rotation * Vector3.forward;
+        pivot = rotation * new Vector3((minX + maxX) * 0.5f, (minY + maxY) * 0.5f, 0f);
+        pivot -= forward * (pivot.y / forward.y);
+        pivot.y = 0f;
+        Camera camera = _cam.GetComponent<Camera>();
+        float aspect = camera != null && camera.aspect > 0f ? camera.aspect : 16f / 9f;
+        viewSize = Mathf.Max((maxY - minY) * 0.5f, (maxX - minX) * 0.5f / aspect) * FrameMargin;
     }
 
     private static void Finish()
@@ -202,23 +256,18 @@ public static class StageAges
         // The fence folds along the front (low z, nearest the camera), the pieces in rows behind them.
         int fx = x0 + 1, fz = z0 + 1;
         for (int i = 0; i < FenceStuffs.Length; i++) Fold(map, FenceStuffs[i], fx + i * 6, fz);
-        _fencesCentre = new Vector3(fx + FenceStuffs.Length * 3f - 1f, 0f, fz + 1.5f);
 
-        int cx = x0 + 1, cz = z0 + FenceDepth + 1, rowDepth = 0, maxZ = cz;
+        int cx = x0 + 1, cz = z0 + FenceDepth + 1, rowDepth = 0;
         foreach (ThingDef def in AgedPieces())
         {
             int w = Mathf.Max(1, def.size.x), d = Mathf.Max(1, def.size.z);
             if (cx + w > x0 + 1 + RowWidth) { cx = x0 + 1; cz += rowDepth + 1; rowDepth = 0; }
             if (cz + d > z0 + PatchH - 1) { Notes.AppendLine($"{def.defName}: no room left on the patch"); continue; }
             ThingDef stuff = def.MadeFromStuff ? SimWorld.Crafting.GenStuff.DefaultStuffFor(def) : null;
-            Spawn(map, def, stuff, cx + (w - 1) / 2, cz + (d - 1) / 2);
+            if (Spawn(map, def, stuff, cx + (w - 1) / 2, cz + (d - 1) / 2)) PieceCells.Add(new RectInt(cx, cz, w, d));
             cx += w + 1;
             rowDepth = Mathf.Max(rowDepth, d);
-            maxZ = Mathf.Max(maxZ, cz + d);
         }
-        float depth = maxZ - (z0 + FenceDepth + 1);
-        _piecesCentre = new Vector3(x0 + 1 + RowWidth * 0.5f, 0f, z0 + FenceDepth + 1 + depth * 0.5f);
-        _piecesViewSize = Mathf.Clamp(Mathf.Max(RowWidth, depth) * 0.55f, 8f, 20f);
         return true;
     }
 
@@ -235,7 +284,7 @@ public static class StageAges
                 bool ring = x == 0 || x == 3 || z == 0 || z == 2;
                 bool gap = x == 2 && z == 0;
                 bool spur = x == 1 && z == 1;
-                if ((ring && !gap) || spur) Spawn(map, fence, stuff, x0 + x, z0 + z);
+                if (((ring && !gap) || spur) && Spawn(map, fence, stuff, x0 + x, z0 + z)) FenceCells.Add(new RectInt(x0 + x, z0 + z, 1, 1));
             }
     }
 
@@ -253,16 +302,18 @@ public static class StageAges
         return true;
     }
 
-    private static void Spawn(SimWorld.Map.Map map, ThingDef def, ThingDef stuff, int x, int z)
+    private static bool Spawn(SimWorld.Map.Map map, ThingDef def, ThingDef stuff, int x, int z)
     {
         try
         {
             SimWorld.Things.GenSpawn.Spawn(SimWorld.Things.ThingMaker.MakeThing(def, stuff), new SimWorld.Map.IntVec3(x, 0, z), map);
             Notes.AppendLine($"{def.defName}/{stuff?.defName} at ({x},{z})");
+            return true;
         }
         catch (System.Exception e)
         {
             Notes.AppendLine($"{def.defName}/{stuff?.defName} at ({x},{z}) refused: {e.Message}");
+            return false;
         }
     }
 }
