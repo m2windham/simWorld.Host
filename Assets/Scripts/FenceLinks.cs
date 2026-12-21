@@ -17,7 +17,12 @@ namespace SimWorldHost
     /// <item><c>_c</c> <see cref="Corner"/>: half-lengths reaching east and north (+z).</item>
     /// <item><c>_d</c> <see cref="Tee"/>: half-lengths reaching east, west and north; also where four meet.</item>
     /// </list>
-    /// A quarter turn is the renderer's own (<c>Quaternion.Euler(0, 90 * turns, 0)</c>), which carries east to
+    /// The same holds for anything else that runs as a line (<see cref="Links"/>): an irrigation channel is one cut
+    /// between two banks and a power conduit one cable, so their families are pieces too. Those two also cross in a
+    /// grid, so their families carry a fifth variant, <c>_e</c> <see cref="Cross"/>, reaching all four sides; a
+    /// family with only four draws the tee where four meet, as a fence does. A channel also joins open water beside
+    /// it (<see cref="JoinsWater"/>), so its mouth opens onto the river instead of being banked shut.
+    /// <para/>A quarter turn is the renderer's own (<c>Quaternion.Euler(0, 90 * turns, 0)</c>), which carries east to
     /// south, south to west, west to north and north to east; the side bits below are in that order, so a turn
     /// is a rotation of the bits. Diagonal neighbours do not change the piece.
     ///
@@ -34,12 +39,22 @@ namespace SimWorldHost
 
         public const int East = 1, South = 2, West = 4, North = 8;
 
-        public const int End = 0, Straight = 1, Corner = 2, Tee = 3;
+        public const int End = 0, Straight = 1, Corner = 2, Tee = 3, Cross = 4;
 
-        private static readonly int[] PieceSides = { East, East | West, East | North, East | West | North };
+        /// <summary>The irrigation channel's defName (core <c>Buildings_Irrigation.xml</c>).</summary>
+        public const string ChannelDefName = "IrrigationChannel";
+
+        /// <summary>The power conduit's defName.</summary>
+        public const string ConduitDefName = "PowerConduit";
+
+        private static readonly int[] PieceSides = { East, East | West, East | North, East | West | North, East | South | West | North };
 
         /// <summary>Whether things of <paramref name="defName"/> join their neighbours rather than stand alone.</summary>
-        public static bool Links(string defName) => defName == DefName;
+        public static bool Links(string defName) => defName == DefName || defName == ChannelDefName || defName == ConduitDefName;
+
+        /// <summary>Whether things of <paramref name="defName"/> also join open water on a neighbouring cell, as a
+        /// channel's mouth opens onto the river or the lake it is dug from.</summary>
+        public static bool JoinsWater(string defName) => defName == ChannelDefName;
 
         /// <summary>
         /// The core stuff category a stuff belongs to, as the material looks are named: <c>Stony</c> for cut
@@ -94,8 +109,21 @@ namespace SimWorldHost
         /// neighbour draws a straight length, unturned, and one with all four a tee: no piece reaches all four,
         /// and a fold, a ring with a gate gap, never has a crossing.
         /// </summary>
-        public static void PieceFor(int neighbours, out int piece, out int quarterTurns)
+        public static void PieceFor(int neighbours, out int piece, out int quarterTurns) =>
+            PieceFor(neighbours, false, out piece, out quarterTurns);
+
+        /// <summary>
+        /// As <see cref="PieceFor(int, out int, out int)"/>, but where all four neighbours hold the line and the
+        /// family has a crossing piece (<paramref name="hasCross"/>, a fifth variant), that piece, unturned.
+        /// </summary>
+        public static void PieceFor(int neighbours, bool hasCross, out int piece, out int quarterTurns)
         {
+            if ((neighbours & 15) == 15 && hasCross)
+            {
+                piece = Cross;
+                quarterTurns = 0;
+                return;
+            }
             neighbours &= 15;
             piece = neighbours == 0 ? Straight : Tee;
             quarterTurns = 0;

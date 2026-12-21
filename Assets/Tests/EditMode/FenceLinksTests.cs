@@ -55,9 +55,12 @@ namespace SimWorldHost.Tests
         }
 
         [Test]
-        public void Only_the_fence_links()
+        public void Fences_channels_and_conduits_link_and_nothing_else()
         {
             Assert.IsTrue(FenceLinks.Links("Fence"));
+            Assert.IsTrue(FenceLinks.Links("IrrigationChannel"));
+            Assert.IsTrue(FenceLinks.Links("PowerConduit"));
+            Assert.IsFalse(FenceLinks.Links("Frame_IrrigationChannel"), "A cut being dug stands on its own.");
             Assert.IsFalse(FenceLinks.Links("Wall"));
             Assert.IsFalse(FenceLinks.Links("Frame_Fence"));
             Assert.IsFalse(FenceLinks.Links("Fence_Medieval"), "An era look is drawn for a Fence thing; no thing has that defName.");
