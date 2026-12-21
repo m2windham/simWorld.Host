@@ -3,11 +3,13 @@
 //   unity command run_script --file tools/unity/StageAges.cs --entry StageAges.Run --args '["<outDir>","<label>"]'
 // Runs the sim to tick 600 and pauses it, finds open dry ground, and spawns through the core (ThingMaker +
 // GenSpawn, as StageStores does) one of every building that has an age look (any ThingDef with art for
-// <defName>_<Era>, walls and doors aside, which wear the age they were built in), in rows, and in front of them a
-// small fence fold in wood, granite and steel, so the ends, corners, tees and each material's look all show.
-// Then, for each age in turn, it sets the civilization's age, lets the renderer redraw, and captures the pieces
-// and the folds with every canvas off and day and night held at the hour-14 light:
-//   <outDir>/<label>_ages_<NN>_<Era>_pieces.png and <label>_ages_<NN>_<Era>_fences.png
+// <defName>_<Era>, walls and doors aside, which wear the age they were built in, and the things that join their
+// neighbours as runs, which are laid as runs instead), in rows. In front of them go a small fence fold in wood,
+// granite and steel, so the ends, corners, tees and each material's look all show, and a small network of irrigation
+// channel and one of power conduit (a run with a crossing, a tee, a corner and ends), as FenceLinks joins them.
+// Then, for each age in turn, it sets the civilization's age, lets the renderer redraw, and captures the pieces,
+// the folds and the runs with every canvas off and day and night held at the hour-14 light:
+//   <outDir>/<label>_ages_<NN>_<Era>_pieces.png, _fences.png and _runs.png
 // and writes what was spawned and anything the core refused to <label>_ages.txt. The town's own age, the light
 // setting and the canvases are put back at the end. Visual only: this is a screenshot pass, not a lever.
 // Not compiled into the project: run_script compiles it in memory.
@@ -28,8 +30,9 @@ public static class StageAges
 {
     private const int WarmTick = 600;
     private const int RowWidth = 26;
-    private const int PatchW = RowWidth + 2, PatchH = 26;
-    private const int FenceDepth = 5;
+    private const int PatchW = RowWidth + 2, PatchH = 30;
+    // The fence folds take the front three rows and the runs the five behind them; the pieces start behind those.
+    private const int FrontDepth = 11;
     private const int RedrawTimeoutFrames = 900;
     private static readonly string[] FenceStuffs = { "WoodLog", "BlocksGranite", "Steel" };
 
@@ -41,8 +44,17 @@ public static class StageAges
     private static FieldInfo _eraField, _drawnEraField;
     private static object _research, _savedEra;
     // Footprints of what was spawned, in cells (x, z, width, depth), for framing each shot on what is there.
-    private static readonly List<RectInt> PieceCells = new List<RectInt>(), FenceCells = new List<RectInt>();
-    private const float PieceHeight = 2.5f, FenceHeight = 1.2f, FrameMargin = 1.2f;
+    private static readonly List<RectInt> PieceCells = new List<RectInt>(), FenceCells = new List<RectInt>(), RunCells = new List<RectInt>();
+    private static readonly string[] Shots = { "pieces", "fences", "runs" };
+
+    /// <summary>The run each joining thing is laid in: a line with a crossing, a tee, a corner and ends, seven cells
+    /// by five, the same network the model previews show.</summary>
+    private static readonly Vector2Int[] Network =
+    {
+        new Vector2Int(0, 2), new Vector2Int(1, 2), new Vector2Int(2, 2), new Vector2Int(3, 2), new Vector2Int(4, 2), new Vector2Int(5, 2), new Vector2Int(6, 2),
+        new Vector2Int(3, 1), new Vector2Int(3, 3), new Vector2Int(5, 3), new Vector2Int(5, 4), new Vector2Int(6, 1), new Vector2Int(6, 0),
+    };
+    private const float PieceHeight = 2.5f, FenceHeight = 1.2f, RunHeight = 0.4f, FrameMargin = 1.2f;
     private static Canvas[] _canvases;
     private static int _age, _shot, _frame, _captured = -1;
     private static bool _warm, _dayNight, _waitingRedraw;
@@ -68,6 +80,7 @@ public static class StageAges
         Notes.Clear();
         PieceCells.Clear();
         FenceCells.Clear();
+        RunCells.Clear();
         _dayNight = HostOptions.DayNight;
         HostOptions.DayNight = false;
         _harness.Paused = false;
@@ -120,7 +133,7 @@ public static class StageAges
             if (Time.frameCount - _captured < 5) return;
             _captured = -1;
             _shot++;
-            if (_shot < 2) { Frame(); return; }
+            if (_shot < Shots.Length) { Frame(); return; }
             _shot = 0;
             _age++;
             if (_age < EraLooks.Ladder.Length) { SetAge(EraLooks.Ladder[_age]); return; }
@@ -129,7 +142,7 @@ public static class StageAges
             return;
         }
         if (Time.frameCount - _frame < 20) return;
-        string what = _shot == 0 ? "pieces" : "fences";
+        string what = Shots[_shot];
         if (_age == 0) NoteWhereTheShotLands(what);
         ScreenCapture.CaptureScreenshot(Path.Combine(_outDir, $"{_label}_ages_{_age:00}_{EraLooks.Ladder[_age]}_{what}.png"));
         _captured = Time.frameCount;
@@ -141,7 +154,7 @@ public static class StageAges
     {
         Camera camera = _cam.GetComponent<Camera>();
         if (camera == null) return;
-        List<RectInt> cells = _shot == 0 ? PieceCells : FenceCells;
+        List<RectInt> cells = ShotCells(out _);
         if (cells.Count == 0) return;
         float x = 0f, z = 0f;
         foreach (RectInt r in cells) { x += r.x + r.width * 0.5f; z += r.y + r.height * 0.5f; }
@@ -164,13 +177,22 @@ public static class StageAges
 
     private static void Frame()
     {
-        bool pieces = _shot == 0;
-        FrameOn(pieces ? PieceCells : FenceCells, pieces ? PieceHeight : FenceHeight, out Vector3 pivot, out float viewSize);
+        FrameOn(ShotCells(out float height), height, out Vector3 pivot, out float viewSize);
         _cam.Pivot = pivot;
         _cam.ViewSize = viewSize;
         _frame = Time.frameCount;
         if (_age == 0)
-            Notes.AppendLine($"{(pieces ? "pieces" : "fences")} frame: pivot asked {pivot}, held {_cam.Pivot}; view size asked {viewSize:0.0}, held {_cam.ViewSize:0.0}");
+            Notes.AppendLine($"{Shots[_shot]} frame: pivot asked {pivot}, held {_cam.Pivot}; view size asked {viewSize:0.0}, held {_cam.ViewSize:0.0}");
+    }
+
+    private static List<RectInt> ShotCells(out float height)
+    {
+        switch (_shot)
+        {
+            case 0: height = PieceHeight; return PieceCells;
+            case 1: height = FenceHeight; return FenceCells;
+            default: height = RunHeight; return RunCells;
+        }
     }
 
     /// <summary>
@@ -226,7 +248,7 @@ public static class StageAges
         foreach (ThingDef def in DefDatabase<ThingDef>.AllDefs.OrderBy(d => d.defName, System.StringComparer.Ordinal))
         {
             if (def.category != ThingCategory.Building || WallLooks.Handles(def.defName)) continue;
-            if (def.defName == "Fence") continue;   // drawn in its own folds below
+            if (FenceLinks.Links(def.defName) || def.defName == "IrrigationChannel" || def.defName == "PowerConduit") continue;   // laid as folds and runs below
             if (EraLooks.Ladder.Any(e => VisualRegistry.Has(def.defName + "_" + e))) pieces.Add(def);
         }
         return pieces;
@@ -256,8 +278,10 @@ public static class StageAges
         // The fence folds along the front (low z, nearest the camera), the pieces in rows behind them.
         int fx = x0 + 1, fz = z0 + 1;
         for (int i = 0; i < FenceStuffs.Length; i++) Fold(map, FenceStuffs[i], fx + i * 6, fz);
+        Run(map, "IrrigationChannel", x0 + 1, z0 + 5);
+        Run(map, "PowerConduit", x0 + 10, z0 + 5);
 
-        int cx = x0 + 1, cz = z0 + FenceDepth + 1, rowDepth = 0;
+        int cx = x0 + 1, cz = z0 + FrontDepth + 1, rowDepth = 0;
         foreach (ThingDef def in AgedPieces())
         {
             int w = Mathf.Max(1, def.size.x), d = Mathf.Max(1, def.size.z);
@@ -286,6 +310,16 @@ public static class StageAges
                 bool spur = x == 1 && z == 1;
                 if (((ring && !gap) || spur) && Spawn(map, fence, stuff, x0 + x, z0 + z)) FenceCells.Add(new RectInt(x0 + x, z0 + z, 1, 1));
             }
+    }
+
+    /// <summary>One <see cref="Network"/> of <paramref name="defName"/> with its corner at (x0, z0).</summary>
+    private static void Run(SimWorld.Map.Map map, string defName, int x0, int z0)
+    {
+        ThingDef def = DefDatabase<ThingDef>.GetNamedSilentFail(defName);
+        if (def == null) { Notes.AppendLine($"no def {defName}"); return; }
+        ThingDef stuff = def.MadeFromStuff ? SimWorld.Crafting.GenStuff.DefaultStuffFor(def) : null;
+        foreach (Vector2Int c in Network)
+            if (Spawn(map, def, stuff, x0 + c.x, z0 + c.y)) RunCells.Add(new RectInt(x0 + c.x, z0 + c.y, 1, 1));
     }
 
     private static bool Open(MapViewSnapshot snap, SimWorld.Map.Map map, int x0, int z0)
