@@ -3,12 +3,16 @@
 //   unity command run_script --file tools/unity/StageAges.cs --entry StageAges.Run --args '["<outDir>","<label>"]'
 // Runs the sim to tick 600 and pauses it, finds open dry ground, and spawns through the core (ThingMaker +
 // GenSpawn, as StageStores does) one of every building that has an age look (any ThingDef with art for
-// <defName>_<Era>, walls and doors aside, which wear the age they were built in), in rows, and in front of them a
-// small fence fold in wood, granite and steel, so the ends, corners, tees and each material's look all show.
-// Then, for each age in turn, it sets the civilization's age, lets the renderer redraw, and captures the pieces
-// and the folds with every canvas off and day and night held at the hour-14 light:
-//   <outDir>/<label>_ages_<NN>_<Era>_pieces.png and <label>_ages_<NN>_<Era>_fences.png
-// and writes what was spawned and anything the core refused to <label>_ages.txt. The town's own age, the light
+// <defName>_<Era>, walls and doors aside, which wear the age they were built in, and the things that join their
+// neighbours as runs, which are laid as runs instead), in rows. In front of them go a small fence fold in wood,
+// granite and steel, so the ends, corners, tees and each material's look all show, and a small network of irrigation
+// channel and one of power conduit (a run with a crossing, a tee, a corner and ends), as FenceLinks joins them.
+// Then, for each age in turn, it sets the civilization's age, lets the renderer redraw, and captures the pieces,
+// the folds and the runs with every canvas off and day and night held at the hour-14 light:
+//   <outDir>/<label>_ages_<NN>_<Era>_pieces.png, _fences.png and _runs.png
+// Each shot is the camera's own render, made in the player loop and written as a PNG, so it does not depend on the
+// Editor redrawing its Game view (a background Editor does not). It writes what was spawned and anything the core
+// refused to <label>_ages.txt. The town's own age, the light
 // setting and the canvases are put back at the end. Visual only: this is a screenshot pass, not a lever.
 // Not compiled into the project: run_script compiles it in memory.
 using System.Collections.Generic;
@@ -23,13 +27,16 @@ using SimWorldHost;
 using SimWorldHost.UI;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.LowLevel;
+using UnityEngine.PlayerLoop;
 
 public static class StageAges
 {
     private const int WarmTick = 600;
     private const int RowWidth = 26;
-    private const int PatchW = RowWidth + 2, PatchH = 26;
-    private const int FenceDepth = 5;
+    private const int PatchW = RowWidth + 2, PatchH = 30;
+    // The fence folds take the front three rows and the runs the five behind them; the pieces start behind those.
+    private const int FrontDepth = 11;
     private const int RedrawTimeoutFrames = 900;
     private static readonly string[] FenceStuffs = { "WoodLog", "BlocksGranite", "Steel" };
 
@@ -38,13 +45,26 @@ public static class StageAges
     private static SimHarness _harness;
     private static UiShell _shell;
     private static MapRenderer _renderer;
-    private static FieldInfo _eraField, _drawnEraField;
+    private static FieldInfo _eraField, _drawnEraField, _seenField;
+    private static Vector3 _shotPivot;
+    private static float _shotViewSize;
     private static object _research, _savedEra;
     // Footprints of what was spawned, in cells (x, z, width, depth), for framing each shot on what is there.
-    private static readonly List<RectInt> PieceCells = new List<RectInt>(), FenceCells = new List<RectInt>();
-    private const float PieceHeight = 2.5f, FenceHeight = 1.2f, FrameMargin = 1.2f;
+    private static readonly List<RectInt> PieceCells = new List<RectInt>(), FenceCells = new List<RectInt>(), RunCells = new List<RectInt>();
+    private static readonly string[] Shots = { "pieces", "fences", "runs" };
+
+    /// <summary>The run each joining thing is laid in: a line with a crossing, a tee, a corner and ends, seven cells
+    /// by five, the same network the model previews show.</summary>
+    private static readonly Vector2Int[] Network =
+    {
+        new Vector2Int(0, 2), new Vector2Int(1, 2), new Vector2Int(2, 2), new Vector2Int(3, 2), new Vector2Int(4, 2), new Vector2Int(5, 2), new Vector2Int(6, 2),
+        new Vector2Int(3, 1), new Vector2Int(3, 3), new Vector2Int(5, 3), new Vector2Int(5, 4), new Vector2Int(6, 1), new Vector2Int(6, 0),
+    };
+    private const float PieceHeight = 2.5f, FenceHeight = 1.2f, RunHeight = 0.4f, FrameMargin = 1.2f;
     private static Canvas[] _canvases;
     private static int _age, _shot, _frame, _captured = -1;
+    private const int CaptureQueued = -2;
+    private static string _pendingShot;
     private static bool _warm, _dayNight, _waitingRedraw;
     private static readonly StringBuilder Notes = new StringBuilder();
 
@@ -60,14 +80,16 @@ public static class StageAges
         const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
         _eraField = typeof(ResearchManager).GetField("currentEra", Private);
         _drawnEraField = typeof(MapRenderer).GetField("_drawnEra", Private);
-        if (_eraField == null || _drawnEraField == null)
-            return "a field this pass reads has been renamed: ResearchManager.currentEra or MapRenderer._drawnEra";
+        _seenField = typeof(UiShell).GetField("_eraOrderSeen", Private);
+        if (_eraField == null || _drawnEraField == null || _seenField == null)
+            return "a field this pass reads has been renamed: ResearchManager.currentEra, MapRenderer._drawnEra or UiShell._eraOrderSeen";
         _outDir = outDir;
         _label = label;
         Directory.CreateDirectory(outDir);
         Notes.Clear();
         PieceCells.Clear();
         FenceCells.Clear();
+        RunCells.Clear();
         _dayNight = HostOptions.DayNight;
         HostOptions.DayNight = false;
         _harness.Paused = false;
@@ -78,6 +100,8 @@ public static class StageAges
         _frame = 0;
         _captured = -1;
         _waitingRedraw = false;
+        _pendingShot = null;
+        HookCapture();
         EditorApplication.update -= Tick;
         EditorApplication.update += Tick;
         return "started";
@@ -114,13 +138,14 @@ public static class StageAges
             Frame();
             return;
         }
+        if (_captured == CaptureQueued) return;
         if (_captured >= 0)
         {
             // A few rendered frames for the capture to land before the camera moves.
             if (Time.frameCount - _captured < 5) return;
             _captured = -1;
             _shot++;
-            if (_shot < 2) { Frame(); return; }
+            if (_shot < Shots.Length) { Frame(); return; }
             _shot = 0;
             _age++;
             if (_age < EraLooks.Ladder.Length) { SetAge(EraLooks.Ladder[_age]); return; }
@@ -129,10 +154,79 @@ public static class StageAges
             return;
         }
         if (Time.frameCount - _frame < 20) return;
-        string what = _shot == 0 ? "pieces" : "fences";
-        if (_age == 0) NoteWhereTheShotLands(what);
-        ScreenCapture.CaptureScreenshot(Path.Combine(_outDir, $"{_label}_ages_{_age:00}_{EraLooks.Ladder[_age]}_{what}.png"));
+        string what = Shots[_shot];
+        // Taken from the camera's own render in the player loop (Capture), not copied from the Game view, which an
+        // Editor in the background does not redraw: the copy showed an older frame than the one framed here.
+        _pendingShot = Path.Combine(_outDir, $"{_label}_ages_{_age:00}_{EraLooks.Ladder[_age]}_{what}.png");
+        _captured = CaptureQueued;
+    }
+
+    /// <summary>
+    /// Runs once a frame in the player loop, at the start of PostLateUpdate: after every Update has queued its draws
+    /// (MapRenderer draws with Graphics.RenderMeshInstanced in its Update, which holds for every camera rendered this
+    /// frame) and after LateUpdate has placed the camera. A queued shot is rendered here into a texture the size of
+    /// the camera's view and written as a PNG, as FrameCostProbe does in a batchmode player.
+    /// </summary>
+    private static void Capture()
+    {
+        if (_pendingShot == null || !Application.isPlaying) return;
+        string path = _pendingShot;
+        _pendingShot = null;
+        Camera camera = _cam != null ? _cam.GetComponent<Camera>() : null;
+        if (camera == null) { Notes.AppendLine($"no camera for {Path.GetFileName(path)}"); _captured = Time.frameCount; return; }
+        // The frame again, right before the render: nothing that moved the camera since Frame() reaches the shot.
+        _cam.Pivot = _shotPivot;
+        _cam.ViewSize = _shotViewSize;
+        NoteWhereTheShotLands(Path.GetFileNameWithoutExtension(path));
+        int w = camera.pixelWidth > 0 ? camera.pixelWidth : 1280, h = camera.pixelHeight > 0 ? camera.pixelHeight : 720;
+        var target = new RenderTexture(w, h, 24);
+        var readback = new Texture2D(w, h, TextureFormat.RGB24, false);
+        RenderTexture before = camera.targetTexture;
+        try
+        {
+            camera.targetTexture = target;
+            camera.Render();
+            RenderTexture.active = target;
+            readback.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+            readback.Apply(false);
+            File.WriteAllBytes(path, readback.EncodeToPNG());
+        }
+        finally
+        {
+            RenderTexture.active = null;
+            camera.targetTexture = before;
+            Object.DestroyImmediate(target);
+            Object.DestroyImmediate(readback);
+        }
         _captured = Time.frameCount;
+    }
+
+    private static void HookCapture()
+    {
+        UnhookCapture();
+        PlayerLoopSystem loop = PlayerLoop.GetCurrentPlayerLoop();
+        for (int i = 0; i < loop.subSystemList.Length; i++)
+        {
+            if (loop.subSystemList[i].type != typeof(PostLateUpdate)) continue;
+            var systems = new List<PlayerLoopSystem>(loop.subSystemList[i].subSystemList ?? new PlayerLoopSystem[0]);
+            systems.Insert(0, new PlayerLoopSystem { type = typeof(StageAges), updateDelegate = Capture });
+            loop.subSystemList[i].subSystemList = systems.ToArray();
+        }
+        PlayerLoop.SetPlayerLoop(loop);
+    }
+
+    private static void UnhookCapture()
+    {
+        PlayerLoopSystem loop = PlayerLoop.GetCurrentPlayerLoop();
+        bool changed = false;
+        for (int i = 0; i < loop.subSystemList.Length; i++)
+        {
+            PlayerLoopSystem[] systems = loop.subSystemList[i].subSystemList;
+            if (systems == null || !systems.Any(x => x.type == typeof(StageAges))) continue;
+            loop.subSystemList[i].subSystemList = systems.Where(x => x.type != typeof(StageAges)).ToArray();
+            changed = true;
+        }
+        if (changed) PlayerLoop.SetPlayerLoop(loop);
     }
 
     /// <summary>Where the middle of what this shot frames lands on screen as it is taken (0.5, 0.5 is the centre), and
@@ -141,7 +235,7 @@ public static class StageAges
     {
         Camera camera = _cam.GetComponent<Camera>();
         if (camera == null) return;
-        List<RectInt> cells = _shot == 0 ? PieceCells : FenceCells;
+        List<RectInt> cells = ShotCells(out _);
         if (cells.Count == 0) return;
         float x = 0f, z = 0f;
         foreach (RectInt r in cells) { x += r.x + r.width * 0.5f; z += r.y + r.height * 0.5f; }
@@ -157,20 +251,48 @@ public static class StageAges
         EraDef era = DefDatabase<EraDef>.GetNamedSilentFail(eraDefName);
         if (era == null) Notes.AppendLine($"no EraDef {eraDefName}");
         _eraField.SetValue(_research, era);
-        _shell.Refresh();
+        QuietRefresh();
         _frame = Time.frameCount;
         _waitingRedraw = true;
     }
 
+    /// <summary>
+    /// Refreshes the god view for the age just set without the era-reached ceremony, which would ease the camera
+    /// back to the settlement while the shots are framed: a staged age is not one the town reached. The shell
+    /// celebrates only an era later than one it has already seen, so it is told it has seen none, and any ceremony
+    /// still running is ended at once (that puts the camera at the settlement; Frame and Capture set it again).
+    /// </summary>
+    private static void QuietRefresh()
+    {
+        _seenField.SetValue(_shell, -1);
+        if (_shell.Ceremony != null && _shell.Ceremony.Running) _shell.Ceremony.Finish();
+        _shell.Refresh();
+        if (_shell.Ceremony != null && _shell.Ceremony.Running)
+        {
+            _shell.Ceremony.Finish();
+            Notes.AppendLine("an era ceremony started during the pass and was ended");
+        }
+    }
+
     private static void Frame()
     {
-        bool pieces = _shot == 0;
-        FrameOn(pieces ? PieceCells : FenceCells, pieces ? PieceHeight : FenceHeight, out Vector3 pivot, out float viewSize);
+        FrameOn(ShotCells(out float height), height, out Vector3 pivot, out float viewSize);
+        _shotPivot = pivot;
+        _shotViewSize = viewSize;
         _cam.Pivot = pivot;
         _cam.ViewSize = viewSize;
         _frame = Time.frameCount;
-        if (_age == 0)
-            Notes.AppendLine($"{(pieces ? "pieces" : "fences")} frame: pivot asked {pivot}, held {_cam.Pivot}; view size asked {viewSize:0.0}, held {_cam.ViewSize:0.0}");
+        Notes.AppendLine($"{EraLooks.Ladder[_age]} {Shots[_shot]} frame: pivot asked {pivot}, held {_cam.Pivot}; view size asked {viewSize:0.0}, held {_cam.ViewSize:0.0}");
+    }
+
+    private static List<RectInt> ShotCells(out float height)
+    {
+        switch (_shot)
+        {
+            case 0: height = PieceHeight; return PieceCells;
+            case 1: height = FenceHeight; return FenceCells;
+            default: height = RunHeight; return RunCells;
+        }
     }
 
     /// <summary>
@@ -207,12 +329,14 @@ public static class StageAges
     private static void Finish()
     {
         EditorApplication.update -= Tick;
+        UnhookCapture();
+        _pendingShot = null;
         ShaderUtil.allowAsyncCompilation = true;
         HostOptions.DayNight = _dayNight;
         if (_research != null && _eraField != null)
         {
             _eraField.SetValue(_research, _savedEra);
-            if (_shell != null) _shell.Refresh();
+            if (_shell != null && _seenField != null) QuietRefresh();
         }
         if (_canvases != null) foreach (Canvas c in _canvases) if (c != null) c.enabled = true;
     }
@@ -226,7 +350,7 @@ public static class StageAges
         foreach (ThingDef def in DefDatabase<ThingDef>.AllDefs.OrderBy(d => d.defName, System.StringComparer.Ordinal))
         {
             if (def.category != ThingCategory.Building || WallLooks.Handles(def.defName)) continue;
-            if (def.defName == "Fence") continue;   // drawn in its own folds below
+            if (FenceLinks.Links(def.defName) || def.defName == "IrrigationChannel" || def.defName == "PowerConduit") continue;   // laid as folds and runs below
             if (EraLooks.Ladder.Any(e => VisualRegistry.Has(def.defName + "_" + e))) pieces.Add(def);
         }
         return pieces;
@@ -256,8 +380,10 @@ public static class StageAges
         // The fence folds along the front (low z, nearest the camera), the pieces in rows behind them.
         int fx = x0 + 1, fz = z0 + 1;
         for (int i = 0; i < FenceStuffs.Length; i++) Fold(map, FenceStuffs[i], fx + i * 6, fz);
+        LayRun(map, "IrrigationChannel", x0 + 1, z0 + 5);
+        LayRun(map, "PowerConduit", x0 + 10, z0 + 5);
 
-        int cx = x0 + 1, cz = z0 + FenceDepth + 1, rowDepth = 0;
+        int cx = x0 + 1, cz = z0 + FrontDepth + 1, rowDepth = 0;
         foreach (ThingDef def in AgedPieces())
         {
             int w = Mathf.Max(1, def.size.x), d = Mathf.Max(1, def.size.z);
@@ -286,6 +412,17 @@ public static class StageAges
                 bool spur = x == 1 && z == 1;
                 if (((ring && !gap) || spur) && Spawn(map, fence, stuff, x0 + x, z0 + z)) FenceCells.Add(new RectInt(x0 + x, z0 + z, 1, 1));
             }
+    }
+
+    /// <summary>One <see cref="Network"/> of <paramref name="defName"/> with its corner at (x0, z0).</summary>
+    // Not named Run: run_script refuses an entry point with two overloads.
+    private static void LayRun(SimWorld.Map.Map map, string defName, int x0, int z0)
+    {
+        ThingDef def = DefDatabase<ThingDef>.GetNamedSilentFail(defName);
+        if (def == null) { Notes.AppendLine($"no def {defName}"); return; }
+        ThingDef stuff = def.MadeFromStuff ? SimWorld.Crafting.GenStuff.DefaultStuffFor(def) : null;
+        foreach (Vector2Int c in Network)
+            if (Spawn(map, def, stuff, x0 + c.x, z0 + c.y)) RunCells.Add(new RectInt(x0 + c.x, z0 + c.y, 1, 1));
     }
 
     private static bool Open(MapViewSnapshot snap, SimWorld.Map.Map map, int x0, int z0)
