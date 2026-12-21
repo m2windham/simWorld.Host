@@ -10,7 +10,9 @@
 // Then, for each age in turn, it sets the civilization's age, lets the renderer redraw, and captures the pieces,
 // the folds and the runs with every canvas off and day and night held at the hour-14 light:
 //   <outDir>/<label>_ages_<NN>_<Era>_pieces.png, _fences.png and _runs.png
-// and writes what was spawned and anything the core refused to <label>_ages.txt. The town's own age, the light
+// Each shot is the camera's own render, made in the player loop and written as a PNG, so it does not depend on the
+// Editor redrawing its Game view (a background Editor does not). It writes what was spawned and anything the core
+// refused to <label>_ages.txt. The town's own age, the light
 // setting and the canvases are put back at the end. Visual only: this is a screenshot pass, not a lever.
 // Not compiled into the project: run_script compiles it in memory.
 using System.Collections.Generic;
@@ -25,6 +27,8 @@ using SimWorldHost;
 using SimWorldHost.UI;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.LowLevel;
+using UnityEngine.PlayerLoop;
 
 public static class StageAges
 {
@@ -57,6 +61,8 @@ public static class StageAges
     private const float PieceHeight = 2.5f, FenceHeight = 1.2f, RunHeight = 0.4f, FrameMargin = 1.2f;
     private static Canvas[] _canvases;
     private static int _age, _shot, _frame, _captured = -1;
+    private const int CaptureQueued = -2;
+    private static string _pendingShot;
     private static bool _warm, _dayNight, _waitingRedraw;
     private static readonly StringBuilder Notes = new StringBuilder();
 
@@ -91,6 +97,8 @@ public static class StageAges
         _frame = 0;
         _captured = -1;
         _waitingRedraw = false;
+        _pendingShot = null;
+        HookCapture();
         EditorApplication.update -= Tick;
         EditorApplication.update += Tick;
         return "started";
@@ -127,6 +135,7 @@ public static class StageAges
             Frame();
             return;
         }
+        if (_captured == CaptureQueued) return;
         if (_captured >= 0)
         {
             // A few rendered frames for the capture to land before the camera moves.
@@ -144,8 +153,74 @@ public static class StageAges
         if (Time.frameCount - _frame < 20) return;
         string what = Shots[_shot];
         if (_age == 0) NoteWhereTheShotLands(what);
-        ScreenCapture.CaptureScreenshot(Path.Combine(_outDir, $"{_label}_ages_{_age:00}_{EraLooks.Ladder[_age]}_{what}.png"));
+        // Taken from the camera's own render in the player loop (Capture), not copied from the Game view, which an
+        // Editor in the background does not redraw: the copy showed an older frame than the one framed here.
+        _pendingShot = Path.Combine(_outDir, $"{_label}_ages_{_age:00}_{EraLooks.Ladder[_age]}_{what}.png");
+        _captured = CaptureQueued;
+    }
+
+    /// <summary>
+    /// Runs once a frame in the player loop, at the start of PostLateUpdate: after every Update has queued its draws
+    /// (MapRenderer draws with Graphics.RenderMeshInstanced in its Update, which holds for every camera rendered this
+    /// frame) and after LateUpdate has placed the camera. A queued shot is rendered here into a texture the size of
+    /// the camera's view and written as a PNG, as FrameCostProbe does in a batchmode player.
+    /// </summary>
+    private static void Capture()
+    {
+        if (_pendingShot == null || !Application.isPlaying) return;
+        string path = _pendingShot;
+        _pendingShot = null;
+        Camera camera = _cam != null ? _cam.GetComponent<Camera>() : null;
+        if (camera == null) { Notes.AppendLine($"no camera for {Path.GetFileName(path)}"); _captured = Time.frameCount; return; }
+        int w = camera.pixelWidth > 0 ? camera.pixelWidth : 1280, h = camera.pixelHeight > 0 ? camera.pixelHeight : 720;
+        var target = new RenderTexture(w, h, 24);
+        var readback = new Texture2D(w, h, TextureFormat.RGB24, false);
+        RenderTexture before = camera.targetTexture;
+        try
+        {
+            camera.targetTexture = target;
+            camera.Render();
+            RenderTexture.active = target;
+            readback.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+            readback.Apply(false);
+            File.WriteAllBytes(path, readback.EncodeToPNG());
+        }
+        finally
+        {
+            RenderTexture.active = null;
+            camera.targetTexture = before;
+            Object.DestroyImmediate(target);
+            Object.DestroyImmediate(readback);
+        }
         _captured = Time.frameCount;
+    }
+
+    private static void HookCapture()
+    {
+        UnhookCapture();
+        PlayerLoopSystem loop = PlayerLoop.GetCurrentPlayerLoop();
+        for (int i = 0; i < loop.subSystemList.Length; i++)
+        {
+            if (loop.subSystemList[i].type != typeof(PostLateUpdate)) continue;
+            var systems = new List<PlayerLoopSystem>(loop.subSystemList[i].subSystemList ?? new PlayerLoopSystem[0]);
+            systems.Insert(0, new PlayerLoopSystem { type = typeof(StageAges), updateDelegate = Capture });
+            loop.subSystemList[i].subSystemList = systems.ToArray();
+        }
+        PlayerLoop.SetPlayerLoop(loop);
+    }
+
+    private static void UnhookCapture()
+    {
+        PlayerLoopSystem loop = PlayerLoop.GetCurrentPlayerLoop();
+        bool changed = false;
+        for (int i = 0; i < loop.subSystemList.Length; i++)
+        {
+            PlayerLoopSystem[] systems = loop.subSystemList[i].subSystemList;
+            if (systems == null || !systems.Any(x => x.type == typeof(StageAges))) continue;
+            loop.subSystemList[i].subSystemList = systems.Where(x => x.type != typeof(StageAges)).ToArray();
+            changed = true;
+        }
+        if (changed) PlayerLoop.SetPlayerLoop(loop);
     }
 
     /// <summary>Where the middle of what this shot frames lands on screen as it is taken (0.5, 0.5 is the centre), and
@@ -229,6 +304,8 @@ public static class StageAges
     private static void Finish()
     {
         EditorApplication.update -= Tick;
+        UnhookCapture();
+        _pendingShot = null;
         ShaderUtil.allowAsyncCompilation = true;
         HostOptions.DayNight = _dayNight;
         if (_research != null && _eraField != null)
@@ -278,8 +355,8 @@ public static class StageAges
         // The fence folds along the front (low z, nearest the camera), the pieces in rows behind them.
         int fx = x0 + 1, fz = z0 + 1;
         for (int i = 0; i < FenceStuffs.Length; i++) Fold(map, FenceStuffs[i], fx + i * 6, fz);
-        Run(map, "IrrigationChannel", x0 + 1, z0 + 5);
-        Run(map, "PowerConduit", x0 + 10, z0 + 5);
+        LayRun(map, "IrrigationChannel", x0 + 1, z0 + 5);
+        LayRun(map, "PowerConduit", x0 + 10, z0 + 5);
 
         int cx = x0 + 1, cz = z0 + FrontDepth + 1, rowDepth = 0;
         foreach (ThingDef def in AgedPieces())
@@ -313,7 +390,8 @@ public static class StageAges
     }
 
     /// <summary>One <see cref="Network"/> of <paramref name="defName"/> with its corner at (x0, z0).</summary>
-    private static void Run(SimWorld.Map.Map map, string defName, int x0, int z0)
+    // Not named Run: run_script refuses an entry point with two overloads.
+    private static void LayRun(SimWorld.Map.Map map, string defName, int x0, int z0)
     {
         ThingDef def = DefDatabase<ThingDef>.GetNamedSilentFail(defName);
         if (def == null) { Notes.AppendLine($"no def {defName}"); return; }
