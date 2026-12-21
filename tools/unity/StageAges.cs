@@ -45,7 +45,9 @@ public static class StageAges
     private static SimHarness _harness;
     private static UiShell _shell;
     private static MapRenderer _renderer;
-    private static FieldInfo _eraField, _drawnEraField;
+    private static FieldInfo _eraField, _drawnEraField, _seenField;
+    private static Vector3 _shotPivot;
+    private static float _shotViewSize;
     private static object _research, _savedEra;
     // Footprints of what was spawned, in cells (x, z, width, depth), for framing each shot on what is there.
     private static readonly List<RectInt> PieceCells = new List<RectInt>(), FenceCells = new List<RectInt>(), RunCells = new List<RectInt>();
@@ -78,8 +80,9 @@ public static class StageAges
         const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
         _eraField = typeof(ResearchManager).GetField("currentEra", Private);
         _drawnEraField = typeof(MapRenderer).GetField("_drawnEra", Private);
-        if (_eraField == null || _drawnEraField == null)
-            return "a field this pass reads has been renamed: ResearchManager.currentEra or MapRenderer._drawnEra";
+        _seenField = typeof(UiShell).GetField("_eraOrderSeen", Private);
+        if (_eraField == null || _drawnEraField == null || _seenField == null)
+            return "a field this pass reads has been renamed: ResearchManager.currentEra, MapRenderer._drawnEra or UiShell._eraOrderSeen";
         _outDir = outDir;
         _label = label;
         Directory.CreateDirectory(outDir);
@@ -152,7 +155,6 @@ public static class StageAges
         }
         if (Time.frameCount - _frame < 20) return;
         string what = Shots[_shot];
-        if (_age == 0) NoteWhereTheShotLands(what);
         // Taken from the camera's own render in the player loop (Capture), not copied from the Game view, which an
         // Editor in the background does not redraw: the copy showed an older frame than the one framed here.
         _pendingShot = Path.Combine(_outDir, $"{_label}_ages_{_age:00}_{EraLooks.Ladder[_age]}_{what}.png");
@@ -172,6 +174,10 @@ public static class StageAges
         _pendingShot = null;
         Camera camera = _cam != null ? _cam.GetComponent<Camera>() : null;
         if (camera == null) { Notes.AppendLine($"no camera for {Path.GetFileName(path)}"); _captured = Time.frameCount; return; }
+        // The frame again, right before the render: nothing that moved the camera since Frame() reaches the shot.
+        _cam.Pivot = _shotPivot;
+        _cam.ViewSize = _shotViewSize;
+        NoteWhereTheShotLands(Path.GetFileNameWithoutExtension(path));
         int w = camera.pixelWidth > 0 ? camera.pixelWidth : 1280, h = camera.pixelHeight > 0 ? camera.pixelHeight : 720;
         var target = new RenderTexture(w, h, 24);
         var readback = new Texture2D(w, h, TextureFormat.RGB24, false);
@@ -245,19 +251,38 @@ public static class StageAges
         EraDef era = DefDatabase<EraDef>.GetNamedSilentFail(eraDefName);
         if (era == null) Notes.AppendLine($"no EraDef {eraDefName}");
         _eraField.SetValue(_research, era);
-        _shell.Refresh();
+        QuietRefresh();
         _frame = Time.frameCount;
         _waitingRedraw = true;
+    }
+
+    /// <summary>
+    /// Refreshes the god view for the age just set without the era-reached ceremony, which would ease the camera
+    /// back to the settlement while the shots are framed: a staged age is not one the town reached. The shell
+    /// celebrates only an era later than one it has already seen, so it is told it has seen none, and any ceremony
+    /// still running is ended at once (that puts the camera at the settlement; Frame and Capture set it again).
+    /// </summary>
+    private static void QuietRefresh()
+    {
+        _seenField.SetValue(_shell, -1);
+        if (_shell.Ceremony != null && _shell.Ceremony.Running) _shell.Ceremony.Finish();
+        _shell.Refresh();
+        if (_shell.Ceremony != null && _shell.Ceremony.Running)
+        {
+            _shell.Ceremony.Finish();
+            Notes.AppendLine("an era ceremony started during the pass and was ended");
+        }
     }
 
     private static void Frame()
     {
         FrameOn(ShotCells(out float height), height, out Vector3 pivot, out float viewSize);
+        _shotPivot = pivot;
+        _shotViewSize = viewSize;
         _cam.Pivot = pivot;
         _cam.ViewSize = viewSize;
         _frame = Time.frameCount;
-        if (_age == 0)
-            Notes.AppendLine($"{Shots[_shot]} frame: pivot asked {pivot}, held {_cam.Pivot}; view size asked {viewSize:0.0}, held {_cam.ViewSize:0.0}");
+        Notes.AppendLine($"{EraLooks.Ladder[_age]} {Shots[_shot]} frame: pivot asked {pivot}, held {_cam.Pivot}; view size asked {viewSize:0.0}, held {_cam.ViewSize:0.0}");
     }
 
     private static List<RectInt> ShotCells(out float height)
@@ -311,7 +336,7 @@ public static class StageAges
         if (_research != null && _eraField != null)
         {
             _eraField.SetValue(_research, _savedEra);
-            if (_shell != null) _shell.Refresh();
+            if (_shell != null && _seenField != null) QuietRefresh();
         }
         if (_canvases != null) foreach (Canvas c in _canvases) if (c != null) c.enabled = true;
     }
