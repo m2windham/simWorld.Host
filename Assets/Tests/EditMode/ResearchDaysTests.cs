@@ -90,13 +90,13 @@ namespace SimWorldHost.Tests
             ResearchProjectOption gate = Option(gate: true);
             ResearchProjectOption plain = Option();
 
-            Assert.AreEqual("the age waits on it", ResearchTerms.NeedMark(asks), "The age's own ask comes before the next age.");
-            Assert.AreEqual("next age", ResearchTerms.NeedMark(gate));
+            Assert.AreEqual("the era waits on it", ResearchTerms.NeedMark(asks), "The era's own ask comes before the next era.");
+            Assert.AreEqual("next era", ResearchTerms.NeedMark(gate));
             Assert.IsNull(ResearchTerms.NeedMark(plain));
-            StringAssert.EndsWith("  ·  next age", ResearchTerms.StateText(gate));
+            StringAssert.EndsWith("  ·  next era", ResearchTerms.StateText(gate));
 
-            StringAssert.StartsWith("The age we are in waits on this", ResearchTerms.NeedTip(asks));
-            StringAssert.StartsWith("The way into the next age", ResearchTerms.NeedTip(gate));
+            StringAssert.StartsWith("The era we are in waits on this", ResearchTerms.NeedTip(asks));
+            StringAssert.StartsWith("The way into the next era", ResearchTerms.NeedTip(gate));
             StringAssert.Contains("Costs the town 1870 points.", ResearchTerms.NeedTip(plain));
             Assert.IsNull(ResearchTerms.NeedTip(Option(finished: true, gate: true)));
         }

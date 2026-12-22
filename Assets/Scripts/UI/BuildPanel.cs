@@ -166,7 +166,7 @@ namespace SimWorldHost.UI
         {
             { "Structure", "Walls and doors" },
             { "Furniture", "Beds and furniture" },
-            { "Storage", "Stores" },
+            { "Storage", "Storage" },
             { "Production", "Workshops" },
             { "Temperature", "Heat and cold" },
             { "Power", "Power" },
@@ -309,9 +309,19 @@ namespace SimWorldHost.UI
         public static readonly MedicalCareCategory[] MedicalCareOptions =
             (MedicalCareCategory[])System.Enum.GetValues(typeof(MedicalCareCategory));
 
-        /// <summary>The label for a setting: the core's name with spaces between its words.</summary>
-        public static string CareLabel(MedicalCareCategory category) =>
-            System.Text.RegularExpressions.Regex.Replace(category.ToString(), "(?<=[a-z])(?=[A-Z])", " ");
+        /// <summary>The label for a setting, in plain words: how far the settlement will go in tending its sick.</summary>
+        public static string CareLabel(MedicalCareCategory category)
+        {
+            switch (category)
+            {
+                case MedicalCareCategory.NoCare: return "No care";
+                case MedicalCareCategory.NoMeds: return "No medicine";
+                case MedicalCareCategory.HerbalOrWorse: return "Herbal only";
+                case MedicalCareCategory.NormalOrWorse: return "Normal or less";
+                case MedicalCareCategory.Best: return "Best medicine";
+                default: return System.Text.RegularExpressions.Regex.Replace(category.ToString(), "(?<=[a-z])(?=[A-Z])", " ");
+            }
+        }
 
         /// <summary><see cref="MapCommands.SetMedicalCare"/>, its reason verbatim. Leaves any mode as it was.</summary>
         public MapCommandResult SetMedicalCare(MedicalCareCategory category) => Show(MapCommands.SetMedicalCare(category));
@@ -518,16 +528,16 @@ namespace SimWorldHost.UI
             AddEntry(goods, AllGoods, BuildMode.StockpileGoods, AllGoods, Lever.SetStockpileFilter,
                 () => Toggle(BuildMode.StockpileGoods, AllGoods));
 
-            Header(areasSection, "Home and snow");
+            Header(areasSection, "Town bounds and snow clearing");
             RectTransform areas = UiStyle.CreateRect("Areas", areasSection);
             AddTwoPerRow(areas.gameObject);
-            AddEntry(areas, "Home: add", BuildMode.HomeArea, AreaAdd, Lever.SetHomeArea,
+            AddEntry(areas, "Town bounds: add", BuildMode.HomeArea, AreaAdd, Lever.SetHomeArea,
                 () => Toggle(BuildMode.HomeArea, AreaAdd));
-            AddEntry(areas, "Home: remove", BuildMode.HomeArea, AreaRemove, Lever.SetHomeArea,
+            AddEntry(areas, "Town bounds: remove", BuildMode.HomeArea, AreaRemove, Lever.SetHomeArea,
                 () => Toggle(BuildMode.HomeArea, AreaRemove));
-            AddEntry(areas, "Snow: clear", BuildMode.SnowClearArea, AreaAdd, Lever.SetSnowClearArea,
+            AddEntry(areas, "Snow clearing: add", BuildMode.SnowClearArea, AreaAdd, Lever.SetSnowClearArea,
                 () => Toggle(BuildMode.SnowClearArea, AreaAdd));
-            AddEntry(areas, "Snow: leave", BuildMode.SnowClearArea, AreaRemove, Lever.SetSnowClearArea,
+            AddEntry(areas, "Snow clearing: remove", BuildMode.SnowClearArea, AreaRemove, Lever.SetSnowClearArea,
                 () => Toggle(BuildMode.SnowClearArea, AreaRemove));
 
             Header(careSection, "Medical care");
@@ -544,7 +554,7 @@ namespace SimWorldHost.UI
                 _care.Add((category, (Image)button.targetGraphic, label));
             }
 
-            Header(careSection, "Settlement's own work");
+            Header(careSection, "Settlement's own marks");
             RectTransform initiatives = UiStyle.CreateRect("Initiatives", careSection);
             AddTwoPerRow(initiatives.gameObject);
             foreach (string def in Initiatives)
@@ -839,6 +849,7 @@ namespace SimWorldHost.UI
             _rot = 0;
             _drag.Cancel();
             UiSelection.Pending = null;
+            UiSelection.PendingFits = null;
             UiSelection.PendingRect = null;
             Render();
         }
@@ -871,7 +882,10 @@ namespace SimWorldHost.UI
         {
             if (cell == _hover) return;
             _hover = cell;
-            if (_current == BuildMode.Place) Publish();
+            if (_current == BuildMode.Place)
+            {
+                if (Publish()) Render();
+            }
             else if (IsRectMode(_current) && _drag.Move(cell)) PublishRect();
         }
 
@@ -1016,7 +1030,8 @@ namespace SimWorldHost.UI
             _feedback.gameObject.SetActive(true);
             _feedback.text = result.Reason;
             _feedback.color = result.Changed ? UiStyle.Ink : UiStyle.RefusalInk;
-            if (!(result.Changed)) UiCues.Play(Audio.UiCue.Refuse);
+            // Every act answers at once: a refusal sounds, and so now does a success.
+            UiCues.Play(result.Changed ? Audio.UiCue.Confirm : Audio.UiCue.Refuse);
             Render();
             return result;
         }
@@ -1056,11 +1071,58 @@ namespace SimWorldHost.UI
             _stuff = mode == BuildMode.Place ? DefaultStuff(_catalogue?.Find(defName)) : null;
             if (UiSelection.SelectedCell.HasValue) _hover = UiSelection.SelectedCell.Value;
             if (mode == BuildMode.Place) Publish();
-            else UiSelection.Pending = null;
+            else
+            {
+                UiSelection.Pending = null;
+                UiSelection.PendingFits = null;
+            }
             Render();
         }
 
-        private void Publish() => UiSelection.Pending = (_hover, _rot, _defName);
+        /// <summary>Publishes the pending placement and asks whether it fits; true when that answer changed.</summary>
+        private bool Publish()
+        {
+            UiSelection.Pending = (_hover, _rot, _defName);
+            return CheckFit(force: true);
+        }
+
+        private string _fitKey;
+        private float _fitAt;
+
+        /// <summary>How long a placement answer is trusted before it is asked again: the map moves on under a cursor that
+        /// stays still (a citizen walks onto the cell, a blueprint is placed beside it).</summary>
+        public const float FitSeconds = 0.5f;
+
+        /// <summary>Asks the core whether the pending placement would be accepted (<see cref="MapCommands.CheckPlacement"/>)
+        /// and publishes the answer for the ghost: <see cref="UiSelection.PendingFits"/> and the core's reason when it
+        /// would not. Asked again when the cell, facing, thing or material changes, or after <see cref="FitSeconds"/>.</summary>
+        private bool CheckFit(bool force)
+        {
+            bool? wasFit = UiSelection.PendingFits;
+            string wasWhy = UiSelection.PendingWhyNot;
+            if (_current != BuildMode.Place || string.IsNullOrEmpty(_defName))
+            {
+                UiSelection.PendingFits = null;
+                UiSelection.PendingWhyNot = null;
+                _fitKey = null;
+                return wasFit != null;
+            }
+            string key = _hover.x + "," + _hover.z + "," + _rot + "," + _defName + "," + _stuff;
+            float now = Time.unscaledTime;
+            if (!force && key == _fitKey && now - _fitAt < FitSeconds) return false;
+            _fitKey = key;
+            _fitAt = now;
+            MapCommandResult fit = MapCommands.CheckPlacement(_defName, ToCore(_hover), new Rot4(_rot), _stuff);
+            UiSelection.PendingFits = fit.Changed;
+            UiSelection.PendingWhyNot = fit.Changed ? null : fit.Reason;
+            return wasFit != UiSelection.PendingFits || wasWhy != UiSelection.PendingWhyNot;
+        }
+
+        /// <summary>Re-asks the placement answer when it has gone stale; the shell calls this every frame while placing.</summary>
+        public void TickFit()
+        {
+            if (CheckFit(force: false)) Render();
+        }
 
         /// <summary>Another game or map: the last command's answer and the counts belonged to the old one.</summary>
         public void Forget()
@@ -1120,8 +1182,11 @@ namespace SimWorldHost.UI
             switch (_current)
             {
                 case BuildMode.Place:
+                    CheckFit(force: false);
                     _mode.text = "Placing " + LabelFor(_defName) + (_stuff != null ? " of " + LabelFor(_stuff) : "")
-                        + ", facing " + new Rot4(_rot) + ". R turns; right click or Esc stops.";
+                        + ", facing " + new Rot4(_rot) + ". R turns; right click or Esc stops."
+                        + (UiSelection.PendingFits == false && !string.IsNullOrEmpty(UiSelection.PendingWhyNot)
+                            ? " Cannot go here: " + UiSelection.PendingWhyNot : "");
                     break;
                 case BuildMode.StockpileGoods:
                     _mode.text = "Keep " + _defName + ": click any cell of a stockpile. Right click or Esc stops.";
@@ -1175,11 +1240,11 @@ namespace SimWorldHost.UI
                         + ". Pick a zone's cell to see what it keeps or sows.";
                 case BuildSection.Areas:
                     if (!levers.HasMap) return "Paint or unpaint an area by two corners.";
-                    return "Town bounds: " + Count(levers.Home.TrueCount, "cell") + ". Snow shovelling: "
+                    return "Town bounds: " + Count(levers.Home.TrueCount, "cell") + ". Snow clearing: "
                         + Count(levers.SnowClear.TrueCount, "cell") + ".";
                 case BuildSection.Care:
-                    if (!levers.HasMap) return "How the wounded are tended, and what the settlement does unasked.";
-                    return "In force: " + CareLabel(levers.MedicalCare) + ". Own work that is off still does your marks.";
+                    if (!levers.HasMap) return "How the sick are tended, and what the settlement marks unasked.";
+                    return "In force: " + CareLabel(levers.MedicalCare) + ".";
                 default: return "Choose something to build.";
             }
         }
@@ -1222,7 +1287,7 @@ namespace SimWorldHost.UI
                 case BuildMode.Stockpile: return "Stockpile";
                 case BuildMode.UnmarkZone: return "Unmark zone";
                 case BuildMode.HomeArea: return defName == AreaAdd ? "Add to town bounds" : "Remove from town bounds";
-                case BuildMode.SnowClearArea: return defName == AreaAdd ? "Shovel snow here" : "Stop shovelling snow here";
+                case BuildMode.SnowClearArea: return defName == AreaAdd ? "Add to snow clearing" : "Remove from snow clearing";
                 case BuildMode.Designate: return "Mark: " + MarkLabel(defName);
                 case BuildMode.Undesignate: return "Cancel marks";
                 default: return "Field of " + LabelFor(defName);

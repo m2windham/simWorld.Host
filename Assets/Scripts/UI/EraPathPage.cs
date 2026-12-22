@@ -58,7 +58,7 @@ namespace SimWorldHost.UI
 
         /// <summary>"Bronze Age" as "The Bronze Age": the page's heading.</summary>
         public static string AgeText(string eraLabel) =>
-            string.IsNullOrEmpty(eraLabel) ? "A new age" : eraLabel.StartsWith("The ") ? eraLabel : "The " + eraLabel;
+            string.IsNullOrEmpty(eraLabel) ? "A new era" : eraLabel.StartsWith("The ") ? eraLabel : "The " + eraLabel;
 
         /// <summary>The window line: "The town has taken Palace economy. 2 days to choose another." / "Chosen: ...".</summary>
         public static string WindowText(EraPathView path)
@@ -67,8 +67,8 @@ namespace SimWorldHost.UI
             string current = path.CurrentPathLabel ?? "no path yet";
             if (path.AwaitingChoice)
                 return "The town has taken " + current + "." +
-                       (string.IsNullOrEmpty(path.ChoiceTimeLeftText) ? "" : " " + path.ChoiceTimeLeftText + " to choose another; then it stands for the age.");
-            return (path.ChosenByPlayer ? "You chose " : "The town took ") + current + ". It stands for the age.";
+                       (string.IsNullOrEmpty(path.ChoiceTimeLeftText) ? "" : " " + path.ChoiceTimeLeftText + " to choose another; then it stands for the era.");
+            return (path.ChosenByPlayer ? "You chose " : "The town took ") + current + ". It stands for the era.";
         }
 
         /// <summary>A card's tag line: whether it is the path in force and whether it is the town's own.</summary>
@@ -141,7 +141,7 @@ namespace SimWorldHost.UI
 
             _kicker = UiStyle.CreateText("Kicker", inner, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.SmallCaps);
             _kicker.alignment = TextAlignmentOptions.Center;
-            _kicker.text = "A new age  ·  choose its path";
+            _kicker.text = "A new era  ·  choose its path";
             _age = UiStyle.CreateText("Age", inner, UiStyle.TitleSize + 10, UiStyle.Ink);
             _age.alignment = TextAlignmentOptions.Center;
             _window = UiStyle.CreateText("Window", inner, UiStyle.BodySize, UiStyle.Ink);
@@ -206,9 +206,9 @@ namespace SimWorldHost.UI
             EraPathView path = era.Path;
             _age.text = AgeText(era.CurrentEraLabel);
             _window.text = WindowText(path);
-            _kicker.text = path.AwaitingChoice ? "A new age  ·  choose its path" : "The path of the age";
+            _kicker.text = path.AwaitingChoice ? "A new era  ·  choose its path" : "The path of the era";
             string opens = EraBanner.OpensText(era.NewInThisEra);
-            _opens.text = opens.Length == 0 ? string.Empty : "This age opens: " + opens.Replace("\n", "  ·  ");
+            _opens.text = opens.Length == 0 ? string.Empty : "This era opens: " + opens.Replace("\n", "  ·  ");
             _opens.gameObject.SetActive(opens.Length > 0);
             string history = HistoryText(era.PathHistory);
             _history.text = history.Length == 0 ? string.Empty : "Paths taken: " + history;
@@ -279,8 +279,8 @@ namespace SimWorldHost.UI
             string handle = o.DefName;
             choose.onClick.AddListener(() => Choose(handle));
             UiTip.Set(choose, o.IsCurrent
-                ? "Confirm the path the town has taken. One choice per age."
-                : "Take this path for the rest of the age. One choice per age.");
+                ? "Confirm the path the town has taken. One choice per era."
+                : "Take this path for the rest of the era. One choice per era.");
             _shownPaths.Add(o.Label);
             _choose.Add(choose);
         }

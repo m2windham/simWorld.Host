@@ -116,7 +116,7 @@ namespace SimWorldHost.Tests
         [TestCase("Wall", "Walls and doors")]
         [TestCase("Door", "Walls and doors")]
         [TestCase("Bed", "Beds and furniture")]
-        [TestCase("StorageHut", "Stores")]
+        [TestCase("StorageHut", "Storage")]
         [TestCase("Campfire", "Heat and cold")]
         public void EachOptionGoesUnderTheCoresHeadingInTheHostsWords(string defName, string heading)
         {

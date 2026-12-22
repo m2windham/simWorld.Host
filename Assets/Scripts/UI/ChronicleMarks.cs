@@ -33,7 +33,7 @@ namespace SimWorldHost.UI
         private static readonly Dictionary<string, string> ByCategory = Build(
             (Conflict, new[]
             {
-                "Raid", "Raid ended", "Raiders settled", "War party sighted", "War party turned back", "War party lost",
+                "Raid", "Raid ended", "Raiders settled", "War party sighted", "War party turned back", "War party lost", "Strike lost",
                 "War declared", "War out of reach", "Call to arms", "Send fighters", "Lay down arms", "Home from the war",
                 "Strike", "Strike called off", "Strike beaten off", "Feud", "Rivals", "Bad blood", "Maddened beasts",
                 "Captive died",

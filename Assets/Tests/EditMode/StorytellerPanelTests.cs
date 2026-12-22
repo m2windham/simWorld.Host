@@ -32,7 +32,7 @@ namespace SimWorldHost.Tests
         {
             UiShell shell = _world.StartedShell(out int _);
             Assert.IsTrue(shell.RegisterTabs.Click(RegisterTab.Story));
-            Assert.AreEqual("Story", shell.Register.ShownTitle);
+            Assert.AreEqual("Storyteller", shell.Register.ShownTitle);
             StorytellerPanel panel = shell.Register.Story;
 
             StorytellerView view = GodViewSnapshot.Capture().Storyteller;

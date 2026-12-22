@@ -25,6 +25,17 @@ namespace SimWorldHost.UI
         public static (Vector3Int cell, int rot, string defName)? Pending { get; set; }
 
         /// <summary>
+        /// Whether <see cref="Pending"/> would be accepted where it stands, as the core answers before the click
+        /// (<c>MapCommands.CheckPlacement</c>): true green, false red, null not known yet. The ghost is tinted from it, so
+        /// the player sees whether a building fits before they click, as in every building game they know. Written only by
+        /// <see cref="BuildPanel"/>.
+        /// </summary>
+        public static bool? PendingFits { get; set; }
+
+        /// <summary>The core's reason when <see cref="PendingFits"/> is false, in its own words; null otherwise.</summary>
+        public static string PendingWhyNot { get; set; }
+
+        /// <summary>
         /// The rectangle a zone, area or mark is being drawn over, for <see cref="RectPreview"/>: both corners
         /// in the same (x, 0, z) form, inclusive and in either order, and whether the mode takes cells away
         /// (unmark, remove an area, cancel marks). Null when no rectangle is under way. Written only by

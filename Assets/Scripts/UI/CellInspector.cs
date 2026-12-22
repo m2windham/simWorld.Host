@@ -827,6 +827,12 @@ namespace SimWorldHost.UI
             }
         }
 
+        /// <summary>The label of a building site's stage line: "Planned" or "Under construction, 40%".</summary>
+        public const string StageLabel = "Stage";
+
+        /// <summary>The label of a building site's line saying what is happening to it or holding it up, in the core's words.</summary>
+        public const string NowLabel = "Now";
+
         /// <summary>The label of a blueprint's stuff line: what the planned thing will be made of.</summary>
         public const string BlueprintStuffLabel = "To be made of";
 
@@ -846,7 +852,19 @@ namespace SimWorldHost.UI
             }
             if (t.HealthFraction < 1f) into.Add(new InspectorLine("Condition", Percent(t.HealthFraction), nameof(ThingView.HealthFraction)));
             if (t.IsPlant) into.Add(new InspectorLine("Growth", Percent(t.PlantGrowth), nameof(ThingView.PlantGrowth)));
-            if (t.BuildProgress < 1f) into.Add(new InspectorLine("Built", Percent(t.BuildProgress), nameof(ThingView.BuildProgress)));
+            // A site reads in the builder's words: planned, then under construction with its share done, then (in the
+            // core's own sentence) what it is waiting on, the answer to "I placed it and nothing is happening".
+            if (t.Category == ThingCategory.Blueprint) into.Add(new InspectorLine(StageLabel, "Planned", nameof(ThingView.Category)));
+            else if (t.Category == ThingCategory.Frame)
+            {
+                into.Add(new InspectorLine(StageLabel, "Under construction, " + Percent(t.BuildProgress), nameof(ThingView.BuildProgress)));
+            }
+            else if (t.BuildProgress < 1f) into.Add(new InspectorLine("Built", Percent(t.BuildProgress), nameof(ThingView.BuildProgress)));
+            if (t.Category == ThingCategory.Blueprint || t.Category == ThingCategory.Frame)
+            {
+                ConstructionHoldView hold = MapViewSnapshot.WhyNotBuilt(t.ThingId);
+                if (hold.Found && !string.IsNullOrEmpty(hold.Text)) into.Add(new InspectorLine(NowLabel, hold.Text, nameof(ConstructionHoldView)));
+            }
             // A campfire or a cooler: is it running, and will it keep running? The switch as it stands (a pawn has
             // to walk over to flip it), and the fuel against a full load; a cold hearth reads "out".
             if (t.SwitchedOn != null) into.Add(new InspectorLine("Switched", t.SwitchedOn.Value ? "on" : "off", nameof(ThingView.SwitchedOn)));

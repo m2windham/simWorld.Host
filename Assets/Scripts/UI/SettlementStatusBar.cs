@@ -189,7 +189,7 @@ namespace SimWorldHost.UI
         public static string ShortEraText(string current, string next, float progress)
         {
             if (current == null || next == null) return EraText(current, next, progress);
-            return current + " · " + next + " " + EraPanel.Percent(progress);
+            return current + " → " + next + " " + EraPanel.Percent(progress);
         }
 
         /// <summary>
@@ -298,7 +298,7 @@ namespace SimWorldHost.UI
             UiStyle.Voice(pathButton);
             UiLever.Tag(pathButton, Lever.ShowEraPath);
             pathButton.onClick.AddListener(() => _openPath?.Invoke());
-            UiTip.Set(pathButton, "The path this age follows. Click to read the paths and, while the choice is open, choose.");
+            UiTip.Set(pathButton, "The path this era follows. Click to read the paths and, while the choice is open, choose.");
             _path.gameObject.SetActive(false);
 
             // ---- the stats, two by two ----
@@ -607,7 +607,7 @@ namespace SimWorldHost.UI
         {
             if (!days.HasValue) return Percent(meanFoodNeed);
             int whole = Mathf.FloorToInt(Mathf.Max(0f, days.Value));
-            return whole == 0 ? "<1 d" : whole.ToString(CultureInfo.InvariantCulture) + " d";
+            return whole == 0 ? "under a day" : whole == 1 ? "1 day" : whole.ToString(CultureInfo.InvariantCulture) + " days";
         }
 
         private void ShowStats(string people, string food, string mood, string health)

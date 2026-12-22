@@ -141,7 +141,7 @@ namespace SimWorldHost.Tests
                 if (rival != null) GodCommands.DeclareWar(rival.CivilizationId);
             }
             Assert.IsTrue(shell.RegisterTabs.Click(RegisterTab.Strike));
-            Assert.AreEqual("Strike", shell.Register.ShownTitle);
+            Assert.AreEqual("Strikes", shell.Register.ShownTitle);
             shell.Refresh();
             return shell.Register.Strike;
         }

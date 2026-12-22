@@ -225,6 +225,7 @@ namespace SimWorldHost.UI
                     ConditionLine c = _conditions[i];
                     chip.DefName = ConditionPrefix + c.DefName;
                     chip.Label.text = ConditionChipText(c);
+                    if (chip.Tip != null) chip.Tip.Text = HoverText(ConditionExplanation(c));
                     chip.Dot.color = UiStyle.AccentInk;
                     chip.Dot.gameObject.SetActive(true);
                     chip.Label.color = UiStyle.CardInk;
@@ -243,6 +244,7 @@ namespace SimWorldHost.UI
                 AlertView alert = _current[i - _conditions.Count];
                 chip.DefName = alert.DefName;
                 chip.Label.text = alert.Label;
+                if (chip.Tip != null) chip.Tip.Text = HoverText(alert.Explanation);
                 (Color dot, Color ink) = Colours(alert.Priority);
                 chip.Dot.color = dot;
                 chip.Label.color = ink;
@@ -328,11 +330,18 @@ namespace SimWorldHost.UI
             return Rect.MinMaxRect(corners[0].x, corners[0].y, corners[2].x, corners[2].y);
         }
 
+        /// <summary>A chip's hover: the explanation the click shows, and that a click shows more.</summary>
+        public static string HoverText(string explanation) =>
+            string.IsNullOrEmpty(explanation) ? "Click for who and where." : explanation + "\nClick for who and where.";
+
         private Chip CreateChip()
         {
             var chip = new Chip();
             Button button = UiStyle.CreateButton("Alert", _run, UiStyle.CardFill, UiStyle.CardInk, out chip.Label);
             chip.Root = button.gameObject;
+            // Every number and warning explains itself on hover, as in the games players know; a click still opens
+            // the panel with who and where.
+            chip.Tip = UiTip.Set(button, null);
             chip.Fill = (Image)button.targetGraphic;
             chip.Fill.sprite = UiSprites.Fill(Mathf.Min(UiStyle.Theme.CardRadius, 8), UiStyle.Theme.Border);
             chip.Label.fontSize = UiStyle.SmallSize;
@@ -513,6 +522,7 @@ namespace SimWorldHost.UI
             public Image Dot;
             public TextMeshProUGUI Label;
             public string DefName;
+            public UiTip Tip;
         }
     }
 }

@@ -95,7 +95,7 @@ namespace SimWorldHost.UI
                 case AttentionReason.Downed: return "Down, can't get up";
                 case AttentionReason.MentalBreak: return "Having a break";
                 case AttentionReason.Starving: return "Starving";
-                case AttentionReason.BreakRisk: return "Close to breaking";
+                case AttentionReason.BreakRisk: return "Near breaking";
                 case AttentionReason.Sick: return "Sick";
                 case AttentionReason.Hungry: return "Very hungry";
                 case AttentionReason.NoWorkAllowed: return "All work switched off";
@@ -109,7 +109,7 @@ namespace SimWorldHost.UI
 
         /// <summary>The header's count: how many need the player of how many there are.</summary>
         public static string CountText(int needing, int all) =>
-            needing.ToString(CultureInfo.InvariantCulture) + " of " + all.ToString(CultureInfo.InvariantCulture);
+            needing.ToString(CultureInfo.InvariantCulture) + " of " + all.ToString(CultureInfo.InvariantCulture) + " people";
 
         /// <summary>Draws the card for <paramref name="lines"/> (the core's, most severe first) of <paramref name="people"/>
         /// living citizens; hides it when <paramref name="lines"/> is null (no settlement open).</summary>

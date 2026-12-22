@@ -81,7 +81,7 @@ namespace SimWorldHost.Tests
                 MapCommandResult added = panel.ClickCell(b);
                 Assert.AreEqual(MapCommandOutcome.Done, added.Outcome, added.Reason);
                 Assert.AreEqual(added.Reason, panel.ShownFeedback, "The core's words, verbatim.");
-                StringAssert.Contains("9 cell(s)", added.Reason, "Both corners inclusive: a 3 by 3 square.");
+                StringAssert.Contains("9 cells", added.Reason, "Both corners inclusive: a 3 by 3 square.");
                 Assert.IsTrue(map.areaManager.Home[inside]);
                 Assert.IsTrue(map.areaManager.Home[new IntVec3(a.x, 0, a.z)] && map.areaManager.Home[new IntVec3(b.x, 0, b.z)]);
                 Assert.IsFalse(map.areaManager.Home[outside], "Only the rectangle.");

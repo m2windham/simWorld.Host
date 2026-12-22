@@ -31,14 +31,14 @@ namespace SimWorldHost.Tests
         {
             ResearchProjectOption p = Option(days: 4f, asks: true, gate: true);
             Assert.AreEqual(
-                "The scholars have begun Pit dwellings, about " + p.DaysLeftText + "; the age waits on it. 5 hours to change course.",
+                "The scholars have begun Pit dwellings, about " + p.DaysLeftText + "; the era waits on it. 5 hours to change course.",
                 ResearchTerms.PickLine("Pit dwellings", p, "5 hours"));
         }
 
         [Test]
         public void ThePickLineNamesTheNextAgeAndLeavesOutDaysBeforeThereIsAPace()
         {
-            Assert.AreEqual("The scholars have begun Pit dwellings; it leads to the next age.",
+            Assert.AreEqual("The scholars have begun Pit dwellings; it leads to the next era.",
                 ResearchTerms.PickLine("Pit dwellings", Option(gate: true), null));
             Assert.AreEqual("The scholars have begun Pit dwellings. 5 hours to change course.",
                 ResearchTerms.PickLine("Pit dwellings", Option(), "5 hours"));

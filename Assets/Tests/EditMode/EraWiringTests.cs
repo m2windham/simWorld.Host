@@ -150,13 +150,13 @@ namespace SimWorldHost.Tests
         [Test]
         public void TheProgressLineSaysWhatTheShareIsMadeOf()
         {
-            Assert.AreEqual("Toward Agrarian: 43%  (3 of 7 studies done, its one goal still to meet)",
+            Assert.AreEqual("Toward Agrarian: 43%  (3 of 7 research done, its one goal still to meet)",
                 EraPanel.ProgressText("Agrarian", 0.434f, 3, 7, 0, 1));
-            Assert.AreEqual("Toward Agrarian: 100%  (7 of 7 studies done, its one goal met)",
+            Assert.AreEqual("Toward Agrarian: 100%  (7 of 7 research done, its one goal met)",
                 EraPanel.ProgressText("Agrarian", 1f, 7, 7, 1, 1));
-            Assert.AreEqual("Toward Iron: 50%  (4 of 8 studies done, 1 of 3 goals met)", EraPanel.ProgressText("Iron", 0.5f, 4, 8, 1, 3));
-            Assert.AreEqual("Toward Bronze: 10%  (1 of 9 studies done)", EraPanel.ProgressText("Bronze", 0.1f, 1, 9, 0, 0));
-            StringAssert.StartsWith("The last era", EraPanel.ProgressText(null, 1f, 0, 0, 0, 0));
+            Assert.AreEqual("Toward Iron: 50%  (4 of 8 research done, 1 of 3 goals met)", EraPanel.ProgressText("Iron", 0.5f, 4, 8, 1, 3));
+            Assert.AreEqual("Toward Bronze: 10%  (1 of 9 research done)", EraPanel.ProgressText("Bronze", 0.1f, 1, 9, 0, 0));
+            StringAssert.StartsWith("This is the last era", EraPanel.ProgressText(null, 1f, 0, 0, 0, 0));
         }
 
         [Test]

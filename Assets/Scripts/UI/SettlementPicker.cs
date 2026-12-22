@@ -96,7 +96,7 @@ namespace SimWorldHost.UI
             UiStyle.Size(row.Label.gameObject, -1f, ButtonHeight).flexibleWidth = 1f;
 
             row.State = UiStyle.CreateText("State", root, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Italic);
-            row.State.text = "Open";
+            row.State.text = "Shown";
             UiStyle.Size(row.State.gameObject, ButtonWidth, ButtonHeight);
 
             Button button = UiStyle.CreateButton("Open", root, UiStyle.Thatch, UiStyle.TimberDark, out TextMeshProUGUI label);
