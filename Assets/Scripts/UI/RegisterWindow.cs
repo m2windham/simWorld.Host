@@ -209,16 +209,16 @@ namespace SimWorldHost.UI
         {
             switch (tab)
             {
-                case RegisterTab.Citizens: return "Citizens";
+                case RegisterTab.Citizens: return "People";
                 case RegisterTab.Work: return "Work";
                 case RegisterTab.Letters: return "Letters";
                 case RegisterTab.Chronicle: return "Chronicle";
                 case RegisterTab.Research: return "Research";
                 case RegisterTab.Trade: return "Trade";
                 case RegisterTab.Diplomacy: return "Diplomacy";
-                case RegisterTab.Story: return "Story";
+                case RegisterTab.Story: return "Storyteller";
                 case RegisterTab.Roles: return "Roles";
-                case RegisterTab.Strike: return "Strike";
+                case RegisterTab.Strike: return "Strikes";
                 default: return "";
             }
         }

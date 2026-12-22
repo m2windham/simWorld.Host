@@ -45,9 +45,9 @@ namespace SimWorldHost.UI
             "People" => "Your people: who they are, what they do and how they feel. Their roles are on the same page.",
             "Build" => "What you can raise, mark and order on the map, with the edicts above it.",
             "Work" => "Who does which work first: each person's priorities.",
-            "Research" => "What your people study, and what each finished project opens.",
+            "Research" => "What your people research, and what each finished research opens.",
             "Letters" => "News and questions from your realm and beyond; some ask you to choose.",
-            "Realm" => "The other peoples: treaties, tribute, the traders who visit and the war parties you send.",
+            "Realm" => "The other peoples: treaties, tribute, the traders who visit and the strikes you send against enemy camps.",
             "Chronicle" => "Your settlement's history as it happened.",
             _ => null,
         };

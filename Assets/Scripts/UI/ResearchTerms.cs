@@ -36,8 +36,8 @@ namespace SimWorldHost.UI
         public static string NeedMark(ResearchProjectOption p)
         {
             if (p.IsFinished) return null;
-            if (p.AgeWaitsOn) return "the age waits on it";
-            if (p.OnWayToNextAge) return "next age";
+            if (p.AgeWaitsOn) return "the era waits on it";
+            if (p.OnWayToNextAge) return "next era";
             return null;
         }
 
@@ -47,8 +47,8 @@ namespace SimWorldHost.UI
         {
             if (p.IsFinished) return null;
             var lines = new List<string>();
-            if (p.AgeWaitsOn) lines.Add("The age we are in waits on this: one of its goals needs what it teaches.");
-            else if (p.OnWayToNextAge) lines.Add("The way into the next age goes through this.");
+            if (p.AgeWaitsOn) lines.Add("The era we are in waits on this: one of its goals needs what it teaches.");
+            else if (p.OnWayToNextAge) lines.Add("The way into the next era goes through this.");
             lines.Add("Costs the town " + Points(p.PricedCost) + " points.");
             if (p.DaysLeftText != null) lines.Add("About " + p.DaysLeftText + " at the pace the scholars keep now.");
             return string.Join("\n", lines);
@@ -76,8 +76,8 @@ namespace SimWorldHost.UI
             string line = "The scholars have begun " + label;
             if (option != null && option.DaysLeftText != null) line += ", about " + option.DaysLeftText;
             string mark = option == null ? null : NeedMark(option);
-            if (mark == "the age waits on it") line += "; the age waits on it";
-            else if (mark != null) line += "; it leads to the next age";
+            if (mark == "the era waits on it") line += "; the era waits on it";
+            else if (mark != null) line += "; it leads to the next era";
             return line + "." + (string.IsNullOrEmpty(timeLeft) ? "" : " " + timeLeft + " to change course.");
         }
 

@@ -35,7 +35,7 @@ namespace SimWorldHost.UI
             ("Click one of your people on the map to see who they are and how they feel.", "Show me", Lever.FocusCitizen),
             ("Open Build: what you can raise, mark and order. Edicts sit above it.", "Build", Lever.ShowBuild),
             ("Mark a stockpile: choose Stockpile, then drag a rectangle on open ground.", "Stockpile", Lever.MarkStockpile),
-            ("Choose what your people study next. The card under the clock names the next era's gate.", "Research", Lever.ViewResearch),
+            ("Choose what your people research next. The card under the clock names what the next era still needs.", "Research", Lever.ViewResearch),
             ("Press Play, or keys 1–5, to set the pace. Space pauses.", "Play", Lever.TickRate),
         };
 

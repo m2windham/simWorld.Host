@@ -50,8 +50,8 @@ namespace SimWorldHost.UI
                 + "days the stores would last.",
             Hint.Build => "Blueprint placed. Haulers bring its materials and a builder raises it, when they have a free "
                 + "hand.",
-            Hint.ResearchPick => "A study is done and the scholars have begun the next. The card at the top gives you a "
-                + "day to change course; after that their choice stands.",
+            Hint.ResearchPick => "A research is done and the scholars have begun the next. The card at the top says how long "
+                + "you have to change course; after that their choice stands.",
             Hint.Letter => "A letter has come. Letters, in the dock, keeps them. A question waits on the card at the top "
                 + "until you answer it.",
             Hint.Trader => "A caravan is at your settlement. Meet the trader from the card at the top to buy, sell or "

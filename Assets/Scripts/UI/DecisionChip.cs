@@ -331,7 +331,7 @@ namespace SimWorldHost.UI
                 DecisionKind.Trader => "Trader",
                 DecisionKind.Treaty => "Treaty offer",
                 DecisionKind.Research => "Research",
-                DecisionKind.EraPath => "A new age",
+                DecisionKind.EraPath => "A new era",
                 _ => "Decision",
             };
             string text = string.IsNullOrEmpty(first.TimeLeft) ? kind : kind + "  ·  " + first.TimeLeft + " left";

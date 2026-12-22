@@ -74,7 +74,7 @@ namespace SimWorldHost.UI
                 if (gates[i].IsCurrent) return null;
                 startable |= gates[i].CanStartNow;
             }
-            return startable ? "Pick one in the Research register." : "None can start yet: each waits on other research.";
+            return startable ? "Pick one on the Research page." : "None can start yet: each waits on other research.";
         }
 
         /// <summary>The research line once every gate is done (8 of 8): nothing is left to pick, so it says what
@@ -96,15 +96,24 @@ namespace SimWorldHost.UI
 
         /// <summary>The panel's head: the era the civilization is in.</summary>
         public static string TitleText(string current) =>
-            current == null ? "No era yet" : "The " + current + " era";
+            current == null ? "No era yet" : EraName(current);
+
+        /// <summary>An era's name as a heading: "The Agrarian era", but "The Bronze age", never "The Bronze age era".</summary>
+        public static string EraName(string label)
+        {
+            if (string.IsNullOrEmpty(label)) return "No era yet";
+            string the = label.StartsWith("The ", System.StringComparison.Ordinal) ? label : "The " + label;
+            return label.EndsWith(" age", System.StringComparison.OrdinalIgnoreCase)
+                || label.EndsWith(" era", System.StringComparison.OrdinalIgnoreCase) ? the : the + " era";
+        }
 
         /// <summary>The progress line: toward the next era, the share done, and what it is made of.</summary>
         public static string ProgressText(string next, float progress, int gatesDone, int gatesTotal, int conditionsMet, int conditions)
         {
-            if (next == null) return "The last era of the ladder: there is nothing further to reach.";
+            if (next == null) return "This is the last era: there is nothing further to reach.";
             string line = "Toward " + next + ": " + Percent(progress) + "  ("
                 + gatesDone.ToString(CultureInfo.InvariantCulture) + " of " + gatesTotal.ToString(CultureInfo.InvariantCulture)
-                + (gatesTotal == 1 ? " study done" : " studies done");
+                + " research done";
             if (conditions == 1) line += conditionsMet >= 1 ? ", its one goal met" : ", its one goal still to meet";
             else if (conditions > 1)
             {

@@ -364,6 +364,8 @@ namespace SimWorldHost
         private string _ghostDefName;   // the defName the cache below was resolved for
         private string _ghostKey;
         private bool _ghostIsFallback;
+        private Color _ghostBaseTint;     // the ghost's own colour, before the fits / does-not-fit tint
+        private bool? _ghostFitsDrawn;    // the fit the material was last tinted for
 
         // ---- pawns: never chunked, never versioned, always complete ----
         private readonly Dictionary<int, PawnDraw> _pawns = new Dictionary<int, PawnDraw>();
@@ -2403,6 +2405,12 @@ namespace SimWorldHost
 
             string defName = SimWorldHost.UI.UiSelection.Pending.Value.defName;
             if (!string.Equals(defName, _ghostDefName)) ResolveGhost(defName);
+            bool? fits = SimWorldHost.UI.UiSelection.PendingFits;
+            if (fits != _ghostFitsDrawn)
+            {
+                _ghostMat.SetColor("_BaseColor", GhostTint(_ghostBaseTint, fits));
+                _ghostFitsDrawn = fits;
+            }
 
             Mesh mesh = MeshFor(_ghostKey);
             if (mesh == null) return;
@@ -2458,8 +2466,20 @@ namespace SimWorldHost
             Texture palette = renderer != null && renderer.sharedMaterial != null ? renderer.sharedMaterial.mainTexture : null;
             Color tint = _ghostIsFallback || palette == null ? new Color32(0xB7, 0x90, 0x3F, 0xFF) : Color.white;
             tint.a = GhostAlpha;
+            _ghostBaseTint = tint;
             _ghostMat.SetTexture("_BaseMap", palette != null ? palette : Texture2D.whiteTexture);
-            _ghostMat.SetColor("_BaseColor", tint);
+            _ghostMat.SetColor("_BaseColor", GhostTint(tint, SimWorldHost.UI.UiSelection.PendingFits));
+            _ghostFitsDrawn = SimWorldHost.UI.UiSelection.PendingFits;
+        }
+
+        /// <summary>Green where the building can go and red where it cannot, as the core answers before the click
+        /// (<see cref="SimWorldHost.UI.UiSelection.PendingFits"/>); the ghost's own colour while the answer is not known.
+        /// The convention every building game players know: the rule shows on the ghost before the click, not after.</summary>
+        public static Color GhostTint(Color baseTint, bool? fits)
+        {
+            if (fits == null) return baseTint;
+            Color wash = fits.Value ? new Color(0.55f, 1f, 0.55f) : new Color(1f, 0.35f, 0.3f);
+            return new Color(baseTint.r * wash.r, baseTint.g * wash.g, baseTint.b * wash.b, fits.Value ? baseTint.a : Mathf.Max(baseTint.a, 0.6f));
         }
 
         /// <summary>

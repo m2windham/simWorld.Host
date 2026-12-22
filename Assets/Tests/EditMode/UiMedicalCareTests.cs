@@ -32,10 +32,12 @@ namespace SimWorldHost.Tests
             _created.Clear();
         }
 
-        [TestCase(MedicalCareCategory.NoCare, "No Care")]
-        [TestCase(MedicalCareCategory.HerbalOrWorse, "Herbal Or Worse")]
-        [TestCase(MedicalCareCategory.Best, "Best")]
-        public void LabelsAreTheCoresNamesSpacedOut(MedicalCareCategory category, string label)
+        [TestCase(MedicalCareCategory.NoCare, "No care")]
+        [TestCase(MedicalCareCategory.NoMeds, "No medicine")]
+        [TestCase(MedicalCareCategory.HerbalOrWorse, "Herbal only")]
+        [TestCase(MedicalCareCategory.NormalOrWorse, "Normal or less")]
+        [TestCase(MedicalCareCategory.Best, "Best medicine")]
+        public void LabelsArePlainWords(MedicalCareCategory category, string label)
         {
             Assert.AreEqual(label, BuildPanel.CareLabel(category));
         }

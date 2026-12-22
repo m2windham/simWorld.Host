@@ -353,13 +353,13 @@ namespace SimWorldHost.Tests
 
             Assert.IsTrue(shell.RegisterTabs.ClickDock("People"));
             Assert.AreEqual(RegisterTab.Citizens, shell.Register.Open);
-            Assert.AreEqual("Citizens", shell.Register.ShownTitle);
+            Assert.AreEqual("People", shell.Register.ShownTitle);
             Assert.IsFalse(right.activeSelf, "The window takes the build column's room.");
             Assert.IsFalse(shell.BuildOpen);
             Assert.AreEqual("No settlement is open.", shell.Register.Roster.ShownFooter, "With no game there is no roster to read.");
 
             // People's page holds Roles too, a ledger tab on the frame; the dock's People closes either.
-            CollectionAssert.AreEqual(new[] { "Citizens", "Roles" }, shell.Register.ShownLedgerTabs);
+            CollectionAssert.AreEqual(new[] { "People", "Roles" }, shell.Register.ShownLedgerTabs);
             Assert.IsTrue(shell.Register.ClickLedger(RegisterTab.Roles));
             Assert.AreEqual("Roles", shell.Register.ShownTitle);
             Assert.IsTrue(shell.RegisterTabs.ClickDock("People"));

@@ -1054,6 +1054,7 @@ namespace SimWorldHost.UI
             {
                 _build.Hover(new Vector3Int(cell.x, 0, cell.y));
             }
+            _build.TickFit();
         }
 
         private void HandleMapClick()

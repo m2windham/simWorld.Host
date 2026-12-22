@@ -55,7 +55,7 @@ namespace SimWorldHost.UI
                 int speed = CurrentSpeed;
                 string label = speed >= 0
                     ? "Speed " + (speed + 1).ToString(CultureInfo.InvariantCulture)
-                    : _pacer.TicksPerSecond.ToString("0", CultureInfo.InvariantCulture) + " ticks/s";
+                    : "Fast";
                 return label + BehindText(_pacer.TicksPerSecond, (_pacer as SimHarness)?.AchievedTicksPerSecond);
             }
         }

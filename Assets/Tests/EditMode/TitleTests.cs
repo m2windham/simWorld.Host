@@ -81,7 +81,7 @@ namespace SimWorldHost.Tests
         [Test]
         public void TheObjectiveNamesTheNextEraAndStep()
         {
-            Assert.AreEqual("Reach Classical: 2 of 5  ·  Next: Writing",
+            Assert.AreEqual("Reach Classical: 2 of 5 done  ·  Next: Writing",
                 ObjectiveCard.ObjectiveText("Classical", 2, 5, "Writing"));
             Assert.AreEqual("Reach Classical: 5 of 5", ObjectiveCard.ObjectiveText("Classical", 5, 5, null));
 
@@ -91,7 +91,7 @@ namespace SimWorldHost.Tests
             Assert.IsTrue(shell.Objective.gameObject.activeSelf);
             StringAssert.StartsWith("Reach " + era.NextEraLabel + ": ", shell.Objective.ShownLine);
             string step = ObjectiveCard.NextStep(era, out string study, out string tip);
-            StringAssert.EndsWith(step ?? "Every gate met.", shell.Objective.ShownLine);
+            StringAssert.EndsWith(step ?? "Everything it needs is done.", shell.Objective.ShownLine);
             Assert.AreEqual(tip, shell.Objective.ShownStepTip, "An unmet condition's whole line is on the hover.");
             Assert.AreEqual(study, shell.Objective.StudyTarget);
             if (study == null) return;

@@ -49,7 +49,7 @@ namespace SimWorldHost.Tests
             Assert.AreEqual("The Bronze Age", EraPathPage.AgeText("Bronze Age"));
             Assert.AreEqual("The Agrarian", EraPathPage.AgeText("The Agrarian"));
             var d = new Decision(HostDecisionKind.EraPath, "erapath:Bronze", "Choose the path of the bronze age", "3 days");
-            Assert.AreEqual("A new age  ·  3 days left", DecisionChip.KickerText(d, 1));
+            Assert.AreEqual("A new era  ·  3 days left", DecisionChip.KickerText(d, 1));
             Assert.AreEqual("Choose the path", DecisionChip.ButtonText(HostDecisionKind.EraPath));
         }
 

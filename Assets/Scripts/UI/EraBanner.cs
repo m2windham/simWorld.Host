@@ -43,7 +43,7 @@ namespace SimWorldHost.UI
         public static string TitleText(string label) => "A new era: " + label;
 
         public static string NextText(string next) =>
-            next == null ? "The last era of the ladder." : "Next: " + next + ". The era readout at the top shows what it takes.";
+            next == null ? "This is the last era." : "Next: " + next + ". The ring at the top left fills as you get closer; click it for what is still needed.";
 
         /// <summary>The core's lines about the era, one per line.</summary>
         public static string OpensText(System.Collections.Generic.IReadOnlyList<string> lines) =>

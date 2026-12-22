@@ -276,7 +276,7 @@ namespace SimWorldHost.UI
             _seed = CreateField(seedRow, 140f);
             AddButton(seedRow, "New", 50f, UiStyle.Daub, UiStyle.TimberDark, Lever.SetNewGameSeed, RollSeed, RowHeight);
 
-            _tellerLabel = AddChoiceRow(inner, "Teller", Lever.ChooseNewGameStoryteller, NextTeller);
+            _tellerLabel = AddChoiceRow(inner, "Storyteller", Lever.ChooseNewGameStoryteller, NextTeller);
             _levelLabel = AddChoiceRow(inner, "Difficulty", Lever.ChooseNewGameDifficulty, NextDifficulty);
             _setupNote = UiStyle.CreateText("About", inner, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Italic);
 
@@ -411,7 +411,7 @@ namespace SimWorldHost.UI
             PauseKind.Trader => "Pause when a caravan arrives at one of your settlements.",
             PauseKind.Treaty => "Pause when a treaty can be signed, or one is about to lapse.",
             PauseKind.Research => "Pause when a project finishes and the next is yours to pick. Off by default: the scholars pick for themselves within a day, and the card waits on the map.",
-            PauseKind.EraPath => "Pause when a new age asks you to choose its path.",
+            PauseKind.EraPath => "Pause when a new era asks you to choose its path.",
             _ => string.Empty,
         };
 

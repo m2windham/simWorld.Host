@@ -39,7 +39,7 @@ namespace SimWorldHost.UI
         public static string ObjectiveText(string nextEra, int done, int total, string next)
         {
             string text = "Reach " + nextEra + ": " + done.ToString(CultureInfo.InvariantCulture) + " of "
-                + total.ToString(CultureInfo.InvariantCulture);
+                + total.ToString(CultureInfo.InvariantCulture) + " done";
             return string.IsNullOrEmpty(next) ? text : text + "  ·  Next: " + next;
         }
 
@@ -116,24 +116,18 @@ namespace SimWorldHost.UI
 
             string next = NextStep(era, out _studyDef, out string tip);
             int done, total;
-            if (era.GatesTotal > 0)
-            {
-                done = era.GatesFinished;
-                total = era.GatesTotal;
-            }
-            else
-            {
-                done = total = 0;
-                if (era.Conditions != null)
-                    foreach (EraConditionLine c in era.Conditions) { total++; if (c.IsMet) done++; }
-            }
+            // One count, the same as the era panel's: the research it needs and its goals together.
+            done = era.GatesFinished;
+            total = era.GatesTotal;
+            if (era.Conditions != null)
+                foreach (EraConditionLine c in era.Conditions) { total++; if (c.IsMet) done++; }
             _goal.text = ObjectiveText(era.NextEraLabel, done, total, null);
-            _line.text = next == null ? "Every gate met." : "Next: " + next;
+            _line.text = next == null ? "Everything it needs is done." : "Next: " + next;
             _line.color = UiStyle.CardInk;
             UiTip.Set(_line, tip);
             _study.gameObject.SetActive(_studyDef != null);
             if (_studyDef != null) UiTip.Set(_study, DescriptionOf(research, _studyDef));
-            UiTip.Set(_goal, "The next era, and how many of its gates are done. Click the badge for the whole list.");
+            UiTip.Set(_goal, "The next era, and how many of the things it needs are done: its research and its goals. Click the settlement name at the top left for the whole list.");
             return !was;
         }
 
