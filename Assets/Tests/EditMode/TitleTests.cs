@@ -83,7 +83,7 @@ namespace SimWorldHost.Tests
         {
             Assert.AreEqual("Reach Classical: 2 of 5 done  ·  Next: Writing",
                 ObjectiveCard.ObjectiveText("Classical", 2, 5, "Writing"));
-            Assert.AreEqual("Reach Classical: 5 of 5", ObjectiveCard.ObjectiveText("Classical", 5, 5, null));
+            Assert.AreEqual("Reach Classical: 5 of 5 done", ObjectiveCard.ObjectiveText("Classical", 5, 5, null));
 
             UiShell shell = _world.StartedShell(out int _);
             EraOutlook era = GodViewSnapshot.Capture().Era;

@@ -483,7 +483,7 @@ namespace SimWorldHost.UI
             RectTransform buildSection = AddSection(inner, BuildSection.Build, tabs, "Build");
             RectTransform zonesSection = AddSection(inner, BuildSection.Zones, tabs, "Zones");
             RectTransform areasSection = AddSection(inner, BuildSection.Areas, tabs, "Areas");
-            RectTransform careSection = AddSection(inner, BuildSection.Care, tabs, "Care");
+            RectTransform careSection = AddSection(inner, BuildSection.Care, tabs, "Rules");
             RectTransform markSection = AddSection(inner, BuildSection.Mark, tabs, "Mark");
 
             // The catalogue: a capped, scrolling view of grouped options, then the chosen option's detail.
@@ -554,20 +554,8 @@ namespace SimWorldHost.UI
                 _care.Add((category, (Image)button.targetGraphic, label));
             }
 
-            Header(markSection, "Mark for work");
-            RectTransform marks = UiStyle.CreateRect("Marks", markSection);
-            AddTwoPerRow(marks.gameObject);
-            foreach (string def in Designations)
-            {
-                string captured = def;
-                AddEntry(marks, MarkLabel(def), BuildMode.Designate, def, Lever.Designate,
-                    () => Toggle(BuildMode.Designate, captured), "Mark " + def);
-            }
-            AddEntry(marks, "Cancel marks", BuildMode.Undesignate, null, Lever.RemoveDesignations,
-                () => Toggle(BuildMode.Undesignate, null));
-
-            Header(markSection, "The settlement marks on its own");
-            RectTransform initiatives = UiStyle.CreateRect("Initiatives", markSection);
+            Header(careSection, "The settlement marks on its own");
+            RectTransform initiatives = UiStyle.CreateRect("Initiatives", careSection);
             AddTwoPerRow(initiatives.gameObject);
             foreach (string def in Initiatives)
             {
@@ -579,6 +567,18 @@ namespace SimWorldHost.UI
                 button.onClick.AddListener(() => SetInitiative(captured, !InitiativeOn(captured)));
                 _initiatives.Add((def, (Image)button.targetGraphic, label));
             }
+
+            Header(markSection, "Mark for work");
+            RectTransform marks = UiStyle.CreateRect("Marks", markSection);
+            AddTwoPerRow(marks.gameObject);
+            foreach (string def in Designations)
+            {
+                string captured = def;
+                AddEntry(marks, MarkLabel(def), BuildMode.Designate, def, Lever.Designate,
+                    () => Toggle(BuildMode.Designate, captured), "Mark " + def);
+            }
+            AddEntry(marks, "Cancel marks", BuildMode.Undesignate, null, Lever.RemoveDesignations,
+                () => Toggle(BuildMode.Undesignate, null));
 
             RectTransform foot = UiStyle.CreateRect("Status", inner);
             UiStyle.AddVerticalStack(foot.gameObject, UiStyle.Padding, 2f);
@@ -1243,7 +1243,7 @@ namespace SimWorldHost.UI
                     return "Town bounds: " + Count(levers.Home.TrueCount, "cell") + ". Snow clearing: "
                         + Count(levers.SnowClear.TrueCount, "cell") + ".";
                 case BuildSection.Care:
-                    if (!levers.HasMap) return "How far the settlement goes in tending its sick and wounded.";
+                    if (!levers.HasMap) return "Standing rules: how the sick are tended, and what the settlement marks on its own.";
                     return "In force: " + CareLabel(levers.MedicalCare) + ".";
                 default: return "Choose something to build.";
             }
