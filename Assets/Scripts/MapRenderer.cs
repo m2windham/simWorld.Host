@@ -286,6 +286,7 @@ namespace SimWorldHost
         private readonly Dictionary<int, MapViewChunk> _chunkViews = new Dictionary<int, MapViewChunk>();
         private int[] _massGrid;      // per cell: MassFamily.Id of the single-cell thing standing on it, 0 for none
         private bool[] _openWater;    // per cell: open water (TerrainClass 0), for a channel's mouth (FenceLinks.JoinsWater)
+        private string[] _groundKind; // per cell: the ground's look suffix for wild undergrowth, null for soil (GroundLooks)
         private int[] _massScratch;   // one chunk's worth of the same, while it is being rewritten
         private int _chunksX;
 
@@ -753,6 +754,10 @@ namespace SimWorldHost
             for (int i = 0; i < pixels.Length; i++) pixels[i] = palette[layer.Cells[i]];
             if (_openWater == null || _openWater.Length != pixels.Length) _openWater = new bool[pixels.Length];
             for (int i = 0; i < pixels.Length; i++) _openWater[i] = palette[layer.Cells[i]].a == 0;
+            var kinds = new string[layer.Palette.Count];
+            for (int i = 0; i < kinds.Length; i++) kinds[i] = GroundLooks.KindFor(layer.Palette[i]);
+            if (_groundKind == null || _groundKind.Length != pixels.Length) _groundKind = new string[pixels.Length];
+            for (int i = 0; i < pixels.Length; i++) _groundKind[i] = kinds[layer.Cells[i]];
             _terrainTex.SetPixels32(pixels);
             _terrainTex.Apply(false);
 
@@ -1483,6 +1488,15 @@ namespace SimWorldHost
             return isMass ? mass.Name : defName;
         }
 
+        /// <summary>Wild undergrowth's look for the ground under (<paramref name="x"/>, <paramref name="z"/>):
+        /// scrub on sand, heath on gravel, ferns on rich soil, reeds on marsh (<see cref="GroundLooks"/>).</summary>
+        private string GroundFamilyAt(string family, int x, int z)
+        {
+            if (_groundKind == null || x < 0 || z < 0 || x >= _sizeX || z >= _sizeZ) return family;
+            int i = z * _sizeX + x;
+            return i < _groundKind.Length ? GroundLooks.FamilyFor(family, _groundKind[i], VisualRegistry.Has) : family;
+        }
+
         /// <summary>
         /// The batch key a fence on (<paramref name="x"/>, <paramref name="z"/>) draws, and its turn: the piece
         /// of its look that reaches exactly the neighbouring cells holding fence too, read from
@@ -1752,6 +1766,9 @@ namespace SimWorldHost
                     family = WallLooks.FamilyFor(family, t.StuffDefName, houseEra, inHouse, _drawnEra);
                 }
                 else family = EraFamily(family);   // a bed, grave or bench wears its look for the town's era
+                if (GroundLooks.Handles(t.DefName)) family = GroundFamilyAt(family, t.Position.x, t.Position.z);
+                // A young crop is green shoots, then a leafy plant, before it shows its harvest (CropStages).
+                if (t.Category == ThingCategory.Plant) family = CropStages.FamilyFor(family, GrowthStage(t.PlantGrowth), VisualRegistry.Has);
                 string key = BatchKeyFor(family, t.ThingId);
                 if (FenceLinks.Links(t.DefName)) key = FenceKeyFor(t.DefName, t.StuffDefName, family, t.Position.x, t.Position.z, key, ref quarterTurns);
                 if (t.Category == ThingCategory.Plant) _plantKeys.Add(key);
