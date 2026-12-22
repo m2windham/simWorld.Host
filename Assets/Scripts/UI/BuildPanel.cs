@@ -554,7 +554,7 @@ namespace SimWorldHost.UI
                 _care.Add((category, (Image)button.targetGraphic, label));
             }
 
-            Header(careSection, "The settlement marks on its own");
+            Header(careSection, "Settlement's own marks");
             RectTransform initiatives = UiStyle.CreateRect("Initiatives", careSection);
             AddTwoPerRow(initiatives.gameObject);
             foreach (string def in Initiatives)
@@ -1243,7 +1243,7 @@ namespace SimWorldHost.UI
                     return "Town bounds: " + Count(levers.Home.TrueCount, "cell") + ". Snow clearing: "
                         + Count(levers.SnowClear.TrueCount, "cell") + ".";
                 case BuildSection.Care:
-                    if (!levers.HasMap) return "Standing rules: how the sick are tended, and what the settlement marks on its own.";
+                    if (!levers.HasMap) return "How the sick are tended, and what the settlement marks unasked.";
                     return "In force: " + CareLabel(levers.MedicalCare) + ".";
                 default: return "Choose something to build.";
             }
