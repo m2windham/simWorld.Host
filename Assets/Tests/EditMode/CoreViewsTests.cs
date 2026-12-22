@@ -496,9 +496,11 @@ namespace SimWorldHost.Tests
             CanvasFor(shell, 1280f, 720f);
             Component chip = ChipLabel(shell);
             if (chip == null) Assert.Inconclusive("No alert up in a new settlement.");
-            Assert.IsTrue((bool)chip.GetType().GetProperty("enableAutoSizing").GetValue(chip),
-                "A label too long for the chip shrinks rather than losing its end ('Citizen needs' twice).");
-            Assert.AreEqual(AlertsStrip.MinLabelSize, (float)chip.GetType().GetProperty("fontSizeMin").GetValue(chip), 0.01f);
+            // A label too long for the chip steps down to MinLabelSize, then wraps to two lines on a taller chip, rather
+            // than losing its end ('Citizen needs' twice) or shrinking past legibility (it went to 11 px before).
+            Assert.IsFalse((bool)chip.GetType().GetProperty("enableAutoSizing").GetValue(chip), "The strip sizes its labels itself.");
+            Assert.GreaterOrEqual(AlertsStrip.MinLabelSize, 14);
+            Assert.GreaterOrEqual((float)chip.GetType().GetProperty("fontSize").GetValue(chip), AlertsStrip.MinLabelSize - 0.01f);
         }
 
         [Test]

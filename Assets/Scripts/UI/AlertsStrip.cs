@@ -24,16 +24,31 @@ namespace SimWorldHost.UI
     /// the next <see cref="ClickGraceSeconds"/> is swallowed (<see cref="SwallowsClick"/>), not passed to the map.
     /// The explanation closes on Escape and on a click on the map (<see cref="Collapse"/>).
     ///
-    /// <para/><b>Conditions lead the strip.</b> A drought or a heat wave in force
-    /// (<see cref="GodViewSnapshot.Conditions"/>) is a chip of its own before the alerts, in plank brown, with
-    /// how long it has left (<see cref="ConditionLine.TimeLeftLabel"/>); a click opens the core's description.
-    /// They lived on the status bar until playtest 3, where a long one cut the date and the speed off it.
+    /// <para/><b>Conditions follow the urgent alerts.</b> A drought or a heat wave in force
+    /// (<see cref="GodViewSnapshot.Conditions"/>) is a chip of its own, in plank brown, with how long it has left
+    /// (<see cref="ConditionLine.TimeLeftLabel"/>); a click opens the core's description. They lived on the status
+    /// bar until playtest 3, where a long one cut the date and the speed off it. They drew first of all until the UX
+    /// review of 2026-12-22, which found a season-long drought sitting above "Citizen needs rescue": the order is
+    /// now critical alerts, high ones, conditions, then the rest (<see cref="ChipOrder"/>).
+    ///
+    /// <para/><b>Critical stands out.</b> A critical chip carries a red bar down its left edge and a red-tinted fill
+    /// (<see cref="CriticalFill"/>), so it reads as danger before its words are read, as a real warning light does.
+    ///
+    /// <para/><b>Labels stay readable.</b> A label that does not fit at <see cref="UiStyle.SmallSize"/> drops to
+    /// <see cref="MinLabelSize"/> and, if still too long, wraps to two lines on a taller chip
+    /// (<see cref="LabelFit"/>); it never shrinks below <see cref="MinLabelSize"/> (it went to 11 px before).
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class AlertsStrip : MonoBehaviour
     {
         /// <summary>One chip's height.</summary>
         public const float Height = 30f;
+
+        /// <summary>A chip whose label wraps to two lines.</summary>
+        public const float TallHeight = 42f;
+
+        /// <summary>The width of the bar down a critical chip's left edge.</summary>
+        public const float EdgeWidth = 4f;
 
         /// <summary>The stack's width: every chip, a condition's included.</summary>
         public const float ChipWidth = 210f;
@@ -44,8 +59,15 @@ namespace SimWorldHost.UI
 
         private const float ChipIcon = 24f;
 
-        /// <summary>The smallest a chip's label shrinks to so the whole of it shows.</summary>
-        public const int MinLabelSize = 11;
+        /// <summary>The smallest a chip's label goes; past that it wraps to two lines instead.</summary>
+        public const int MinLabelSize = 14;
+
+        /// <summary>The room a chip's label has: the chip less its icon well and the right margin.</summary>
+        public const float LabelRoom = ChipWidth - ChipIcon - 10f;
+
+        /// <summary>Where conditions fall among the alerts' ranks (<see cref="Rank"/>): after critical and high.</summary>
+        private const int ConditionRank = 2;
+        private const int Ranks = 4;
 
         private readonly List<Chip> _chips = new List<Chip>();
         private readonly List<string> _shown = new List<string>();
@@ -55,6 +77,9 @@ namespace SimWorldHost.UI
         public IReadOnlyList<string> ShownIcons => _shownIcons;
         private readonly List<AlertView> _current = new List<AlertView>();
         private readonly List<ConditionLine> _conditions = new List<ConditionLine>();
+        private readonly List<AlertPriority> _priorities = new List<AlertPriority>();
+        private readonly List<(bool condition, int index)> _order = new List<(bool condition, int index)>();
+        private readonly List<float> _heights = new List<float>();
         private IReadOnlyList<ConditionLine> _heldConditions;
 
         /// <summary>A condition chip's handle, kept apart from alert defNames.</summary>
@@ -141,6 +166,72 @@ namespace SimWorldHost.UI
             }
         }
 
+        /// <summary>The fill of a critical chip: the card's own fill, tinted toward the danger colour.</summary>
+        public static Color CriticalFill => Color.Lerp(UiStyle.CardFill, UiStyle.CardBad, 0.28f);
+
+        /// <summary>Where an alert of <paramref name="priority"/> stands in the strip: critical 0, high 1, the rest
+        /// after the conditions (<see cref="ConditionRank"/>).</summary>
+        public static int Rank(AlertPriority priority) =>
+            priority == AlertPriority.Critical ? 0 : priority == AlertPriority.High ? 1 : ConditionRank + 1;
+
+        /// <summary>
+        /// The order chips are drawn in: critical alerts, then high ones, then the conditions in force, then the rest.
+        /// Within a rank the core's own order stands. Each entry is a condition's index or an alert's, into the lists
+        /// given (<paramref name="alerts"/> as their priorities).
+        /// </summary>
+        public static List<(bool condition, int index)> ChipOrder(IReadOnlyList<AlertPriority> alerts, int conditions)
+        {
+            var order = new List<(bool condition, int index)>();
+            ChipOrder(alerts, conditions, order);
+            return order;
+        }
+
+        private static void ChipOrder(IReadOnlyList<AlertPriority> alerts, int conditions, List<(bool condition, int index)> into)
+        {
+            into.Clear();
+            for (int rank = 0; rank < Ranks; rank++)
+            {
+                if (rank == ConditionRank)
+                {
+                    for (int j = 0; j < conditions; j++) into.Add((true, j));
+                    continue;
+                }
+                for (int i = 0; i < alerts.Count; i++) if (Rank(alerts[i]) == rank) into.Add((false, i));
+            }
+        }
+
+        /// <summary>How a label of <paramref name="widthAtSmall"/> (its one-line width at <see cref="UiStyle.SmallSize"/>)
+        /// fits <paramref name="room"/>: at full size if it can, else at <see cref="MinLabelSize"/> on one line, else at
+        /// <see cref="MinLabelSize"/> on two lines. Never smaller.</summary>
+        public static (int size, bool twoLines) LabelFit(float widthAtSmall, float room)
+        {
+            if (widthAtSmall <= room) return (UiStyle.SmallSize, false);
+            if (widthAtSmall * MinLabelSize / UiStyle.SmallSize <= room) return (MinLabelSize, false);
+            return (MinLabelSize, true);
+        }
+
+        /// <summary>How many of the first chips, of <paramref name="heights"/> each in drawing order, fit in
+        /// <paramref name="height"/> out of <paramref name="total"/> to show, keeping room for a <see cref="Height"/>-tall
+        /// "+N more" chip whenever not all <paramref name="total"/> are drawn. At least one.</summary>
+        public static int FittingHeights(float height, IReadOnlyList<float> heights, int total)
+        {
+            if (heights.Count >= total)
+            {
+                float all = 0f;
+                for (int i = 0; i < heights.Count; i++) all += heights[i] + (i > 0 ? UiStyle.Spacing : 0f);
+                if (all <= height) return heights.Count;
+            }
+            int fit = 0;
+            float used = Height; // the "+N more" chip
+            for (int i = 0; i < heights.Count; i++)
+            {
+                used += UiStyle.Spacing + heights[i];
+                if (used > height) break;
+                fit++;
+            }
+            return Mathf.Max(1, fit);
+        }
+
         /// <summary>How many chips of <see cref="ChipWidth"/> fit in <paramref name="width"/>, keeping room for
         /// the "+N more" chip when <paramref name="count"/> do not all fit.</summary>
         public static int Fitting(float height, int count)
@@ -207,22 +298,30 @@ namespace SimWorldHost.UI
             _shown.Clear();
             _shownIcons.Clear();
 
-            int total = _conditions.Count + _current.Count;
+            _priorities.Clear();
+            foreach (AlertView a in _current) _priorities.Add(a.Priority);
+            ChipOrder(_priorities, _conditions.Count, _order);
+
+            int total = _order.Count;
             gameObject.SetActive(total > 0);
             float height = ((RectTransform)transform).rect.height;
-            int shown = Fitting(height > 0f ? height : (Height + UiStyle.Spacing) * 6f, total);
+            float room = height > 0f ? height : (Height + UiStyle.Spacing) * 6f;
+            // At most as many as would fit were every chip one line tall; two-line chips may take that down below.
+            int shown = Fitting(room, total);
 
             while (_chips.Count < shown) _chips.Add(CreateChip());
-            bool expandedStillUp = false;
+            _heights.Clear();
+            int expandedAt = -1;
             for (int i = 0; i < _chips.Count; i++)
             {
                 Chip chip = _chips[i];
                 chip.Root.SetActive(i < shown);
                 if (i >= shown) continue;
 
-                if (i < _conditions.Count)
+                (bool isCondition, int index) = _order[i];
+                if (isCondition)
                 {
-                    ConditionLine c = _conditions[i];
+                    ConditionLine c = _conditions[index];
                     chip.DefName = ConditionPrefix + c.DefName;
                     chip.Label.text = ConditionChipText(c);
                     if (chip.Tip != null) chip.Tip.Text = HoverText(ConditionExplanation(c));
@@ -230,39 +329,55 @@ namespace SimWorldHost.UI
                     chip.Dot.gameObject.SetActive(true);
                     chip.Label.color = UiStyle.CardInk;
                     chip.Icon.gameObject.SetActive(false);
+                    Mark(chip, false);
                     _shown.Add(chip.Label.text);
                     _shownIcons.Add(null);
                     if (chip.DefName == _expanded)
                     {
-                        expandedStillUp = true;
+                        expandedAt = i;
                         _detailText.text = ConditionExplanation(c);
                         ShowCulprits(null);
                     }
-                    continue;
                 }
-
-                AlertView alert = _current[i - _conditions.Count];
-                chip.DefName = alert.DefName;
-                chip.Label.text = alert.Label;
-                if (chip.Tip != null) chip.Tip.Text = HoverText(alert.Explanation);
-                (Color dot, Color ink) = Colours(alert.Priority);
-                chip.Dot.color = dot;
-                chip.Label.color = ink;
-                // The alert's icon, where there is one, stands in the dot's place in the dot's colour.
-                Sprite icon = UiArt.Icon(UiArt.Alerts, alert.DefName, true);
-                chip.Icon.sprite = icon;
-                chip.Icon.color = dot;
-                chip.Icon.gameObject.SetActive(icon != null);
-                chip.Dot.gameObject.SetActive(icon == null);
-                _shown.Add(alert.Label);
-                _shownIcons.Add(icon != null ? icon.name : null);
-                if (alert.DefName == _expanded)
+                else
                 {
-                    expandedStillUp = true;
-                    _detailText.text = alert.Explanation;
-                    ShowCulprits(alert);
+                    AlertView alert = _current[index];
+                    chip.DefName = alert.DefName;
+                    chip.Label.text = alert.Label;
+                    if (chip.Tip != null) chip.Tip.Text = HoverText(alert.Explanation);
+                    (Color dot, Color ink) = Colours(alert.Priority);
+                    chip.Dot.color = dot;
+                    chip.Label.color = ink;
+                    // The alert's icon, where there is one, stands in the dot's place in the dot's colour.
+                    Sprite icon = UiArt.Icon(UiArt.Alerts, alert.DefName, true);
+                    chip.Icon.sprite = icon;
+                    chip.Icon.color = dot;
+                    chip.Icon.gameObject.SetActive(icon != null);
+                    chip.Dot.gameObject.SetActive(icon == null);
+                    Mark(chip, alert.Priority == AlertPriority.Critical);
+                    _shown.Add(alert.Label);
+                    _shownIcons.Add(icon != null ? icon.name : null);
+                    if (alert.DefName == _expanded)
+                    {
+                        expandedAt = i;
+                        _detailText.text = alert.Explanation;
+                        ShowCulprits(alert);
+                    }
                 }
+                _heights.Add(FitLabel(chip));
             }
+
+            // Two-line chips are taller: drop from the end what no longer fits, into the "+N more" count.
+            int fits = FittingHeights(room, _heights, total);
+            if (fits < shown)
+            {
+                for (int i = fits; i < shown; i++) _chips[i].Root.SetActive(false);
+                _shown.RemoveRange(fits, shown - fits);
+                _shownIcons.RemoveRange(fits, shown - fits);
+                if (expandedAt >= fits) expandedAt = -1;
+                shown = fits;
+            }
+            bool expandedStillUp = expandedAt >= 0;
 
             int rest = total - shown;
             _morePanel.SetActive(rest > 0);
@@ -330,6 +445,27 @@ namespace SimWorldHost.UI
             return Rect.MinMaxRect(corners[0].x, corners[0].y, corners[2].x, corners[2].y);
         }
 
+        // A critical chip's look: the danger bar down its edge and the tinted fill; every other chip the plain card.
+        private static void Mark(Chip chip, bool critical)
+        {
+            chip.Edge.gameObject.SetActive(critical);
+            chip.Fill.color = critical ? CriticalFill : UiStyle.CardFill;
+        }
+
+        // Sizes the label to the chip (LabelFit) and returns the chip's height: one line or two, never below MinLabelSize.
+        private static float FitLabel(Chip chip)
+        {
+            TextMeshProUGUI label = chip.Label;
+            label.fontSize = UiStyle.SmallSize;
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            (int size, bool twoLines) = LabelFit(label.GetPreferredValues(label.text).x, LabelRoom);
+            label.fontSize = size;
+            label.textWrappingMode = twoLines ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
+            float height = twoLines ? TallHeight : Height;
+            chip.Layout.minHeight = chip.Layout.preferredHeight = height;
+            return height;
+        }
+
         /// <summary>A chip's hover: the explanation the click shows, and that a click shows more.</summary>
         public static string HoverText(string explanation) =>
             string.IsNullOrEmpty(explanation) ? "Click for who and where." : explanation + "\nClick for who and where.";
@@ -346,16 +482,28 @@ namespace SimWorldHost.UI
             chip.Fill.sprite = UiSprites.Fill(Mathf.Min(UiStyle.Theme.CardRadius, 8), UiStyle.Theme.Border);
             chip.Label.fontSize = UiStyle.SmallSize;
             chip.Label.alignment = TextAlignmentOptions.Left;
-            chip.Label.overflowMode = TextOverflowModes.Truncate;
-            // A label too long for the chip shrinks (and wraps to two lines) rather than losing its last word:
-            // "Citizen needs rescue" and "Citizen needs treatment" both read "Citizen needs" when cut.
-            chip.Label.enableAutoSizing = true;
-            chip.Label.fontSizeMin = MinLabelSize;
-            chip.Label.fontSizeMax = UiStyle.SmallSize;
+            chip.Label.overflowMode = TextOverflowModes.Ellipsis;
+            // A label too long for the chip steps down to MinLabelSize and then wraps to two lines on a taller chip
+            // (FitLabel) rather than losing its last word: "Citizen needs rescue" and "Citizen needs treatment" both
+            // read "Citizen needs" when cut. TextMeshPro's own auto-size is off: it shrank them to 11 px.
+            chip.Label.enableAutoSizing = false;
+            chip.Label.fontSize = UiStyle.SmallSize;
             var labelRect = (RectTransform)chip.Label.transform;
             labelRect.offsetMin = new Vector2(ChipIcon + 4f, labelRect.offsetMin.y);
             labelRect.offsetMax = new Vector2(-6f, labelRect.offsetMax.y);
             chip.Layout = UiStyle.Size(button.gameObject, ChipWidth, Height);
+
+            // The danger bar down a critical chip's left edge, inside its rounded fill.
+            RectTransform edge = UiStyle.CreateRect("Edge", chip.Label.transform.parent);
+            edge.anchorMin = new Vector2(0f, 0f);
+            edge.anchorMax = new Vector2(0f, 1f);
+            edge.pivot = new Vector2(0f, 0.5f);
+            edge.offsetMin = new Vector2(0f, 3f);
+            edge.offsetMax = new Vector2(EdgeWidth, -3f);
+            chip.Edge = edge.gameObject.AddComponent<Image>();
+            chip.Edge.color = UiStyle.CardBad;
+            chip.Edge.raycastTarget = false;
+            edge.gameObject.SetActive(false);
 
             RectTransform dot = UiStyle.CreateRect("Dot", chip.Label.transform.parent);
             dot.anchorMin = dot.anchorMax = new Vector2(0f, 0.5f);
@@ -518,6 +666,7 @@ namespace SimWorldHost.UI
             public GameObject Root;
             public LayoutElement Layout;
             public Image Fill;
+            public Image Edge;
             public Image Icon;
             public Image Dot;
             public TextMeshProUGUI Label;

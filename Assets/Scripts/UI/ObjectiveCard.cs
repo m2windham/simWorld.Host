@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Globalization;
 using SimWorld.God.View;
 using SimWorldHost.Audio;
 using TMPro;
@@ -10,10 +9,18 @@ namespace SimWorldHost.UI
 {
     /// <summary>
     /// The pinned objective under the clock: the next era and how far toward it, and the next step, in the core's
-    /// own words (<see cref="EraOutlook"/>): "Reach Classical: 2 of 5  ·  Next: Writing". When that step is a gate
+    /// own words (<see cref="EraOutlook"/>): "Toward Classical: 43%  ·  Next: Writing". When that step is a gate
     /// the settlement can start now, a Study button asks <see cref="GodCommands.SetResearchProject"/> for it, and a
-    /// refusal is shown in the core's words until the next render. Hidden at the last era. Answers the player's
-    /// standing question, "what do I do next?"
+    /// refusal is shown in the core's words for <see cref="RefusalSeconds"/> or until the next click. Hidden at the
+    /// last era. Answers the player's standing question, "what do I do next?"
+    ///
+    /// <para/><b>One reading of progress.</b> The card's head is the era panel's own head, "Toward Classical: 43%",
+    /// from the same <see cref="EraOutlook.Progress"/> the ring at the top left fills by, and its hover is the era
+    /// panel's whole line (<see cref="EraPanel.ProgressText"/>). Until the UX review of 2026-12-22 it counted
+    /// "3 of 8 done" by itself beside a ring reading 43%, and the two seemed to disagree.
+    ///
+    /// <para/><b>Click it for the whole list.</b> A click on the card (not on Study) raises <see cref="Opened"/>,
+    /// which the shell answers by opening the era panel, the same one the badge at the top left opens.
     /// </summary>
     public sealed class ObjectiveCard : MonoBehaviour
     {
@@ -21,12 +28,29 @@ namespace SimWorldHost.UI
         public const float Height = 56f;
         public const float StudyWidth = 64f;
 
+        /// <summary>How long a refusal of Study stays on the card, in real seconds, unless the card is clicked first.
+        /// The card redraws twice a second; before, the refusal was gone before it could be read.</summary>
+        public const float RefusalSeconds = 4f;
+
+        /// <summary>The card's hover after the era panel's line: what a click does.</summary>
+        public const string ClickHint = "Click for everything the next era still needs.";
+
+        /// <summary>A click on the card's body: the shell opens the era panel.</summary>
+        public event System.Action Opened;
+
+        /// <summary>The clock refusals are held by: real seconds. A test sets its own.</summary>
+        public System.Func<float> Clock = () => Time.unscaledTime;
+
+        private string _refusal;
+        private float _refusedAt = float.NegativeInfinity;
+        private UiTip _cardTip;
+
         private TextMeshProUGUI _goal;
         private TextMeshProUGUI _line;
         private Button _study;
         private string _studyDef;
 
-        /// <summary>Both lines as one: "Reach Classical: 2 of 5  ·  Next: Writing".</summary>
+        /// <summary>Both lines as one: "Toward Classical: 43%  ·  Next: Writing".</summary>
         public string ShownLine => _line == null ? null : _goal.text + "  ·  " + _line.text;
 
         /// <summary>The hover on the next step: the core's whole line for an unmet condition, else null.</summary>
@@ -35,13 +59,30 @@ namespace SimWorldHost.UI
         /// <summary>The gate Study would start, or null when the button is hidden.</summary>
         public string StudyTarget => _study != null && _study.gameObject.activeSelf ? _studyDef : null;
 
-        /// <summary>The line: "Reach Classical: 2 of 5  ·  Next: Writing" (no Next part when there is none).</summary>
-        public static string ObjectiveText(string nextEra, int done, int total, string next)
+        /// <summary>The card's hover: the era panel's progress line, word for word, then what a click does.</summary>
+        public string ShownTip => _cardTip != null ? _cardTip.Text : null;
+
+        /// <summary>The line: "Toward Classical: 43%  ·  Next: Writing" (no Next part when there is none). Its head is
+        /// the era panel's (<see cref="EraPanel.ProgressText"/> begins with it) and its percent the ring's.</summary>
+        public static string ObjectiveText(string nextEra, float progress, string next)
         {
-            string text = "Reach " + nextEra + ": " + done.ToString(CultureInfo.InvariantCulture) + " of "
-                + total.ToString(CultureInfo.InvariantCulture) + " done";
+            string text = "Toward " + nextEra + ": " + EraPanel.Percent(progress);
             return string.IsNullOrEmpty(next) ? text : text + "  ·  Next: " + next;
         }
+
+        /// <summary>The card's hover for <paramref name="era"/>: the era panel's own progress line, research and goals
+        /// counted as it counts them, then <see cref="ClickHint"/>.</summary>
+        public static string ProgressTip(EraOutlook era)
+        {
+            int met = 0, goals = 0;
+            if (era.Conditions != null)
+                foreach (EraConditionLine c in era.Conditions) { goals++; if (c.IsMet) met++; }
+            return EraPanel.ProgressText(era.NextEraLabel, era.Progress, era.GatesFinished, era.GatesTotal, met, goals)
+                + "\n" + ClickHint;
+        }
+
+        /// <summary>Whether a refusal shown at <paramref name="refusedAt"/> is still up at <paramref name="now"/>.</summary>
+        public static bool HoldsRefusal(float refusedAt, float now) => now - refusedAt < RefusalSeconds;
 
         /// <summary>The next step toward <paramref name="era"/>'s next era: the gate being studied, else the first
         /// that can start now (its handle in <paramref name="study"/>), else the first missing gate and what it
@@ -81,6 +122,13 @@ namespace SimWorldHost.UI
         {
             if (_line != null) return;
             UiStyle.DecorateCard(gameObject, fitContent: false);
+            // The card's body is a button to the era panel; Study, inside it, takes its own clicks.
+            Button body = gameObject.AddComponent<Button>();
+            UiStyle.Voice(body);
+            body.transition = Selectable.Transition.None;
+            UiLever.Tag(body, Lever.ViewEra);
+            body.onClick.AddListener(Open);
+            _cardTip = UiTip.Set(this, null);
             UiStyle.AddVerticalStack(gameObject, UiStyle.Padding * 0.5f, 0f).padding.left = Mathf.RoundToInt(UiStyle.Padding);
             _goal = UiStyle.CreateText("Goal", transform, UiStyle.SmallSize, UiStyle.AccentInk, FontStyles.Bold);
             _goal.textWrappingMode = TextWrappingModes.NoWrap;
@@ -115,19 +163,25 @@ namespace SimWorldHost.UI
             if (!show) return was;
 
             string next = NextStep(era, out _studyDef, out string tip);
-            int done, total;
-            // One count, the same as the era panel's: the research it needs and its goals together.
-            done = era.GatesFinished;
-            total = era.GatesTotal;
-            if (era.Conditions != null)
-                foreach (EraConditionLine c in era.Conditions) { total++; if (c.IsMet) done++; }
-            _goal.text = ObjectiveText(era.NextEraLabel, done, total, null);
-            _line.text = next == null ? "Everything it needs is done." : "Next: " + next;
-            _line.color = UiStyle.CardInk;
-            UiTip.Set(_line, tip);
+            _goal.text = ObjectiveText(era.NextEraLabel, era.Progress, null);
+            // The head has no hover of its own: the card's, the era panel's line and what a click does, covers it.
+            _cardTip.Text = ProgressTip(era);
+            if (_refusal != null && HoldsRefusal(_refusedAt, Clock()))
+            {
+                // A refusal stays up to be read; the step under it is the same one Study was refused for.
+                _line.text = _refusal;
+                _line.color = UiStyle.CardBad;
+                UiTip.Set(_line, _refusal);
+            }
+            else
+            {
+                _refusal = null;
+                _line.text = next == null ? "Everything it needs is done." : "Next: " + next;
+                _line.color = UiStyle.CardInk;
+                UiTip.Set(_line, tip);
+            }
             _study.gameObject.SetActive(_studyDef != null);
             if (_studyDef != null) UiTip.Set(_study, DescriptionOf(research, _studyDef));
-            UiTip.Set(_goal, "The next era, and how many of the things it needs are done: its research and its goals. Click the settlement name at the top left for the whole list.");
             return !was;
         }
 
@@ -151,8 +205,25 @@ namespace SimWorldHost.UI
                 return;
             }
             UiCues.Play(UiCue.Refuse);
-            _line.text = result.Reason;
+            ShowRefusal(result.Reason);
+        }
+
+        /// <summary>Puts a refusal on the line, in the core's words, for <see cref="RefusalSeconds"/>.</summary>
+        public void ShowRefusal(string reason)
+        {
+            Build();
+            _refusal = reason;
+            _refusedAt = Clock();
+            _line.text = reason;
             _line.color = UiStyle.CardBad;
+            UiTip.Set(_line, reason);
+        }
+
+        /// <summary>A click on the card: clears a refusal and asks the shell for the era panel (<see cref="Opened"/>).</summary>
+        public void Open()
+        {
+            _refusal = null;
+            Opened?.Invoke();
         }
     }
 }

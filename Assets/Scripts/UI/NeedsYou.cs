@@ -13,13 +13,22 @@ namespace SimWorldHost.UI
     /// <see cref="MaxRows"/>. Each line is a dot in its severity's colour, the name, the core's reason in a few words
     /// and "Go", which pans the camera to them. The header counts them against everyone ("2 of 23", then "All people"),
     /// and "All people" opens the full roster. Who is listed, why and how badly are the core's; the host only words
-    /// the reason short enough for a row (<see cref="ReasonText"/>).
+    /// the reason short enough for a row (<see cref="ReasonText"/>). Hovering a row shows the core's whole sentence
+    /// and every other reason that holds (<see cref="RowTip"/>): a starving citizen who is also sick showed only
+    /// "Starving" until the UX review of 2026-12-22.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class NeedsYou : MonoBehaviour
     {
         public const float Width = 300f;
         public const int MaxRows = 4;
+
+        /// <summary>The least a name keeps beside a long reason; a short reason leaves the name the rest of the row.
+        /// A fixed 78 px cut "Bartholomew" and most two-part names with room to spare.</summary>
+        public const float NameMinWidth = 78f;
+
+        /// <summary>The least the reason keeps beside a long name.</summary>
+        public const float ReasonMinWidth = 64f;
 
         private readonly List<Row> _rows = new List<Row>();
         private readonly List<string> _lines = new List<string>();
@@ -103,6 +112,23 @@ namespace SimWorldHost.UI
             }
         }
 
+        /// <summary>A row's hover: the core's own sentence (<c>AttentionLine.Text</c>, "Tam is starving."), then every
+        /// further reason that holds, in the core's order ("Also: Sick  ·  Very hungry"). The row itself has room for
+        /// the first reason only.</summary>
+        public static string RowTip(string text, IReadOnlyList<AttentionReason> reasons)
+        {
+            string tip = text ?? string.Empty;
+            if (reasons == null || reasons.Count < 2) return tip;
+            var more = new System.Text.StringBuilder();
+            for (int i = 1; i < reasons.Count; i++)
+            {
+                if (more.Length > 0) more.Append("  ·  ");
+                more.Append(ReasonText(reasons[i]));
+            }
+            string also = "Also: " + more;
+            return tip.Length == 0 ? also : tip + "\n" + also;
+        }
+
         /// <summary>The dot for a severity: High in the bad colour, Medium in the accent, Low muted.</summary>
         public static Color DotFor(AttentionSeverity severity) =>
             severity == AttentionSeverity.High ? UiStyle.CardBad : severity == AttentionSeverity.Medium ? UiStyle.Accent : UiStyle.CardMuted;
@@ -139,6 +165,7 @@ namespace SimWorldHost.UI
                 row.Dot.color = DotFor(line.Severity);
                 row.Name.text = line.Name;
                 row.Reason.text = reason;
+                row.Tip.Text = RowTip(line.Text, line.Reasons);
                 _lines.Add(line.Name + " | " + reason);
             }
             // With nobody listed the card is its header alone ("Needs you  0 of 23"); the sentence that used to sit
@@ -168,6 +195,7 @@ namespace SimWorldHost.UI
             run.childAlignment = TextAnchor.MiddleLeft;
             UiStyle.Size(root.gameObject, -1f, 24f);
             row.Root = root.gameObject;
+            row.Tip = UiTip.Set(root, null);
 
             RectTransform dot = UiStyle.CreateRect("Dot", root);
             row.Dot = dot.gameObject.AddComponent<Image>();
@@ -177,12 +205,16 @@ namespace SimWorldHost.UI
 
             row.Name = UiStyle.CreateText("Name", root, UiStyle.SmallSize, UiStyle.CardInk, FontStyles.Bold);
             row.Name.textWrappingMode = TextWrappingModes.NoWrap;
-            UiStyle.Size(row.Name.gameObject, 78f, -1f);
+            // The name takes its own width and gives way to the reason only down to NameMinWidth: both shrink
+            // together toward their minimums when the row is short, and the reason takes what is left over.
+            UiStyle.Size(row.Name.gameObject, -1f, -1f).minWidth = NameMinWidth;
             row.Name.overflowMode = TextOverflowModes.Ellipsis;
             row.Reason = UiStyle.CreateText("Reason", root, UiStyle.SmallSize, UiStyle.CardMuted);
             row.Reason.textWrappingMode = TextWrappingModes.NoWrap;
             row.Reason.overflowMode = TextOverflowModes.Ellipsis;
-            UiStyle.Size(row.Reason.gameObject, -1f, -1f).flexibleWidth = 1f;
+            LayoutElement reasonSize = UiStyle.Size(row.Reason.gameObject, -1f, -1f);
+            reasonSize.minWidth = ReasonMinWidth;
+            reasonSize.flexibleWidth = 1f;
 
             row.Go = UiStyle.CreateButton("Go", root, new Color(1f, 1f, 1f, 0.12f), UiStyle.AccentInk, out TextMeshProUGUI go);
             go.text = "Go";
@@ -204,6 +236,7 @@ namespace SimWorldHost.UI
             public TextMeshProUGUI Name;
             public TextMeshProUGUI Reason;
             public Button Go;
+            public UiTip Tip;
             public int Id;
         }
     }

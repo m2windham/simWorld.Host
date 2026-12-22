@@ -28,9 +28,12 @@ namespace SimWorldHost.UI
     /// flat tile on each cell it touched — where each structure fell in a quake, where raiders came in. The
     /// playtest watched "128 structures come down" with nothing on the map to show where.
     ///
-    /// <para/><b>Short-lived.</b> A mark shows for <see cref="LifeSeconds"/> real seconds from when it was
-    /// first seen, and only for events from the last <see cref="MaxAgeTicks"/> of game time, so a load does
-    /// not light up last month. Coloured by letter kind with the letter cards' stripe swatches.
+    /// <para/><b>Short-lived.</b> A mark shows for <see cref="LifeSeconds"/> seconds of the game running from when
+    /// it was first seen, and only for events from the last <see cref="MaxAgeTicks"/> of game time, so a load does
+    /// not light up last month. The seconds are real ones, so a mark lasts as long to the eye at any speed, but they
+    /// count only while the world is running (<see cref="RunClock"/>): a player who pauses on a quake to look round
+    /// finds its marks still there when they unpause (UX review, 2026-12-22; they aged away under the pause before).
+    /// Coloured by letter kind with the letter cards' stripe swatches.
     ///
     /// <para/>A component of its own beside <see cref="DesignationOverlay"/>, drawn the same way (instanced
     /// URP Unlit quads, installed after scene load, not on a device-less player), so <c>MapRenderer.cs</c> is
@@ -52,6 +55,9 @@ namespace SimWorldHost.UI
         private Mesh _mesh;
         private Shader _unlit;
         private float _nextPoll;
+        private float _runClock;
+        private float _lastPollAt = float.NaN;
+        private int _lastTick = int.MinValue;
 
         /// <summary>The spots marked now.</summary>
         public IReadOnlyList<MarkSpot> Spots => _spots;
@@ -82,14 +88,26 @@ namespace SimWorldHost.UI
         }
 
         /// <summary>Whether an event of <paramref name="tick"/>, first seen at <paramref name="firstSeen"/>, is
-        /// still marked at <paramref name="now"/> (real seconds) and game tick <paramref name="nowTick"/>.</summary>
+        /// still marked at <paramref name="now"/> (the marks' clock, <see cref="RunClock"/>) and game tick <paramref name="nowTick"/>.</summary>
         public static bool Live(int tick, int nowTick, float firstSeen, float now)
         {
             return nowTick - tick <= MaxAgeTicks && now - firstSeen <= LifeSeconds;
         }
 
-        /// <summary>Re-reads the recent events and rebuilds <see cref="Spots"/>. <paramref name="now"/> is real
-        /// seconds; public so a test can step it.</summary>
+        /// <summary>
+        /// The marks' clock: <paramref name="clock"/> moved on by the <paramref name="realSeconds"/> since the last poll
+        /// only if the game ran in them, which is to say its tick moved forward from <paramref name="lastTick"/> to
+        /// <paramref name="nowTick"/>. Paused, stalled, or at the first poll (no last tick), it stands still; a load
+        /// that takes the tick back does not move it either.
+        /// </summary>
+        public static float RunClock(float clock, float realSeconds, int lastTick, int nowTick)
+        {
+            if (lastTick == int.MinValue || nowTick <= lastTick || realSeconds <= 0f) return clock;
+            return clock + realSeconds;
+        }
+
+        /// <summary>Re-reads the recent events and rebuilds <see cref="Spots"/>. <paramref name="now"/> is the marks'
+        /// clock (<see cref="RunClock"/>, seconds of the game running); public so a test can step it.</summary>
         public void Poll(float now) => Poll(now, UiShell.LatestSnapshot ?? GodViewSnapshot.Capture());
 
         /// <summary><see cref="Poll(float)"/> on <paramref name="god"/>: the shell's own capture, so the
@@ -147,7 +165,12 @@ namespace SimWorldHost.UI
             if (now >= _nextPoll)
             {
                 _nextPoll = now + PollSeconds;
-                Poll(now);
+                GodViewSnapshot god = UiShell.LatestSnapshot ?? GodViewSnapshot.Capture();
+                float since = float.IsNaN(_lastPollAt) ? 0f : now - _lastPollAt;
+                _runClock = RunClock(_runClock, since, _lastTick, god.TicksGame);
+                _lastPollAt = now;
+                _lastTick = god.TicksGame;
+                Poll(_runClock, god);
                 Rebuild();
             }
             if (MapOverlays.Hidden || _spots.Count == 0) return;

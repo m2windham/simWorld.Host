@@ -108,15 +108,19 @@ namespace SimWorldHost.Tests
         [Test]
         public void ConditionsLeadTheAlertsStripNotTheBar()
         {
-            UiShell shell = _world.StartedShell(out _);
+            UiShell shell = _world.StartedShell(out int tile);
             SimWorld.World.World world = Find.World;
             var drought = SimWorld.Defs.DefDatabase<SimWorld.Conditions.GameConditionDef>.GetNamed("Drought");
             world.gameConditionManager.RegisterCondition(SimWorld.Conditions.GameConditionMaker.MakeConditionForDays(drought, 4.9f));
             shell.Refresh();
 
-            ConditionLine line = GodViewSnapshot.Capture().Conditions.First(c => c.DefName == "Drought");
-            Assert.AreEqual(AlertsStrip.ConditionChipText(line), shell.Alerts.ShownChips[0], "The condition is the strip's first chip.");
-            StringAssert.Contains(line.TimeLeftLabel, shell.Alerts.ShownChips[0]);
+            GodViewSnapshot god = GodViewSnapshot.Capture();
+            ConditionLine line = god.Conditions.First(c => c.DefName == "Drought");
+            // Critical and high alerts come first, then the conditions (UX review, 2026-12-22).
+            int urgent = AlertsStrip.ForSettlement(god.Alerts, tile).Count(a => AlertsStrip.Rank(a.Priority) < 2);
+            Assume.That(urgent, Is.LessThan(shell.Alerts.ShownChips.Count), "The condition's chip is on screen.");
+            Assert.AreEqual(AlertsStrip.ConditionChipText(line), shell.Alerts.ShownChips[urgent], "The condition follows the urgent alerts.");
+            StringAssert.Contains(line.TimeLeftLabel, shell.Alerts.ShownChips[urgent]);
             Assert.IsFalse(shell.StatusBar.GetComponentsInChildren<TextMeshProUGUI>(true).Any(t => (t.text ?? "").Contains(line.Label)),
                 "Nothing on the bar names it.");
             Assert.IsTrue(shell.Alerts.Toggle(AlertsStrip.ConditionPrefix + "Drought"));
