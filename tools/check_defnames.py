@@ -94,6 +94,12 @@ def core_era_defnames(core: str) -> "set[str]":
     return names
 
 
+# The ground looks the renderer draws for wild undergrowth (Assets/Scripts/GroundLooks.cs): the suffix of
+# `WildPlant_<Ground>` for each kind of ground that carries its own growth. Copied from GroundLooks.Kinds.
+GROUND_LOOK_DEFS = {"WildPlant"}
+GROUND_KINDS = {"Rich", "Sand", "Gravel", "Marsh"}
+
+
 def is_drawn(family: str, defnames: "set[str]", eras: "set[str]" = frozenset(), materials: "set[str]" = frozenset()) -> bool:
     """Whether the renderer will ever ask for this family.
 
@@ -103,7 +109,8 @@ def is_drawn(family: str, defnames: "set[str]", eras: "set[str]" = frozenset(), 
     Or it is an era look, `<X>_<Era>` with `X` a ThingDef and `Era` an EraDef: MapRenderer draws it in
     place of `X` while the town is in that era (EraLooks). Or it is a material look, `<X>_<StuffCategory>`
     with a StuffCategoryDef, or an era look of one (`Fence_Stony_Medieval`): drawn for a thing built of
-    that stuff (FenceLinks.MaterialFamily).
+    that stuff (FenceLinks.MaterialFamily). Or it is a ground look, `WildPlant_<Ground>`, drawn for undergrowth on
+    that ground (GroundLooks).
     """
     if family in defnames:
         return True
@@ -115,6 +122,9 @@ def is_drawn(family: str, defnames: "set[str]", eras: "set[str]" = frozenset(), 
     if last in eras:
         # An era look of a thing, or of a thing's material look (`Fence_Stony_Medieval`).
         return is_drawn(base, defnames, frozenset(), materials)
+    # A ground look, `<X>_<Ground>`: wild undergrowth drawn for the ground under it (GroundLooks).
+    if last in GROUND_KINDS and base in GROUND_LOOK_DEFS and base in defnames:
+        return True
     # A material look, `<X>_<StuffCategory>`: drawn in place of `X` for a thing built of that stuff
     # (FenceLinks.MaterialFamily).
     return last in materials and base in defnames
