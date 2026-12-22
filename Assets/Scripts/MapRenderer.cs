@@ -2444,8 +2444,10 @@ namespace SimWorldHost
         /// </summary>
         private Matrix4x4 GhostMeshMatrix(Matrix4x4 placement, string batchKey, bool isFallback)
         {
+            // The cube fills the footprint, as the built fallback does: how much ground it takes is information.
+            Vector2Int size = SimWorldHost.UI.UiSelection.PendingSize;
             return isFallback
-                ? placement * Matrix4x4.Translate(new Vector3(0f, 0.5f, 0f))
+                ? placement * Matrix4x4.Translate(new Vector3(0f, 0.5f, 0f)) * Matrix4x4.Scale(new Vector3(Mathf.Max(1, size.x), 1f, Mathf.Max(1, size.y)))
                 : placement * ModelMatrixFor(batchKey);
         }
 
@@ -2511,17 +2513,51 @@ namespace SimWorldHost
                 return false;
             }
 
-            matrix = GhostMatrix(pending.Value.cell, pending.Value.rot);
+            matrix = GhostMatrix(pending.Value.cell, pending.Value.rot, SimWorldHost.UI.UiSelection.PendingSize);
             return true;
         }
 
         /// <summary>
-        /// Where a ghost lands: the centre of the cell's 1x1, turned rot*90 degrees about Y. The footprint of
-        /// an unplaced def is not on the seam, so a larger one is anchored by its own cell, which matches
-        /// <c>GenAdj.OccupiedRect</c> ("turns about the thing's own cell") for the unrotated case only.
+        /// Where a ghost lands: the centre of the cell's 1x1, turned rot*90 degrees about Y.
         /// </summary>
-        public static Matrix4x4 GhostMatrix(Vector3Int cell, int rot) =>
-            Matrix4x4.TRS(new Vector3(cell.x + 0.5f, 0f, cell.z + 0.5f), Quaternion.Euler(0f, 90f * rot, 0f), Vector3.one);
+        public static Matrix4x4 GhostMatrix(Vector3Int cell, int rot) => GhostMatrix(cell, rot, new Vector2Int(1, 1));
+
+        /// <summary>
+        /// Where a ghost of footprint <paramref name="size"/> (unrotated, x by z cells) lands: the centre of the
+        /// footprint the core will give it at <paramref name="cell"/> facing <paramref name="rot"/>
+        /// (<see cref="GhostFootprint"/>), turned rot*90 degrees, exactly as the built thing is drawn (footprint centre
+        /// plus its Rot4). The ghost used to sit on the cursor's cell whatever its size, so a 2x2 stood half a cell
+        /// off where it would be built and a turned one further off (review of 2026-12-22): the biggest buildings,
+        /// the 28x12 stores, showed farthest from the truth.
+        /// </summary>
+        public static Matrix4x4 GhostMatrix(Vector3Int cell, int rot, Vector2Int size)
+        {
+            RectInt rect = GhostFootprint(cell, rot, size);
+            var centre = new Vector3(rect.x + rect.width * 0.5f, 0f, rect.y + rect.height * 0.5f);
+            return Matrix4x4.TRS(centre, Quaternion.Euler(0f, 90f * rot, 0f), Vector3.one);
+        }
+
+        /// <summary>
+        /// The cells a thing of <paramref name="size"/> takes at <paramref name="cell"/> facing <paramref name="rot"/>
+        /// (x, z as RectInt x, y): the core's <c>GenAdj.OccupiedRect</c>, which turns the footprint about the thing's
+        /// own cell. East and West swap the spans; an even span lands on the side the thing faces (East moves an even
+        /// depth down one, South an even width and depth, West an even width). Ported because an unplaced def's
+        /// footprint is not on the seam; a test holds the two together.
+        /// </summary>
+        public static RectInt GhostFootprint(Vector3Int cell, int rot, Vector2Int size)
+        {
+            int sx = Mathf.Max(1, size.x), sz = Mathf.Max(1, size.y);
+            int cx = cell.x, cz = cell.z;
+            if (sx != 1 || sz != 1)
+            {
+                rot = ((rot % 4) + 4) % 4;
+                if (rot == 1 || rot == 3) { int t = sx; sx = sz; sz = t; }
+                if (rot == 1 && sz % 2 == 0) cz--;
+                if (rot == 2) { if (sx % 2 == 0) cx--; if (sz % 2 == 0) cz--; }
+                if (rot == 3 && sx % 2 == 0) cx--;
+            }
+            return new RectInt(cx - (sx - 1) / 2, cz - (sz - 1) / 2, sx, sz);
+        }
 
         /// <summary>
         /// One flat tile on the cell the UI has selected, nothing when it has none. The colour is the

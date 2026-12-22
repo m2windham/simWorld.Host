@@ -1129,6 +1129,8 @@ namespace SimWorldHost.UI
         private bool Publish()
         {
             UiSelection.Pending = (_hover, _rot, _defName);
+            BuildableOption option = _catalogue?.Find(_defName);
+            UiSelection.PendingSize = option != null ? new Vector2Int(option.Size.x, option.Size.z) : new Vector2Int(1, 1);
             return CheckFit(force: true);
         }
 

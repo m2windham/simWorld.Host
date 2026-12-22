@@ -62,6 +62,29 @@ namespace SimWorldHost.Tests
         }
 
         [Test]
+        public void TheGhostTakesTheCellsTheCoreWillBuildOnWhateverItsSizeAndFacing()
+        {
+            var sizes = new[] { (1, 1), (1, 2), (2, 2), (3, 2), (2, 3), (28, 12), (20, 8) };
+            foreach ((int sx, int sz) in sizes)
+            {
+                for (int rot = 0; rot < 4; rot++)
+                {
+                    SimWorld.Map.CellRect core = SimWorld.Map.GenAdj.OccupiedRect(
+                        new SimWorld.Map.IntVec3(40, 0, 30), new SimWorld.Map.Rot4(rot), new SimWorld.Map.IntVec2(sx, sz));
+                    RectInt ghost = MapRenderer.GhostFootprint(new Vector3Int(40, 0, 30), rot, new Vector2Int(sx, sz));
+                    string what = sx + "x" + sz + " facing " + rot;
+                    Assert.AreEqual(core.minX, ghost.x, what);
+                    Assert.AreEqual(core.minZ, ghost.y, what);
+                    Assert.AreEqual(core.width, ghost.width, what);
+                    Assert.AreEqual(core.height, ghost.height, what);
+                    Vector3 centre = MapRenderer.GhostMatrix(new Vector3Int(40, 0, 30), rot, new Vector2Int(sx, sz)).GetColumn(3);
+                    Assert.AreEqual(core.minX + core.width * 0.5f, centre.x, 1e-5f, what + ": the ghost stands on the footprint's centre.");
+                    Assert.AreEqual(core.minZ + core.height * 0.5f, centre.z, 1e-5f, what);
+                }
+            }
+        }
+
+        [Test]
         public void TheInspectorCallsAPlanAndASiteUnderConstructionByWhatCancellingThemDoes()
         {
             Assert.AreEqual("Cancel plan", CellInspector.CancelPlanLabel);

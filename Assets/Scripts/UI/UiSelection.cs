@@ -24,6 +24,10 @@ namespace SimWorldHost.UI
         /// </summary>
         public static (Vector3Int cell, int rot, string defName)? Pending { get; set; }
 
+        /// <summary>The unrotated footprint (x by z cells) of what <see cref="Pending"/> places, so the ghost stands where
+        /// the core will build it (<see cref="MapRenderer.GhostFootprint"/>); 1x1 when unknown.</summary>
+        public static Vector2Int PendingSize { get; set; } = new Vector2Int(1, 1);
+
         /// <summary>
         /// Whether <see cref="Pending"/> would be accepted where it stands, as the core answers before the click
         /// (<c>MapCommands.CheckPlacement</c>): true green, false red, null not known yet. The ghost is tinted from it, so
