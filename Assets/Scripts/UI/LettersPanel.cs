@@ -10,8 +10,10 @@ namespace SimWorldHost.UI
 {
     /// <summary>
     /// The Letters screen of the <see cref="RegisterWindow"/>: every letter on the stack
-    /// (<see cref="GodViewSnapshot.Letters"/>), newest first, with its label, the day it came and the core's
-    /// text. A letter that is only news has a Dismiss (<see cref="GodCommands.DismissLetter"/>); a letter that
+    /// (<see cref="GodViewSnapshot.Letters"/>), with its label, the day it came and the core's text: the letters
+    /// waiting on an answer first, under "Needs your answer", then the news under "News", each group newest first
+    /// (<see cref="Cards"/>). "Dismiss all news" beside the News heading puts every news letter away at once, one
+    /// <see cref="GodCommands.DismissLetter"/> each, and never a question. A letter that is only news has a Dismiss (<see cref="GodCommands.DismissLetter"/>); a letter that
     /// asks a question has no Dismiss, because the core refuses to drop a decision unmade, and offers its
     /// choices instead (<see cref="GodCommands.ResolveLetterChoice"/>, labels from
     /// <see cref="GodViewSnapshot.PendingLetters"/>). The core's answer to either is shown verbatim.
@@ -50,6 +52,16 @@ namespace SimWorldHost.UI
         private const float StripeWidth = 4f;
         private const float JumpWidth = 84f;
         private const float TermLabelWidth = 112f;
+
+        /// <summary>An answer button's narrowest width, so a short "Yes" is still a comfortable target.</summary>
+        public const float ChoiceMinWidth = 92f;
+
+        /// <summary>An answer button's widest: past this its label wraps instead, so one long answer does not push
+        /// the rest off the card.</summary>
+        public const float ChoiceMaxWidth = 260f;
+
+        /// <summary>Room left and right of an answer's label, inside its button.</summary>
+        public const float ChoicePad = 10f;
 
         // The card's icon well and text start, in reference pixels from its top left (docs/2d-asset-audit §5).
         private const float SlotX = 9f;
@@ -174,11 +186,64 @@ namespace SimWorldHost.UI
         }
 
         /// <summary>
-        /// The cards drawn for <paramref name="letters"/>, newest first, each oldest first within it: letters of one
-        /// kind that came in one season share a card (<see cref="LetterFold.Group"/>), a letter that stands alone has
-        /// its own.
+        /// The cards drawn for <paramref name="letters"/>: first every letter that waits on an answer
+        /// (<see cref="NeedsAnswer"/>), newest first, then the news, newest first; each card oldest first within it.
+        /// Letters of one kind that came in one season share a card (<see cref="LetterFold.Group"/>), a letter that
+        /// stands alone has its own. Questions come first because they are the only letters the game waits on: a
+        /// quest offer that came before three raids sat under them, and a page of beasts could push it to the second
+        /// page entirely (UX review, 2026-12-22), as a mail client keeps the ones needing a reply apart.
         /// </summary>
         public static List<List<LetterView>> Cards(IReadOnlyList<LetterView> letters)
+        {
+            List<List<LetterView>> byDate = CardsByDate(letters);
+            var cards = new List<List<LetterView>>(byDate.Count);
+            foreach (List<LetterView> card in byDate) if (NeedsAnswer(card)) cards.Add(card);
+            foreach (List<LetterView> card in byDate) if (!NeedsAnswer(card)) cards.Add(card);
+            return cards;
+        }
+
+        /// <summary>Whether a card waits on the player's answer: its letter asks a question. A question always has a
+        /// card of its own (<see cref="LetterView.FoldKind"/>), so its newest letter speaks for it.</summary>
+        public static bool NeedsAnswer(List<LetterView> card) => card.Count > 0 && card[card.Count - 1].IsChoice;
+
+        /// <summary>How many of <paramref name="cards"/> (as <see cref="Cards"/> orders them) wait on an answer: they
+        /// are the first ones.</summary>
+        public static int AnswerCount(List<List<LetterView>> cards)
+        {
+            int n = 0;
+            while (n < cards.Count && NeedsAnswer(cards[n])) n++;
+            return n;
+        }
+
+        /// <summary>The heading over the letters that wait on an answer.</summary>
+        public const string AnswerHeading = "Needs your answer";
+
+        /// <summary>The heading over the rest.</summary>
+        public const string NewsHeading = "News";
+
+        /// <summary>The ids "Dismiss all news" puts away: every letter that is only news, on every page, and never a
+        /// question, which the core refuses to drop unanswered (<see cref="GodCommands.DismissLetter"/>).</summary>
+        public static List<string> NewsIDs(IReadOnlyList<LetterView> letters)
+        {
+            var ids = new List<string>();
+            if (letters == null) return ids;
+            foreach (LetterView l in letters) if (!l.IsChoice) ids.Add(l.LetterID);
+            return ids;
+        }
+
+        /// <summary>The line shown after "Dismiss all news": how many went, or the core's refusal where one was refused.</summary>
+        public static string DismissAllText(int dismissed, string refusal)
+        {
+            if (refusal != null) return dismissed > 0 ? DismissAllText(dismissed, null) + " " + refusal : refusal;
+            if (dismissed == 0) return "There was no news to put away.";
+            return dismissed == 1 ? "1 letter of news put away." : dismissed.ToString(CultureInfo.InvariantCulture) + " letters of news put away.";
+        }
+
+        /// <summary>The "Dismiss all news" button's hover.</summary>
+        public const string DismissAllTip = "Dismiss all news: put away every letter that is only news, on every page. Letters waiting on your answer stay.";
+
+        /// <summary>The cards newest first, questions and news together, as the fold makes them.</summary>
+        private static List<List<LetterView>> CardsByDate(IReadOnlyList<LetterView> letters)
         {
             List<LetterView> newest = NewestFirst(letters);
             var items = new List<FoldItem>(newest.Count);
@@ -379,6 +444,23 @@ namespace SimWorldHost.UI
             _empty = UiStyle.CreateText("Empty", _list, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Italic);
             _empty.text = "No letters.";
 
+            _answerHeading = Heading("AnswerHeading", _list, AnswerHeading);
+            RectTransform news = UiStyle.CreateRect("NewsHeading", _list);
+            UiStyle.AddHorizontalRun(news.gameObject, 0f, UiStyle.Padding);
+            _newsHeading = news.gameObject;
+            TextMeshProUGUI newsText = Heading("Text", news, NewsHeading);
+            UiStyle.Size(newsText.gameObject, -1f, -1f).flexibleWidth = 1f;
+            _dismissAll = UiStyle.CreateButton("DismissAll", news, UiStyle.Plank, UiStyle.Plaster, out TextMeshProUGUI all);
+            all.text = "Dismiss all news";
+            all.fontSize = UiStyle.SmallSize;
+            all.textWrappingMode = TextWrappingModes.NoWrap;
+            UiStyle.Size(_dismissAll.gameObject, 150f, ButtonHeight);
+            UiTip.Set(_dismissAll, DismissAllTip);
+            UiLever.Tag(_dismissAll, Lever.DismissLetter);
+            _dismissAll.onClick.AddListener(DismissAllNews);
+            _answerHeading.gameObject.SetActive(false);
+            _newsHeading.SetActive(false);
+
             _older = UiStyle.CreateButton("Older", _list, UiStyle.Daub, UiStyle.TimberDark, out _olderLabel);
             _olderLabel.fontSize = UiStyle.SmallSize;
             UiStyle.Size(_older.gameObject, 240f, 26f);
@@ -386,6 +468,25 @@ namespace SimWorldHost.UI
             UiTip.Set(_older, "The letters before these, a page at a time.");
             _older.onClick.AddListener(ShowOlder);
             _older.gameObject.SetActive(false);
+        }
+
+        private TextMeshProUGUI _answerHeading;
+        private GameObject _newsHeading;
+        private Button _dismissAll;
+        private readonly List<string> _shownHeadings = new List<string>();
+        private float _answerAt;
+
+        /// <summary>The group headings as drawn, top to bottom.</summary>
+        public IReadOnlyList<string> ShownHeadings => _shownHeadings;
+
+        /// <summary>Whether "Dismiss all news" is on the page.</summary>
+        public bool ShownDismissAll => _dismissAll != null && _dismissAll.gameObject.activeInHierarchy;
+
+        private static TextMeshProUGUI Heading(string name, Transform parent, string text)
+        {
+            TextMeshProUGUI heading = UiStyle.CreateText(name, parent, UiStyle.BodySize, UiStyle.MutedInk, FontStyles.Bold);
+            heading.text = text;
+            return heading;
         }
 
         /// <summary>
@@ -444,6 +545,21 @@ namespace SimWorldHost.UI
                 if (i < shown) Apply(row, cards[i], PendingFor(cards[i][cards[i].Count - 1].LetterID, pending));
             }
 
+            // Questions under their heading, then the news under its own, with the button that clears it.
+            int answers = Mathf.Min(AnswerCount(cards), shown);
+            bool anyNews = cards.Count > AnswerCount(cards);
+            _shownHeadings.Clear();
+            _answerHeading.gameObject.SetActive(answers > 0);
+            _newsHeading.SetActive(anyNews);
+            if (answers > 0) _shownHeadings.Add(AnswerHeading);
+            if (anyNews) _shownHeadings.Add(NewsHeading);
+            int at = 0;
+            Place(_empty.transform, ref at);
+            Place(_answerHeading.transform, ref at);
+            for (int i = 0; i < answers; i++) Place(_rows[i].Root.transform, ref at);
+            Place(_newsHeading.transform, ref at);
+            for (int i = answers; i < shown; i++) Place(_rows[i].Root.transform, ref at);
+
             int more = cards.Count - shown;
             if (_older.gameObject.activeSelf != more > 0) _older.gameObject.SetActive(more > 0);
             if (more > 0 && more != _olderShown)
@@ -454,6 +570,35 @@ namespace SimWorldHost.UI
             // Under the cards, which are added after it as the page grows.
             if (more > 0 && _older.transform.GetSiblingIndex() != _older.transform.parent.childCount - 1)
                 _older.transform.SetAsLastSibling();
+        }
+
+        private static void Place(Transform t, ref int at)
+        {
+            if (t.GetSiblingIndex() != at) t.SetSiblingIndex(at);
+            at++;
+        }
+
+        private void DismissAllNews()
+        {
+            int done = 0;
+            string refusal = null;
+            foreach (string id in NewsIDs(GodViewSnapshot.Capture().Letters))
+            {
+                GodCommandResult result = GodCommands.DismissLetter(id);
+                if (result.Outcome == GodCommandOutcome.Done) done++;
+                else if (refusal == null) refusal = result.Reason;
+            }
+            ShowAnswer(DismissAllText(done, refusal), refusal == null);
+            GodViewSnapshot after = GodViewSnapshot.Capture();
+            Render(after.Letters, after.PendingLetters, after.Civilizations);
+        }
+
+        /// <summary>Clicks "Dismiss all news", as a player would. False when it is not on the page.</summary>
+        public bool ClickDismissAll()
+        {
+            if (!ShownDismissAll) return false;
+            _dismissAll.onClick.Invoke();
+            return true;
         }
 
         private void Apply(Row row, List<LetterView> card, PendingLetterView asking)
@@ -508,6 +653,7 @@ namespace SimWorldHost.UI
                 if (c >= count) continue;
                 choice.Index = choices[c].Index;
                 choice.Label.text = choices[c].Label;
+                FitChoice(choice);
                 // An answer the core would refuse now stays on the card, greyed, with the core's reason on hover:
                 // the player sees the option exists and why it is shut, instead of pressing it to find out.
                 bool open = choices[c].CanChooseNow;
@@ -646,7 +792,8 @@ namespace SimWorldHost.UI
             row.Terms.SetActive(false);
 
             RectTransform run = UiStyle.CreateRect("Choices", root);
-            UiStyle.AddHorizontalRun(run.gameObject, 0f, UiStyle.Spacing);
+            // Top-aligned: a wrapped answer stands two lines tall beside its one-line neighbours.
+            UiStyle.AddHorizontalRun(run.gameObject, 0f, UiStyle.Spacing).childAlignment = TextAnchor.UpperLeft;
             row.ChoiceRun = run.gameObject;
             return row;
         }
@@ -657,7 +804,8 @@ namespace SimWorldHost.UI
             choice.Button = UiStyle.CreateButton("Choice", row.ChoiceRun.transform, UiStyle.Thatch, UiStyle.TimberDark, out choice.Label);
             choice.Label.fontSize = UiStyle.SmallSize;
             choice.Label.textWrappingMode = TextWrappingModes.NoWrap;
-            UiStyle.Size(choice.Button.gameObject, 150f, ButtonHeight);
+            // Sized to its label on each render (FitChoice).
+            UiStyle.Size(choice.Button.gameObject, ChoiceMinWidth, ButtonHeight);
             UiLever.Tag(choice.Button, Lever.ResolveLetterChoice);
             choice.Button.onClick.AddListener(() => Show(GodCommands.ResolveLetterChoice(row.LetterID, choice.Index)));
             return choice;
@@ -665,12 +813,78 @@ namespace SimWorldHost.UI
 
         private void Show(GodCommandResult result)
         {
-            _feedbackRow.SetActive(true);
-            _feedback.text = result.Reason;
-            _feedback.color = result.Outcome == GodCommandOutcome.Done ? UiStyle.Ink : UiStyle.RefusalInk;
-            UiCues.Answer(result.Outcome == GodCommandOutcome.Done);
+            ShowAnswer(result.Reason, result.Outcome == GodCommandOutcome.Done);
             GodViewSnapshot after = GodViewSnapshot.Capture();
             Render(after.Letters, after.PendingLetters, after.Civilizations);
+        }
+
+        private void ShowAnswer(string text, bool done)
+        {
+            _feedbackRow.SetActive(true);
+            _feedback.text = text;
+            _feedback.color = done ? UiStyle.Ink : UiStyle.RefusalInk;
+            _answerAt = Time.unscaledTime;
+            UiCues.Answer(done);
+        }
+
+        // The answer to the last press goes after a few seconds and when the page is hidden (UiAnswerLine).
+        private void Update()
+        {
+            if (_feedbackRow != null && _feedbackRow.activeSelf && UiAnswerLine.Expired(_answerAt, Time.unscaledTime))
+                _feedbackRow.SetActive(false);
+        }
+
+        private void OnDisable() => ClearAnswer();
+
+        /// <summary>Takes the answer to the last press off the page: the window does this when the page is left, as
+        /// edit mode runs no <c>OnDisable</c>.</summary>
+        public void ClearAnswer()
+        {
+            if (_feedbackRow != null && _feedbackRow.activeSelf) _feedbackRow.SetActive(false);
+        }
+
+        /// <summary>
+        /// An answer button's size for a label <paramref name="textWidth"/> wide on one line, and
+        /// <paramref name="wrappedHeight"/> tall when wrapped at the widest button: the label's own width with room
+        /// either side, at least <see cref="ChoiceMinWidth"/>; past <see cref="ChoiceMaxWidth"/> the widest, and tall
+        /// enough for the wrapped lines. A fixed 150 pixels cut "Accept, and send the caravan" off into the next
+        /// button (UX review, 2026-12-22).
+        /// </summary>
+        public static Vector2 ChoiceSize(float textWidth, float wrappedHeight)
+        {
+            float w = Mathf.Ceil(textWidth) + 2f * ChoicePad;
+            if (w <= ChoiceMaxWidth) return new Vector2(Mathf.Max(ChoiceMinWidth, w), ButtonHeight);
+            return new Vector2(ChoiceMaxWidth, Mathf.Max(ButtonHeight, Mathf.Ceil(wrappedHeight) + 6f));
+        }
+
+        /// <summary>Whether a label <paramref name="textWidth"/> wide wraps on its button (<see cref="ChoiceSize"/>).</summary>
+        public static bool ChoiceWraps(float textWidth) => Mathf.Ceil(textWidth) + 2f * ChoicePad > ChoiceMaxWidth;
+
+        private static void FitChoice(Choice choice)
+        {
+            TextMeshProUGUI label = choice.Label;
+            Vector2 oneLine = label.GetPreferredValues(label.text);
+            bool wraps = ChoiceWraps(oneLine.x);
+            label.textWrappingMode = wraps ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
+            float wrapped = wraps ? label.GetPreferredValues(label.text, ChoiceMaxWidth - 2f * ChoicePad, 0f).y : 0f;
+            Vector2 size = ChoiceSize(oneLine.x, wrapped);
+            UiStyle.Size(choice.Button.gameObject, size.x, size.y);
+        }
+
+        /// <summary>The first shown answer button's size for <paramref name="letterID"/>, for a test; zero for none.</summary>
+        public Vector2 ShownChoiceSize(string letterID)
+        {
+            foreach (Row row in _rows)
+            {
+                if (!row.Root.activeSelf || row.LetterID != letterID) continue;
+                foreach (Choice c in row.Choices)
+                {
+                    if (!c.Button.gameObject.activeSelf) continue;
+                    LayoutElement e = c.Button.GetComponent<LayoutElement>();
+                    return new Vector2(e.preferredWidth, e.preferredHeight);
+                }
+            }
+            return Vector2.zero;
         }
 
         /// <summary>Holds the date at the width of its text, so the row's layout shrinks the title (which wraps) and

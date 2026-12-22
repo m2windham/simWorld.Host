@@ -15,8 +15,14 @@ namespace SimWorldHost.UI
     /// verbatim. A locked project has no control and names what it is locked behind, in the core's labels
     /// (<see cref="ResearchProjectOption.LockedBehind"/>). Finished projects are one line, counted.
     ///
-    /// <para/>Groups, in the seam's own order inside each: the project being studied, then what can start
-    /// now, then what is locked. The player's question is "what do we learn next", so the choices come first.
+    /// <para/>Groups, each under its heading: the project being studied ("Researching"), then what can start now
+    /// ("Can start"), then what is locked ("Locked (N)"). The player's question is "what do we learn next", so the
+    /// choices come first, and inside them the research the town's age waits on
+    /// (<see cref="ResearchProjectOption.AgeWaitsOn"/>), then the way into the next age
+    /// (<see cref="ResearchProjectOption.OnWayToNextAge"/>), then the rest in the seam's order. The locked group is
+    /// folded to its heading until clicked, as a tech tree greys out what is far off: by the Bronze age it was most
+    /// of the page, every line in refusal red, burying the few that could start (UX review, 2026-12-22). A locked
+    /// line is muted, not red: red is kept for a real refusal, the core's answer to a Study it would not take.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class ResearchPanel : MonoBehaviour
@@ -82,16 +88,51 @@ namespace SimWorldHost.UI
             return p.CanStartNow ? Group.Available : Group.Locked;
         }
 
-        /// <summary>The projects to list, current first, then those that can start, then the locked ones;
-        /// each group in the seam's order. Finished projects are not rows.</summary>
+        /// <summary>The projects to list, current first, then those that can start, then the locked ones. Those
+        /// that can start lead with what the age waits on (<see cref="Urgency"/>); otherwise each group keeps the
+        /// seam's order. Finished projects are not rows.</summary>
         public static List<ResearchProjectOption> Ordered(IReadOnlyList<ResearchProjectOption> projects)
         {
             var list = new List<ResearchProjectOption>(projects.Count);
-            foreach (Group g in new[] { Group.Current, Group.Available, Group.Locked })
+            foreach (ResearchProjectOption p in projects) if (GroupOf(p) == Group.Current) list.Add(p);
+            for (int urgency = 0; urgency <= 2; urgency++)
             {
-                foreach (ResearchProjectOption p in projects) if (GroupOf(p) == g) list.Add(p);
+                foreach (ResearchProjectOption p in projects)
+                    if (GroupOf(p) == Group.Available && Urgency(p) == urgency) list.Add(p);
             }
+            foreach (ResearchProjectOption p in projects) if (GroupOf(p) == Group.Locked) list.Add(p);
             return list;
+        }
+
+        /// <summary>Where a project that can start sits in its group: 0 when the town's own age waits on it, 1 when
+        /// it is on the way into the next age, 2 otherwise. The core's flags, no judgement of the host's own.</summary>
+        public static int Urgency(ResearchProjectOption p) => p.AgeWaitsOn ? 0 : p.OnWayToNextAge ? 1 : 2;
+
+        /// <summary>The rows drawn: <see cref="Ordered"/>, without the locked ones while their group is folded.</summary>
+        public static List<ResearchProjectOption> Rows(IReadOnlyList<ResearchProjectOption> projects, bool lockedOpen)
+        {
+            List<ResearchProjectOption> list = Ordered(projects);
+            if (!lockedOpen) list.RemoveAll(p => GroupOf(p) == Group.Locked);
+            return list;
+        }
+
+        /// <summary>The heading over the project being studied.</summary>
+        public const string CurrentHeading = "Researching";
+
+        /// <summary>The heading over the projects that can start now.</summary>
+        public const string AvailableHeading = "Can start";
+
+        /// <summary>The locked group's heading, a button that folds it: "Locked (12): show" while folded,
+        /// "Locked (12): hide" while open.</summary>
+        public static string LockedHeading(int count, bool open) =>
+            "Locked (" + count.ToString(CultureInfo.InvariantCulture) + "): " + (open ? "hide" : "show");
+
+        /// <summary>How many projects are locked.</summary>
+        public static int LockedCount(IReadOnlyList<ResearchProjectOption> projects)
+        {
+            int n = 0;
+            foreach (ResearchProjectOption p in projects) if (GroupOf(p) == Group.Locked) n++;
+            return n;
         }
 
         /// <summary>A share done as the player reads it. The seam's <c>ProgressPercent</c> is a 0-1 fraction
@@ -179,6 +220,57 @@ namespace SimWorldHost.UI
 
             _list = UiScroll.Create(transform, horizontal: false, padding: UiStyle.Padding, spacing: UiStyle.Spacing);
             _finished = UiStyle.CreateText("Finished", _list, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Italic);
+            _currentHeading = Heading("CurrentHeading", CurrentHeading);
+            _availableHeading = Heading("AvailableHeading", AvailableHeading);
+
+            _lockedHeading = UiStyle.CreateButton("LockedHeading", _list, UiStyle.Daub, UiStyle.TimberDark, out _lockedLabel);
+            _lockedLabel.fontSize = UiStyle.SmallSize;
+            _lockedLabel.alignment = TextAlignmentOptions.MidlineLeft;
+            ((RectTransform)_lockedLabel.transform).offsetMin = new Vector2(UiStyle.Padding, 2f);
+            UiStyle.Size(_lockedHeading.gameObject, 220f, ButtonHeight);
+            UiTip.Set(_lockedHeading, "The research that waits on other research first, and what each waits on.");
+            UiLever.Tag(_lockedHeading, Lever.ViewResearch);
+            _lockedHeading.onClick.AddListener(() =>
+            {
+                LockedOpen = !LockedOpen;
+                if (_last != null) Render(_last);
+            });
+        }
+
+        private TextMeshProUGUI Heading(string name, string text)
+        {
+            TextMeshProUGUI heading = UiStyle.CreateText(name, _list, UiStyle.BodySize, UiStyle.MutedInk, FontStyles.Bold);
+            heading.text = text;
+            return heading;
+        }
+
+        private TextMeshProUGUI _currentHeading;
+        private TextMeshProUGUI _availableHeading;
+        private Button _lockedHeading;
+        private TextMeshProUGUI _lockedLabel;
+        private ResearchOverview _last;
+        private float _answerAt;
+        private readonly List<string> _shownHeadings = new List<string>();
+
+        /// <summary>Whether the locked group is unfolded. Folded when the game starts; the player's choice holds
+        /// while the game runs.</summary>
+        public bool LockedOpen { get; set; }
+
+        /// <summary>The headings as drawn, top to bottom, the locked one with its count and fold word.</summary>
+        public IReadOnlyList<string> ShownHeadings => _shownHeadings;
+
+        /// <summary>Clicks the locked group's heading, as a player would. False when it is not on screen.</summary>
+        public bool ClickLockedHeading()
+        {
+            if (_lockedHeading == null || !_lockedHeading.gameObject.activeSelf) return false;
+            _lockedHeading.onClick.Invoke();
+            return true;
+        }
+
+        private static void Place(Transform t, ref int at)
+        {
+            if (t.GetSiblingIndex() != at) t.SetSiblingIndex(at);
+            at++;
         }
 
         public void Render(ResearchOverview research)
@@ -189,8 +281,9 @@ namespace SimWorldHost.UI
             // the stale focus line the playtest found.
             if (_feedbackRow.activeSelf && _answerProject != research.CurrentProjectDefName) _feedbackRow.SetActive(false);
 
+            _last = research;
             _current.text = CurrentText(research);
-            List<ResearchProjectOption> ordered = Ordered(research.Projects);
+            List<ResearchProjectOption> ordered = Rows(research.Projects, LockedOpen);
             while (_rows.Count < ordered.Count) _rows.Add(CreateRow());
             for (int i = 0; i < _rows.Count; i++)
             {
@@ -198,6 +291,31 @@ namespace SimWorldHost.UI
                 row.Root.SetActive(i < ordered.Count);
                 if (i < ordered.Count) Apply(row, ordered[i]);
             }
+
+            // Each group under its heading; a heading shows only over rows, the locked one whenever any is locked.
+            int current = 0, available = 0;
+            foreach (ResearchProjectOption p in ordered)
+            {
+                if (GroupOf(p) == Group.Current) current++;
+                else if (GroupOf(p) == Group.Available) available++;
+            }
+            int locked = LockedCount(research.Projects);
+            _shownHeadings.Clear();
+            _currentHeading.gameObject.SetActive(current > 0);
+            _availableHeading.gameObject.SetActive(available > 0);
+            _lockedHeading.gameObject.SetActive(locked > 0);
+            string lockedText = LockedHeading(locked, LockedOpen);
+            if (_lockedLabel.text != lockedText) _lockedLabel.text = lockedText;
+            if (current > 0) _shownHeadings.Add(CurrentHeading);
+            if (available > 0) _shownHeadings.Add(AvailableHeading);
+            if (locked > 0) _shownHeadings.Add(lockedText);
+            int at = 0;
+            Place(_currentHeading.transform, ref at);
+            for (int i = 0; i < current; i++) Place(_rows[i].Root.transform, ref at);
+            Place(_availableHeading.transform, ref at);
+            for (int i = current; i < current + available; i++) Place(_rows[i].Root.transform, ref at);
+            Place(_lockedHeading.transform, ref at);
+            for (int i = current + available; i < ordered.Count; i++) Place(_rows[i].Root.transform, ref at);
 
             // Last in the list, under every row.
             string finished = FinishedText(research.Projects);
@@ -216,7 +334,8 @@ namespace SimWorldHost.UI
             row.Label.color = group == Group.Locked ? UiStyle.MutedInk : UiStyle.Ink;
             UiTip.Set(row.Label, RowTip(p));
             row.State.text = StateText(p);
-            row.State.color = group == Group.Locked ? UiStyle.RefusalInk : UiStyle.MutedInk;
+            // Locked is a state, not a refusal: muted like the rest, red kept for the core's answer to a refused Study.
+            row.State.color = UiStyle.MutedInk;
             row.Stripe.color = group == Group.Current ? UiStyle.Copper : group == Group.Available ? UiStyle.Thatch : UiStyle.Daub;
             row.Study.gameObject.SetActive(study);
 
@@ -267,10 +386,27 @@ namespace SimWorldHost.UI
             _feedbackRow.SetActive(true);
             _feedback.text = result.Reason;
             _feedback.color = result.Outcome == GodCommandOutcome.Done ? UiStyle.Ink : UiStyle.RefusalInk;
+            _answerAt = Time.unscaledTime;
             if (!(result.Outcome == GodCommandOutcome.Done)) UiCues.Play(Audio.UiCue.Refuse);
             ResearchOverview after = GodViewSnapshot.Capture().Research;
             _answerProject = after.CurrentProjectDefName;
             Render(after);
+        }
+
+        // The answer to the last press goes after a few seconds and when the page is hidden (UiAnswerLine).
+        private void Update()
+        {
+            if (_feedbackRow != null && _feedbackRow.activeSelf && UiAnswerLine.Expired(_answerAt, Time.unscaledTime))
+                _feedbackRow.SetActive(false);
+        }
+
+        private void OnDisable() => ClearAnswer();
+
+        /// <summary>Takes the answer to the last press off the page: the window does this when the page is left, as
+        /// edit mode runs no <c>OnDisable</c>.</summary>
+        public void ClearAnswer()
+        {
+            if (_feedbackRow != null && _feedbackRow.activeSelf) _feedbackRow.SetActive(false);
         }
 
         /// <summary>Clicks Study on <paramref name="defName"/>, as a player would. False when that project has
