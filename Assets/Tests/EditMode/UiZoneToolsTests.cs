@@ -139,6 +139,17 @@ namespace SimWorldHost.Tests
                     "Picking the stockpile's cell says what it keeps: " + string.Join(" | ", lines.Select(l => l.Text)));
                 Assert.AreEqual(BuildMode.StockpileGoods, panel.Mode, "Goods mode stays on for the next stockpile.");
 
+                // A second group adds to the first (food and wood here), and a group kept whole comes back out.
+                panel.BeginStockpileGoods("Materials");
+                panel.ClickCell(b);
+                Assert.IsTrue(stockpile.filter.Allows(rice) && stockpile.filter.Allows(wood), "Food and materials both kept.");
+                panel.BeginStockpileGoods("Food");
+                panel.ClickCell(b);
+                Assert.IsFalse(stockpile.filter.Allows(rice), "Food, kept whole, is taken out again.");
+                Assert.IsTrue(stockpile.filter.Allows(wood), "Materials stay.");
+                panel.BeginStockpileGoods("Food");
+                panel.ClickCell(b);
+
                 MapCommandResult offPile = panel.ClickCell(off);
                 Assert.AreEqual(MapCommandOutcome.Refused, offPile.Outcome);
                 Assert.AreEqual(offPile.Reason, panel.ShownFeedback, "The refusal, verbatim.");

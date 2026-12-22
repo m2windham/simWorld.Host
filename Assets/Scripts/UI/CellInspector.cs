@@ -49,10 +49,10 @@ namespace SimWorldHost.UI
     /// <para/>A cell maps to the world as the renderer draws it: cell (x, z) spans world x..x+1, z..z+1 at
     /// y = 0. <see cref="TryCellAt"/> picks against the heights of what stands there (<see cref="CellPicker"/>).
     ///
-    /// <para/><b>One lever: Cancel.</b> When a Blueprint covers the cell the panel offers
-    /// <see cref="MapCommands.CancelDesignation"/> and shows its reason verbatim. Only for a Blueprint: the
-    /// core leaves a Frame alone on purpose (materials are committed; its own doc says cancelling a
-    /// designation is not abandoning work), so on a Frame there is no path and nothing is offered.
+    /// <para/><b>One lever: Cancel.</b> When a Blueprint or a Frame covers the cell the panel offers
+    /// <see cref="MapCommands.CancelDesignation"/> and shows its reason verbatim. On a Frame it reads "Stop building":
+    /// the core now stops a site under construction and puts its materials back on the ground (it once left Frames
+    /// alone, and the player had no way at all to stop a build they had started).
     ///
     /// <para/><b>Bills.</b> When a built workbench covers the cell, <see cref="BenchBillsPanel"/> under the
     /// lines offers its bills (<see cref="MapCommands.QueueBill"/>, <see cref="MapCommands.SetBillSuspended"/>).
@@ -71,6 +71,8 @@ namespace SimWorldHost.UI
         private TextMeshProUGUI _title;
         private RectTransform _body;
         private GameObject _cancel;
+        private TextMeshProUGUI _cancelLabel;
+        private Button _cancelButton;
         private GameObject _heritage;
         private TextMeshProUGUI _heritageLabel;
         private int? _heritageThing;
@@ -183,8 +185,10 @@ namespace SimWorldHost.UI
             _actions = actions;
             UiStyle.AddVerticalStack(actions.gameObject, UiStyle.Padding, 2f);
             Button cancel = UiStyle.CreateButton("Cancel", actions, UiStyle.Plank, UiStyle.Plaster, out TextMeshProUGUI label);
-            label.text = "Cancel mark";
-            UiTip.Set(cancel, "Take the order off this tile, so nobody comes to work it.");
+            label.text = CancelPlanLabel;
+            _cancelLabel = label;
+            _cancelButton = cancel;
+            UiTip.Set(cancel, CancelPlanTip);
             UiStyle.Size(cancel.gameObject, -1f, 28f);
             UiLever.Tag(cancel, Lever.CancelDesignation);
             cancel.onClick.AddListener(() => CancelHere());
@@ -269,19 +273,30 @@ namespace SimWorldHost.UI
         public static string HeritageLabel(bool isHeritage) => isHeritage ? "Let it be rebuilt" : "Keep as heritage";
 
         /// <summary>True when a Blueprint's footprint covers (<paramref name="x"/>, <paramref name="z"/>).</summary>
-        public static bool BlueprintAt(MapViewSnapshot s, int x, int z)
+        public static bool BlueprintAt(MapViewSnapshot s, int x, int z) => SiteAt(s, x, z) == ThingCategory.Blueprint;
+
+        /// <summary>The cancel button's face and hover on a plan (a Blueprint) and on a site under construction
+        /// (a Frame).</summary>
+        public const string CancelPlanLabel = "Cancel plan";
+        public const string CancelPlanTip = "Take the plan off the map, so nobody comes to build it.";
+        public const string StopBuildingLabel = "Stop building";
+        public const string StopBuildingTip = "Stop the work here. What was brought for it goes back on the ground, to be hauled away.";
+
+        /// <summary>Blueprint or Frame when one's footprint covers (<paramref name="x"/>, <paramref name="z"/>), the
+        /// Blueprint first as the core cancels it first; null when neither does.</summary>
+        public static ThingCategory? SiteAt(MapViewSnapshot s, int x, int z)
         {
-            if (!s.HasMap) return false;
+            if (!s.HasMap) return null;
+            bool frame = false;
             foreach (ThingView t in s.AllThings())
             {
-                if (t.Category == ThingCategory.Blueprint
-                    && x >= t.OccupiedMin.x && x < t.OccupiedMin.x + t.OccupiedSize.x
-                    && z >= t.OccupiedMin.z && z < t.OccupiedMin.z + t.OccupiedSize.z)
-                {
-                    return true;
-                }
+                if (t.Category != ThingCategory.Blueprint && t.Category != ThingCategory.Frame) continue;
+                if (x < t.OccupiedMin.x || x >= t.OccupiedMin.x + t.OccupiedSize.x
+                    || z < t.OccupiedMin.z || z >= t.OccupiedMin.z + t.OccupiedSize.z) continue;
+                if (t.Category == ThingCategory.Blueprint) return ThingCategory.Blueprint;
+                frame = true;
             }
-            return false;
+            return frame ? ThingCategory.Frame : (ThingCategory?)null;
         }
 
         /// <summary>Draws what <paramref name="snapshot"/> says stands on (<paramref name="x"/>,
@@ -292,7 +307,14 @@ namespace SimWorldHost.UI
             if (x != _x || z != _z) _feedback.gameObject.SetActive(false); // a reason belongs to its cell
             _x = x;
             _z = z;
-            _cancel.SetActive(BlueprintAt(snapshot, x, z));
+            ThingCategory? site = SiteAt(snapshot, x, z);
+            _cancel.SetActive(site.HasValue);
+            if (site.HasValue)
+            {
+                bool frame = site.Value == ThingCategory.Frame;
+                _cancelLabel.text = frame ? StopBuildingLabel : CancelPlanLabel;
+                UiTip.Set(_cancelButton, frame ? StopBuildingTip : CancelPlanTip);
+            }
             DwellingView house = snapshot.HasMap ? DwellingAt(snapshot, x, z) : null;
             _heritageThing = HouseThingId(snapshot, house);
             _heritage.SetActive(_heritageThing.HasValue);

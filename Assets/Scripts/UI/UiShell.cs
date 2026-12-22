@@ -353,11 +353,11 @@ namespace SimWorldHost.UI
                 // A measured run (-verify, -framecost) keeps its clock: a pause there stalls the run, as a research
                 // pick did to the 2026-12-06 release verify (tick 23,135 of 3,660,000 in four hours).
                 if (_threats.Read(snapshot.Letters) && !_measured && !_time.Paused && HostOptions.PauseOn(PauseKind.Raid))
-                    _time.Pause();
+                    _time.Pause(PauseForRaid);
                 if (_decisionsArrived.Count > 0)
                 {
                     if (!_measured && DecisionWatch.ShouldPause(DecisionWatch.AnyPauses(_decisionsArrived), _time.Paused, _decisionsArrived.Count))
-                        _time.Pause();
+                        _time.Pause(PauseForDecision);
                     Decision? open = DecisionWatch.ToOpen(_decisionsArrived);
                     if (open.HasValue) OpenDecision(open.Value);
                 }
@@ -527,6 +527,16 @@ namespace SimWorldHost.UI
             return false;
         }
 
+        /// <summary>The sheet's Show on map: closes the sheet and any page over the map, then takes the view to the
+        /// person and pins their card. False when the last refresh did not see them on the map (the sheet stays).</summary>
+        public bool ShowCitizenOnMap(int thingId)
+        {
+            if (!_pawnCells.ContainsKey(thingId)) return false;
+            _citizen.Close();
+            if (_register.Open != RegisterTab.None) _tabs.Click(_register.Open);
+            return FocusCitizen(thingId);
+        }
+
         /// <summary>Needs-you's Go: pans the camera to the citizen and pins the card to them. False when the last
         /// refresh did not see them on the map.</summary>
         public bool FocusCitizen(int thingId)
@@ -563,16 +573,26 @@ namespace SimWorldHost.UI
         /// <summary>Opens or closes the game menu (also Escape when there is nothing else to close).</summary>
         public void ToggleMenu() => SetMenuOpen(!MenuOpen);
 
+        /// <summary>What the clock says a pause the game made is for (<see cref="TimeControls.PauseReason"/>).</summary>
+        public const string PauseForRaid = "a raid";
+        public const string PauseForDecision = "a decision waits";
+        public const string PauseForMenu = "menu open";
+
         public void SetMenuOpen(bool open)
         {
             if (_menuWindow.activeSelf == open) return;
             UiCues.Play(open ? Audio.UiCue.Open : Audio.UiCue.Close);
             _menuWindow.SetActive(open);
             if (open) _menu.ShowOptions();
+            // The menu holds the world still, as every building game's Escape menu does (it ran on behind it, and F5
+            // and F9 opened it with the clock going). Closing it resumes only a pause the menu itself made: a game the
+            // player had paused, or one a raid paused, stays paused. A measured run keeps its clock.
+            if (open && !_measured && !TitleOpen) _time.Pause(PauseForMenu);
             if (!open)
             {
                 if (_menu.SetupOpen) _menu.CancelNewGame();
                 if (_menu.Asking) _menu.CancelAsk();
+                _time.ResumeFrom(PauseForMenu);
             }
         }
 
@@ -1011,8 +1031,9 @@ namespace SimWorldHost.UI
                 }
                 return;
             }
-            // Typing a seed is not pausing the game or saving it.
-            if (TypingInUi())
+            // Typing a seed is not pausing the game or saving it, nor moving the view.
+            IsoCamera.KeysHeld = TypingInUi();
+            if (IsoCamera.KeysHeld)
             {
                 if (Input.GetKeyDown(KeyCode.Escape)) Escape();
                 return;
@@ -1034,6 +1055,15 @@ namespace SimWorldHost.UI
                 else MapRenderer.RoofsHidden = !MapRenderer.RoofsHidden;
             }
             if (Input.GetKeyDown(KeyCode.Home) || Input.GetKeyDown(KeyCode.C)) Recenter();
+            // The dock's pages from the keyboard; each tooltip names its key (DockKeys).
+            foreach ((string label, RegisterTab tab, Lever _) in RegisterTabs.Items)
+            {
+                KeyCode key = DockKeys.For(label);
+                if (key == KeyCode.None || !Input.GetKeyDown(key)) continue;
+                if (tab == RegisterTab.None) ToggleBuild();
+                else _tabs.Click(tab);
+                break;
+            }
 
             // Show a key's effect now rather than at the next refresh.
             _statusBar.ShowTime(_time.StateLabel);
@@ -1139,6 +1169,7 @@ namespace SimWorldHost.UI
             _statusBar = bar.gameObject.AddComponent<SettlementStatusBar>();
             _statusBar.Build();
             _statusBar.BindPath(OpenEraPath);
+            _statusBar.EraPanel.OpenResearch += () => { if (_statusBar.GatesOpen) _statusBar.ToggleGates(); OpenTab(RegisterTab.Research); };
 
             RectTransform timeRect = UiStyle.CreateRect("TimeControls", _statusBar.ClockSlot);
             UiStyle.Stretch(timeRect, 0f);
@@ -1317,6 +1348,7 @@ namespace SimWorldHost.UI
             _citizen = citizen.gameObject.AddComponent<CitizenPanel>();
             _citizen.Build();
             _register.Roster.Bind(ShowCitizen);
+            _citizen.ShowOnMap = id => ShowCitizenOnMap(id);
             _register.Letters.Bind(JumpTo);
 
             // The selected citizen's card, pinned beside them on the map (bound to the camera in Awake).
@@ -1326,6 +1358,7 @@ namespace SimWorldHost.UI
             _card.TopMargin = TopBelow;
             _card.BottomMargin = DockAbove;
             _card.Bind((RectTransform)canvasGo.transform, null, ShowCitizen, () => OrderCitizen());
+            _card.ShowOnMap = id => FocusCitizen(id);
 
             // The first-minutes card, top centre under the decision card: each line opens its lever.
             RectTransform steps = UiStyle.CreateRect("FirstSteps", canvasGo.transform);
@@ -1406,6 +1439,7 @@ namespace SimWorldHost.UI
             objective.sizeDelta = new Vector2(ObjectiveCard.Width, ObjectiveCard.Height);
             _objective = objective.gameObject.AddComponent<ObjectiveCard>();
             _objective.Build();
+            _objective.Opened += () => { if (!_statusBar.GatesOpen) _statusBar.ToggleGates(); };
 
             // The title, over everything but the menu window, at the start of play.
             RectTransform title = UiStyle.CreateRect("Title", canvasGo.transform);
@@ -1420,7 +1454,9 @@ namespace SimWorldHost.UI
             _title = title.gameObject.AddComponent<TitleScreen>();
             _title.Build();
             _title.Bind(TitleContinue, TitleNewWorld, () => SetMenuOpen(true), () => SetMenuOpen(true));
-            _alerts.Bind(ShowCitizen);
+            // A name on an alert takes the view to that person and pins their card, as Needs-you's Go does: the
+            // player wants to see who needs rescue, not read their sheet. Off the map, the sheet as before.
+            _alerts.Bind(id => { if (!FocusCitizen(id)) ShowCitizen(id); });
             _alerts.BindLook(JumpTo);
         }
 

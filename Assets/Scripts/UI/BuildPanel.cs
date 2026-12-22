@@ -111,7 +111,7 @@ namespace SimWorldHost.UI
     ///
     /// <para/><b>Unmark and goods.</b> "Unmark zone" takes two corners like a zone and removes every cell
     /// between them from whatever zone holds it, stockpile or field. A goods entry ("Food") is a mode too:
-    /// each click sets the stockpile under the cursor to keep exactly that group
+    /// each click adds that group to the stockpile under the cursor, or takes it out when all of it is kept (<see cref="ToggledGoods"/>)
     /// (<see cref="MapCommands.SetStockpileFilter"/>), and a click off any stockpile is refused in the core's
     /// words. The groups are fixed lists from content (<see cref="GoodsGroups"/>), as the buildables are, and a
     /// test holds them to <see cref="LeverCatalogue.StorableThings"/>. With no mode on, the Zones tab counts the
@@ -338,6 +338,52 @@ namespace SimWorldHost.UI
                 if (group == AllGoods || group == name) defs.AddRange(defNames);
             }
             return defs;
+        }
+
+        /// <summary>
+        /// What a stockpile keeps after a click on goods entry <paramref name="group"/>, given what it keeps now
+        /// (<paramref name="current"/>, defNames). A click used to replace the filter, so "food and wood here" was
+        /// impossible short of keeping everything (review of 2026-12-22; stockpiles elsewhere take ticked groups).
+        /// Now a group toggles: added when any of it is missing, taken out when all of it is kept. Two exceptions
+        /// keep the old reading where a toggle would surprise: <see cref="AllGoods"/> always means everything, and
+        /// on a pile that keeps everything a group means "only this", as before. Order follows the groups.
+        /// </summary>
+        public static List<string> ToggledGoods(IReadOnlyCollection<string> current, string group)
+        {
+            List<string> all = GoodsFor(AllGoods);
+            List<string> picked = GoodsFor(group);
+            if (group == AllGoods || current == null) return picked;
+            var kept = new HashSet<string>(current);
+            bool keepsAll = all.TrueForAll(kept.Contains);
+            if (keepsAll) return picked;
+            bool keepsGroup = picked.TrueForAll(kept.Contains);
+            if (keepsGroup) kept.ExceptWith(picked);
+            else kept.UnionWith(picked);
+            return all.FindAll(kept.Contains);
+        }
+
+        /// <summary>The filter a goods click on <paramref name="cell"/> sends: <see cref="ToggledGoods"/> against
+        /// what the stockpile there keeps now (read afresh), or the group alone off any stockpile, for the core to
+        /// refuse in its words.</summary>
+        private List<string> FilterAfterClick(Vector3Int cell, string group)
+        {
+            LeverReads.Invalidate();
+            SettlementLevers levers = LeverReads.For(MapViewSnapshot.Capture());
+            if (levers.HasMap)
+            {
+                foreach (ZoneView z in levers.Zones)
+                {
+                    if (z.Kind != ZoneKind.Stockpile) continue;
+                    foreach (IntVec3 c in z.Cells)
+                    {
+                        if (c.x != cell.x || c.z != cell.z) continue;
+                        var current = new List<string>(z.Allowed.Count);
+                        foreach (DefOption d in z.Allowed) current.Add(d.DefName);
+                        return ToggledGoods(current, group);
+                    }
+                }
+            }
+            return GoodsFor(group);
         }
 
         private readonly List<Entry> _entries = new List<Entry>();
@@ -912,7 +958,7 @@ namespace SimWorldHost.UI
                     return placed;
 
                 case BuildMode.StockpileGoods:
-                    return Show(MapCommands.SetStockpileFilter(ToCore(cell), GoodsFor(_defName)));
+                    return Show(MapCommands.SetStockpileFilter(ToCore(cell), FilterAfterClick(cell, _defName)));
 
                 default:
                     if (!IsRectMode(_current)) return null;

@@ -45,6 +45,9 @@ namespace SimWorldHost.UI
         private RectTransform _canvas;
         private Camera _camera;
         private System.Action<int> _fullSheet;
+
+        /// <summary>What Show does with the card's person; the shell binds it.</summary>
+        public System.Action<int> ShowOnMap;
         private System.Action _order;
 
         private int? _id;
@@ -146,6 +149,14 @@ namespace SimWorldHost.UI
             UiStyle.Size(sheet.gameObject, -1f, -1f).flexibleWidth = 1f;
             UiLever.Tag(sheet, Lever.ViewCitizen);
             sheet.onClick.AddListener(() => { if (_id.HasValue) _fullSheet?.Invoke(_id.Value); });
+            // Show: the view goes back to them (a pinned card keeps its person after the player has panned away).
+            Button show = UiStyle.CreateButton("Show", actions, new Color(1f, 1f, 1f, 0.12f), UiStyle.CardInk, out TextMeshProUGUI showLabel);
+            showLabel.text = "Show";
+            showLabel.fontSize = UiStyle.SmallSize;
+            UiTip.Set(show, "Take the view to them.");
+            UiStyle.Size(show.gameObject, -1f, -1f).flexibleWidth = 1f;
+            UiLever.Tag(show, Lever.FocusCitizen);
+            show.onClick.AddListener(() => { if (_id.HasValue) ShowOnMap?.Invoke(_id.Value); });
             Button close = UiStyle.CreateButton("Close", actions, new Color(1f, 1f, 1f, 0.12f), UiStyle.CardInk, out TextMeshProUGUI closeLabel);
             closeLabel.text = "Close";
             closeLabel.fontSize = UiStyle.SmallSize;
