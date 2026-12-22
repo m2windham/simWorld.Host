@@ -146,7 +146,7 @@ namespace SimWorldHost.Tests
             // Choosing another path takes it at once; the page closes on it.
             int other = path.Options.ToList().FindIndex(o => !o.IsCurrent && o.CanChoose);
             Assume.That(other, Is.GreaterThanOrEqualTo(0), "Another path can be taken.");
-            shell.EraPath.ChooseButtons[other].onClick.Invoke();
+            Assert.IsTrue(shell.EraPath.ClickChoose(other), "Choose asks twice; the second press takes the path.");
             EraPathView after = GodViewSnapshot.Capture().Era.Path;
             Assert.AreEqual(path.Options[other].DefName, after.CurrentPathDefName);
             Assert.IsTrue(after.ChosenByPlayer);

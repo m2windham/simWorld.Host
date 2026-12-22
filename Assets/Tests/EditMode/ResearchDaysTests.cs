@@ -111,6 +111,7 @@ namespace SimWorldHost.Tests
                 UiShell shell = world.StartedShell(out int _);
                 shell.RegisterTabs.Click(RegisterTab.Research);
                 ResearchPanel panel = shell.Register.Research;
+                Assert.IsTrue(panel.ClickLockedHeading(), "The locked group folds by default; open it to see every row.");
                 ResearchOverview research = GodViewSnapshot.Capture().Research;
                 ResearchProjectOption open = research.Projects.First(p => !p.IsFinished);
                 // The name's hover is the description, then the need (UI round 2, batch 4).

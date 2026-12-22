@@ -77,7 +77,7 @@ namespace SimWorldHost.Tests
             int hour = GenDate.TicksPerHour, day = GenDate.TicksPerDay;
             StrikeUnderwayView outbound = Party(home: false, arrive: day + 6 * hour, back: 4 * day + 2 * hour);
             Assert.AreEqual("From Oakmere against Ashen Band at Cinder Hollow: 5 set out, 4 alive.", StrikeTerms.PartyTitle(outbound));
-            Assert.AreEqual("Reaches the camp in 1 d 6 h, home in 4 d 2 h.", StrikeTerms.PartyWhen(outbound, 0));
+            Assert.AreEqual("Reaches the camp in 1 day 6 hours, home in 4 days 2 hours.", StrikeTerms.PartyWhen(outbound, 0));
             StrikeUnderwayView homeward = Party(home: true, arrive: day, back: 3 * day);
             Assert.AreEqual("Marching home, back in 2 d 0 h.", StrikeTerms.PartyWhen(homeward, day));
             Assert.AreEqual("Marching home, back in 0 h.", StrikeTerms.PartyWhen(homeward, 4 * day), "Never a negative time.");
@@ -108,7 +108,11 @@ namespace SimWorldHost.Tests
             StrikeOptionView[] options = { Option(able: 3) };
             panel.Render(options, Array.Empty<StrikeUnderwayView>(), 0);
 
-            Assert.AreEqual(1, panel.PickedFighters(101, 202), "A new row starts at one.");
+            Assert.AreEqual(StrikePanel.DefaultFighters(3, 7), panel.PickedFighters(101, 202),
+                "A new row starts at the camp's fighters, capped at what the town can send.");
+            Assert.AreEqual(3, panel.PickedFighters(101, 202));
+            panel.ClickStep(101, 202, StrikeTerms.FewerLabel);
+            panel.ClickStep(101, 202, StrikeTerms.FewerLabel);
             Assert.IsNull(panel.ShownReason(101, 202));
             Assert.IsTrue(panel.ClickStep(101, 202, StrikeTerms.FewerLabel));
             Assert.AreEqual(1, panel.PickedFighters(101, 202), "Never below one.");

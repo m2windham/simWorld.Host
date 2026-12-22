@@ -37,9 +37,9 @@ namespace SimWorldHost.Tests
         [TearDown]
         public void TearDown() => _world.Dispose();
 
-        [TestCase(0, "0 h")]
-        [TestCase(2500 * 5, "5 h")]
-        [TestCase(60000 * 2 + 2500 * 3, "2 d 3 h")]
+        [TestCase(0, "under an hour")]
+        [TestCase(2500 * 5, "5 hours")]
+        [TestCase(60000 * 2 + 2500 * 3, "2 days 3 hours")]
         public void ADurationIsDaysAndHours(int ticks, string expected)
         {
             Assert.AreEqual(expected, TradePanel.Duration(ticks));
