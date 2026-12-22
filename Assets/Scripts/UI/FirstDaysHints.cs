@@ -48,7 +48,7 @@ namespace SimWorldHost.UI
                 + "Next, food: Build, then Zones, to mark a growing field.",
             Hint.Field => "Field marked. Growers sow it, tend it and bring in the harvest. Food, top left, says how many "
                 + "days the stores would last.",
-            Hint.Build => "Blueprint placed. Haulers bring its materials and a builder raises it, when they have a free "
+            Hint.Build => "Planned. Haulers bring its materials and a builder raises it, when they have a free "
                 + "hand.",
             Hint.ResearchPick => "A research is done and the scholars have begun the next. The card at the top says how long "
                 + "you have to change course; after that their choice stands.",
