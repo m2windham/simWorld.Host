@@ -98,6 +98,8 @@ def core_era_defnames(core: str) -> "set[str]":
 # `WildPlant_<Ground>` for each kind of ground that carries its own growth. Copied from GroundLooks.Kinds.
 GROUND_LOOK_DEFS = {"WildPlant"}
 GROUND_KINDS = {"Rich", "Sand", "Gravel", "Marsh"}
+# The young looks a sown crop draws while it grows (Assets/Scripts/CropStages.cs): `<Plant>_Sprout`, `<Plant>_Growing`.
+CROP_STAGES = {"Sprout", "Growing"}
 
 
 def is_drawn(family: str, defnames: "set[str]", eras: "set[str]" = frozenset(), materials: "set[str]" = frozenset()) -> bool:
@@ -110,7 +112,7 @@ def is_drawn(family: str, defnames: "set[str]", eras: "set[str]" = frozenset(), 
     place of `X` while the town is in that era (EraLooks). Or it is a material look, `<X>_<StuffCategory>`
     with a StuffCategoryDef, or an era look of one (`Fence_Stony_Medieval`): drawn for a thing built of
     that stuff (FenceLinks.MaterialFamily). Or it is a ground look, `WildPlant_<Ground>`, drawn for undergrowth on
-    that ground (GroundLooks).
+    that ground (GroundLooks). Or it is a young crop's look, `<Plant>_Sprout` or `<Plant>_Growing` (CropStages).
     """
     if family in defnames:
         return True
@@ -124,6 +126,9 @@ def is_drawn(family: str, defnames: "set[str]", eras: "set[str]" = frozenset(), 
         return is_drawn(base, defnames, frozenset(), materials)
     # A ground look, `<X>_<Ground>`: wild undergrowth drawn for the ground under it (GroundLooks).
     if last in GROUND_KINDS and base in GROUND_LOOK_DEFS and base in defnames:
+        return True
+    # A young crop's look, `<Plant>_Sprout` or `<Plant>_Growing`: drawn while the plant is young (CropStages).
+    if last in CROP_STAGES and base in defnames:
         return True
     # A material look, `<X>_<StuffCategory>`: drawn in place of `X` for a thing built of that stuff
     # (FenceLinks.MaterialFamily).

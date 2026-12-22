@@ -1765,6 +1765,8 @@ namespace SimWorldHost
                 }
                 else family = EraFamily(family);   // a bed, grave or bench wears its look for the town's era
                 if (GroundLooks.Handles(t.DefName)) family = GroundFamilyAt(family, t.Position.x, t.Position.z);
+                // A young crop is green shoots, then a leafy plant, before it shows its harvest (CropStages).
+                if (t.Category == ThingCategory.Plant) family = CropStages.FamilyFor(family, GrowthStage(t.PlantGrowth), VisualRegistry.Has);
                 string key = BatchKeyFor(family, t.ThingId);
                 if (FenceLinks.Links(t.DefName)) key = FenceKeyFor(t.DefName, t.StuffDefName, family, t.Position.x, t.Position.z, key, ref quarterTurns);
                 if (t.Category == ThingCategory.Plant) _plantKeys.Add(key);
