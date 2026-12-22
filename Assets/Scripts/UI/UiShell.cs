@@ -376,6 +376,7 @@ namespace SimWorldHost.UI
             _settlementOpen = settlementOpen;
             ShowFirstSteps();
             RenderHints(snapshot, settlementOpen);
+            TickBuilt(snapshot);
 
             _alerts.Render(snapshot.ContentLoaded ? snapshot.Alerts : System.Array.Empty<AlertView>(),
                 snapshot.ContentLoaded ? snapshot.FocusedSettlementTile : null,
@@ -930,6 +931,21 @@ namespace SimWorldHost.UI
         private MarkLegend _legend;
         private FirstSteps _firstSteps;
         private FirstDaysHints _hints;
+        private BuildFinishedNotice _built;
+
+        /// <summary>The "is finished" card, for tests.</summary>
+        public BuildFinishedNotice BuildFinished => _built;
+
+        private void TickBuilt(GodViewSnapshot snapshot)
+        {
+            if (_built == null) return;
+            int tile = snapshot.ContentLoaded && snapshot.FocusedSettlementTile.HasValue && !TitleOpen ? snapshot.FocusedSettlementTile.Value : -1;
+            _built.Tick(tile, Time.unscaledTime);
+            var rect = (RectTransform)_built.transform;
+            var hint = (RectTransform)_hints.transform;
+            float y = DockAbove + (_hints.gameObject.activeSelf ? hint.rect.height + Margin : 0f);
+            if (!Mathf.Approximately(rect.anchoredPosition.y, y)) rect.anchoredPosition = new Vector2(0f, y);
+        }
 
         /// <summary>The first-days hint card above the dock.</summary>
         public FirstDaysHints Hints => _hints;
@@ -1378,6 +1394,16 @@ namespace SimWorldHost.UI
             hints.sizeDelta = new Vector2(FirstDaysHints.Width, 0f);
             _hints = hints.gameObject.AddComponent<FirstDaysHints>();
             _hints.Build();
+
+            // "The granary is finished.": bottom centre over the dock, above a first-days hint when one shows.
+            RectTransform built = UiStyle.CreateRect("BuildFinished", canvasGo.transform);
+            built.anchorMin = built.anchorMax = new Vector2(0.5f, 0f);
+            built.pivot = new Vector2(0.5f, 0f);
+            built.anchoredPosition = new Vector2(0f, DockAbove);
+            built.sizeDelta = new Vector2(BuildFinishedNotice.Width, 0f);
+            _built = built.gameObject.AddComponent<BuildFinishedNotice>();
+            _built.Build();
+            _built.Bind(cell => { if (_iso != null) _iso.FocusCell(cell.x, cell.y); });
             _firstSteps.Bind(
                 ShowSomeone,
                 () => SetBuildOpen(true),
