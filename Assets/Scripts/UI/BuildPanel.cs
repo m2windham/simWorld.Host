@@ -243,8 +243,22 @@ namespace SimWorldHost.UI
             return o.Stuffs[0].DefName;
         }
 
-        /// <summary>The cultivated plants in content (<c>Plants_Cultivated.xml</c>).</summary>
-        public static readonly string[] Crops = { "Plant_Potato", "Plant_Rice" };
+        /// <summary>The field crops in content (<c>Plants_Cultivated.xml</c>), as the core lists them
+        /// (<see cref="LeverCatalogue.SowableCrops"/>, field crops by label; trees are planted, not fielded). Cotton and
+        /// the medicinal herb were missing though the settlement needs cloth and medicine (review of 2026-12-22); a test
+        /// holds this list to the core's. Fixed here because the list must exist before a settlement is open, when the
+        /// core's list is empty; whether anyone can sow one yet is read live (<see cref="CropTip"/>).</summary>
+        public static readonly string[] Crops = { "Plant_Healroot", "Plant_Cotton", "Plant_Potato", "Plant_Rice" };
+
+        /// <summary>A field button's hover: the core's warning when nobody here can sow the crop yet (the field is still
+        /// marked; the core plans it and says who could sow it), or null when someone can.</summary>
+        public static string CropTip(string cropDefName, IReadOnlyList<SowableCrop> crops)
+        {
+            if (crops == null) return null;
+            foreach (SowableCrop c in crops)
+                if (c.DefName == cropDefName) return c.CanSowNow ? null : c.Reason;
+            return null;
+        }
 
         /// <summary>Goods a stockpile can be told to keep, by group, from the item defs in content
         /// (<c>ThingDefs_Items</c>, <c>ThingDefs_Weapons</c>, <c>ThingDefs_Apparel</c>). Corpses are in no group:
@@ -387,6 +401,23 @@ namespace SimWorldHost.UI
         }
 
         private readonly List<Entry> _entries = new List<Entry>();
+        private readonly List<(string crop, Button button)> _cropButtons = new List<(string, Button)>();
+        private float _cropTipsAt = float.NegativeInfinity;
+
+        /// <summary>Each field button's hover says, in the core's words, when nobody here can sow its crop yet. Read at
+        /// most every few seconds while the Zones tab shows: whether anyone can sow is about the people, who change.</summary>
+        private void RefreshCropTips()
+        {
+            if (Time.unscaledTime < _cropTipsAt) return;
+            _cropTipsAt = Time.unscaledTime + 3f;
+            IReadOnlyList<SowableCrop> crops = LeverCatalogue.SowableCrops();
+            foreach ((string crop, Button button) in _cropButtons)
+            {
+                if (button == null) continue;
+                string tip = CropTip(crop, crops);
+                if (tip != null || UiTip.Of(button) != null) UiTip.Set(button, tip);
+            }
+        }
         private readonly List<(MedicalCareCategory category, Image fill, TextMeshProUGUI label)> _care =
             new List<(MedicalCareCategory, Image, TextMeshProUGUI)>();
         private readonly List<(string def, Image fill, TextMeshProUGUI label)> _initiatives = new List<(string, Image, TextMeshProUGUI)>();
@@ -559,6 +590,7 @@ namespace SimWorldHost.UI
                 string captured = crop;
                 AddEntry(zones, "Field: " + LabelFor(crop), BuildMode.GrowingZone, crop, Lever.MarkGrowingZone,
                     () => Toggle(BuildMode.GrowingZone, captured), "Field: " + crop);
+                _cropButtons.Add((crop, zones.GetChild(zones.childCount - 1).GetComponent<Button>()));
             }
             AddEntry(zones, "Unmark zone", BuildMode.UnmarkZone, null, Lever.UnmarkZone, () => Toggle(BuildMode.UnmarkZone, null));
 
@@ -1208,6 +1240,7 @@ namespace SimWorldHost.UI
                 e.Label.color = on ? UiStyle.Plaster : e.Greyed ? UiStyle.MutedInk : UiStyle.TimberDark;
             }
             RenderDetail();
+            if (_section == BuildSection.Zones) RefreshCropTips();
 
             MapViewSnapshot snapshot = MapViewSnapshot.Capture();
             SettlementLevers levers = LeverReads.For(snapshot);

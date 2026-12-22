@@ -113,6 +113,33 @@ namespace SimWorldHost.Tests
         }
 
         [Test]
+        public void TheMoodHoverSaysWhatWeighsOnThemMost()
+        {
+            Assert.AreEqual("Weighing on them most: stung by harsh words (-8 mood).", RosterPanel.WorstThoughtTip("Stung by harsh words", -7.6f));
+            Assert.IsNull(RosterPanel.WorstThoughtTip(null, 0f), "Nothing weighs on them: no hover.");
+        }
+
+        [Test]
+        public void TheFieldButtonsAreTheCoresFieldCropsAndSayWhenNobodyCanSowOne()
+        {
+            var world = new PanelTestWorld();
+            try
+            {
+                world.StartedShell(out int _);
+                IReadOnlyList<SimWorld.Map.View.SowableCrop> crops = SimWorld.Map.View.LeverCatalogue.SowableCrops();
+                Assert.IsNotEmpty(crops, "A settlement is open, so the core lists its crops.");
+                CollectionAssert.AreEqual(crops.Where(c => !c.IsTree).Select(c => c.DefName).ToList(), BuildPanel.Crops,
+                    "Every field crop the core can sow has a button, in the core's order.");
+                foreach (SimWorld.Map.View.SowableCrop c in crops.Where(c => !c.IsTree))
+                    Assert.AreEqual(c.CanSowNow ? null : c.Reason, BuildPanel.CropTip(c.DefName, crops), c.DefName);
+            }
+            finally
+            {
+                world.Dispose();
+            }
+        }
+
+        [Test]
         public void TheInspectorCallsAPlanAndASiteUnderConstructionByWhatCancellingThemDoes()
         {
             Assert.AreEqual("Cancel plan", CellInspector.CancelPlanLabel);
