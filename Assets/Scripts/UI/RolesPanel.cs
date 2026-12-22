@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using SimWorld.God.View;
+using SimWorld.Map.View;
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
@@ -19,19 +20,24 @@ namespace SimWorldHost.UI
     /// <para/><b>Office roles are offered, marked.</b> The core accepts them, and its office sweep later decides
     /// who keeps one, so they are drawn in copper with the office named rather than hidden.
     ///
-    /// <para/>Under the list, who holds what: a count per role and each listed citizen's role, from the roster.
-    /// With no settlement open there is no "Here" (no tile to name) and no roster to read.
+    /// <para/>Under the list, who holds what: a count per role and each listed citizen's role, one per line, from the
+    /// roster. With no settlement open there is no "Here" (no tile to name) and no roster to read.
+    ///
+    /// <para/><b>The buttons say whom they reach, and ask twice</b> (<see cref="UiConfirm"/>). "Here" and "Everywhere"
+    /// read as places to look, not as a role for every working person at once, which is what they are; the old roles
+    /// are not kept anywhere to go back to. So the face is "Give to all 12 here" and "Give to all in every settlement",
+    /// and the first press turns it to a confirm.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class RolesPanel : MonoBehaviour
     {
         private const float ButtonHeight = 26f;
-        private const float HereWidth = 72f;
-        private const float EverywhereWidth = 108f;
+        private const float HereWidth = 160f;
+        private const float EverywhereWidth = 240f;
         private const float StripeWidth = 4f;
 
-        public const string HereLabel = "Here";
-        public const string EverywhereLabel = "Everywhere";
+        public const string EverywhereLabel = "Give to all in every settlement";
+        public const string ClearEverywhereLabel = "Clear for all in every settlement";
         public const string NoRoleLabel = "No role";
         public const string NoSettlement = "No settlement is open.";
 
@@ -41,7 +47,9 @@ namespace SimWorldHost.UI
         private TextMeshProUGUI _holders;
         private GameObject _feedbackRow;
         private TextMeshProUGUI _feedback;
+        private float _answerAt;
         private int? _tile;
+        private int _listed;
 
         /// <summary>Rows as drawn: "label | office | emphasis | held | controls", the first row "No role".</summary>
         public IReadOnlyList<string> ShownRows => _shown;
@@ -64,7 +72,33 @@ namespace SimWorldHost.UI
         public static string EmphasisText(RoleOption role) =>
             role.EmphasizedWorkTypeLabels.Count == 0 ? "emphasises no work" : "emphasises " + string.Join(", ", role.EmphasizedWorkTypeLabels);
 
-        public static string OfficeText(RoleOption role) => role.OfficeDefName == null ? "" : "office role (" + role.OfficeDefName + ")";
+        /// <summary>"office role (Chief)": the office by its content label (<see cref="DefLabels.LabelOf"/>), never its
+        /// defName; empty for an ordinary role.</summary>
+        public static string OfficeText(RoleOption role) =>
+            role.OfficeDefName == null ? "" : "office role (" + DefLabels.LabelOf(role.OfficeDefName) + ")";
+
+        /// <summary>"Give to all 12 here"; for the No role row (<paramref name="clears"/>), "Clear for all 12 here".
+        /// The count is everyone listed in the open settlement: the core skips children too young to work and anyone
+        /// whose role is their seat (<see cref="HereTip"/> says so).</summary>
+        public static string HereLabel(int listed, bool clears) =>
+            (clears ? "Clear for all " : "Give to all ") + listed.ToString(CultureInfo.InvariantCulture) + " here";
+
+        /// <summary>The Everywhere button's face.</summary>
+        public static string EverywhereText(bool clears) => clears ? ClearEverywhereLabel : EverywhereLabel;
+
+        /// <summary>The faces after the first press.</summary>
+        public static string HereConfirm(int listed) => UiConfirm.ConfirmText("all " + listed.ToString(CultureInfo.InvariantCulture) + " here");
+
+        public static readonly string EverywhereConfirm = UiConfirm.ConfirmText("every settlement");
+
+        /// <summary>The hovers on the two buttons: who it reaches and that it replaces what each had.</summary>
+        public static string HereTip(string role, bool clears) =>
+            (clears ? "Takes the role from everyone who works here" : "Gives " + role + " to everyone who works here")
+            + ", in place of the role each has now. Office holders keep theirs; children too young to work are left out. Asks twice.";
+
+        public static string EverywhereTip(string role, bool clears) =>
+            (clears ? "Takes the role from everyone who works, in every settlement" : "Gives " + role + " to everyone who works, in every settlement")
+            + ", in place of the role each has now. Office holders keep theirs. Asks twice.";
 
         /// <summary>How many listed citizens hold <paramref name="roleDefName"/> (null: none).</summary>
         public static int HeldBy(string roleDefName, SettlementRoster roster)
@@ -75,18 +109,16 @@ namespace SimWorldHost.UI
             return n;
         }
 
-        /// <summary>"Ada: Hunter; Bo: no role; ..." in the roster's order, or that no settlement is open.</summary>
+        /// <summary>"Who holds what:" then "Ada: Hunter", "Bo: no role", one person per line in the roster's order, or
+        /// that no settlement is open. One run-on line of twenty names could not be scanned for a person.</summary>
         public static string HoldersText(SettlementRoster roster, IReadOnlyList<RoleOption> roles)
         {
             if (roster == null) return NoSettlement;
             if (roster.Citizens.Count == 0) return "Nobody is listed in this settlement.";
-            var sb = new StringBuilder("Who holds what: ");
+            var sb = new StringBuilder("Who holds what:");
             for (int i = 0; i < roster.Citizens.Count; i++)
-            {
-                if (i > 0) sb.Append("; ");
-                sb.Append(roster.Citizens[i].Name).Append(": ").Append(RoleLabel(roster.Citizens[i].RoleDefName, roles));
-            }
-            return sb.Append('.').ToString();
+                sb.Append('\n').Append(roster.Citizens[i].Name).Append(": ").Append(RoleLabel(roster.Citizens[i].RoleDefName, roles));
+            return sb.ToString();
         }
 
         // ---- the screen ----
@@ -113,6 +145,7 @@ namespace SimWorldHost.UI
         {
             Build();
             _tile = tile;
+            _listed = roster != null ? roster.Citizens.Count : 0;
             _shown.Clear();
             _holders.text = HoldersText(roster, roles);
 
@@ -144,7 +177,18 @@ namespace SimWorldHost.UI
             row.Description.gameObject.SetActive(describe);
             if (describe) row.Description.text = role.Description;
 
-            string controls = _tile.HasValue ? HereLabel + ", " + EverywhereLabel : EverywhereLabel;
+            bool clears = role == null;
+            string label = role != null ? role.Label : NoRoleLabel;
+            string here = HereLabel(_listed, clears);
+            string everywhere = EverywhereText(clears);
+            // The subject is the role and, for Here, the settlement and its head count: a confirm armed for twelve
+            // in one town does not go to fourteen in another.
+            row.HereConfirm.Describe(row.RoleDefName + "@" + _tile + ":" + _listed, here, HereConfirm(_listed));
+            row.EverywhereConfirm.Describe(row.RoleDefName, everywhere, EverywhereConfirm);
+            UiTip.Set(row.Here, HereTip(label, clears));
+            UiTip.Set(row.Everywhere, EverywhereTip(label, clears));
+
+            string controls = _tile.HasValue ? here + ", " + everywhere : everywhere;
             _shown.Add(row.Label.text + " | " + row.Office.text + " | " + row.Emphasis.text + " | " + row.Held.text + " | " + controls);
         }
 
@@ -171,21 +215,19 @@ namespace SimWorldHost.UI
             UiStyle.Size(row.Held.gameObject, 110f, -1f);
 
             row.Here = UiStyle.CreateButton("Here", top, UiStyle.Thatch, UiStyle.TimberDark, out TextMeshProUGUI here);
-            here.text = HereLabel;
             here.fontSize = UiStyle.SmallSize;
             UiStyle.Size(row.Here.gameObject, HereWidth, ButtonHeight);
             UiLever.Tag(row.Here, Lever.ApplyRoleToSettlement);
-            row.Here.onClick.AddListener(() =>
+            row.HereConfirm = UiConfirm.Attach(row.Here, here, () =>
             {
                 if (_tile.HasValue) Show(GodCommands.ApplyRoleToSettlement(_tile.Value, row.RoleDefName));
             });
 
             row.Everywhere = UiStyle.CreateButton("Everywhere", top, UiStyle.Plank, UiStyle.Plaster, out TextMeshProUGUI everywhere);
-            everywhere.text = EverywhereLabel;
             everywhere.fontSize = UiStyle.SmallSize;
             UiStyle.Size(row.Everywhere.gameObject, EverywhereWidth, ButtonHeight);
             UiLever.Tag(row.Everywhere, Lever.ApplyRoleToCivilization);
-            row.Everywhere.onClick.AddListener(() => Show(GodCommands.ApplyRoleToCivilization(row.RoleDefName)));
+            row.EverywhereConfirm = UiConfirm.Attach(row.Everywhere, everywhere, () => Show(GodCommands.ApplyRoleToCivilization(row.RoleDefName)));
 
             row.Office = UiStyle.CreateText("Office", root, UiStyle.SmallSize, UiStyle.Copper, FontStyles.Italic);
             row.Description = UiStyle.CreateText("Description", root, UiStyle.SmallSize, UiStyle.MutedInk);
@@ -197,12 +239,26 @@ namespace SimWorldHost.UI
             _feedbackRow.SetActive(true);
             _feedback.text = result.Reason;
             _feedback.color = result.Outcome == GodCommandOutcome.Done ? UiStyle.Ink : UiStyle.RefusalInk;
+            _answerAt = Time.unscaledTime;
             if (!(result.Outcome == GodCommandOutcome.Done)) UiCues.Play(Audio.UiCue.Refuse);
             Render(_tile, RoleCatalogue.Roles(), _tile.HasValue ? GodViewSnapshot.CitizensOf(_tile.Value) : null);
         }
 
+        // The answer to the last press goes after a few seconds and when the page is hidden (UiAnswerLine).
+        private void Update()
+        {
+            if (_feedbackRow != null && _feedbackRow.activeSelf && UiAnswerLine.Expired(_answerAt, Time.unscaledTime))
+                _feedbackRow.SetActive(false);
+        }
+
+        private void OnDisable()
+        {
+            if (_feedbackRow != null) _feedbackRow.SetActive(false);
+        }
+
         /// <summary>Clicks Here (or, with <paramref name="everywhere"/>, Everywhere) on the row for
-        /// <paramref name="roleDefName"/> (null: the No role row), as a player would. False when not on screen.</summary>
+        /// <paramref name="roleDefName"/> (null: the No role row) and confirms, as a player who means it would. False
+        /// when not on screen.</summary>
         public bool Click(string roleDefName, bool everywhere)
         {
             foreach (Row row in _rows)
@@ -210,10 +266,25 @@ namespace SimWorldHost.UI
                 if (!row.Root.activeSelf || row.RoleDefName != roleDefName) continue;
                 Button button = everywhere ? row.Everywhere : row.Here;
                 if (!button.gameObject.activeSelf) return false;
-                button.onClick.Invoke();
+                (everywhere ? row.EverywhereConfirm : row.HereConfirm).PressAndConfirm();
                 return true;
             }
             return false;
+        }
+
+        /// <summary>The face of Here (or Everywhere) on the row for <paramref name="roleDefName"/> after one press, as
+        /// the EventSystem would make it; null when not on screen.</summary>
+        public string PressOnce(string roleDefName, bool everywhere)
+        {
+            foreach (Row row in _rows)
+            {
+                if (!row.Root.activeSelf || row.RoleDefName != roleDefName) continue;
+                Button button = everywhere ? row.Everywhere : row.Here;
+                if (!button.gameObject.activeSelf) return null;
+                button.onClick.Invoke();
+                return (everywhere ? row.EverywhereConfirm : row.HereConfirm).ShownLabel;
+            }
+            return null;
         }
 
         private sealed class Row
@@ -227,6 +298,8 @@ namespace SimWorldHost.UI
             public TextMeshProUGUI Description;
             public Button Here;
             public Button Everywhere;
+            public UiConfirm HereConfirm;
+            public UiConfirm EverywhereConfirm;
             public string RoleDefName;
         }
     }

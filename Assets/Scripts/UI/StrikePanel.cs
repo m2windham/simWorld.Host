@@ -22,6 +22,11 @@ namespace SimWorldHost.UI
     /// <para/><b>The lever test.</b> The town's own fighters muster, its granary provisions them, they march and
     /// fight in the simulation, and the dead are real. Nothing here sets a value; the picked party size is host
     /// state until Send hands it to the command. A small party against a large band is not refused here or there.
+    ///
+    /// <para/><b>Send asks twice</b> (<see cref="UiConfirm"/>): the dead are real and cannot be called back. The confirm
+    /// face says the odds, "Confirm: 5 against 7 fighters", from the camp's own count. A new row starts at the camp's
+    /// fighters (<see cref="DefaultFighters"/>), not at one: a party of one against a band is a death, and the
+    /// player who wants fewer can still pick fewer.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class StrikePanel : MonoBehaviour
@@ -30,7 +35,7 @@ namespace SimWorldHost.UI
         private const float StepWidth = 30f;
         private const float AllWidth = 48f;
         private const float CountWidth = 32f;
-        private const float SendWidth = 150f;
+        private const float SendWidth = 240f;
         private const float StripeWidth = 4f;
 
         private readonly List<Row> _rows = new List<Row>();
@@ -43,6 +48,7 @@ namespace SimWorldHost.UI
         private RectTransform _away;
         private GameObject _feedbackRow;
         private TextMeshProUGUI _feedback;
+        private float _answerAt;
         private TextMeshProUGUI _empty;
         private TextMeshProUGUI _noneAway;
         private TextMeshProUGUI _explainer;
@@ -86,6 +92,29 @@ namespace SimWorldHost.UI
             Row row = Find(fromTile, campTile);
             return row == null || !row.CanStrike ? 0 : row.Picked;
         }
+
+        /// <summary>
+        /// The party size a new row starts at: as many as the camp has fighting, within what the town can send. Even
+        /// numbers is the least a war party sets out with; armies of every age have wanted more than the defender
+        /// has, not fewer, and a smaller party is the player's call to make, not the screen's. At least one, so the
+        /// row always has a party to send; zero when the town can send nobody.
+        /// </summary>
+        public static int DefaultFighters(int able, int campFighters) =>
+            StrikeTerms.ClampFighters(campFighters < 1 ? 1 : campFighters, able);
+
+        /// <summary>The Send button's face after the first press: "Confirm: 5 against 7 fighters", the party against
+        /// the camp's fighters; without the camp's count, "Confirm: send 5".</summary>
+        public static string ConfirmLabel(int sent, int campFighters) =>
+            campFighters >= 0
+                ? UiConfirm.ConfirmText(Count(sent) + " against " + Count(campFighters) + (campFighters == 1 ? " fighter" : " fighters"))
+                : UiConfirm.ConfirmText("send " + Count(sent));
+
+        /// <summary>Send's hover: what the button does and what it risks.</summary>
+        public static string SendTip(StrikeOptionView o, int sent) =>
+            "Sends " + Count(sent) + " of " + o.FromName + "'s fighters with food from its granary to fight " + Count(o.FightingMen)
+            + " at " + o.CampName + ". Those who fall do not come back. Asks twice.";
+
+        private static string Count(int n) => n.ToString(CultureInfo.InvariantCulture);
 
         // ---- the screen ----
 
@@ -157,6 +186,8 @@ namespace SimWorldHost.UI
             row.CampTile = o.CampTile;
             row.CanStrike = o.CanStrike;
             row.Able = o.AbleFighters;
+            row.CampFighters = o.FightingMen;
+            row.Option = o;
             row.Title.text = StrikeTerms.Title(o);
             row.Details.text = StrikeTerms.Details(o);
             row.Stripe.color = o.CanStrike ? UiStyle.RoofTile : UiStyle.Daub;
@@ -168,8 +199,9 @@ namespace SimWorldHost.UI
             string controls;
             if (o.CanStrike)
             {
-                // A size picked before keeps, within what the town can send now; a new row starts at one.
-                _picked.TryGetValue(Key(o.FromTile, o.CampTile), out int wanted);
+                // A size picked before keeps, within what the town can send now; a new row starts at the camp's
+                // fighters (DefaultFighters).
+                if (!_picked.TryGetValue(Key(o.FromTile, o.CampTile), out int wanted)) wanted = DefaultFighters(o.AbleFighters, o.FightingMen);
                 int n = StrikeTerms.ClampFighters(wanted, o.AbleFighters);
                 _picked[Key(o.FromTile, o.CampTile)] = n;
                 ShowPicked(row, n);
@@ -189,6 +221,9 @@ namespace SimWorldHost.UI
             row.Picked = n;
             row.Count.text = n.ToString(CultureInfo.InvariantCulture);
             row.SendLabel.text = StrikeTerms.SendLabel(n);
+            // The subject is the town, the camp and the size: a confirm armed for five does not send six.
+            row.Confirm.Describe(row.FromTile + ">" + row.CampTile + ":" + n, row.SendLabel.text, ConfirmLabel(n, row.CampFighters));
+            if (row.Option != null) UiTip.Set(row.Send, SendTip(row.Option, n));
         }
 
         private Row CreateRow()
@@ -225,8 +260,8 @@ namespace SimWorldHost.UI
             row.SendLabel.fontSize = UiStyle.SmallSize;
             UiStyle.Size(row.Send.gameObject, SendWidth, ButtonHeight);
             UiLever.Tag(row.Send, Lever.StrikeCamp);
-            // One listener for the row's lifetime; it reads the row's tiles and size as drawn now.
-            row.Send.onClick.AddListener(() => Show(GodCommands.StrikeCamp(row.FromTile, row.CampTile, row.Picked)));
+            // One confirm for the row's lifetime; it reads the row's tiles and size as drawn now.
+            row.Confirm = UiConfirm.Attach(row.Send, row.SendLabel, () => Show(GodCommands.StrikeCamp(row.FromTile, row.CampTile, row.Picked)));
 
             row.Reason = UiStyle.CreateText("Reason", body, UiStyle.SmallSize, UiStyle.RefusalInk);
             return row;
@@ -247,6 +282,7 @@ namespace SimWorldHost.UI
             _feedbackRow.SetActive(true);
             _feedback.text = result.Reason;
             _feedback.color = result.Outcome == GodCommandOutcome.Done ? UiStyle.Ink : UiStyle.RefusalInk;
+            _answerAt = Time.unscaledTime;
             GodViewSnapshot after = GodViewSnapshot.Capture();
             Render(after.StrikeOptions, after.StrikesUnderway, after.TicksGame);
         }
@@ -258,14 +294,36 @@ namespace SimWorldHost.UI
             return null;
         }
 
-        /// <summary>Clicks Send on the row for <paramref name="fromTile"/> and <paramref name="campTile"/>, as a
-        /// player would. False when that button is not on screen.</summary>
+        // The answer to the last press goes after a few seconds and when the page is hidden (UiAnswerLine).
+        private void Update()
+        {
+            if (_feedbackRow != null && _feedbackRow.activeSelf && UiAnswerLine.Expired(_answerAt, Time.unscaledTime))
+                _feedbackRow.SetActive(false);
+        }
+
+        private void OnDisable()
+        {
+            if (_feedbackRow != null) _feedbackRow.SetActive(false);
+        }
+
+        /// <summary>Clicks Send on the row for <paramref name="fromTile"/> and <paramref name="campTile"/>, and
+        /// confirms, as a player who means it would. False when that button is not on screen.</summary>
         public bool ClickSend(int fromTile, int campTile)
         {
             Row row = Find(fromTile, campTile);
             if (row == null || !row.Controls.gameObject.activeSelf) return false;
-            row.Send.onClick.Invoke();
+            row.Confirm.PressAndConfirm();
             return true;
+        }
+
+        /// <summary>One press of Send, as the EventSystem would make it: it arms the confirm. Returns the label it
+        /// shows after; null when that button is not on screen.</summary>
+        public string PressSendOnce(int fromTile, int campTile)
+        {
+            Row row = Find(fromTile, campTile);
+            if (row == null || !row.Controls.gameObject.activeSelf) return null;
+            row.Send.onClick.Invoke();
+            return row.SendLabel.text;
         }
 
         /// <summary>Clicks the row's "-", "+" or "All", as a player would. False when it is not on screen.</summary>
@@ -301,6 +359,9 @@ namespace SimWorldHost.UI
             public TextMeshProUGUI Count;
             public Button Send;
             public TextMeshProUGUI SendLabel;
+            public UiConfirm Confirm;
+            public StrikeOptionView Option;
+            public int CampFighters = -1;
             public TextMeshProUGUI Reason;
             public int FromTile;
             public int CampTile;

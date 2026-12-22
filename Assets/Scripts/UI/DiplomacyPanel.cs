@@ -17,15 +17,20 @@ namespace SimWorldHost.UI
     /// answer is shown verbatim.
     ///
     /// <para/><b>Sign treaty.</b> Under each civilization, per treaty in <see cref="TreatyCatalogue.Treaties"/>:
-    /// a Sign button (<see cref="GodCommands.SignTreaty"/>) when that treaty's <see cref="TreatyOfferView.CanSign"/>
-    /// holds, otherwise a line "Treaty: reason" with the offer's <see cref="TreatyOfferView.Reason"/> verbatim
-    /// (at war, say, a trade agreement is refused while an alliance is offered).
+    /// a Sign button (<see cref="GodCommands.SignTreaty"/>), live when that treaty's <see cref="TreatyOfferView.CanSign"/>
+    /// holds and greyed otherwise, with the offer's <see cref="TreatyOfferView.Reason"/> verbatim on its hover
+    /// (<see cref="QuestTerms.ClosedTip"/>, as a letter's closed answer). A red line per refused treaty under every
+    /// people made the page read as a wall of refusals; the greyed button keeps the offer in its place in the run.
+    ///
+    /// <para/><b>Declare war asks twice</b> (<see cref="UiConfirm"/>): it cannot be taken back by the same hand, since
+    /// peace needs the other side's consent. Its hover says what it costs. The peoples are ordered by what needs the
+    /// player most: those we are at war with, then allies, then the rest, the wiped-out last (<see cref="Rank"/>).
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class DiplomacyPanel : MonoBehaviour
     {
         private const float ButtonHeight = 26f;
-        private const float ButtonWidth = 120f;
+        private const float ButtonWidth = 170f;
         private const float SignWidth = 200f;
         private const float StripeWidth = 4f;
 
@@ -35,6 +40,7 @@ namespace SimWorldHost.UI
         private TextMeshProUGUI _ideology;
         private GameObject _feedbackRow;
         private TextMeshProUGUI _feedback;
+        private float _answerAt;
         private TextMeshProUGUI _empty;
         private IReadOnlyList<TreatyOption> _treaties = System.Array.Empty<TreatyOption>();
 
@@ -54,6 +60,9 @@ namespace SimWorldHost.UI
         public const string NoneKnown = "No other civilization is known yet.";
         public const string DeclareWarLabel = "Declare war";
         public const string MakePeaceLabel = "Make peace";
+
+        /// <summary>Declare war's face after the first press.</summary>
+        public static readonly string DeclareWarConfirm = UiConfirm.ConfirmText("declare war");
 
         // ---- the view model ----
 
@@ -117,6 +126,52 @@ namespace SimWorldHost.UI
         /// <summary>The one move the seam's war flag leaves: peace while at war, war otherwise.</summary>
         public static string ControlFor(FactionRelationView c) => c.AtWar ? MakePeaceLabel : DeclareWarLabel;
 
+        /// <summary>Where a people stands in the list: 0 at war with us, 1 allied, 2 anyone else, 3 wiped out. A war
+        /// and an ally are what the player acts on; a people that is gone can neither threaten nor help.</summary>
+        public static int Rank(bool atWar, DiplomaticStanding standing, bool defeated)
+        {
+            if (defeated) return 3;
+            if (atWar) return 0;
+            return standing == DiplomaticStanding.Ally ? 1 : 2;
+        }
+
+        /// <summary><paramref name="civilizations"/> by <see cref="Rank"/>, the seam's order kept within a rank.</summary>
+        public static List<FactionRelationView> Ordered(IReadOnlyList<FactionRelationView> civilizations)
+        {
+            var ordered = new List<FactionRelationView>(civilizations.Count);
+            for (int rank = 0; rank <= 3; rank++)
+                foreach (FactionRelationView c in civilizations)
+                    if (Rank(c.AtWar, c.Standing, c.Defeated) == rank) ordered.Add(c);
+            return ordered;
+        }
+
+        /// <summary>The labels of the treaties in force with a people, for <see cref="DeclareWarTip"/>.</summary>
+        public static List<string> ActiveTreatyLabels(IReadOnlyList<TreatyView> treaties)
+        {
+            var labels = new List<string>();
+            foreach (TreatyView t in treaties) if (t.Active) labels.Add(t.Label);
+            return labels;
+        }
+
+        /// <summary>
+        /// Declare war's hover: what it costs. A declaration drops goodwill to the floor (the core's
+        /// <c>Faction.WarDeclarationGoodwillChange</c> is -200 on a -100..100 scale), their caravans refuse to trade
+        /// while it lasts (the trade screen's trust line), and peace needs their consent. Treaties in force with them
+        /// are named: a trade agreement with a people we are fighting buys nothing. A pact that forbids war is the
+        /// core's to refuse, in its words, when pressed.
+        /// </summary>
+        public static string DeclareWarTip(string name, IReadOnlyList<string> activeTreaties)
+        {
+            string text = "Declares war on " + name + ". Their goodwill falls as low as it goes, their caravans will not trade "
+                + "with us, and peace needs their agreement.";
+            if (activeTreaties != null && activeTreaties.Count > 0)
+                text += " While it lasts, what we hold with them counts for nothing: " + string.Join(", ", activeTreaties) + ".";
+            return text + " Asks twice.";
+        }
+
+        /// <summary>Make peace's hover.</summary>
+        public const string MakePeaceTip = "Asks them for peace. They answer for themselves, and may refuse while the war goes their way.";
+
         // ---- the screen ----
 
         public void Build()
@@ -146,6 +201,7 @@ namespace SimWorldHost.UI
 
             _ideology.text = IdeologyText(ideology);
             UiTip.Set(_ideology, IdeologyTip(ideology));
+            civilizations = Ordered(civilizations);
             _empty.gameObject.SetActive(civilizations.Count == 0);
             while (_rows.Count < civilizations.Count) _rows.Add(CreateRow());
             for (int i = 0; i < _rows.Count; i++)
@@ -177,6 +233,10 @@ namespace SimWorldHost.UI
             ((Image)row.Action.targetGraphic).color = c.AtWar ? UiStyle.Thatch : UiStyle.RoofTile;
             row.ActionLabel.color = c.AtWar ? UiStyle.TimberDark : UiStyle.Plaster;
             UiLever.Tag(row.Action, c.AtWar ? Lever.MakePeace : Lever.DeclareWar);
+            UiTip.Set(row.Action, c.AtWar ? MakePeaceTip : DeclareWarTip(c.Name, ActiveTreatyLabels(c.Treaties)));
+            // The subject is the people and the move: a row reused for another people, or turned from war to peace,
+            // drops a confirm meant for the old one.
+            row.Confirm.Describe(c.CivilizationId + "|" + control, control, c.AtWar ? null : DeclareWarConfirm);
 
             while (row.Signs.Count < treaties.Count) row.Signs.Add(CreateSign(row));
             var refused = new List<string>();
@@ -184,20 +244,28 @@ namespace SimWorldHost.UI
             {
                 Sign sign = row.Signs[t];
                 TreatyOfferView offer = t < treaties.Count ? OfferFor(c, treaties[t]) : null;
-                sign.Button.gameObject.SetActive(offer != null && offer.CanSign);
+                sign.Button.gameObject.SetActive(offer != null);
                 if (offer == null) continue;
                 sign.TreatyDefName = treaties[t].DefName;
                 sign.Label.text = SignLabel(treaties[t]);
+                sign.Button.interactable = offer.CanSign;
+                sign.Label.color = offer.CanSign ? UiStyle.TimberDark : UiStyle.MutedInk;
                 // What the seal commits us to: the treaty's own description, whether it stops war or opens trade,
-                // and how long it binds.
-                UiTip.Set(sign.Button, TreatyTerms.Tip(treaties[t], c.AtWar));
+                // and how long it binds; a refused one leads with the core's reason, as a letter's closed answer does.
+                string terms = TreatyTerms.Tip(treaties[t], c.AtWar);
+                UiTip.Set(sign.Button, offer.CanSign ? terms : JoinTip(QuestTerms.ClosedTip(offer.Reason), terms));
                 if (!offer.CanSign) refused.Add(RefusedText(treaties[t], offer));
             }
-            row.TreatyReason.gameObject.SetActive(refused.Count > 0);
-            row.TreatyReason.text = string.Join("\n", refused);
+            row.RefusedLines = refused.Count == 0 ? null : string.Join("\n", refused);
 
             _shown.Add(c.Name + " | " + c.CivilizationLabel + " | " + row.Standing.text + " | " + row.Treaties.text + " | " + control
                 + " | " + TreatyControlsText(c, treaties));
+        }
+
+        private static string JoinTip(string first, string second)
+        {
+            if (string.IsNullOrEmpty(first)) return second;
+            return string.IsNullOrEmpty(second) ? first : first + "\n\n" + second;
         }
 
         private Sign CreateSign(Row row)
@@ -237,19 +305,19 @@ namespace SimWorldHost.UI
             row.ActionLabel.fontSize = UiStyle.SmallSize;
             UiStyle.Size(row.Action.gameObject, ButtonWidth, ButtonHeight);
             UiLever.Tag(row.Action, Lever.DeclareWar);
-            // One listener for the row's lifetime; it reads which move the row offers now.
-            row.Action.onClick.AddListener(() =>
+            // One confirm for the row's lifetime; it reads which move the row offers now. War asks twice, peace once,
+            // and both ignore the tail of a double-click that lands on the button the first half turned it into.
+            row.Confirm = UiConfirm.Attach(row.Action, row.ActionLabel, () =>
                 Show(row.AtWar ? GodCommands.MakePeace(row.CivilizationId) : GodCommands.DeclareWar(row.CivilizationId)));
 
             row.Treaties = UiStyle.CreateText("Treaties", root, UiStyle.SmallSize, UiStyle.MutedInk);
             row.Grievance = UiStyle.CreateText("Grievance", root, UiStyle.SmallSize, UiStyle.RefusalInk, FontStyles.Italic);
             row.Grievance.gameObject.SetActive(false);
 
-            // The treaties on offer as a run of buttons, then one line per treaty the core would refuse.
+            // The treaties as a run of buttons, a refused one greyed with its reason on the hover.
             RectTransform run = UiStyle.CreateRect("SignTreaty", root);
             UiStyle.AddHorizontalRun(run.gameObject, 0f, UiStyle.Spacing);
             row.SignRun = run;
-            row.TreatyReason = UiStyle.CreateText("TreatyRefusals", root, UiStyle.SmallSize, UiStyle.RefusalInk);
             return row;
         }
 
@@ -257,23 +325,57 @@ namespace SimWorldHost.UI
         {
             _feedbackRow.SetActive(true);
             _feedback.text = result.Reason;
+            _answerAt = Time.unscaledTime;
             _feedback.color = result.Outcome == GodCommandOutcome.Done ? UiStyle.Ink : UiStyle.RefusalInk;
             UiCues.Answer(result.Outcome == GodCommandOutcome.Done);
             GodViewSnapshot after = GodViewSnapshot.Capture();
             Render(after.Civilizations, GodViewSnapshot.CurrentIdeology(), _treaties);
         }
 
-        /// <summary>Clicks the row's one control for <paramref name="civilizationId"/>, as a player would, and
-        /// returns the label it carried; null when there is no such row.</summary>
+        // The answer to the last press goes after a few seconds and when the page is hidden (UiAnswerLine).
+        private void Update()
+        {
+            if (_feedbackRow != null && _feedbackRow.activeSelf && UiAnswerLine.Expired(_answerAt, Time.unscaledTime))
+                _feedbackRow.SetActive(false);
+        }
+
+        private void OnDisable()
+        {
+            if (_feedbackRow != null) _feedbackRow.SetActive(false);
+        }
+
+        /// <summary>Clicks the row's one control for <paramref name="civilizationId"/> as a player who means it would
+        /// (pressing again to confirm a war), and returns the label it carried; null when there is no such row.</summary>
         public string Click(string civilizationId)
         {
             foreach (Row row in _rows)
             {
                 if (!row.Root.activeSelf || row.CivilizationId != civilizationId) continue;
                 string label = row.ActionLabel.text;
-                row.Action.onClick.Invoke();
+                row.Confirm.PressAndConfirm();
                 return label;
             }
+            return null;
+        }
+
+        /// <summary>One press of the row's control, as the EventSystem would make it: the first of war's two arms it.
+        /// Returns the label it shows after; null when there is no such row.</summary>
+        public string PressOnce(string civilizationId)
+        {
+            foreach (Row row in _rows)
+            {
+                if (!row.Root.activeSelf || row.CivilizationId != civilizationId) continue;
+                row.Action.onClick.Invoke();
+                return row.ActionLabel.text;
+            }
+            return null;
+        }
+
+        /// <summary>The hover on the row's control, or null when there is no such row.</summary>
+        public string ShownActionTip(string civilizationId)
+        {
+            foreach (Row row in _rows)
+                if (row.Root.activeSelf && row.CivilizationId == civilizationId) return UiTip.Of(row.Action);
             return null;
         }
 
@@ -286,7 +388,7 @@ namespace SimWorldHost.UI
                 if (!row.Root.activeSelf || row.CivilizationId != civilizationId) continue;
                 foreach (Sign sign in row.Signs)
                 {
-                    if (!sign.Button.gameObject.activeSelf || sign.TreatyDefName != treatyDefName) continue;
+                    if (!sign.Button.gameObject.activeSelf || !sign.Button.interactable || sign.TreatyDefName != treatyDefName) continue;
                     sign.Button.onClick.Invoke();
                     return true;
                 }
@@ -305,14 +407,32 @@ namespace SimWorldHost.UI
             return null;
         }
 
-        /// <summary>The refused-treaty lines under <paramref name="civilizationId"/>'s row ("Treaty: reason", one
-        /// per line), or null when every treaty can be signed.</summary>
+        /// <summary>The treaties <paramref name="civilizationId"/>'s row shows greyed, with the core's reason for each
+        /// ("Treaty: reason", one per line, the reason being what its hover says), or null when every treaty can be
+        /// signed.</summary>
         public string ShownTreatyReason(string civilizationId)
         {
             foreach (Row row in _rows)
             {
-                if (row.Root.activeSelf && row.CivilizationId == civilizationId)
-                    return row.TreatyReason.gameObject.activeSelf ? row.TreatyReason.text : null;
+                if (row.Root.activeSelf && row.CivilizationId == civilizationId) return row.RefusedLines;
+            }
+            return null;
+        }
+
+        /// <summary>The hover on <paramref name="civilizationId"/>'s Sign for <paramref name="treatyDefName"/>, and
+        /// whether that button is live; null when it is not on screen.</summary>
+        public string ShownSignTip(string civilizationId, string treatyDefName, out bool live)
+        {
+            live = false;
+            foreach (Row row in _rows)
+            {
+                if (!row.Root.activeSelf || row.CivilizationId != civilizationId) continue;
+                foreach (Sign sign in row.Signs)
+                {
+                    if (!sign.Button.gameObject.activeSelf || sign.TreatyDefName != treatyDefName) continue;
+                    live = sign.Button.interactable;
+                    return UiTip.Of(sign.Button);
+                }
             }
             return null;
         }
@@ -335,10 +455,11 @@ namespace SimWorldHost.UI
             public TextMeshProUGUI Grievance;
             public Button Action;
             public TextMeshProUGUI ActionLabel;
+            public UiConfirm Confirm;
             public string CivilizationId;
             public bool AtWar;
             public RectTransform SignRun;
-            public TextMeshProUGUI TreatyReason;
+            public string RefusedLines;
             public readonly List<Sign> Signs = new List<Sign>();
         }
     }
