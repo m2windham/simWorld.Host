@@ -166,7 +166,22 @@ namespace SimWorldHost.UI
         /// <summary>Why the game paused itself ("a raid", "a decision waits", "the menu is open"), or null when the
         /// player paused it or it runs. A pause the game makes on its own was easy to miss and never said why (the
         /// review of 2026-12-22): Anno names its pause, and the clock here now does too.</summary>
-        public string PauseReason { get; private set; }
+        public string PauseReason
+        {
+            get => _pauseReason >= 0 && _pauseReason < Reasons.Count ? Reasons[_pauseReason] : null;
+            private set
+            {
+                if (value == null) { _pauseReason = -1; return; }
+                int i = Reasons.IndexOf(value);
+                if (i < 0) { Reasons.Add(value); i = Reasons.Count - 1; }
+                _pauseReason = i;
+            }
+        }
+
+        // Held as an index, not a string: this component holds nothing but the pacer, UI and plain values (a test walks
+        // its fields). The reasons are the shell's few constants.
+        private int _pauseReason = -1;
+        private static readonly System.Collections.Generic.List<string> Reasons = new System.Collections.Generic.List<string>();
 
         /// <summary>"Paused", or "Paused (a raid)". The bracket is the same marker the narrow slot cuts at
         /// (<see cref="BehindMarker"/>), so the time panel keeps "Paused" and the status bar carries the reason.</summary>

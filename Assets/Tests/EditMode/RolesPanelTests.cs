@@ -67,7 +67,8 @@ namespace SimWorldHost.Tests
                 if (r.OfficeDefName != null)
                 {
                     StringAssert.Contains(RolesPanel.OfficeText(r), panel.ShownRows[i + 1], "An office role is marked, not hidden.");
-                    StringAssert.DoesNotContain("(" + r.OfficeDefName + ")", panel.ShownRows[i + 1], "Marked by the office's name, never its defName.");
+                    StringAssert.Contains("(" + SimWorld.Map.View.DefLabels.LabelOf(r.OfficeDefName) + ")", panel.ShownRows[i + 1],
+                        "Marked by the office's name, as content labels it.");
                 }
             }
             Assert.AreEqual(RolesPanel.HoldersText(roster, roles), panel.ShownHolders);

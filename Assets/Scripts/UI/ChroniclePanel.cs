@@ -193,7 +193,7 @@ namespace SimWorldHost.UI
             HorizontalLayoutGroup toolRun = UiStyle.AddHorizontalRun(tools.gameObject, UiStyle.Padding, UiStyle.Spacing);
             toolRun.childAlignment = TextAnchor.MiddleRight;
             toolRun.padding = new RectOffset(pad, pad, pad / 2, 0);
-            RectTransform spacer = UiStyle.CreateRect("Spacer", tools);
+            RectTransform spacer = UiStyle.CreateRect("Gap", tools);
             UiStyle.Size(spacer.gameObject, -1f, -1f).flexibleWidth = 1f;
             _moments = UiStyle.CreateButton("MomentsOnly", tools, UiStyle.Thatch, UiStyle.TimberDark, out _momentsLabel);
             _momentsLabel.text = MomentsOffText;

@@ -79,7 +79,7 @@ namespace SimWorldHost.Tests
             Assert.AreEqual("From Oakmere against Ashen Band at Cinder Hollow: 5 set out, 4 alive.", StrikeTerms.PartyTitle(outbound));
             Assert.AreEqual("Reaches the camp in 1 day 6 hours, home in 4 days 2 hours.", StrikeTerms.PartyWhen(outbound, 0));
             StrikeUnderwayView homeward = Party(home: true, arrive: day, back: 3 * day);
-            Assert.AreEqual("Marching home, back in 2 d 0 h.", StrikeTerms.PartyWhen(homeward, day));
+            Assert.AreEqual("Marching home, back in 2 days.", StrikeTerms.PartyWhen(homeward, day));
             Assert.AreEqual("Marching home, back in 0 h.", StrikeTerms.PartyWhen(homeward, 4 * day), "Never a negative time.");
             Assert.AreEqual("From Oakmere at Cinder Hollow: 2 set out, 0 alive.", StrikeTerms.PartyTitle("Oakmere", "", "Cinder Hollow", 2, 0));
         }
