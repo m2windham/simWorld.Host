@@ -402,6 +402,9 @@ namespace SimWorldHost
         private readonly List<Matrix4x4>[] _markBatches =
             { new List<Matrix4x4>(), new List<Matrix4x4>(), new List<Matrix4x4>(), new List<Matrix4x4>(), new List<Matrix4x4>() };
         private readonly Material[] _markMats = new Material[5];
+        // The dark trim behind every marker (PawnMarks.TrimScale), one batch whatever the mark.
+        private readonly List<Matrix4x4> _markTrims = new List<Matrix4x4>();
+        private Material _markTrimMat;
         private Mesh _capsule;
         private Mesh _markMesh;
         private Mesh _smudgeMesh;
@@ -2075,6 +2078,7 @@ namespace SimWorldHost
             foreach (KeyValuePair<string, List<Matrix4x4>> kv in _pawnModelBatches) kv.Value.Clear();
             foreach (KeyValuePair<string, List<Vector4>> kv in _pawnModelTints) kv.Value.Clear();
             for (int i = 0; i < _markBatches.Length; i++) _markBatches[i].Clear();
+            _markTrims.Clear();
 
             float t = Mathf.Clamp01((Time.unscaledTime - _lastTickRealTime) / _tickPeriod);
             // Pulled back, a body is drawn bigger so it still reads as someone (PawnMarks.ZoomScale), and a
@@ -2082,6 +2086,10 @@ namespace SimWorldHost
             float zoom = PawnMarks.ZoomScale(viewSize);
             bool marks = viewSize > PawnMarks.MarkViewSize;
             float markSize = viewSize * PawnMarks.MarkShare;
+            // The marker sits a little toward the camera from its trim, so the dark outline shows round it and
+            // never over it. The camera is orthographic: the step moves nothing on screen.
+            Camera markCam = Camera.main;
+            Vector3 toCamera = markCam != null ? -markCam.transform.forward * (MarkLift * markSize) : Vector3.zero;
 
             foreach (KeyValuePair<int, PawnDraw> kv in _pawns)
             {
@@ -2091,7 +2099,8 @@ namespace SimWorldHost
                 {
                     Vector3 over = Vector3.Lerp(d.From, d.To, t);
                     over.y = (d.Lying ? 0.6f : 1.4f) * d.BodySize * zoom + markSize;
-                    _markBatches[(int)d.Mark].Add(Matrix4x4.TRS(over, MarkTurn, Vector3.one * markSize));
+                    _markTrims.Add(Matrix4x4.TRS(over, MarkTurn, Vector3.one * (markSize * PawnMarks.TrimScale)));
+                    _markBatches[(int)d.Mark].Add(Matrix4x4.TRS(over + toCamera, MarkTurn, Vector3.one * markSize));
                 }
 
                 if (d.ModelKey != null)
@@ -2294,9 +2303,29 @@ namespace SimWorldHost
         /// <summary>A marker is a cube stood on its corner: a diamond from the iso camera.</summary>
         private static readonly Quaternion MarkTurn = Quaternion.Euler(45f, 0f, 45f);
 
-        /// <summary>The far-zoom markers, unlit so they read the same by day and night, casting nothing.</summary>
+        /// <summary>How far, in marker sizes, a marker stands toward the camera from its trim: more than the
+        /// trim's own depth past the marker's (a cube on its corner is about 0.87 of its size deep each way).</summary>
+        private const float MarkLift = 1.3f;
+
+        /// <summary>The far-zoom markers, unlit so they read the same by day and night, casting nothing: a dark
+        /// trim first, then each marker in its colour over it.</summary>
         private void DrawMarks(Bounds bounds)
         {
+            if (_markTrims.Count > 0)
+            {
+                if (_markTrimMat == null)
+                {
+                    _markTrimMat = new Material(RequireShader("Universal Render Pipeline/Unlit")) { name = "SimWorld/PawnMarkTrim", enableInstancing = true };
+                    _markTrimMat.SetColor("_BaseColor", PawnMarks.TrimColour);
+                }
+                var trp = new RenderParams(_markTrimMat) { worldBounds = bounds, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false };
+                for (int start = 0; start < _markTrims.Count; start += MaxInstancesPerBatch)
+                {
+                    int n = Mathf.Min(MaxInstancesPerBatch, _markTrims.Count - start);
+                    _markTrims.CopyTo(start, Scratch, 0, n);
+                    Graphics.RenderMeshInstanced(trp, _markMesh, 0, Scratch, n);
+                }
+            }
             for (int m = 1; m < _markBatches.Length; m++)
             {
                 List<Matrix4x4> list = _markBatches[m];
