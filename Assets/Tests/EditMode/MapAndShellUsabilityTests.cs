@@ -144,7 +144,7 @@ namespace SimWorldHost.Tests
         {
             Assert.AreEqual("Cancel plan", CellInspector.CancelPlanLabel);
             Assert.AreEqual("Stop building", CellInspector.StopBuildingLabel);
-            StringAssert.Contains("goes back on the ground", CellInspector.StopBuildingTip,
+            StringAssert.Contains("Materials go back on the ground", CellInspector.StopBuildingTip,
                 "Stopping a site says what becomes of what was brought for it.");
         }
     }

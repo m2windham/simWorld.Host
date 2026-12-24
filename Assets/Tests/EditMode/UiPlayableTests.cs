@@ -160,7 +160,7 @@ namespace SimWorldHost.Tests
             CellInspector.DescribeDwelling(House("pit house", true, 3, 3, "Ash household", 18.4f), 34.2f, lines);
 
             CollectionAssert.AreEqual(
-                new[] { "Pit house", "Household: Ash household", "Beds: 3 of 3 built", "Air: 18 \u00B0C inside, 34 \u00B0C outside" },
+                new[] { "Pit house", "Household: Ash household", "Beds: 3 of 3 built", "Air: 18 \u00B0C (outside 34 \u00B0C)" },
                 lines.ConvertAll(l => l.Text));
             Assert.IsTrue(lines[0].Heading);
             AssertSourcedFrom(typeof(DwellingView), lines);
@@ -203,8 +203,8 @@ namespace SimWorldHost.Tests
                     "Era: " + DefLabels.LabelOf("SticksAndStones"),
                     "Age: 2 years",
                     "Walls: 63%",
-                    "An older form: the town will rebuild it in time",
-                    "Renewal: a longhouse is going up to replace it; the household stays until it is done",
+                    CellInspector.ObsoleteText,
+                    "Renewal: longhouse going up (household stays until done)",
                 },
                 lines.ConvertAll(l => l.Text));
             AssertSourcedFrom(typeof(DwellingView), lines);
@@ -224,9 +224,9 @@ namespace SimWorldHost.Tests
                 obsolete: true, heritage: true, renewal: "None", replacedBy: null, replaces: null);
             var lines = new List<InspectorLine>();
             CellInspector.DescribeRenewal(kept, null, lines);
-            CollectionAssert.Contains(lines.ConvertAll(l => l.Text), "Kept as heritage: repaired as it is, never rebuilt");
-            CollectionAssert.DoesNotContain(lines.ConvertAll(l => l.Text), "An older form: the town will rebuild it in time");
-            Assert.AreEqual("Let it be rebuilt", CellInspector.HeritageLabel(true));
+            CollectionAssert.Contains(lines.ConvertAll(l => l.Text), CellInspector.HeritageTip);
+            CollectionAssert.DoesNotContain(lines.ConvertAll(l => l.Text), CellInspector.ObsoleteText);
+            Assert.AreEqual("Allow rebuild", CellInspector.HeritageLabel(true));
             Assert.AreEqual("Keep as heritage", CellInspector.HeritageLabel(false));
         }
 
@@ -240,9 +240,9 @@ namespace SimWorldHost.Tests
         }
 
         [TestCase("None", "longhouse", null)]
-        [TestCase("Planned", "longhouse", "a longhouse is planned to replace it")]
-        [TestCase("Underway", null, "a new house is going up to replace it; the household stays until it is done")]
-        [TestCase("Replaced", "town house", "replaced by a town house; it is coming down")]
+        [TestCase("Planned", "longhouse", "longhouse planned")]
+        [TestCase("Underway", null, "new house going up (household stays until done)")]
+        [TestCase("Replaced", "town house", "replaced by town house, coming down")]
         public void TheRenewalStageIsSaidInWords(string stage, string replacement, string expected)
         {
             Assert.AreEqual(expected, CellInspector.RenewalText(stage, replacement));
@@ -267,7 +267,7 @@ namespace SimWorldHost.Tests
             CellInspector.DescribeRoomAir(null, lines);
 
             Assert.AreEqual(1, lines.Count, "under the open sky the outdoor air alone decides nothing about the cell");
-            Assert.AreEqual("Room air: 21 \u00B0C inside, 35 \u00B0C outside, 30 cells", lines[0].Text);
+            Assert.AreEqual("Room: 21 \u00B0C (outside 35 \u00B0C), 30 cells", lines[0].Text);
             AssertSourcedFrom(typeof(CellTemperatureView), lines);
         }
 
