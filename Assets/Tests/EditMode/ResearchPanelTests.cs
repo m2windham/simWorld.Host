@@ -52,6 +52,7 @@ namespace SimWorldHost.Tests
             UiShell shell = _world.StartedShell(out int _);
             shell.RegisterTabs.Click(RegisterTab.Research);
             ResearchPanel panel = shell.Register.Research;
+            Assert.IsTrue(panel.ClickLockedHeading(), "The locked group folds by default; open it to see every row.");
 
             ResearchOverview research = GodViewSnapshot.Capture().Research;
             Assert.Greater(research.Projects.Count, 0, "Content holds research projects, so this test proved nothing.");

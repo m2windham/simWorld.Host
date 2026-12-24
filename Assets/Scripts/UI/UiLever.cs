@@ -286,6 +286,9 @@ namespace SimWorldHost.UI
 
         /// <summary><see cref="EraPathPage.Close"/>: closes the path page; the town's path stands. Host layout.</summary>
         CloseEraPath,
+
+        /// <summary><see cref="BuildFinishedNotice.Close"/>: closes the "is finished" card. Host layout.</summary>
+        DismissBuildNotice,
     }
 
     /// <summary>
@@ -422,6 +425,7 @@ namespace SimWorldHost.UI
                 case Lever.ChooseEraPath: return (typeof(GodCommands), nameof(GodCommands.ChooseEraPath));
                 case Lever.ShowEraPath: return (typeof(UiShell), nameof(UiShell.OpenEraPath));
                 case Lever.CloseEraPath: return (typeof(EraPathPage), nameof(EraPathPage.Close));
+                case Lever.DismissBuildNotice: return (typeof(BuildFinishedNotice), nameof(BuildFinishedNotice.Close));
                 default: throw new ArgumentOutOfRangeException(nameof(lever), lever, "No seam call for this lever.");
             }
         }

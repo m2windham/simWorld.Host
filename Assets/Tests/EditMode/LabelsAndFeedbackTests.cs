@@ -59,9 +59,10 @@ namespace SimWorldHost.Tests
         }
 
         [Test]
-        public void TheObjectiveCountSaysWhatItCounts()
+        public void TheObjectiveSaysWhatTheRingSays()
         {
-            Assert.AreEqual("Reach Classical: 3 of 8 done", ObjectiveCard.ObjectiveText("Classical", 3, 8, null));
+            // The card reads the era's progress as the ring and the era panel do, not a count of its own.
+            Assert.AreEqual("Toward Classical: 43%", ObjectiveCard.ObjectiveText("Classical", 0.43f, null));
         }
 
         [Test]

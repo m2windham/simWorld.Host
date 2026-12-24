@@ -11,7 +11,9 @@ namespace SimWorldHost.UI
     /// The Work screen of the <see cref="RegisterWindow"/> (RimWorld's work tab): every work type a column,
     /// every citizen a row (<see cref="GodViewSnapshot.WorkPrioritiesOf"/>), and in each cell the priority the
     /// AI scans by. Clicking a cell asks <see cref="GodCommands.SetWorkPriority"/> for the next number,
-    /// 1 to 4 then never, and shows the core's answer verbatim.
+    /// 1 to 4 then never, and a right-click steps back the other way (<see cref="PreviousPriority"/>), as RimWorld's
+    /// work tab does, so one click too many is one right-click to undo rather than four more clicks round. The
+    /// core's answer is shown verbatim.
     ///
     /// <para/><b>What outranks the grid is shown above it.</b> An edict in force asks for its work ahead of
     /// every priority here (see <see cref="WorkPriorityTable"/>), so each one is listed with the core's own
@@ -83,7 +85,8 @@ namespace SimWorldHost.UI
         /// <summary>The grid's key, in the core's words for <see cref="WorkPriorityRow.ManualPriorities"/>.</summary>
         public const string Legend =
             "First is taken up before Soon, Soon before Later, Later before Last; an empty cell is work they leave alone. "
-            + "Grey: this citizen's work is only switched on or off, not put in order; choosing an order for one puts it in order.";
+            + "Grey: this citizen's work is only switched on or off, not put in order; choosing an order for one puts it in order. "
+            + "Click a cell for the next order, right-click to step back.";
 
         public string ShownFeedback => _feedbackRow != null && _feedbackRow.activeSelf ? _feedback.text : null;
 
@@ -91,6 +94,10 @@ namespace SimWorldHost.UI
 
         /// <summary>What a click asks for next: 1, 2, 3, 4, then 0 (left alone), then 1 again.</summary>
         public static int NextPriority(int priority) => priority >= WorkPriorityTable.LowestPriority ? 0 : priority + 1;
+
+        /// <summary>What a right-click asks for: the step before <see cref="NextPriority"/>'s, 1 to 0 (left alone),
+        /// 0 to 4, then 3, 2, 1.</summary>
+        public static int PreviousPriority(int priority) => priority <= 0 ? WorkPriorityTable.LowestPriority : priority - 1;
 
         public static string CellText(WorkPriorityCell cell)
         {
@@ -357,6 +364,8 @@ namespace SimWorldHost.UI
             UiLever.Tag(cell.Button, Lever.SetWorkPriority);
             // One listener for the cell's lifetime; it reads whatever citizen and work the cell holds now.
             cell.Button.onClick.AddListener(() => OnClicked(line, cell));
+            // The right button, which a Button ignores, steps the order back.
+            UiRightClick.On(cell.Button.gameObject).Clicked = () => OnClicked(line, cell, back: true);
 
             cell.Dash = UiStyle.CreateText("Barred", root, UiStyle.SmallSize, UiStyle.MutedInk);
             cell.Dash.text = Dash;
@@ -365,13 +374,53 @@ namespace SimWorldHost.UI
             return cell;
         }
 
-        private void OnClicked(Line line, Cell cell)
+        private void OnClicked(Line line, Cell cell, bool back = false)
         {
-            GodCommandResult result = GodCommands.SetWorkPriority(line.ThingId, cell.WorkType, NextPriority(cell.Priority));
+            if (!cell.Button.gameObject.activeSelf || !cell.Button.interactable) return;
+            int asked = back ? PreviousPriority(cell.Priority) : NextPriority(cell.Priority);
+            GodCommandResult result = GodCommands.SetWorkPriority(line.ThingId, cell.WorkType, asked);
             _feedbackRow.SetActive(true);
             _feedback.text = result.Reason;
             _feedback.color = result.Outcome == GodCommandOutcome.Done ? UiStyle.Ink : UiStyle.RefusalInk;
+            _answerAt = Time.unscaledTime;
             if (_tile.HasValue) Render(_tile, GodViewSnapshot.WorkPrioritiesOf(_tile.Value), GodViewSnapshot.Capture().Edicts);
+        }
+
+        private float _answerAt;
+
+        // The answer to the last press goes after a few seconds and when the page is hidden (UiAnswerLine).
+        private void Update()
+        {
+            if (_feedbackRow != null && _feedbackRow.activeSelf && UiAnswerLine.Expired(_answerAt, Time.unscaledTime))
+                _feedbackRow.SetActive(false);
+        }
+
+        private void OnDisable() => ClearAnswer();
+
+        /// <summary>Takes the answer to the last press off the page: the window does this when the page is left, as
+        /// edit mode runs no <c>OnDisable</c>.</summary>
+        public void ClearAnswer()
+        {
+            if (_feedbackRow != null && _feedbackRow.activeSelf) _feedbackRow.SetActive(false);
+        }
+
+        /// <summary>Right-clicks the cell for <paramref name="workTypeDefName"/> in the row of
+        /// <paramref name="citizenThingId"/>, as a player would. False when there is no such control.</summary>
+        public bool ClickBack(int citizenThingId, string workTypeDefName)
+        {
+            foreach (Line line in _lines)
+            {
+                if (!line.Root.activeSelf || line.ThingId != citizenThingId) continue;
+                foreach (Cell cell in line.Cells)
+                {
+                    if (cell.Root.activeSelf && cell.WorkType == workTypeDefName && cell.Button.gameObject.activeSelf)
+                    {
+                        cell.Button.GetComponent<UiRightClick>().Clicked();
+                        return true;
+                    }
+                }
+            }
+            return false;
         }
 
         /// <summary>Clicks the cell for <paramref name="workTypeDefName"/> in the row of

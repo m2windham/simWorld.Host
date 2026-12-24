@@ -488,6 +488,15 @@ namespace SimWorldHost.UI
             _title = UiStyle.CreateText("Title", header, UiStyle.TitleSize, UiStyle.HeaderInk, FontStyles.Bold);
             _title.textWrappingMode = TextWrappingModes.NoWrap;
             UiStyle.Size(_title.gameObject, -1f, 30f).flexibleWidth = 1f;
+            // Show on map: the sheet answers "who is this", and the next question is "where are they". From People the
+            // player had no way to find a person on the map (review of 2026-12-22); RimWorld's names jump to them.
+            Button show = UiStyle.CreateButton("ShowOnMap", header, UiStyle.Plank, UiStyle.Plaster, out TextMeshProUGUI showLabel);
+            showLabel.text = ShowOnMapLabel;
+            showLabel.fontSize = UiStyle.SmallSize;
+            UiTip.Set(show, "Close the sheet and take the view to them.");
+            UiStyle.Size(show.gameObject, 108f, 24f);
+            UiLever.Tag(show, Lever.FocusCitizen);
+            show.onClick.AddListener(() => { if (CitizenId.HasValue) ShowOnMap?.Invoke(CitizenId.Value); });
             Button close = UiStyle.CreateButton("Close", header, UiStyle.Plank, UiStyle.Plaster, out TextMeshProUGUI x);
             x.text = "x";
             UiGlyph.Set(close, x, UiArt.Icon(UiArt.Actions, "Close"), UiStyle.Plaster, 6f);
@@ -499,6 +508,12 @@ namespace SimWorldHost.UI
             _list = UiScroll.Create(inner, horizontal: false, padding: UiStyle.Padding, spacing: 1f);
             gameObject.SetActive(false);
         }
+
+        /// <summary>The header button that takes the view to the person.</summary>
+        public const string ShowOnMapLabel = "Show on map";
+
+        /// <summary>What Show on map does with the open citizen's thing id; the shell binds it.</summary>
+        public System.Action<int> ShowOnMap;
 
         /// <summary>Opens the panel on the citizen with thing id <paramref name="thingId"/> and reads them now.</summary>
         public void Show(int thingId)

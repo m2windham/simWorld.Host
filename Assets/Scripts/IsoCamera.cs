@@ -434,6 +434,9 @@ namespace SimWorldHost
         }
 
 
+        /// <summary>Set by the shell while a text field has the keyboard: WASD and the arrows type, not pan.</summary>
+        public static bool KeysHeld;
+
         private void HandlePan()
         {
             // Screen right and screen "up the map" flattened onto the ground, so panning follows the keys
@@ -441,8 +444,8 @@ namespace SimWorldHost
             Vector3 right = transform.right;
             Vector3 forward = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
 
-            float h = Input.GetAxisRaw("Horizontal");
-            float v = Input.GetAxisRaw("Vertical");
+            float h = KeysHeld ? 0f : Input.GetAxisRaw("Horizontal");
+            float v = KeysHeld ? 0f : Input.GetAxisRaw("Vertical");
             if (!Mathf.Approximately(h, 0f) || !Mathf.Approximately(v, 0f))
             {
                 // Scale with zoom: at a wide view a keypress should cross a comparable part of the screen.

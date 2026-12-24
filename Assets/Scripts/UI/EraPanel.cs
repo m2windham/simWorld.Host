@@ -22,7 +22,9 @@ namespace SimWorldHost.UI
     /// <item><b>Rivals</b>: the era the other civilizations are in, how far ahead or behind, and the era of the arms
     /// their raiders carry.</item>
     /// </list>
-    /// Presentation only: the one action it points to (picking research) is the Research register's.
+    /// Presentation only: the one action it points to (picking research) is the Research register's, and where the
+    /// panel says to pick one there it has an "Open Research" button that goes there (<see cref="OpenResearch"/>),
+    /// so the player is not left to find the page from a sentence.
     /// </summary>
     public sealed class EraPanel : MonoBehaviour
     {
@@ -74,8 +76,31 @@ namespace SimWorldHost.UI
                 if (gates[i].IsCurrent) return null;
                 startable |= gates[i].CanStartNow;
             }
-            return startable ? "Pick one on the Research page." : "None can start yet: each waits on other research.";
+            return startable ? PickText : "None can start yet: each waits on other research.";
         }
+
+        /// <summary>The line that sends the player to the Research page, with the button beside it.</summary>
+        public const string PickText = "Pick one on the Research page.";
+
+        /// <summary>Whether the panel offers "Open Research": only where it tells the player to pick one there.</summary>
+        public static bool OffersResearch(string nextText) => nextText == PickText;
+
+        /// <summary>What "Open Research" does: the shell opens the Research page (and folds this panel).</summary>
+        public event System.Action OpenResearch;
+
+        /// <summary>Whether "Open Research" is shown.</summary>
+        public bool ShownOpenResearch => _openResearchRow != null && _openResearchRow.activeSelf;
+
+        /// <summary>Clicks "Open Research", as a player would. False when it is not shown.</summary>
+        public bool ClickOpenResearch()
+        {
+            if (!ShownOpenResearch) return false;
+            _openResearch.onClick.Invoke();
+            return true;
+        }
+
+        private Button _openResearch;
+        private GameObject _openResearchRow;
 
         /// <summary>The research line once every gate is done (8 of 8): nothing is left to pick, so it says what
         /// is left instead.</summary>
@@ -196,6 +221,19 @@ namespace SimWorldHost.UI
             UiStyle.AddFill(_barFill.gameObject, UiStyle.Copper).raycastTarget = false;
 
             _research = UiStyle.CreateText("Research", transform, UiStyle.SmallSize, UiStyle.Ink);
+            // In a run of its own, so the stack does not stretch it across the panel.
+            RectTransform openRow = UiStyle.CreateRect("OpenResearchRow", transform);
+            UiStyle.AddHorizontalRun(openRow.gameObject, 0f, 0f);
+            _openResearch = UiStyle.CreateButton("OpenResearch", openRow, UiStyle.Thatch, UiStyle.TimberDark, out TextMeshProUGUI open);
+            open.text = "Open Research";
+            open.fontSize = UiStyle.SmallSize;
+            open.textWrappingMode = TextWrappingModes.NoWrap;
+            UiStyle.Size(_openResearch.gameObject, 140f, 26f);
+            UiTip.Set(_openResearch, "Open the Research page to pick what to study next.");
+            UiLever.Tag(_openResearch, Lever.ViewResearch);
+            _openResearch.onClick.AddListener(() => OpenResearch?.Invoke());
+            _openResearchRow = openRow.gameObject;
+            _openResearchRow.SetActive(false);
             _conditions = UiStyle.CreateRect("Conditions", transform);
             UiStyle.AddVerticalStack(_conditions.gameObject, 0f, 1f);
             _opened = UiStyle.CreateText("Opened", transform, UiStyle.SmallSize, UiStyle.MutedInk);
@@ -219,6 +257,7 @@ namespace SimWorldHost.UI
 
             // Research still to do: each gate with whether it can start, then where to pick one.
             _builder.Clear();
+            bool offer = false;
             if (era.NextEraLabel != null && era.MissingGates.Count > 0)
             {
                 _builder.Append("Research still to do:");
@@ -235,12 +274,14 @@ namespace SimWorldHost.UI
                 }
                 string next = ResearchNextText(era.MissingGates);
                 if (next != null) _builder.Append('\n').Append(next);
+                offer = OffersResearch(next);
             }
             else if (era.NextEraLabel != null)
             {
                 _builder.Append(ResearchDoneText(AllMet(era.Conditions)));
             }
             SetText(_research, _builder.ToString());
+            if (_openResearchRow.activeSelf != offer) _openResearchRow.SetActive(offer);
 
             _shownConditionMarks.Clear();
             for (int i = 0; i < era.Conditions.Count; i++)

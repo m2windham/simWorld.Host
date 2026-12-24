@@ -81,15 +81,15 @@ namespace SimWorldHost.Tests
         [Test]
         public void TheObjectiveNamesTheNextEraAndStep()
         {
-            Assert.AreEqual("Reach Classical: 2 of 5 done  ·  Next: Writing",
-                ObjectiveCard.ObjectiveText("Classical", 2, 5, "Writing"));
-            Assert.AreEqual("Reach Classical: 5 of 5 done", ObjectiveCard.ObjectiveText("Classical", 5, 5, null));
+            Assert.AreEqual("Toward Classical: 40%  ·  Next: Writing",
+                ObjectiveCard.ObjectiveText("Classical", 0.4f, "Writing"));
+            Assert.AreEqual("Toward Classical: 100%", ObjectiveCard.ObjectiveText("Classical", 1f, null));
 
             UiShell shell = _world.StartedShell(out int _);
             EraOutlook era = GodViewSnapshot.Capture().Era;
             Assume.That(era.NextEraLabel, Is.Not.Null, "The start era has a next one.");
             Assert.IsTrue(shell.Objective.gameObject.activeSelf);
-            StringAssert.StartsWith("Reach " + era.NextEraLabel + ": ", shell.Objective.ShownLine);
+            StringAssert.StartsWith("Toward " + era.NextEraLabel + ": ", shell.Objective.ShownLine);
             string step = ObjectiveCard.NextStep(era, out string study, out string tip);
             StringAssert.EndsWith(step ?? "Everything it needs is done.", shell.Objective.ShownLine);
             Assert.AreEqual(tip, shell.Objective.ShownStepTip, "An unmet condition's whole line is on the hover.");

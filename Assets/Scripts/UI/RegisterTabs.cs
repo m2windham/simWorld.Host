@@ -27,6 +27,13 @@ namespace SimWorldHost.UI
         private const float IconSize = 22f;
         private const int LabelSize = 14;
 
+        /// <summary>The letters count's size: no smaller than the labels under it (UX review, 2026-12-22: at 12 px
+        /// the one number on the dock that changes was its smallest text).</summary>
+        public const int CountSize = 14;
+
+        /// <summary>A dock button's tooltip: what it opens, then the key that opens it (<see cref="DockKeys"/>).</summary>
+        public static string TooltipFor(string label) => DockKeys.WithKey(TipFor(label), label);
+
         /// <summary>The dock's buttons, in order: their label, the screen they open (None for Build), the lever.</summary>
         public static readonly (string label, RegisterTab tab, Lever lever)[] Items =
         {
@@ -121,7 +128,7 @@ namespace SimWorldHost.UI
             RectTransform root = UiStyle.CreateRect("Tab_" + text, transform);
             UiStyle.Size(root.gameObject, ButtonWidth, ButtonHeight);
             Image hit = UiStyle.AddFill(root.gameObject, new Color(0f, 0f, 0f, 0f));
-            UiTip.Set(root, TipFor(text));
+            UiTip.Set(root, TooltipFor(text));
             RectTransform face = UiStyle.CreateRect("Fill", root);
             UiStyle.Stretch(face, 0f);
             Image fill = UiStyle.AddFill(face.gameObject, Quiet);
@@ -162,6 +169,9 @@ namespace SimWorldHost.UI
             label.text = text;
             label.alignment = TextAlignmentOptions.Bottom;
             label.textWrappingMode = TextWrappingModes.NoWrap;
+            // Never cut: "Chronicle" and "Research" take nearly the whole 66 px, so the label may run to the button's
+            // edge rather than lose a letter.
+            label.overflowMode = TextOverflowModes.Overflow;
             var labelRect = (RectTransform)label.transform;
             labelRect.anchorMin = new Vector2(0f, 0f);
             labelRect.anchorMax = new Vector2(1f, 0f);
@@ -177,14 +187,15 @@ namespace SimWorldHost.UI
                 RectTransform pill = UiStyle.CreateRect("Count", face);
                 pill.anchorMin = pill.anchorMax = new Vector2(0.5f, 1f);
                 pill.pivot = new Vector2(0f, 1f);
-                pill.anchoredPosition = new Vector2(IconSize * 0.25f, -1f);
-                pill.sizeDelta = new Vector2(26f, 16f);
+                // 30 by 18 holds "99+" at CountSize; starting just right of centre keeps it inside the button.
+                pill.anchoredPosition = new Vector2(2f, -1f);
+                pill.sizeDelta = new Vector2(30f, 18f);
                 Image pillFill = UiStyle.AddFill(pill.gameObject, UiStyle.Accent);
                 pillFill.sprite = UiSprites.Fill(8, UiBorder.Solid);
                 pillFill.type = Image.Type.Sliced;
                 pillFill.raycastTarget = false;
                 badgeText = UiStyle.CreateText("Text", pill, UiStyle.SmallSize, UiStyle.TimberDark, FontStyles.Bold);
-                badgeText.fontSize = 12;
+                badgeText.fontSize = CountSize;
                 badgeText.alignment = TextAlignmentOptions.Center;
                 badgeText.textWrappingMode = TextWrappingModes.NoWrap;
                 UiStyle.Stretch((RectTransform)badgeText.transform, 0f);

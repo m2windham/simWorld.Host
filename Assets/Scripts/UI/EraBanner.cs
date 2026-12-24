@@ -9,15 +9,16 @@ namespace SimWorldHost.UI
     /// The moment an era is entered: a card in the middle of the screen with the era's icon
     /// (<c>Icons/Eras/&lt;defName&gt;</c>), "A new era: X", what the era opens (the core's own lines,
     /// <see cref="EraOutlook.NewInThisEra"/>: its edicts, houses, buildings and what it asks before it is left)
-    /// and what comes next, until the player closes it or <see cref="ShowSeconds"/> pass. The playtest found
-    /// reaching an era looked like nothing happened; the core's own letter is still in the register. It compares
+    /// and what comes next, until the player closes it. It never closes itself: reaching an era is the biggest
+    /// moment of a run, and a card that left after twenty seconds was missed by a player who had looked away or
+    /// paused to read it (UX review, 2026-12-22). The playtest found reaching an era looked like nothing
+    /// happened; the core's own letter is still in the register. It compares
     /// <see cref="EraOutlook.CurrentEraDefName"/> (the era the civilization is in, whose edicts and houses are
     /// now open) with the last one it saw; the first read of a game only sets the baseline, so a load or a new
     /// game is not announced. Presentation only; its one button closes it.
     /// </summary>
     public sealed class EraBanner : MonoBehaviour
     {
-        public const float ShowSeconds = 20f;
         public const float Width = 480f;
 
         private Image _icon;
@@ -26,7 +27,6 @@ namespace SimWorldHost.UI
         private TextMeshProUGUI _opens;
         private bool _seen;
         private string _known;
-        private float _until;
 
         public string ShownTitle => _title != null && gameObject.activeSelf ? _title.text : null;
 
@@ -89,19 +89,19 @@ namespace SimWorldHost.UI
             if (gameObject != null) gameObject.SetActive(false);
         }
 
-        /// <summary>Reads <paramref name="era"/> (null with no content) at <paramref name="now"/> (unscaled
-        /// seconds): shows the card on a new era, hides it once its time is up.</summary>
+        /// <summary>Reads <paramref name="era"/> (null with no content): shows the card on a new era. It stays
+        /// until the player closes it; <paramref name="now"/> (unscaled seconds) no longer times it out and is
+        /// kept only so the shell's call stands.</summary>
         public void Render(EraOutlook era, float now)
         {
             Build();
             if (era == null) return;
-            if (IsNewEra(_seen, _known, era.CurrentEraDefName)) Show(era, now);
+            if (IsNewEra(_seen, _known, era.CurrentEraDefName)) Show(era);
             _seen = true;
             _known = era.CurrentEraDefName;
-            if (gameObject.activeSelf && now >= _until) Close();
         }
 
-        private void Show(EraOutlook era, float now)
+        private void Show(EraOutlook era)
         {
             Sprite icon = UiArt.Icon(UiArt.Eras, era.CurrentEraDefName, true);
             _icon.sprite = icon;
@@ -113,7 +113,6 @@ namespace SimWorldHost.UI
             _opens.text = opens;
             _opens.gameObject.SetActive(opens.Length > 0);
             _next.text = NextText(era.NextEraLabel);
-            _until = now + ShowSeconds;
             gameObject.SetActive(true);
             transform.SetAsLastSibling();
         }

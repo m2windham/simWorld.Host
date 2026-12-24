@@ -42,7 +42,10 @@ namespace SimWorldHost.UI
     /// </summary>
     public sealed class ChronicleFeed
     {
-        public const int Capacity = 100;
+        /// <summary>As many entries as the core itself keeps (<c>Storyteller.ChronicleCapacity</c>, 500): the page
+        /// kept only the last 100, so by the Bronze age a long run's early story was gone from the screen while the
+        /// core still held it. The screen draws them a page at a time (<see cref="ChroniclePanel.PageSize"/>).</summary>
+        public const int Capacity = 500;
 
         private readonly List<ChronicleEntryText> _entries = new List<ChronicleEntryText>(Capacity);
 
@@ -79,15 +82,18 @@ namespace SimWorldHost.UI
 
     /// <summary>
     /// The Chronicle screen of the <see cref="RegisterWindow"/>: the civilization's history as the core wrote
-    /// it, newest first, each line with its day. Moments, the entries the core judged worth remembering, are
-    /// in bold. Read only while the screen is open, from where it left off (<see cref="ChronicleFeed"/>).
+    /// it, newest first, each line with its short date (the long one on hover). Moments, the entries the core judged
+    /// worth remembering, are in bold, and "Moments only" shows them alone: the run's story in its turning points.
+    /// It keeps as many entries as the core does, a page of <see cref="PageSize"/> at a time. Read only while the screen is open, from where it left off (<see cref="ChronicleFeed"/>).
     /// A line whose kind has an icon (<see cref="UiArt.Chronicle"/>) shows the icon and the words after the kind's
     /// prefix, with the whole line a hover away; a line without one shows its words whole (text cleanup round 2).
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class ChroniclePanel : MonoBehaviour
     {
-        private const float WhenWidth = 210f; // "Day 15 of Reaptide, 5500, 23h" on one line
+        // "15 Frosttide, 23h", the short date (LettersPanel.WhenText), on one line; the long form, with the year, is
+        // the date's hover. The column was sized for the long form and left a gap a third of the row wide.
+        private const float WhenWidth = 140f;
         private const float MarkSize = 18f;
 
         private readonly ChronicleFeed _feed = new ChronicleFeed();
@@ -103,6 +109,72 @@ namespace SimWorldHost.UI
         /// <summary>Rows as drawn, newest first: "when | text", the text as the row shows it.</summary>
         public IReadOnlyList<string> ShownRows => _shown;
 
+        /// <summary>Entries drawn at once, newest first; the rest are a click away (<see cref="ShowOlder"/>).</summary>
+        public const int PageSize = 100;
+
+        /// <summary>The empty line with "Moments only" on and no moment yet.</summary>
+        public const string NoMoments = "No moments yet: the turning points of this story will gather here.";
+
+        /// <summary>The filter button's face, off and on.</summary>
+        public const string MomentsOffText = "Moments only";
+        public const string MomentsOnText = "Show every entry";
+
+        /// <summary>The filter button's hover.</summary>
+        public const string MomentsTip =
+            "Moments only: the turning points the chronicle keeps, such as an era reached, a comeback, a close call or the last founder.";
+
+        private int _limit = PageSize;
+        private bool _momentsOnly;
+        private Button _moments;
+        private TextMeshProUGUI _momentsLabel;
+        private Button _older;
+        private TextMeshProUGUI _olderLabel;
+
+        /// <summary>Whether the page shows only the moments (<see cref="ChronicleLine.IsMoment"/>).</summary>
+        public bool MomentsOnly
+        {
+            get => _momentsOnly;
+            set
+            {
+                if (_momentsOnly == value) return;
+                _momentsOnly = value;
+                _limit = PageSize;
+                if (_momentsLabel != null) _momentsLabel.text = value ? MomentsOnText : MomentsOffText;
+                if (_list != null) Draw();
+            }
+        }
+
+        /// <summary>Clicks the "Moments only" button, as a player would.</summary>
+        public void ClickMomentsOnly() => _moments.onClick.Invoke();
+
+        /// <summary>The older-entries button's face, or null when every entry is drawn.</summary>
+        public string ShownOlder => _older != null && _older.gameObject.activeSelf ? _olderLabel.text : null;
+
+        /// <summary>The button's face: "Earlier entries (40 more)".</summary>
+        public static string OlderText(int more) => "Earlier entries (" + more.ToString(System.Globalization.CultureInfo.InvariantCulture) + " more)";
+
+        /// <summary>Draws the next page of earlier entries.</summary>
+        public void ShowOlder()
+        {
+            _limit += PageSize;
+            if (_list != null) Draw();
+        }
+
+        /// <summary>Back to one page: the window does this when the page is left.</summary>
+        public void FirstPage() => _limit = PageSize;
+
+        /// <summary>The entries a page shows, newest first: all of them, or with <paramref name="momentsOnly"/> only
+        /// the ones the core judged worth remembering.</summary>
+        public static List<ChronicleEntryText> Visible(IReadOnlyList<ChronicleEntryText> entries, bool momentsOnly)
+        {
+            var list = new List<ChronicleEntryText>(entries.Count);
+            for (int i = entries.Count - 1; i >= 0; i--)
+            {
+                if (!momentsOnly || entries[i].IsMoment) list.Add(entries[i]);
+            }
+            return list;
+        }
+
         public void Build()
         {
             if (_list != null) return;
@@ -115,9 +187,34 @@ namespace SimWorldHost.UI
             _losses.alignment = TextAlignmentOptions.TopLeft;
             _lossBand = band.gameObject;
             _lossBand.SetActive(false);
+
+            // The filter, above the scroll with the toll, so it stays in reach however far down the page is read.
+            RectTransform tools = UiStyle.CreateRect("Tools", transform);
+            HorizontalLayoutGroup toolRun = UiStyle.AddHorizontalRun(tools.gameObject, UiStyle.Padding, UiStyle.Spacing);
+            toolRun.childAlignment = TextAnchor.MiddleRight;
+            toolRun.padding = new RectOffset(pad, pad, pad / 2, 0);
+            RectTransform spacer = UiStyle.CreateRect("Gap", tools);
+            UiStyle.Size(spacer.gameObject, -1f, -1f).flexibleWidth = 1f;
+            _moments = UiStyle.CreateButton("MomentsOnly", tools, UiStyle.Thatch, UiStyle.TimberDark, out _momentsLabel);
+            _momentsLabel.text = MomentsOffText;
+            _momentsLabel.fontSize = UiStyle.SmallSize;
+            _momentsLabel.textWrappingMode = TextWrappingModes.NoWrap;
+            UiStyle.Size(_moments.gameObject, 150f, 26f);
+            UiTip.Set(_moments, MomentsTip);
+            UiLever.Tag(_moments, Lever.ViewChronicle);
+            _moments.onClick.AddListener(() => MomentsOnly = !MomentsOnly);
+
             _list = UiScroll.Create(transform, horizontal: false, padding: UiStyle.Padding, spacing: UiStyle.Spacing);
             _empty = UiStyle.CreateText("Empty", _list, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Italic);
             _empty.text = "Nothing has been recorded yet.";
+
+            _older = UiStyle.CreateButton("Older", _list, UiStyle.Daub, UiStyle.TimberDark, out _olderLabel);
+            _olderLabel.fontSize = UiStyle.SmallSize;
+            UiStyle.Size(_older.gameObject, 240f, 26f);
+            UiLever.Tag(_older, Lever.ViewChronicle);
+            UiTip.Set(_older, "The entries before these, a page at a time.");
+            _older.onClick.AddListener(ShowOlder);
+            _older.gameObject.SetActive(false);
         }
 
         /// <summary>Takes what is new since the feed's last tick and draws the feed.</summary>
@@ -156,22 +253,26 @@ namespace SimWorldHost.UI
         private void Draw()
         {
             _shown.Clear();
-            IReadOnlyList<ChronicleEntryText> entries = _feed.Entries;
+            List<ChronicleEntryText> entries = Visible(_feed.Entries, _momentsOnly);
+            int shown = Mathf.Min(entries.Count, _limit);
             _empty.gameObject.SetActive(entries.Count == 0);
-            while (_rows.Count < entries.Count) _rows.Add(CreateRow());
+            string empty = _momentsOnly && _feed.Entries.Count > 0 ? NoMoments : "Nothing has been recorded yet.";
+            if (_empty.text != empty) _empty.text = empty;
+            while (_rows.Count < shown) _rows.Add(CreateRow());
 
             for (int i = 0; i < _rows.Count; i++)
             {
                 Row row = _rows[i];
-                row.Root.SetActive(i < entries.Count);
-                if (i >= entries.Count) continue;
+                row.Root.SetActive(i < shown);
+                if (i >= shown) continue;
 
-                ChronicleEntryText entry = entries[entries.Count - 1 - i];
+                ChronicleEntryText entry = entries[i];
                 if (row.Tick != entry.Tick || !ReferenceEquals(row.Source, entry.Text))
                 {
                     row.Tick = entry.Tick;
                     row.Source = entry.Text;
                     row.When.text = LettersPanel.WhenText(entry.Tick);
+                    UiTip.Set(row.When, LettersPanel.WhenFullText(entry.Tick));
                     Sprite mark = UiArt.Icon(UiArt.Chronicle, entry.Category);
                     // No mark for the exact category: the family's mark, tinted, beside the whole line (UI round 2).
                     string family = mark == null ? ChronicleMarks.FamilyOf(entry.Category) : null;
@@ -186,6 +287,16 @@ namespace SimWorldHost.UI
                 }
                 row.Text.fontStyle = entry.IsMoment ? FontStyles.Bold : FontStyles.Normal;
                 _shown.Add(row.When.text + " | " + row.Text.text);
+            }
+
+            int more = entries.Count - shown;
+            if (_older.gameObject.activeSelf != more > 0) _older.gameObject.SetActive(more > 0);
+            if (more > 0)
+            {
+                string older = OlderText(more);
+                if (_olderLabel.text != older) _olderLabel.text = older;
+                // Under the entries, which are added after it as the page grows.
+                if (_older.transform.GetSiblingIndex() != _older.transform.parent.childCount - 1) _older.transform.SetAsLastSibling();
             }
         }
 
@@ -202,6 +313,7 @@ namespace SimWorldHost.UI
             row.Root = root.gameObject;
             row.When = UiStyle.CreateText("When", root, UiStyle.SmallSize, UiStyle.MutedInk);
             row.When.alignment = TextAlignmentOptions.TopLeft;
+            row.When.textWrappingMode = TextWrappingModes.NoWrap;
             UiStyle.Size(row.When.gameObject, WhenWidth, -1f);
             RectTransform mark = UiStyle.CreateRect("Mark", root);
             row.Mark = mark.gameObject.AddComponent<Image>();

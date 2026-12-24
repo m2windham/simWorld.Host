@@ -162,8 +162,27 @@ namespace SimWorldHost.UI
             _feedbackRow.SetActive(true);
             _feedback.text = result.Reason;
             _feedback.color = result.Outcome == GodCommandOutcome.Done ? UiStyle.Ink : UiStyle.RefusalInk;
+            _answerAt = Time.unscaledTime;
             if (!(result.Outcome == GodCommandOutcome.Done)) UiCues.Play(Audio.UiCue.Refuse);
             Render(GodViewSnapshot.Capture().Storyteller);
+        }
+
+        private float _answerAt;
+
+        // The answer to the last press goes after a few seconds and when the page is hidden (UiAnswerLine).
+        private void Update()
+        {
+            if (_feedbackRow != null && _feedbackRow.activeSelf && UiAnswerLine.Expired(_answerAt, Time.unscaledTime))
+                _feedbackRow.SetActive(false);
+        }
+
+        private void OnDisable() => ClearAnswer();
+
+        /// <summary>Takes the answer to the last press off the page: the window does this when the page is left, as
+        /// edit mode runs no <c>OnDisable</c>.</summary>
+        public void ClearAnswer()
+        {
+            if (_feedbackRow != null && _feedbackRow.activeSelf) _feedbackRow.SetActive(false);
         }
 
         /// <summary>Clicks Choose on the storyteller (or, with <paramref name="difficulty"/>, the difficulty)

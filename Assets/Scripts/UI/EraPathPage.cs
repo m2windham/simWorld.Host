@@ -19,6 +19,9 @@ namespace SimWorldHost.UI
     /// <para/>The effect lines are shown as the core words them, without a gain or cost colour: the seam does not say
     /// which way a line cuts, and guessing it here would be a second description that could drift from the core's
     /// (request <c>docs/requests/REQ_era_path_polarity.md</c>).
+    /// <para/><b>Choose asks twice</b> (<see cref="UiConfirm"/>): one pick per era, so a slip ends the choosing for the
+    /// whole era. Keep asks twice too, for the same reason. Once the path is settled the close button says "Close";
+    /// while the choice is open it says "Decide later", since closing then leaves the choice open.
     /// </summary>
     public sealed class EraPathPage : MonoBehaviour
     {
@@ -36,8 +39,28 @@ namespace SimWorldHost.UI
         /// <summary>The "Paths taken" line as drawn, or null while closed or when there is no history.</summary>
         public string ShownHistory => Open && _history.gameObject.activeSelf ? _history.text : null;
         private TextMeshProUGUI _answer;
+        private float _answerAt;
+        private Button _close;
+        private TextMeshProUGUI _closeLabel;
         private readonly List<string> _shownPaths = new List<string>();
         private readonly List<Button> _choose = new List<Button>();
+        private readonly List<UiConfirm> _confirms = new List<UiConfirm>();
+
+        public const string DecideLaterLabel = "Decide later";
+        public const string CloseLabel = "Close";
+        public const string DecideLaterTip = "Close the page. The town's path stands unless you choose another before the time runs out.";
+        public const string CloseTip = "Close the page. The path stands for the era.";
+
+        /// <summary>The close button's face: "Decide later" while the era's choice is open, "Close" once it is
+        /// settled (closing then decides nothing).</summary>
+        public static string CloseText(EraPathView path) => path != null && path.AwaitingChoice ? DecideLaterLabel : CloseLabel;
+
+        /// <summary>The close button as drawn, or null with the page closed.</summary>
+        public string ShownClose => Open && _closeLabel != null ? _closeLabel.text : null;
+
+        /// <summary>A card's button face after the first press: "Confirm: take Palace economy", or "Confirm: keep
+        /// Palace economy" for the path in force.</summary>
+        public static string ConfirmText(EraPathOption o) => UiConfirm.ConfirmText((o.IsCurrent ? "keep " : "take ") + o.Label);
 
         public bool Open => gameObject.activeSelf;
 
@@ -163,11 +186,13 @@ namespace SimWorldHost.UI
             _history.alignment = TextAlignmentOptions.Center;
 
             Button close = UiStyle.CreateButton("Close", inner, UiStyle.Plank, UiStyle.Plaster, out TextMeshProUGUI label);
-            label.text = "Decide later";
+            label.text = DecideLaterLabel;
             UiStyle.Size(close.gameObject, 180f, ButtonHeight);
             UiLever.Tag(close, Lever.CloseEraPath);
-            UiTip.Set(close, "Close the page. The town's path stands unless you choose another before the time runs out.");
+            UiTip.Set(close, DecideLaterTip);
             close.onClick.AddListener(Close);
+            _close = close;
+            _closeLabel = label;
             gameObject.SetActive(false);
         }
 
@@ -207,6 +232,8 @@ namespace SimWorldHost.UI
             _age.text = AgeText(era.CurrentEraLabel);
             _window.text = WindowText(path);
             _kicker.text = path.AwaitingChoice ? "A new era  ·  choose its path" : "The path of the era";
+            _closeLabel.text = CloseText(path);
+            UiTip.Set(_close, path.AwaitingChoice ? DecideLaterTip : CloseTip);
             string opens = EraBanner.OpensText(era.NewInThisEra);
             _opens.text = opens.Length == 0 ? string.Empty : "This era opens: " + opens.Replace("\n", "  ·  ");
             _opens.gameObject.SetActive(opens.Length > 0);
@@ -227,6 +254,7 @@ namespace SimWorldHost.UI
             }
             _shownPaths.Clear();
             _choose.Clear();
+            _confirms.Clear();
             foreach (EraPathOption o in path.Options) AddCard(o);
         }
 
@@ -277,12 +305,34 @@ namespace SimWorldHost.UI
             choose.interactable = o.CanChoose;
             UiLever.Tag(choose, Lever.ChooseEraPath);
             string handle = o.DefName;
-            choose.onClick.AddListener(() => Choose(handle));
+            UiConfirm confirm = UiConfirm.Attach(choose, face, () => Choose(handle));
+            confirm.Describe(handle, ButtonText(o), ConfirmText(o));
             UiTip.Set(choose, o.IsCurrent
-                ? "Confirm the path the town has taken. One choice per era."
-                : "Take this path for the rest of the era. One choice per era.");
+                ? "Confirm the path the town has taken. One choice per era: there is no other after this. Asks twice."
+                : "Take this path for the rest of the era. One choice per era: there is no other after this. Asks twice.");
             _shownPaths.Add(o.Label);
             _choose.Add(choose);
+            _confirms.Add(confirm);
+        }
+
+        /// <summary>Presses the Choose on card <paramref name="index"/> and confirms, as a player who means it would.
+        /// False when there is no such card or its button is greyed.</summary>
+        public bool ClickChoose(int index)
+        {
+            if (index < 0 || index >= _confirms.Count || !_choose[index].interactable) return false;
+            _confirms[index].PressAndConfirm();
+            return true;
+        }
+
+        /// <summary>The face of card <paramref name="index"/>'s button as drawn, or null.</summary>
+        public string ShownChoose(int index) => index >= 0 && index < _confirms.Count ? _confirms[index].ShownLabel : null;
+
+        // The refusal under the cards goes after a few seconds (UiAnswerLine); the page closing hides it too, since
+        // Show starts with it hidden.
+        private void Update()
+        {
+            if (_answer != null && _answer.gameObject.activeSelf && UiAnswerLine.Expired(_answerAt, Time.unscaledTime))
+                _answer.gameObject.SetActive(false);
         }
 
         /// <summary>Asks the core to take <paramref name="defName"/>; a refusal is shown in its words. On success the
@@ -294,6 +344,7 @@ namespace SimWorldHost.UI
             UiCues.Answer(done);
             _answer.text = done ? string.Empty : result.Reason;
             _answer.gameObject.SetActive(!done && !string.IsNullOrEmpty(result.Reason));
+            _answerAt = Time.unscaledTime;
             _cardsKey = null;
             GodViewSnapshot snapshot = GodViewSnapshot.Capture();
             if (snapshot.ContentLoaded) Render(snapshot.Era);

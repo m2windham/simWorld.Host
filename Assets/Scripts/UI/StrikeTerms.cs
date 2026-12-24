@@ -76,15 +76,9 @@ namespace SimWorldHost.UI
                 ? "Marching home, back in " + Duration(ticksToHome) + "."
                 : "Reaches the camp in " + Duration(ticksToCamp) + ", home in " + Duration(ticksToHome) + ".";
 
-        /// <summary>"2 d 5 h", or "5 h" under a day; the Trade screen's form.</summary>
-        public static string Duration(int ticks)
-        {
-            if (ticks < 0) ticks = 0;
-            int days = ticks / GenDate.TicksPerDay;
-            int hours = ticks % GenDate.TicksPerDay / GenDate.TicksPerHour;
-            if (days == 0) return Count(hours) + " h";
-            return Count(days) + " d " + Count(hours) + " h";
-        }
+        /// <summary>"2 days 5 hours", "5 hours", "1 day": the Trade screen's form, spelled out as every player-facing
+        /// span is (<see cref="TradePanel.Duration"/>).</summary>
+        public static string Duration(int ticks) => TradePanel.Duration(ticks);
 
         private static string Count(int n) => n.ToString(CultureInfo.InvariantCulture);
     }

@@ -177,6 +177,18 @@ namespace SimWorldHost.UI
                 WeaponText(c.Weapon));
         }
 
+        /// <summary>The mood cell's hover: "Weighing on them most: stung by harsh words (-8 mood)." from the core's
+        /// heaviest negative thought (<see cref="CitizenLine.WorstThoughtLabel"/>), or null when nothing weighs on them.
+        /// Finding who is unhappy and why took a click per person (review of 2026-12-22); the sheet still lists every
+        /// thought, and its top line is this one.</summary>
+        public static string WorstThoughtTip(string label, float offset)
+        {
+            if (string.IsNullOrEmpty(label)) return null;
+            int points = Mathf.RoundToInt(offset);
+            string cost = points < 0 ? " (" + points.ToString(System.Globalization.CultureInfo.InvariantCulture) + " mood)" : "";
+            return "Weighing on them most: " + char.ToLowerInvariant(label[0]) + label.Substring(1) + cost + ".";
+        }
+
         /// <summary>The core's label for the weapon in hand ("bronze spear"); a dash for empty hands.</summary>
         public static string WeaponText(SimWorld.Map.View.GearView weapon)
         {
@@ -399,6 +411,9 @@ namespace SimWorldHost.UI
                 string jobTip = JobTip(row.Job);
                 if (jobTip != null || UiTip.Of(line.Job) != null) UiTip.Set(line.Job, jobTip);
                 line.Mood.text = row.Mood;
+                // What weighs on them most, on the mood cell's hover: "who is unhappy, and why" without a click per person.
+                string moodTip = c.Dead ? null : WorstThoughtTip(c.WorstThoughtLabel, c.WorstThoughtOffset);
+                if (moodTip != null || UiTip.Of(line.Mood) != null) UiTip.Set(line.Mood, moodTip);
                 line.Health.text = row.Health;
                 // Which need hurts and what it asks for, on the health cell's hover.
                 string needTip = NeedTerms.Tip(c.CriticalNeedDefNames, c.Dead);

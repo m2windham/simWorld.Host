@@ -26,6 +26,10 @@ namespace SimWorldHost.UI
     /// <para/><b>What is offered.</b> Buy only on a line the caravan carries, Sell and Gift only on one the
     /// settlement holds, Gift only to a caravan of some civilization (one of none has nobody's goodwill to win):
     /// all seam facts. Whether a purse covers a deal is the core's to say, when the player tries.
+    ///
+    /// <para/><b>Gifts stand apart.</b> Gift 1 used to sit beside Sell 10 on the same line, in the same size and
+    /// shape, so a slip on Sell gave the goods away for nothing. Giving is its own section under the market, headed
+    /// "Gift", one line per good we hold with the goodwill giving all of it would win, and the silver gift with it.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class TradePanel : MonoBehaviour
@@ -49,6 +53,7 @@ namespace SimWorldHost.UI
         private RectTransform _list;
         private GameObject _feedbackRow;
         private TextMeshProUGUI _feedback;
+        private float _answerAt;
         private TextMeshProUGUI _empty;
 
         /// <summary>Lines as drawn: "settlement | good | trader has | settlement holds | buy | sell | gift all | controls".</summary>
@@ -76,7 +81,7 @@ namespace SimWorldHost.UI
             return t.TraderKindLabel + from + ", at " + t.SettlementName;
         }
 
-        /// <summary>"Leaves in 2 d 5 h. Caravan silver 840; Oakmere holds 120. Negotiator: Ada, 8% better prices.
+        /// <summary>"Leaves in 2 days 5 hours. Caravan silver 840; Oakmere holds 120. Negotiator: Ada, 8% better prices.
         /// Treaty: 5% more." What the prices gain and from whom (<see cref="TradeTerms.Gains"/>).</summary>
         public static string Details(VisitingTraderView t)
         {
@@ -103,6 +108,13 @@ namespace SimWorldHost.UI
 
         /// <summary>The hover on the Gift all column.</summary>
         public const string GiftAllTip = "Goodwill that giving all of it would win.";
+
+        /// <summary>The Gift section's heading and its hover.</summary>
+        public const string GiftHeading = "Gift";
+        public const string GiftTip = "Given for nothing in return, to win their goodwill. A gift is not taken back.";
+
+        /// <summary>Whether a line belongs in the Gift section: something we hold, to a caravan of some civilization.</summary>
+        public static bool Giftable(VisitingTraderView t, TradeLineView line) => t.FactionGoodwill.HasValue && line.CountSettlementHas > 0;
 
         /// <summary>"Buy prices 15% higher, sell prices 13% lower." or "Prices as usual." from the two factors.</summary>
         public static string PriceEffect(float buyFactor, float sellFactor)
@@ -131,14 +143,20 @@ namespace SimWorldHost.UI
         public static string GiftAllText(VisitingTraderView t, TradeLineView line) =>
             t.FactionGoodwill.HasValue && line.CountSettlementHas > 0 ? "+" + Count(line.GoodwillIfAllGifted) : "—";
 
+        /// <summary>"2 days 5 hours", "1 day", "3 hours", "under an hour": whole days and hours, spelled out. "2 d 5 h"
+        /// read as a code to be learnt; a market's "leaves in 2 days 5 hours" reads at a glance. Never negative.</summary>
         public static string Duration(int ticks)
         {
             if (ticks < 0) ticks = 0;
             int days = ticks / GenDate.TicksPerDay;
             int hours = ticks % GenDate.TicksPerDay / GenDate.TicksPerHour;
-            if (days == 0) return hours.ToString(CultureInfo.InvariantCulture) + " h";
-            return days.ToString(CultureInfo.InvariantCulture) + " d " + hours.ToString(CultureInfo.InvariantCulture) + " h";
+            if (days == 0 && hours == 0) return "under an hour";
+            if (days == 0) return Unit(hours, "hour");
+            if (hours == 0) return Unit(days, "day");
+            return Unit(days, "day") + " " + Unit(hours, "hour");
         }
+
+        private static string Unit(int n, string unit) => Count(n) + " " + unit + (n == 1 ? "" : "s");
 
         public static string Price(float silver) => silver.ToString("0.##", CultureInfo.InvariantCulture);
 
@@ -146,7 +164,7 @@ namespace SimWorldHost.UI
 
         /// <summary>The controls a line offers, in order: Buy steps while trade is allowed and the caravan
         /// carries it, Sell steps while trade is allowed and the settlement holds it, Gift steps while the
-        /// settlement holds it and the caravan has a civilization.</summary>
+        /// settlement holds it and the caravan has a civilization (drawn in the Gift section, not beside Sell).</summary>
         public static List<string> Controls(VisitingTraderView t, TradeLineView line)
         {
             var controls = new List<string>();
@@ -205,6 +223,9 @@ namespace SimWorldHost.UI
             string silver = SilverGiftText(trader);
             block.SilverRun.SetActive(silver != null);
             block.SilverText.text = silver ?? "";
+            bool anyGift = silver != null;
+            foreach (TradeLineView g in trader.Goods) anyGift |= Giftable(trader, g);
+            block.GiftSection.SetActive(anyGift);
 
             var header = new List<string> { block.Title.text, block.Details.text, block.Trust.text };
             if (noTrade != null) header.Add(noTrade);
@@ -217,6 +238,7 @@ namespace SimWorldHost.UI
             {
                 Line line = block.Lines[i];
                 line.Root.SetActive(i < count);
+                if (i >= count) line.GiftRoot.SetActive(false);
                 if (i < count) ApplyLine(line, trader, trader.Goods[i]);
             }
         }
@@ -231,12 +253,16 @@ namespace SimWorldHost.UI
             line.Buy.text = Price(good.UnitBuyPrice);
             line.Sell.text = Price(good.UnitSellPrice);
             line.GiftAll.text = GiftAllText(trader, good);
+            bool giftable = Giftable(trader, good);
+            line.GiftRoot.SetActive(giftable);
+            line.GiftGood.text = good.Label;
+            line.GiftHas.text = line.SettlementHas.text;
 
             for (int s = 0; s < Steps.Length; s++)
             {
                 line.BuySteps[s].gameObject.SetActive(trader.TrustAllowsTrade && good.CountTraderHas > 0);
                 line.SellSteps[s].gameObject.SetActive(trader.TrustAllowsTrade && good.CountSettlementHas > 0);
-                line.GiftSteps[s].gameObject.SetActive(trader.FactionGoodwill.HasValue && good.CountSettlementHas > 0);
+                line.GiftSteps[s].gameObject.SetActive(giftable);
             }
             _shownRows.Add(trader.SettlementName + " | " + good.Label + " | " + line.TraderHas.text + " | " + line.SettlementHas.text
                 + " | " + line.Buy.text + " | " + line.Sell.text + " | " + line.GiftAll.text + " | "
@@ -258,7 +284,28 @@ namespace SimWorldHost.UI
             block.Trust = UiStyle.CreateText("Trust", root, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Bold);
             block.NoTrade = UiStyle.CreateText("NoTrade", root, UiStyle.SmallSize, UiStyle.RefusalInk);
 
-            block.SilverRun = Run("SilverGift", root).gameObject;
+            // The market: what the caravan carries against what we hold, Buy and Sell.
+            RectTransform columns = Run("Columns", root);
+            Cell(columns, "Good", GoodWidth, UiStyle.MutedInk, FontStyles.Bold);
+            Cell(columns, "Caravan", NumberWidth, UiStyle.MutedInk, FontStyles.Bold);
+            Cell(columns, "Ours", NumberWidth, UiStyle.MutedInk, FontStyles.Bold);
+            Cell(columns, "Buy at", NumberWidth, UiStyle.MutedInk, FontStyles.Bold);
+            Cell(columns, "Sell at", NumberWidth, UiStyle.MutedInk, FontStyles.Bold);
+            block.Market = UiStyle.CreateRect("Market", root);
+            UiStyle.AddVerticalStack(block.Market.gameObject, 0f, 2f);
+
+            // Giving, apart from the market and under its own heading, so a slip on Sell cannot give goods away.
+            RectTransform gifts = UiStyle.CreateRect("Gifts", root);
+            UiStyle.AddVerticalStack(gifts.gameObject, 0f, 2f);
+            block.GiftSection = gifts.gameObject;
+            RectTransform rule = UiStyle.CreateRect("Rule", gifts);
+            UiStyle.AddFill(rule.gameObject, UiStyle.Daub).raycastTarget = false;
+            UiStyle.Size(rule.gameObject, -1f, 1f);
+            TextMeshProUGUI heading = UiStyle.CreateText("GiftHeading", gifts, UiStyle.BodySize, UiStyle.Ink, FontStyles.Bold);
+            heading.text = GiftHeading;
+            UiTip.Set(heading, GiftTip);
+
+            block.SilverRun = Run("SilverGift", gifts).gameObject;
             block.SilverText = UiStyle.CreateText("Silver", block.SilverRun.transform, UiStyle.SmallSize, UiStyle.Ink);
             UiStyle.Size(block.SilverText.gameObject, -1f, RowHeight).flexibleWidth = 1f;
             foreach (int step in SilverSteps)
@@ -269,25 +316,29 @@ namespace SimWorldHost.UI
                 block.SilverSteps.Add(gift);
             }
 
-            RectTransform columns = Run("Columns", root);
-            Cell(columns, "Good", GoodWidth, UiStyle.MutedInk, FontStyles.Bold);
-            Cell(columns, "Caravan", NumberWidth, UiStyle.MutedInk, FontStyles.Bold);
-            Cell(columns, "Ours", NumberWidth, UiStyle.MutedInk, FontStyles.Bold);
-            Cell(columns, "Buy at", NumberWidth, UiStyle.MutedInk, FontStyles.Bold);
-            Cell(columns, "Sell at", NumberWidth, UiStyle.MutedInk, FontStyles.Bold);
-            UiTip.Set(Cell(columns, "Gift all", NumberWidth, UiStyle.MutedInk, FontStyles.Bold), GiftAllTip);
+            RectTransform giftColumns = Run("GiftColumns", gifts);
+            Cell(giftColumns, "Good", GoodWidth, UiStyle.MutedInk, FontStyles.Bold);
+            Cell(giftColumns, "Ours", NumberWidth, UiStyle.MutedInk, FontStyles.Bold);
+            UiTip.Set(Cell(giftColumns, "Gift all", NumberWidth, UiStyle.MutedInk, FontStyles.Bold), GiftAllTip);
+            block.GiftList = UiStyle.CreateRect("GiftLines", gifts);
+            UiStyle.AddVerticalStack(block.GiftList.gameObject, 0f, 2f);
             return block;
         }
 
         private Line CreateLine(Block block)
         {
-            var line = new Line { Root = Run("Line", block.Root.transform).gameObject };
+            var line = new Line { Root = Run("Line", block.Market).gameObject };
             line.Good = Cell(line.Root.transform, "", GoodWidth, UiStyle.Ink, FontStyles.Bold);
             line.TraderHas = Cell(line.Root.transform, "", NumberWidth, UiStyle.Ink, FontStyles.Normal);
             line.SettlementHas = Cell(line.Root.transform, "", NumberWidth, UiStyle.Ink, FontStyles.Normal);
             line.Buy = Cell(line.Root.transform, "", NumberWidth, UiStyle.Ink, FontStyles.Normal);
             line.Sell = Cell(line.Root.transform, "", NumberWidth, UiStyle.Ink, FontStyles.Normal);
-            line.GiftAll = Cell(line.Root.transform, "", NumberWidth, UiStyle.Ink, FontStyles.Normal);
+
+            // The same good's line in the Gift section.
+            line.GiftRoot = Run("GiftLine", block.GiftList).gameObject;
+            line.GiftGood = Cell(line.GiftRoot.transform, "", GoodWidth, UiStyle.Ink, FontStyles.Bold);
+            line.GiftHas = Cell(line.GiftRoot.transform, "", NumberWidth, UiStyle.Ink, FontStyles.Normal);
+            line.GiftAll = Cell(line.GiftRoot.transform, "", NumberWidth, UiStyle.Ink, FontStyles.Normal);
 
             line.BuySteps = new Button[Steps.Length];
             line.SellSteps = new Button[Steps.Length];
@@ -307,7 +358,7 @@ namespace SimWorldHost.UI
             for (int s = 0; s < Steps.Length; s++)
             {
                 int step = Steps[s];
-                line.GiftSteps[s] = Step(line.Root.transform, "Gift " + Count(step), UiStyle.Copper, UiStyle.Plaster, Lever.GiftToTrader,
+                line.GiftSteps[s] = Step(line.GiftRoot.transform, "Gift " + Count(step), UiStyle.Copper, UiStyle.Plaster, Lever.GiftToTrader,
                     () => Show(GodCommands.GiftToTrader(line.Tile, line.DefName, step)));
             }
             return line;
@@ -346,8 +397,21 @@ namespace SimWorldHost.UI
             _feedbackRow.SetActive(true);
             _feedback.text = result.Reason;
             _feedback.color = result.Outcome == GodCommandOutcome.Done ? UiStyle.Ink : UiStyle.RefusalInk;
+            _answerAt = Time.unscaledTime;
             UiCues.Answer(result.Outcome == GodCommandOutcome.Done);
             Render(GodViewSnapshot.Capture().VisitingTraders);
+        }
+
+        // The answer to the last press goes after a few seconds and when the page is hidden (UiAnswerLine).
+        private void Update()
+        {
+            if (_feedbackRow != null && _feedbackRow.activeSelf && UiAnswerLine.Expired(_answerAt, Time.unscaledTime))
+                _feedbackRow.SetActive(false);
+        }
+
+        private void OnDisable()
+        {
+            if (_feedbackRow != null) _feedbackRow.SetActive(false);
         }
 
         public enum Move
@@ -405,6 +469,9 @@ namespace SimWorldHost.UI
             public TextMeshProUGUI NoTrade;
             public GameObject SilverRun;
             public TextMeshProUGUI SilverText;
+            public RectTransform Market;
+            public GameObject GiftSection;
+            public RectTransform GiftList;
             public readonly List<Button> SilverSteps = new List<Button>();
             public readonly List<Line> Lines = new List<Line>();
         }
@@ -417,6 +484,9 @@ namespace SimWorldHost.UI
             public TextMeshProUGUI SettlementHas;
             public TextMeshProUGUI Buy;
             public TextMeshProUGUI Sell;
+            public GameObject GiftRoot;
+            public TextMeshProUGUI GiftGood;
+            public TextMeshProUGUI GiftHas;
             public TextMeshProUGUI GiftAll;
             public Button[] BuySteps;
             public Button[] SellSteps;

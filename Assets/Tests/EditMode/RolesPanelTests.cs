@@ -37,7 +37,9 @@ namespace SimWorldHost.Tests
             RolesPanel panel = shell.Register.Roles;
             Assert.AreEqual(RolesPanel.NoSettlement, panel.ShownHolders);
             Assert.AreEqual(RoleCatalogue.Roles().Count + 1, panel.ShownRows.Count);
-            foreach (string row in panel.ShownRows) StringAssert.EndsWith(" | " + RolesPanel.EverywhereLabel, row, "No tile, no Here.");
+            foreach (string row in panel.ShownRows)
+                Assert.IsTrue(row.EndsWith(" | " + RolesPanel.EverywhereLabel) || row.EndsWith(" | " + RolesPanel.ClearEverywhereLabel),
+                    "No tile, no Here: " + row);
             Assert.IsFalse(panel.Click(RoleCatalogue.Roles()[0].DefName, everywhere: false));
         }
 
@@ -58,10 +60,16 @@ namespace SimWorldHost.Tests
                 RoleOption r = roles[i];
                 Assert.AreEqual(
                     r.Label + " | " + RolesPanel.OfficeText(r) + " | " + RolesPanel.EmphasisText(r) + " | held by "
-                    + RolesPanel.HeldBy(r.DefName, roster) + " here | Here, Everywhere",
+                    + RolesPanel.HeldBy(r.DefName, roster) + " here | " + RolesPanel.HereLabel(roster.Citizens.Count, clears: false)
+                    + ", " + RolesPanel.EverywhereText(clears: false),
                     panel.ShownRows[i + 1], $"'{r.DefName}' as the catalogue gave it.");
                 foreach (string work in r.EmphasizedWorkTypeLabels) StringAssert.Contains(work, panel.ShownRows[i + 1]);
-                if (r.OfficeDefName != null) StringAssert.Contains(r.OfficeDefName, panel.ShownRows[i + 1], "An office role is marked, not hidden.");
+                if (r.OfficeDefName != null)
+                {
+                    StringAssert.Contains(RolesPanel.OfficeText(r), panel.ShownRows[i + 1], "An office role is marked, not hidden.");
+                    StringAssert.Contains("(" + SimWorld.Map.View.DefLabels.LabelOf(r.OfficeDefName) + ")", panel.ShownRows[i + 1],
+                        "Marked by the office's name, as content labels it.");
+                }
             }
             Assert.AreEqual(RolesPanel.HoldersText(roster, roles), panel.ShownHolders);
         }

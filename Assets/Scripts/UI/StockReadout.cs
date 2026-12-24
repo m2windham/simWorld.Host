@@ -34,6 +34,11 @@ namespace SimWorldHost.UI
     /// is not printed beside it: the row is the icon and the count, and the label is the row's tooltip
     /// ("Granite blocks: 40"). A line with no icon keeps its label, so nothing goes unnamed.
     /// <see cref="ShownLines"/> still reads "label count" either way.
+    ///
+    /// <para/><b>Opened out, it scrolls.</b> The lines sit in a clipped view no taller than
+    /// <see cref="VisibleLines"/> rows (<see cref="ViewHeight"/>); a longer store scrolls inside it. Opened out to
+    /// 25 lines with no scroll, the card grew up the right edge into the alert chips and off the top of the 720-high
+    /// screen (UX review, 2026-12-22).
     /// </summary>
     public sealed class StockReadout : MonoBehaviour
     {
@@ -47,6 +52,11 @@ namespace SimWorldHost.UI
 
         public const float IconSize = 24f;
 
+        /// <summary>The most rows the card shows at once; more scroll inside it.</summary>
+        public const int VisibleLines = 10;
+
+        private const float RowGap = 1f;
+
         /// <summary>The food line's label: the stored nutrition, said plainly.</summary>
         public const string FoodLabel = "Food in store";
 
@@ -55,6 +65,8 @@ namespace SimWorldHost.UI
         private readonly List<Line> _rows = new List<Line>();
 
         private RectTransform _linesRoot;
+        private LayoutElement _viewSize;
+        private ScrollRect _scroll;
         private TextMeshProUGUI _rest;
         private TextMeshProUGUI _toggleLabel;
         private bool _full;
@@ -73,6 +85,17 @@ namespace SimWorldHost.UI
 
         /// <summary>For each line on screen, the icon's sprite name, or null where the text stands alone.</summary>
         public IReadOnlyList<string> ShownIcons => _shownIcons;
+
+        /// <summary>The height the list's view takes now, in canvas units.</summary>
+        public float ShownViewHeight => _viewSize != null ? _viewSize.preferredHeight : 0f;
+
+        /// <summary>The view's height for <paramref name="rows"/> lines: all of them up to <see cref="VisibleLines"/>,
+        /// then no taller, the rest reached by scrolling.</summary>
+        public static float ViewHeight(int rows)
+        {
+            int seen = Mathf.Clamp(rows, 0, VisibleLines);
+            return seen == 0 ? 0f : seen * IconSize + (seen - 1) * RowGap;
+        }
 
         /// <summary>The line under the list that accounts for the kinds not listed, or null when all are.</summary>
         public string ShownRest => _rest != null && _rest.gameObject.activeSelf ? _rest.text : null;
@@ -104,9 +127,16 @@ namespace SimWorldHost.UI
             RectTransform body = UiStyle.CreateRect("Body", inner);
             UiStyle.AddVerticalStack(body.gameObject, 0f, 2f);
 
-            // One row per line: the icon, the name, the count against the right edge.
-            _linesRoot = UiStyle.CreateRect("Lines", body);
-            UiStyle.AddVerticalStack(_linesRoot.gameObject, 0f, 1f);
+            // One row per line: the icon, the name, the count against the right edge, in a view that scrolls once
+            // there are more than VisibleLines of them.
+            _linesRoot = UiScroll.Create(body, false, 0f, RowGap);
+            _linesRoot.name = "Lines";
+            GameObject view = _linesRoot.parent.gameObject;
+            // UiScroll's view is filled for a light page; on this dark card it must not show, only take the wheel.
+            if (view.TryGetComponent(out Image viewFill)) viewFill.color = new Color(0f, 0f, 0f, 0f);
+            _viewSize = view.GetComponent<LayoutElement>();
+            _viewSize.flexibleHeight = 0f;
+            _scroll = view.GetComponent<ScrollRect>();
 
             _rest = UiStyle.CreateText("Rest", body, UiStyle.SmallSize, UiStyle.CardMuted, FontStyles.Italic);
         }
@@ -116,6 +146,8 @@ namespace SimWorldHost.UI
         {
             _full = !_full;
             Render(_last);
+            // Opened or folded, the list starts from its top: the food line and the commonest kinds.
+            if (_scroll != null) _scroll.verticalNormalizedPosition = 1f;
         }
 
         /// <summary>Shows <paramref name="settlement"/>'s stock, or hides the panel when there is none to show.</summary>
@@ -142,6 +174,7 @@ namespace SimWorldHost.UI
             int listed = Mathf.Min(_full ? FullLines : MaxLines, stock.Count);
             for (int i = 0; i < listed; i++) Add(stock[i].DefName, stock[i].Label, stock[i].Count.ToString(CultureInfo.InvariantCulture));
             for (int i = _shown.Count; i < _rows.Count; i++) _rows[i].Root.SetActive(false);
+            _viewSize.minHeight = _viewSize.preferredHeight = ViewHeight(_shown.Count);
 
             int unlisted = stock.Count - listed;
             _rest.gameObject.SetActive(unlisted > 0);

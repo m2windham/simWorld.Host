@@ -50,7 +50,8 @@ namespace SimWorldHost.Tests
             shell.RegisterTabs.Click(RegisterTab.Diplomacy);
             DiplomacyPanel panel = shell.Register.Diplomacy;
 
-            IReadOnlyList<FactionRelationView> civs = GodViewSnapshot.Capture().Civilizations;
+            // The rows are the seam's peoples at war first, then allies, then the rest (DiplomacyPanel.Ordered).
+            IReadOnlyList<FactionRelationView> civs = DiplomacyPanel.Ordered(GodViewSnapshot.Capture().Civilizations);
             IReadOnlyList<TreatyOption> treaties = TreatyCatalogue.Treaties();
             Assert.Greater(civs.Count, 0, "A populated start holds rivals, so this test proved nothing.");
             Assert.Greater(treaties.Count, 0, "Content holds treaties, so the Sign side proved nothing.");
@@ -60,8 +61,7 @@ namespace SimWorldHost.Tests
             {
                 FactionRelationView c = civs[i];
                 Assert.AreEqual(treaties.Select(t => t.DefName), c.TreatyOffers.Select(o => o.DefName), "One offer per treaty, catalogue order.");
-                string signs = string.Join(", ", treaties.Select((t, k) =>
-                    c.TreatyOffers[k].CanSign ? "Sign " + t.Label : t.Label + ": " + c.TreatyOffers[k].Reason));
+                string signs = DiplomacyPanel.TreatyControlsText(c, treaties);
                 Assert.AreEqual(
                     c.Name + " | " + c.CivilizationLabel + " | " + DiplomacyPanel.StandingText(c) + " | "
                     + DiplomacyPanel.TreatiesText(c.Treaties) + " | " + (c.AtWar ? "Make peace" : "Declare war") + " | " + signs,

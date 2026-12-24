@@ -136,6 +136,16 @@ namespace SimWorldHost.UI
                 _ledger.Add((tab, button, (Image)button.targetGraphic, label));
             }
 
+            // A close cross at the header's end, as the citizen sheet has: Escape closes the register too, but a
+            // window with no visible way out reads as one you are stuck in (UX review, 2026-12-22).
+            _close = UiStyle.CreateButton("Close", header, UiStyle.Plank, UiStyle.Plaster, out TextMeshProUGUI x);
+            x.text = "x";
+            UiGlyph.Set(_close, x, UiArt.Icon(UiArt.Actions, "Close"), UiStyle.Plaster, 6f);
+            UiTip.Set(_close, CloseTip);
+            UiStyle.Size(_close.gameObject, 26f, 24f);
+            UiLever.Tag(_close, Lever.ViewChronicle);
+            _close.onClick.AddListener(Close);
+
             RectTransform body = UiStyle.CreateRect("Body", inner);
             UiStyle.Size(body.gameObject, -1f, -1f).flexibleHeight = 1f;
 
@@ -170,10 +180,41 @@ namespace SimWorldHost.UI
             return rect.gameObject.AddComponent<T>();
         }
 
+        private Button _close;
+
+        /// <summary>The close cross's hover.</summary>
+        public const string CloseTip = "Close (Escape)";
+
+        /// <summary>
+        /// Closes the window as Escape does: through the shell's tab switch (<see cref="BindLedger"/>), clicking the
+        /// open tab again, so the dock and the room follow; straight to <see cref="RegisterTab.None"/> when no shell
+        /// is bound.
+        /// </summary>
+        public void Close()
+        {
+            if (Open == RegisterTab.None) return;
+            if (_select != null) _select(Open);
+            else Show(RegisterTab.None);
+        }
+
+        /// <summary>Clicks the close cross, as a player would. False when the window is closed.</summary>
+        public bool ClickClose()
+        {
+            if (_close == null || !gameObject.activeSelf) return false;
+            _close.onClick.Invoke();
+            return true;
+        }
+
         /// <summary>Opens <paramref name="tab"/>, or closes the window for <see cref="RegisterTab.None"/>.</summary>
         public void Show(RegisterTab tab)
         {
             if (tab != RegisterTab.Letters) _letters.FirstPage();
+            if (tab != RegisterTab.Chronicle) _chronicle.FirstPage();
+            // An answer to a press on a page that is left is stale by the time the page is seen again.
+            if (tab != RegisterTab.Letters) _letters.ClearAnswer();
+            if (tab != RegisterTab.Research) _research.ClearAnswer();
+            if (tab != RegisterTab.Work) _work.ClearAnswer();
+            if (tab != RegisterTab.Story) _story.ClearAnswer();
             Open = tab;
             gameObject.SetActive(tab != RegisterTab.None);
             _roster.gameObject.SetActive(tab == RegisterTab.Citizens);
@@ -187,6 +228,8 @@ namespace SimWorldHost.UI
             _roles.gameObject.SetActive(tab == RegisterTab.Roles);
             _strike.gameObject.SetActive(tab == RegisterTab.Strike);
             _title.text = TitleFor(tab);
+            // The cross does what clicking the open tab again does, so it carries that tab's lever.
+            if (tab != RegisterTab.None) UiLever.Tag(_close, LeverFor(tab));
 
             _shownLedger.Clear();
             RegisterTab[] group = RegisterTabs.GroupOf(tab);

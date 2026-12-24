@@ -42,7 +42,12 @@ namespace SimWorldHost.UI
     /// options nobody can take yet pushed the list off the screen.
     ///
     /// <para/>A command's result is shown under the header with <see cref="GodCommandResult.Reason"/>
-    /// verbatim, then the panel re-reads the snapshot at once so the row reflects the new state.
+    /// verbatim, then the panel re-reads the snapshot at once so the row reflects the new state. The answer goes
+    /// after <see cref="UiAnswerLine.Seconds"/> and when the drawer closes.
+    ///
+    /// <para/><b>Rescind asks twice</b> (<see cref="UiConfirm"/>): it starts the edict's rest, so it cannot be issued
+    /// again at once. Issue asks once. Both ignore a press within <see cref="ClickGuard.Seconds"/> of the button turning
+    /// from one into the other under the pointer, so a double-click on Issue does not land on Rescind.
     /// </summary>
     public sealed class StyledEdictPanel : MonoBehaviour
     {
@@ -51,7 +56,13 @@ namespace SimWorldHost.UI
         /// <summary>The header's height: all the drawer stands when closed.</summary>
         public const float HeaderHeight = 30f;
 
-        private const float ButtonWidth = 92f;
+        private const float ButtonWidth = 128f;
+
+        public const string IssueLabel = "Issue";
+        public const string RescindLabel = "Rescind";
+
+        /// <summary>Rescind's face after the first press.</summary>
+        public static readonly string RescindConfirm = UiConfirm.ConfirmText("rescind");
         private const float ButtonHeight = 28f;
         private const float StripeWidth = 4f;
         private const float BarHeight = 4f;
@@ -89,6 +100,7 @@ namespace SimWorldHost.UI
         private bool _open;
         private bool _otherOpen;
         private bool _hasAnswer;
+        private float _answerAt;
         private bool _baselined;
 
         // ---- read-back: what is on screen right now, read off the components themselves. These let a test
@@ -176,14 +188,24 @@ namespace SimWorldHost.UI
             return row.Action.GetComponent<Button>().interactable ? row.ActionLabel.text : null;
         }
 
-        /// <summary>Clicks that row's control exactly as the EventSystem would. False when there is none on
-        /// screen (the drawer closed, or the row refused).</summary>
+        /// <summary>Clicks that row's control as a player who means it would, confirming a Rescind. False when there
+        /// is none on screen (the drawer closed, or the row refused).</summary>
         public bool Click(string defName)
         {
             Row row = RowFor(defName);
             if (row == null || !row.Action.activeInHierarchy) return false;
-            row.Action.GetComponent<Button>().onClick.Invoke();
+            row.Confirm.PressAndConfirm();
             return true;
+        }
+
+        /// <summary>One press of that row's control exactly as the EventSystem would make it (a Rescind arms); the
+        /// label it shows after, or null when there is none on screen.</summary>
+        public string PressOnce(string defName)
+        {
+            Row row = RowFor(defName);
+            if (row == null || !row.Action.activeInHierarchy) return null;
+            row.Button.onClick.Invoke();
+            return row.ActionLabel.text;
         }
 
         private Row RowFor(string defName)
@@ -464,6 +486,8 @@ namespace SimWorldHost.UI
             Build();
             if (open == _open) return;
             _open = open;
+            // Closed: the answer was about a click on that look at the drawer, and is not news when it opens again.
+            if (!open) DropAnswer();
             // Opened: the player has seen what was new.
             if (open) _news.Clear();
             ApplyOpen();
@@ -675,16 +699,19 @@ namespace SimWorldHost.UI
                     row.Action.SetActive(true);
                     row.ActionFill.color = UiStyle.Thatch;
                     row.ActionLabel.color = UiStyle.TimberDark;
-                    row.ActionLabel.text = "Issue";
+                    row.ActionLabel.text = IssueLabel;
                     UiLever.Tag(row.Button, Lever.IssueEdict);
+                    row.Confirm.Describe(edict.DefName + "|" + IssueLabel, IssueLabel, null);
                     break;
                 case EdictControl.Rescind:
                     row.Stripe.color = UiStyle.Copper;
                     row.Action.SetActive(true);
                     row.ActionFill.color = UiStyle.Plank;
                     row.ActionLabel.color = UiStyle.Plaster;
-                    row.ActionLabel.text = "Rescind";
+                    row.ActionLabel.text = RescindLabel;
                     UiLever.Tag(row.Button, Lever.RescindEdict);
+                    UiTip.Set(row.Button, RescindTip(edict.CooldownDays));
+                    row.Confirm.Describe(edict.DefName + "|" + RescindLabel, RescindLabel, RescindConfirm);
                     break;
                 default:
                     row.Stripe.color = isNew ? UiStyle.Copper : UiStyle.Daub;
@@ -721,9 +748,9 @@ namespace SimWorldHost.UI
             row.ActionFill = (Image)button.targetGraphic;
             row.ActionLabel = actionLabel;
 
-            // One listener per row for the row's lifetime; it reads whatever defName the row holds now, so a
+            // One confirm per row for the row's lifetime; it reads whatever defName the row holds now, so a
             // refresh never re-subscribes.
-            button.onClick.AddListener(() => OnClicked(row));
+            row.Confirm = UiConfirm.Attach(button, actionLabel, () => OnClicked(row));
 
             row.Description = UiStyle.CreateText("Description", root, UiStyle.SmallSize, UiStyle.MutedInk);
             row.Effects = UiStyle.CreateText("Effects", root, UiStyle.SmallSize, UiStyle.Ink);
@@ -811,9 +838,32 @@ namespace SimWorldHost.UI
         public static float ScrollTo(float rowTop, float contentHeight, float viewHeight, float pad) =>
             Mathf.Clamp(rowTop - pad, 0f, Mathf.Max(0f, contentHeight - viewHeight));
 
+        /// <summary>Rescind's hover: it ends the edict now, and starts its rest (the core's <c>cooldownDays</c>, run from
+        /// a rescind as from a lapse).</summary>
+        public static string RescindTip(float cooldownDays) =>
+            cooldownDays > 0f
+                ? "Ends it now. It then rests " + Days(cooldownDays) + " before it can be issued again. Asks twice."
+                : "Ends it now. Asks twice.";
+
+        // The answer to the last press goes after a few seconds (UiAnswerLine), and when the drawer closes.
+        private void Update()
+        {
+            if (_hasAnswer && UiAnswerLine.Expired(_answerAt, Time.unscaledTime)) DropAnswer();
+        }
+
+        private void OnDisable() => DropAnswer();
+
+        private void DropAnswer()
+        {
+            _hasAnswer = false;
+            _answerFor = null;
+            if (_feedbackRow != null) _feedbackRow.SetActive(false);
+        }
+
         private void ShowResult(GodCommandResult result)
         {
             _hasAnswer = true;
+            _answerAt = Time.unscaledTime;
             _feedbackRow.SetActive(_open);
             _feedback.text = result.Reason;
             _feedback.color = result.Outcome == GodCommandOutcome.Done ? UiStyle.Ink : UiStyle.RefusalInk;
@@ -835,6 +885,7 @@ namespace SimWorldHost.UI
             public Image BarFillImage;
             public GameObject Action;
             public Button Button;
+            public UiConfirm Confirm;
             public Image ActionFill;
             public TextMeshProUGUI ActionLabel;
             public string DefName;

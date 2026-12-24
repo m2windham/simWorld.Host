@@ -51,7 +51,7 @@ namespace SimWorldHost.UI
             get
             {
                 if (_pacer == null) return string.Empty;
-                if (_pacer.Paused) return "Paused";
+                if (_pacer.Paused) return PausedText(PauseReason);
                 int speed = CurrentSpeed;
                 string label = speed >= 0
                     ? "Speed " + (speed + 1).ToString(CultureInfo.InvariantCulture)
@@ -163,18 +163,57 @@ namespace SimWorldHost.UI
         /// <summary>Whether the pacer is paused; false with none.</summary>
         public bool Paused => _pacer != null && _pacer.Paused;
 
-        /// <summary>Pauses a running game (a decision arrived); does nothing when already paused.</summary>
-        public void Pause()
+        /// <summary>Why the game paused itself ("a raid", "a decision waits", "the menu is open"), or null when the
+        /// player paused it or it runs. A pause the game makes on its own was easy to miss and never said why (the
+        /// review of 2026-12-22): Anno names its pause, and the clock here now does too.</summary>
+        public string PauseReason
+        {
+            get => _pauseReason >= 0 && _pauseReason < Reasons.Count ? Reasons[_pauseReason] : null;
+            private set
+            {
+                if (value == null) { _pauseReason = -1; return; }
+                int i = Reasons.IndexOf(value);
+                if (i < 0) { Reasons.Add(value); i = Reasons.Count - 1; }
+                _pauseReason = i;
+            }
+        }
+
+        // Held as an index, not a string: this component holds nothing but the pacer, UI and plain values (a test walks
+        // its fields). The reasons are the shell's few constants.
+        private int _pauseReason = -1;
+        private static readonly System.Collections.Generic.List<string> Reasons = new System.Collections.Generic.List<string>();
+
+        /// <summary>"Paused", or "Paused (a raid)". The bracket is the same marker the narrow slot cuts at
+        /// (<see cref="BehindMarker"/>), so the time panel keeps "Paused" and the status bar carries the reason.</summary>
+        public static string PausedText(string reason) =>
+            string.IsNullOrEmpty(reason) ? "Paused" : "Paused" + BehindMarker + reason + ")";
+
+        /// <summary>Pauses a running game (a decision arrived); does nothing when already paused.
+        /// <paramref name="reason"/> is what the clock says the pause is for.</summary>
+        public void Pause(string reason = null)
         {
             if (_pacer == null || _pacer.Paused) return;
             _pacer.Paused = true;
+            PauseReason = reason;
             Render();
+        }
+
+        /// <summary>Resumes a game paused for <paramref name="reason"/>, and only that: a pause the player made
+        /// since, or one for something else, stands. True when it resumed.</summary>
+        public bool ResumeFrom(string reason)
+        {
+            if (_pacer == null || !_pacer.Paused || PauseReason != reason) return false;
+            _pacer.Paused = false;
+            PauseReason = null;
+            Render();
+            return true;
         }
 
         public void TogglePause()
         {
             if (_pacer == null) return;
             _pacer.Paused = !_pacer.Paused;
+            PauseReason = null;
             Render();
         }
 
@@ -184,6 +223,7 @@ namespace SimWorldHost.UI
             if (_pacer == null || speed < 0 || speed >= SpeedMultipliers.Length) return;
             _pacer.TicksPerSecond = _baseRate * SpeedMultipliers[speed];
             _pacer.Paused = false;
+            PauseReason = null;
             Render();
         }
 
