@@ -31,8 +31,8 @@ namespace SimWorldHost.Tests
             var d = new Decision(HostDecisionKind.Research, "research:Fire", "Pick the next research", "5 hours");
             Assert.AreEqual("Research  ·  5 hours left", DecisionChip.KickerText(d, 1));
             Assert.AreEqual("Pick research", DecisionChip.ButtonText(HostDecisionKind.Research));
-            Assert.AreEqual("The scholars have begun Pottery. 5 hours to change course.", ResearchNotice.WindowText("Pottery", "5 hours"));
-            Assert.AreEqual("The scholars have begun Pottery.", ResearchNotice.WindowText("Pottery", null));
+            Assert.AreEqual("Researching Pottery  ·  5 hours to change", ResearchNotice.WindowText("Pottery", "5 hours"));
+            Assert.AreEqual("Researching Pottery", ResearchNotice.WindowText("Pottery", null));
         }
 
         // Finishes what the scholars are on and lets them pick the next, as the works tick does.
@@ -76,7 +76,7 @@ namespace SimWorldHost.Tests
             shell.OpenDecision(new Decision(HostDecisionKind.Research, "research:" + research.SuggestedProjectDefName, "Pick the next research"));
             Assert.IsTrue(shell.Notice.PickOpen);
             StringAssert.StartsWith("Keep ", shell.Notice.ShownKeep);
-            StringAssert.StartsWith("The scholars have begun ", shell.Notice.ShownWindow);
+            StringAssert.StartsWith(ResearchTerms.PickHead, shell.Notice.ShownWindow);
             foreach (string alt in shell.Notice.ShownPicks) StringAssert.StartsWith("Study ", alt);
 
             shell.Notice.Keep();

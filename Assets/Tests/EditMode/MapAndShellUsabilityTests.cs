@@ -115,7 +115,7 @@ namespace SimWorldHost.Tests
         [Test]
         public void TheMoodHoverSaysWhatWeighsOnThemMost()
         {
-            Assert.AreEqual("Weighing on them most: stung by harsh words (-8 mood).", RosterPanel.WorstThoughtTip("Stung by harsh words", -7.6f));
+            Assert.AreEqual("Worst thought: Stung by harsh words (-8)", RosterPanel.WorstThoughtTip("Stung by harsh words", -7.6f));
             Assert.IsNull(RosterPanel.WorstThoughtTip(null, 0f), "Nothing weighs on them: no hover.");
         }
 

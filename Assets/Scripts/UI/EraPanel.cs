@@ -76,11 +76,14 @@ namespace SimWorldHost.UI
                 if (gates[i].IsCurrent) return null;
                 startable |= gates[i].CanStartNow;
             }
-            return startable ? PickText : "None can start yet: each waits on other research.";
+            return startable ? PickText : NoneStartableText;
         }
 
         /// <summary>The line that sends the player to the Research page, with the button beside it.</summary>
-        public const string PickText = "Pick one on the Research page.";
+        public const string PickText = "Pick one in Research";
+
+        /// <summary>The research line when every gate left waits on other research.</summary>
+        public const string NoneStartableText = "None can start: all need other research";
 
         /// <summary>Whether the panel offers "Open Research": only where it tells the player to pick one there.</summary>
         public static bool OffersResearch(string nextText) => nextText == PickText;
@@ -105,7 +108,7 @@ namespace SimWorldHost.UI
         /// <summary>The research line once every gate is done (8 of 8): nothing is left to pick, so it says what
         /// is left instead.</summary>
         public static string ResearchDoneText(bool conditionsMet) =>
-            conditionsMet ? "The research is done." : "The research is done; what is left is below.";
+            conditionsMet ? "Research done" : "Research done; goals left below";
 
         private static bool AllMet(IReadOnlyList<EraConditionLine> conditions)
         {
@@ -181,14 +184,14 @@ namespace SimWorldHost.UI
         {
             if (rivalEra == null) return null;
             string standing;
-            if (lead == 0) standing = "level with you";
+            if (lead == 0) standing = "level";
             else
             {
                 int n = Mathf.Abs(lead);
                 standing = n.ToString(CultureInfo.InvariantCulture) + (n == 1 ? " era " : " eras ") + (lead > 0 ? "ahead" : "behind");
             }
-            string line = "Rivals are in the " + rivalEra + " era, " + standing + ".";
-            if (armsEra != null) line += " Their raiders are armed as in the " + armsEra + " era.";
+            string line = "Rivals: " + rivalEra + ", " + standing;
+            if (armsEra != null) line += "  ·  Raider arms: " + armsEra;
             return line;
         }
 
@@ -233,7 +236,7 @@ namespace SimWorldHost.UI
             open.fontSize = UiStyle.SmallSize;
             open.textWrappingMode = TextWrappingModes.NoWrap;
             UiStyle.Size(_openResearch.gameObject, 140f, 26f);
-            UiTip.Set(_openResearch, "Open the Research page to pick what to study next.");
+            UiTip.Set(_openResearch, "Pick the next research [T]");
             UiLever.Tag(_openResearch, Lever.ViewResearch);
             _openResearch.onClick.AddListener(() => OpenResearch?.Invoke());
             _openResearchRow = openRow.gameObject;

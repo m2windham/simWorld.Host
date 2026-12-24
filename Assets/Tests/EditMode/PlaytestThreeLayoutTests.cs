@@ -205,7 +205,7 @@ namespace SimWorldHost.Tests
         [Test]
         public void TheEraPanelOnlySaysPickOneWhenOneCanStart()
         {
-            Assert.AreEqual("The research is done.", EraPanel.ResearchDoneText(true));
+            Assert.AreEqual("Research done", EraPanel.ResearchDoneText(true));
             StringAssert.DoesNotContain("Pick", EraPanel.ResearchDoneText(false));
         }
 

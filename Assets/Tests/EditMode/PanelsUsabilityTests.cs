@@ -184,7 +184,7 @@ namespace SimWorldHost.Tests
         {
             Assert.IsTrue(EraPanel.OffersResearch(EraPanel.PickText));
             Assert.IsFalse(EraPanel.OffersResearch(null), "A gate under way: nothing to pick.");
-            Assert.IsFalse(EraPanel.OffersResearch("None can start yet: each waits on other research."));
+            Assert.IsFalse(EraPanel.OffersResearch(EraPanel.NoneStartableText));
         }
 
         [Test]

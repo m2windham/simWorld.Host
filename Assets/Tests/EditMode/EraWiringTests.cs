@@ -178,10 +178,10 @@ namespace SimWorldHost.Tests
         {
             Assert.AreEqual("Homes: 3 of 8 in a recent form, 2 being rebuilt", EraPanel.RenewalLine("Homes", 8, 3, 2));
             Assert.AreEqual("Walls: 40 of 40 in a recent form", EraPanel.RenewalLine("Walls", 40, 40, 0));
-            Assert.AreEqual("Rivals are in the Bronze age era, 1 era ahead. Their raiders are armed as in the Agrarian era.",
+            Assert.AreEqual("Rivals: Bronze age, 1 era ahead  ·  Raider arms: Agrarian",
                 EraPanel.RivalText("Bronze age", 1, "Agrarian"));
-            Assert.AreEqual("Rivals are in the Agrarian era, level with you.", EraPanel.RivalText("Agrarian", 0, null));
-            Assert.AreEqual("Rivals are in the Sticks and stones era, 2 eras behind.", EraPanel.RivalText("Sticks and stones", -2, null));
+            Assert.AreEqual("Rivals: Agrarian, level", EraPanel.RivalText("Agrarian", 0, null));
+            Assert.AreEqual("Rivals: Sticks and stones, 2 eras behind", EraPanel.RivalText("Sticks and stones", -2, null));
             Assert.IsNull(EraPanel.RivalText(null, 0, null));
         }
 
