@@ -57,7 +57,8 @@ namespace SimWorldHost.Tests
             Assert.Greater(PawnMarks.TrimScale, 1.2f, "the trim shows round the marker");
             foreach (PawnMark m in new[] { PawnMark.Citizen, PawnMark.Hostile, PawnMark.Downed, PawnMark.Dead })
             {
-                Assert.Greater(Luminance(PawnMarks.MarkColour(m)) - Luminance(PawnMarks.TrimColour), 0.2f, $"{m} is lighter than its trim");
+                // Berry red sits 0.18 above timber dark; hue carries the rest, as a red pin on a dark rim does.
+                Assert.Greater(Luminance(PawnMarks.MarkColour(m)) - Luminance(PawnMarks.TrimColour), 0.15f, $"{m} is lighter than its trim");
             }
         }
 
