@@ -175,7 +175,8 @@ namespace SimWorldHost.Tests
         public void TheRecenterButtonSaysItsKeys()
         {
             UiShell shell = _world.NewShell();
-            StringAssert.Contains("Home", shell.ShownRecenter);
+            StringAssert.Contains("[Home]", shell.ShownRecenterTip);
+            StringAssert.Contains("[C]", shell.ShownRecenterTip);
         }
 
         [Test]

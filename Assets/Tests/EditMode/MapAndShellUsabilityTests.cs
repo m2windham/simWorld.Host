@@ -37,7 +37,7 @@ namespace SimWorldHost.Tests
         {
             Assert.AreEqual("Paused", TimeControls.PausedText(null), "The player's own pause needs no reason.");
             string raid = TimeControls.PausedText(UiShell.PauseForRaid);
-            Assert.AreEqual("Paused (a raid)", raid);
+            Assert.AreEqual("Paused (Raid)", raid);
             Assert.AreEqual("Paused", raid.Substring(0, raid.IndexOf(TimeControls.BehindMarker, System.StringComparison.Ordinal)),
                 "The narrow slot cuts at the bracket, so it still reads Paused.");
         }
@@ -57,7 +57,7 @@ namespace SimWorldHost.Tests
                 Assert.AreNotEqual(KeyCode.None, key, label + " has a key.");
                 Assert.IsFalse(taken.Contains(key), label + "'s key is already the game's: " + key);
                 Assert.IsTrue(seen.Add(key), label + " shares its key.");
-                StringAssert.EndsWith("Key: " + key, DockKeys.WithKey("Opens it.", label), "The tooltip names it.");
+                StringAssert.EndsWith("[" + key + "]", DockKeys.WithKey("Opens it.", label), "The tooltip names it.");
             }
         }
 

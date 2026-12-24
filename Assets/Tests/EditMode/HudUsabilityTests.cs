@@ -213,7 +213,7 @@ namespace SimWorldHost.Tests
             {
                 string key = DockKeys.Name(label);
                 Assert.IsNotNull(key, label);
-                StringAssert.EndsWith("Key: " + key, RegisterTabs.TooltipFor(label), label);
+                StringAssert.EndsWith("[" + key + "]", RegisterTabs.TooltipFor(label), label);
                 StringAssert.StartsWith(RegisterTabs.TipFor(label), RegisterTabs.TooltipFor(label), label);
             }
             Assert.GreaterOrEqual(RegisterTabs.CountSize, 14);
