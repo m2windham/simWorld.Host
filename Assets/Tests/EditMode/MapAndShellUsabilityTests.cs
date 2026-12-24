@@ -95,21 +95,21 @@ namespace SimWorldHost.Tests
         public void AFinishedBuildingSaysWhichOfItsKindItIs(int n, string ordinal)
         {
             Assert.AreEqual(ordinal, BuildFinishedNotice.Ordinal(n));
-            Assert.AreEqual("The settlement's " + ordinal + " granary.",
+            Assert.AreEqual("Town's " + ordinal + " granary",
                 BuildFinishedNotice.LineText(SimWorld.Map.View.BuildingRole.Store, "granary", n));
         }
 
         [Test]
         public void TheFinishedCardNamesWhatWasBuiltAndLeavesRoomsAndBenchesAlone()
         {
-            Assert.AreEqual("The granary is finished.", BuildFinishedNotice.TitleText("granary"));
-            Assert.AreEqual("The settlement's hall stands whole.",
+            Assert.AreEqual("Granary finished", BuildFinishedNotice.TitleText("granary"));
+            Assert.AreEqual("Town hall complete",
                 BuildFinishedNotice.LineText(SimWorld.Map.View.BuildingRole.Hall, "communal hall", 1));
             Assert.IsTrue(BuildFinishedNotice.Announces(SimWorld.Map.View.BuildingRole.House));
             Assert.IsTrue(BuildFinishedNotice.Announces(SimWorld.Map.View.BuildingRole.Store));
             Assert.IsFalse(BuildFinishedNotice.Announces(SimWorld.Map.View.BuildingRole.Room), "A room closing is not a build.");
             Assert.IsFalse(BuildFinishedNotice.Announces(SimWorld.Map.View.BuildingRole.Bench), "Benches are many and small.");
-            Assert.AreEqual("2 more finished.", BuildFinishedNotice.MoreText(2));
+            Assert.AreEqual("+2 more", BuildFinishedNotice.MoreText(2));
         }
 
         [Test]

@@ -66,9 +66,9 @@ namespace SimWorldHost.Tests
                 "A question is never put away unanswered: the core refuses it.");
             Assert.IsEmpty(LettersPanel.NewsIDs(null));
 
-            Assert.AreEqual("1 letter of news put away.", LettersPanel.DismissAllText(1, null));
-            Assert.AreEqual("12 letters of news put away.", LettersPanel.DismissAllText(12, null));
-            Assert.AreEqual("There was no news to put away.", LettersPanel.DismissAllText(0, null));
+            Assert.AreEqual("Cleared 1 letter", LettersPanel.DismissAllText(1, null));
+            Assert.AreEqual("Cleared 12 letters", LettersPanel.DismissAllText(12, null));
+            Assert.AreEqual("No news to clear", LettersPanel.DismissAllText(0, null));
             Assert.AreEqual("No letter.", LettersPanel.DismissAllText(0, "No letter."), "A refusal in the core's words.");
             StringAssert.EndsWith("No letter.", LettersPanel.DismissAllText(3, "No letter."));
         }

@@ -199,7 +199,7 @@ namespace SimWorldHost.Tests
             Assert.AreEqual("New edicts: harvest feast.\nHouses to learn: longhouse.",
                 EraBanner.OpensText(new[] { "New edicts: harvest feast.", "Houses to learn: longhouse." }));
             Assert.AreEqual(string.Empty, EraBanner.OpensText(null));
-            StringAssert.StartsWith("Next: Bronze age.", EraBanner.NextText("Bronze age"));
+            Assert.AreEqual("Next era: Bronze age", EraBanner.NextText("Bronze age"));
         }
 
         // ---- stuff and fire on the map ----
