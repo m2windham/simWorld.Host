@@ -197,6 +197,7 @@ namespace SimWorldHost.UI
             Button heritage = UiStyle.CreateButton("Heritage", actions, UiStyle.Thatch, UiStyle.TimberDark, out _heritageLabel);
             UiStyle.Size(heritage.gameObject, -1f, 28f);
             UiLever.Tag(heritage, Lever.SetHeritage);
+            UiTip.Set(heritage, HeritageTip);
             heritage.onClick.AddListener(() => ToggleHeritage());
             _heritage = heritage.gameObject;
             _heritage.SetActive(false);
@@ -270,7 +271,13 @@ namespace SimWorldHost.UI
         }
 
         /// <summary>The heritage control's label for a house that is (<paramref name="isHeritage"/>) or is not kept.</summary>
-        public static string HeritageLabel(bool isHeritage) => isHeritage ? "Let it be rebuilt" : "Keep as heritage";
+        public static string HeritageLabel(bool isHeritage) => isHeritage ? "Allow rebuild" : "Keep as heritage";
+
+        /// <summary>The heritage control's hover: what keeping a house does.</summary>
+        public const string HeritageTip = "Heritage: repaired as is, never rebuilt";
+
+        /// <summary>The line on a house of an older form, which the town replaces in time.</summary>
+        public const string ObsoleteText = "Older form: will be rebuilt in time";
 
         /// <summary>True when a Blueprint's footprint covers (<paramref name="x"/>, <paramref name="z"/>).</summary>
         public static bool BlueprintAt(MapViewSnapshot s, int x, int z) => SiteAt(s, x, z) == ThingCategory.Blueprint;
@@ -278,9 +285,9 @@ namespace SimWorldHost.UI
         /// <summary>The cancel button's face and hover on a plan (a Blueprint) and on a site under construction
         /// (a Frame).</summary>
         public const string CancelPlanLabel = "Cancel plan";
-        public const string CancelPlanTip = "Take the plan off the map, so nobody comes to build it.";
+        public const string CancelPlanTip = "Remove the blueprint";
         public const string StopBuildingLabel = "Stop building";
-        public const string StopBuildingTip = "Stop the work here. What was brought for it goes back on the ground, to be hauled away.";
+        public const string StopBuildingTip = "Halt work. Materials go back on the ground";
 
         /// <summary>Blueprint or Frame when one's footprint covers (<paramref name="x"/>, <paramref name="z"/>), the
         /// Blueprint first as the core cancels it first; null when neither does.</summary>
@@ -582,11 +589,11 @@ namespace SimWorldHost.UI
             }
             if (d.IsHeritage)
             {
-                into.Add(new InspectorLine(null, "Kept as heritage: repaired as it is, never rebuilt", nameof(DwellingView.IsHeritage)));
+                into.Add(new InspectorLine(null, HeritageTip, nameof(DwellingView.IsHeritage)));
             }
             else if (d.IsObsolete)
             {
-                into.Add(new InspectorLine(null, "An older form: the town will rebuild it in time", nameof(DwellingView.IsObsolete)));
+                into.Add(new InspectorLine(null, ObsoleteText, nameof(DwellingView.IsObsolete)));
             }
 
             string stage = RenewalText(d.Renewal, LabelOfDwelling(all, d.ReplacedByDwellingId));
@@ -610,12 +617,12 @@ namespace SimWorldHost.UI
         /// <summary>The renewal stage in words, naming the replacement where it is known; null for <c>None</c>.</summary>
         public static string RenewalText(string stage, string replacementLabel)
         {
-            string by = replacementLabel != null ? "a " + replacementLabel : "a new house";
+            string by = replacementLabel ?? "new house";
             switch (stage)
             {
-                case "Planned": return by + " is planned to replace it";
-                case "Underway": return by + " is going up to replace it; the household stays until it is done";
-                case "Replaced": return "replaced by " + by + "; it is coming down";
+                case "Planned": return by + " planned";
+                case "Underway": return by + " going up (household stays until done)";
+                case "Replaced": return "replaced by " + by + ", coming down";
                 default: return null;
             }
         }
@@ -635,11 +642,11 @@ namespace SimWorldHost.UI
         public static void DescribeRoomAir(CellTemperatureView t, List<InspectorLine> into)
         {
             if (t == null || !t.HasMap || t.RoomTemperature == null) return;
-            into.Add(new InspectorLine("Room air", InsideOutside(t.RoomTemperature.Value, t.OutdoorTemperature)
+            into.Add(new InspectorLine("Room", InsideOutside(t.RoomTemperature.Value, t.OutdoorTemperature)
                 + ", " + Count(t.RoomCellCount, "cell"), nameof(CellTemperatureView.RoomTemperature)));
         }
 
-        public static string InsideOutside(float inside, float outside) => Degrees(inside) + " inside, " + Degrees(outside) + " outside";
+        public static string InsideOutside(float inside, float outside) => Degrees(inside) + " (outside " + Degrees(outside) + ")";
 
         public static string Degrees(float celsius) => Mathf.RoundToInt(celsius).ToString(CultureInfo.InvariantCulture) + " \u00B0C";
 
@@ -682,7 +689,7 @@ namespace SimWorldHost.UI
                 }
                 else
                 {
-                    into.Add(new InspectorLine("Sows", DefLabels.LabelOf(zone.PlantDefToGrow) + (zone.AllowSow ? "" : " (sowing off)"),
+                    into.Add(new InspectorLine("Sows", DefLabels.LabelOf(zone.PlantDefToGrow) + (zone.AllowSow ? "" : ZoneLabels.SowingStopped),
                         nameof(SettlementLevers.Zones)));
                 }
                 break;
@@ -690,7 +697,7 @@ namespace SimWorldHost.UI
 
             var areas = new List<string>(2);
             if (InArea(levers.Home, x, z)) areas.Add("Town bounds");
-            if (InArea(levers.SnowClear, x, z)) areas.Add("Snow shovelling");
+            if (InArea(levers.SnowClear, x, z)) areas.Add("Snow clearing");
             if (areas.Count > 0) into.Add(new InspectorLine("Areas", string.Join(", ", areas), nameof(SettlementLevers.Home)));
         }
 
@@ -755,7 +762,7 @@ namespace SimWorldHost.UI
             {
                 if (!MarkIsOn(d, s, x, z)) continue;
                 parts ??= new List<string>(2);
-                parts.Add(BuildPanel.MarkLabel(d.DefName) + (d.ByPlayer ? " (yours)" : " (settlement's)"));
+                parts.Add(BuildPanel.MarkLabel(d.DefName) + (d.ByPlayer ? " (yours)" : " (town's)"));
             }
             if (parts != null) into.Add(new InspectorLine("Marked", string.Join(", ", parts), nameof(DesignationsView.Designations)));
         }
@@ -856,7 +863,7 @@ namespace SimWorldHost.UI
         public const string NowLabel = "Now";
 
         /// <summary>The label of a blueprint's stuff line: what the planned thing will be made of.</summary>
-        public const string BlueprintStuffLabel = "To be made of";
+        public const string BlueprintStuffLabel = "Material";
 
         /// <summary>One thing on the cell: its name as a heading (left out with <paramref name="heading"/> false, when it
         /// is described as a building above), natural rock said as such, then what it is made of, its stack, condition,

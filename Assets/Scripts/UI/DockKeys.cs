@@ -31,12 +31,12 @@ namespace SimWorldHost.UI
             return key == KeyCode.None ? null : key.ToString();
         }
 
-        /// <summary>A tooltip with its key on a line of its own: "…\nKey: P". Unchanged when there is no key.</summary>
+        /// <summary>A tooltip with its key after it: "… [P]". Unchanged when there is no key.</summary>
         public static string WithKey(string tip, string label)
         {
             string name = Name(label);
             if (name == null) return tip;
-            return string.IsNullOrEmpty(tip) ? "Key: " + name : tip + "\nKey: " + name;
+            return string.IsNullOrEmpty(tip) ? "[" + name + "]" : tip + " [" + name + "]";
         }
 
         /// <summary>Every control the game answers to from the keyboard, as the Menu's controls list shows them.</summary>
@@ -45,13 +45,13 @@ namespace SimWorldHost.UI
             ("W A S D / arrows", "Move the view"),
             ("Middle mouse drag", "Move the view"),
             ("Mouse wheel", "Zoom"),
-            ("C / Home", "Back to the settlement"),
-            ("Space", "Pause or resume"),
+            ("C / Home", "Center on settlement"),
+            ("Space", "Pause / resume"),
             ("1 to 5", "Game speed"),
-            ("R", "Turn what you are placing; with nothing in hand, lift the roofs or put them back"),
+            ("R", "Rotate; with nothing placing, show / hide roofs"),
             ("P, B, J, T, L, N, H", "People, Build, Work, Research, Letters, Realm, Chronicle"),
             ("F5 / F9", "Save / load"),
-            ("Escape", "Close the open page, or open the menu"),
+            ("Escape", "Close page / open menu"),
         };
     }
 }

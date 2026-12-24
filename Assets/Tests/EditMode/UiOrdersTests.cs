@@ -124,7 +124,7 @@ namespace SimWorldHost.Tests
                 OrdersPanel orders = shell.Inspector.Orders;
                 Assert.IsTrue(orders.gameObject.activeInHierarchy, "The card's Order offers their orders.");
                 Assert.AreEqual(citizen.ThingId, orders.Subject);
-                Assert.AreEqual("On their own work.", orders.ShownStatus, "Nothing ordered yet, read from the core.");
+                Assert.AreEqual(OrdersPanel.OwnWork, orders.ShownStatus, "Nothing ordered yet, read from the core.");
                 Assert.IsFalse(orders.OffersCancel, "Nothing to cancel, so no Cancel.");
                 Canvas.ForceUpdateCanvases();
                 var inspectorCorners = new Vector3[4];
@@ -161,7 +161,7 @@ namespace SimWorldHost.Tests
                 shell.RefreshInspector();
                 Assert.AreEqual(citizen.ThingId, orders.Subject, "The citizen stays picked after walking off the cell.");
                 Assert.IsNotEmpty(orders.ShownDoing, "What they are doing, from the roster, is on screen.");
-                Assert.AreEqual("On your order: " + OrdersPanel.JobLabel("Goto") + ".", orders.ShownStatus,
+                Assert.AreEqual("On your order: " + OrdersPanel.JobLabel("Goto"), orders.ShownStatus,
                     "The core says the job is the player's order.");
                 Assert.IsTrue(orders.OffersCancel);
 
@@ -172,7 +172,7 @@ namespace SimWorldHost.Tests
 
                 shell.RefreshInspector();
                 Assert.IsFalse(orders.OffersCancel, "Nothing left to cancel, so Cancel goes away.");
-                Assert.AreEqual("On their own work.", orders.ShownStatus);
+                Assert.AreEqual(OrdersPanel.OwnWork, orders.ShownStatus);
                 Assert.AreEqual(MapCommandOutcome.NoChange, orders.CancelOrders().Outcome, "The core agrees.");
             }
             finally

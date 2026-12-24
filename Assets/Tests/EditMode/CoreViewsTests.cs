@@ -146,7 +146,7 @@ namespace SimWorldHost.Tests
             CollectionAssert.AreEqual(bed.Stuffs.Select(s => s.Label), panel.ShownStuffs, "One button per stuff on offer.");
             Assert.AreEqual(BuildPanel.TitleText(bed), panel.ShownDetail[0]);
             Assert.AreEqual(BuildPanel.CostText(bed, panel.Stuff), panel.ShownDetail[1]);
-            StringAssert.Contains(" held", panel.ShownDetail[1], "The cost is against what is held.");
+            Assert.IsTrue(panel.ShownDetail[1].Contains(" (have ") || panel.ShownDetail[1].Contains(" (only "), "The cost is against what is held.");
 
             ClickOption(panel, "Bed");
             Assert.IsFalse(panel.Active, "Chosen again, it leaves placement.");
@@ -225,19 +225,19 @@ namespace SimWorldHost.Tests
         [Test]
         public void ACostSaysWhatIsShort()
         {
-            Assert.AreEqual("Wood 25 of 377 held", BuildPanel.MaterialText("Wood", 25, 377));
-            Assert.AreEqual("Granite blocks 5, only 3 held", BuildPanel.MaterialText("Granite blocks", 5, 3));
+            Assert.AreEqual("Wood 25 (have 377)", BuildPanel.MaterialText("Wood", 25, 377));
+            Assert.AreEqual("Granite blocks 5 (only 3)", BuildPanel.MaterialText("Granite blocks", 5, 3));
 
             BuildableOption hut = Option("StorageHut", "Storage hut", 1, 1, null, true, null, new string[0],
                 new[] { Cost("WoodLog", "Wood", 25, 10) }, 0, new MaterialCost[0], null);
-            Assert.AreEqual("Cost: Wood 25, only 10 held", BuildPanel.CostText(hut, null));
+            Assert.AreEqual("Cost: Wood 25 (only 10)", BuildPanel.CostText(hut, null));
             Assert.IsTrue(BuildPanel.Short(hut, null));
 
             BuildableOption bed = Option("Bed", "Bed", 1, 2, "BronzeAge", true, null, new string[0], new MaterialCost[0], 8,
                 new[] { Cost("WoodLog", "Wood", 8, 377), Cost("Bronze", "Bronze", 8, 0) }, "WoodLog");
             Assert.AreEqual("Bed, 1 x 2  ·  Bronze age", BuildPanel.TitleText(bed));
-            Assert.AreEqual("Cost: Wood 8 of 377 held", BuildPanel.CostText(bed, "WoodLog"));
-            Assert.AreEqual("Cost: Bronze 8, only 0 held", BuildPanel.CostText(bed, "Bronze"));
+            Assert.AreEqual("Cost: Wood 8 (have 377)", BuildPanel.CostText(bed, "WoodLog"));
+            Assert.AreEqual("Cost: Bronze 8 (only 0)", BuildPanel.CostText(bed, "Bronze"));
             Assert.IsFalse(BuildPanel.Short(bed, "WoodLog"));
             Assert.AreEqual("WoodLog", BuildPanel.DefaultStuff(bed));
         }

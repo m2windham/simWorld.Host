@@ -87,7 +87,7 @@ namespace SimWorldHost.Tests
             foreach (float progress in new[] { 0f, 0.43f, 0.999f, 1f })
             {
                 string head = ObjectiveCard.ObjectiveText("Bronze age", progress, null);
-                StringAssert.StartsWith(head + "  (", EraPanel.ProgressText("Bronze age", progress, 6, 7, 0, 2),
+                StringAssert.StartsWith(head + "  ·  ", EraPanel.ProgressText("Bronze age", progress, 6, 7, 0, 2),
                     "The card and the era panel read the same progress the same way.");
             }
         }
@@ -213,7 +213,7 @@ namespace SimWorldHost.Tests
             {
                 string key = DockKeys.Name(label);
                 Assert.IsNotNull(key, label);
-                StringAssert.EndsWith("Key: " + key, RegisterTabs.TooltipFor(label), label);
+                StringAssert.EndsWith("[" + key + "]", RegisterTabs.TooltipFor(label), label);
                 StringAssert.StartsWith(RegisterTabs.TipFor(label), RegisterTabs.TooltipFor(label), label);
             }
             Assert.GreaterOrEqual(RegisterTabs.CountSize, 14);

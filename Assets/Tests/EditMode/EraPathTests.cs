@@ -50,7 +50,7 @@ namespace SimWorldHost.Tests
             Assert.AreEqual("The Agrarian", EraPathPage.AgeText("The Agrarian"));
             var d = new Decision(HostDecisionKind.EraPath, "erapath:Bronze", "Choose the path of the bronze age", "3 days");
             Assert.AreEqual("A new era  ·  3 days left", DecisionChip.KickerText(d, 1));
-            Assert.AreEqual("Choose the path", DecisionChip.ButtonText(HostDecisionKind.EraPath));
+            Assert.AreEqual("Pick path", DecisionChip.ButtonText(HostDecisionKind.EraPath));
         }
 
         [TestCase(-1, 2, false, TestName = "A load or a new game is no era reached")]

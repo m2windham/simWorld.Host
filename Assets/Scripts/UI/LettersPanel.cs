@@ -126,7 +126,7 @@ namespace SimWorldHost.UI
         public const string LateMark = "late";
 
         /// <summary>What the late mark's hover says.</summary>
-        public const string LateTip = "This reached you late: it happened at a settlement you were not watching.";
+        public const string LateTip = "Late news: from a settlement you were not watching";
 
         /// <summary>A card's date: the short date, and <see cref="LateMark"/> for late news.</summary>
         public static string WhenText(LetterView letter) =>
@@ -216,7 +216,7 @@ namespace SimWorldHost.UI
         }
 
         /// <summary>The heading over the letters that wait on an answer.</summary>
-        public const string AnswerHeading = "Needs your answer";
+        public const string AnswerHeading = "Awaiting answer";
 
         /// <summary>The heading over the rest.</summary>
         public const string NewsHeading = "News";
@@ -235,12 +235,12 @@ namespace SimWorldHost.UI
         public static string DismissAllText(int dismissed, string refusal)
         {
             if (refusal != null) return dismissed > 0 ? DismissAllText(dismissed, null) + " " + refusal : refusal;
-            if (dismissed == 0) return "There was no news to put away.";
-            return dismissed == 1 ? "1 letter of news put away." : dismissed.ToString(CultureInfo.InvariantCulture) + " letters of news put away.";
+            if (dismissed == 0) return "No news to clear";
+            return dismissed == 1 ? "Cleared 1 letter" : "Cleared " + dismissed.ToString(CultureInfo.InvariantCulture) + " letters";
         }
 
         /// <summary>The "Dismiss all news" button's hover.</summary>
-        public const string DismissAllTip = "Dismiss all news: put away every letter that is only news, on every page. Letters waiting on your answer stay.";
+        public const string DismissAllTip = "Clear all news. Letters awaiting an answer stay";
 
         /// <summary>The cards newest first, questions and news together, as the fold makes them.</summary>
         private static List<List<LetterView>> CardsByDate(IReadOnlyList<LetterView> letters)
@@ -353,7 +353,7 @@ namespace SimWorldHost.UI
                 case "ThreatSmall":
                 case "NeutralEvent":
                 case "PositiveEvent":
-                    return "It shows where they arrived.";
+                    return "(where they arrived)";
                 default:
                     return null;
             }
@@ -363,10 +363,10 @@ namespace SimWorldHost.UI
         public static string JumpTip(string note) => note == null ? JumpTipText : JumpTipText + " " + note;
 
         /// <summary>The "Jump to" button's hover where it needs no note.</summary>
-        public const string JumpTipText = "Jump to: show where it happened on the map.";
+        public const string JumpTipText = "Show on map";
 
         /// <summary>The "Dismiss" button's hover.</summary>
-        public const string DismissTip = "Dismiss: put this letter away.";
+        public const string DismissTip = "Dismiss";
 
         /// <summary>Where "Jump to" goes for <paramref name="letter"/>: see
         /// <see cref="JumpSpotFor(IReadOnlyList{JumpSpot}, EventLocationView)"/>. Null when it has nowhere.</summary>
@@ -451,7 +451,7 @@ namespace SimWorldHost.UI
             TextMeshProUGUI newsText = Heading("Text", news, NewsHeading);
             UiStyle.Size(newsText.gameObject, -1f, -1f).flexibleWidth = 1f;
             _dismissAll = UiStyle.CreateButton("DismissAll", news, UiStyle.Plank, UiStyle.Plaster, out TextMeshProUGUI all);
-            all.text = "Dismiss all news";
+            all.text = "Clear news";
             all.fontSize = UiStyle.SmallSize;
             all.textWrappingMode = TextWrappingModes.NoWrap;
             UiStyle.Size(_dismissAll.gameObject, 150f, ButtonHeight);
@@ -465,7 +465,7 @@ namespace SimWorldHost.UI
             _olderLabel.fontSize = UiStyle.SmallSize;
             UiStyle.Size(_older.gameObject, 240f, 26f);
             UiLever.Tag(_older, Lever.ShowOlderLetters);
-            UiTip.Set(_older, "The letters before these, a page at a time.");
+            UiTip.Set(_older, "Show the next page of older letters");
             _older.onClick.AddListener(ShowOlder);
             _older.gameObject.SetActive(false);
         }

@@ -177,7 +177,7 @@ namespace SimWorldHost.UI
                 WeaponText(c.Weapon));
         }
 
-        /// <summary>The mood cell's hover: "Weighing on them most: stung by harsh words (-8 mood)." from the core's
+        /// <summary>The mood cell's hover: "Worst thought: Stung by harsh words (-8)" from the core's
         /// heaviest negative thought (<see cref="CitizenLine.WorstThoughtLabel"/>), or null when nothing weighs on them.
         /// Finding who is unhappy and why took a click per person (review of 2026-12-22); the sheet still lists every
         /// thought, and its top line is this one.</summary>
@@ -185,8 +185,8 @@ namespace SimWorldHost.UI
         {
             if (string.IsNullOrEmpty(label)) return null;
             int points = Mathf.RoundToInt(offset);
-            string cost = points < 0 ? " (" + points.ToString(System.Globalization.CultureInfo.InvariantCulture) + " mood)" : "";
-            return "Weighing on them most: " + char.ToLowerInvariant(label[0]) + label.Substring(1) + cost + ".";
+            string cost = points < 0 ? " (" + points.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")" : "";
+            return "Worst thought: " + char.ToUpperInvariant(label[0]) + label.Substring(1) + cost;
         }
 
         /// <summary>The core's label for the weapon in hand ("bronze spear"); a dash for empty hands.</summary>
@@ -256,7 +256,7 @@ namespace SimWorldHost.UI
         public static string FooterText(int unlisted)
         {
             if (unlisted <= 0) return null;
-            return "and " + unlisted.ToString(CultureInfo.InvariantCulture) + " more nobody is tracking individually";
+            return "+" + unlisted.ToString(CultureInfo.InvariantCulture) + " more, not tracked one by one";
         }
 
         // ---- the screen ----
@@ -291,7 +291,7 @@ namespace SimWorldHost.UI
                 UiLever.Tag(sortButton, Lever.SortRoster);
                 var column = (RosterSort)i;
                 sortButton.onClick.AddListener(() => SortBy(column));
-                UiTip.Set(t, "Order by " + HeadNames[i].ToLowerInvariant() + "; click again to turn the order.");
+                UiTip.Set(t, "Sort by " + HeadNames[i].ToLowerInvariant() + " (click again to reverse)");
             }
             ShowHeads();
 

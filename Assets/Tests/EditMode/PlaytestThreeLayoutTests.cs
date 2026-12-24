@@ -55,7 +55,7 @@ namespace SimWorldHost.Tests
         [Test]
         public void TheShortEraDropsTowardOnly()
         {
-            Assert.AreEqual("Agrarian → Bronze age 43%", SettlementStatusBar.ShortEraText("Agrarian", "Bronze age", 0.43f));
+            Assert.AreEqual("Next: Bronze age 43%", SettlementStatusBar.ShortEraText("Agrarian", "Bronze age", 0.43f));
             Assert.AreEqual(SettlementStatusBar.EraText("Exotic", null, 0f), SettlementStatusBar.ShortEraText("Exotic", null, 0f));
         }
 
@@ -97,10 +97,10 @@ namespace SimWorldHost.Tests
         {
             UiShell shell = _world.NewShell();
             WorldCanvas(shell, 1280f, 720f);
-            shell.StatusBar.Show("Oak  ·  Population 3", "Food 50%   Mood 50%   Health 50%", "Agrarian  ·  toward Bronze age 4%",
-                "Agrarian → Bronze age 4%", "Day 1 of Seedtide, 5500, 6h");
+            shell.StatusBar.Show("Oak  ·  Population 3", "Food 50%   Mood 50%   Health 50%", "Agrarian → Bronze age 4%",
+                "Next: Bronze age 4%", "Day 1 of Seedtide, 5500, 6h");
             Assert.AreEqual(0, shell.StatusBar.Tightness);
-            Assert.AreEqual("Agrarian  ·  toward Bronze age 4%", shell.StatusBar.ShownEra);
+            Assert.AreEqual("Agrarian → Bronze age 4%", shell.StatusBar.ShownEra);
         }
 
         // ---- the strip ----
@@ -205,7 +205,7 @@ namespace SimWorldHost.Tests
         [Test]
         public void TheEraPanelOnlySaysPickOneWhenOneCanStart()
         {
-            Assert.AreEqual("The research is done.", EraPanel.ResearchDoneText(true));
+            Assert.AreEqual("Research done", EraPanel.ResearchDoneText(true));
             StringAssert.DoesNotContain("Pick", EraPanel.ResearchDoneText(false));
         }
 

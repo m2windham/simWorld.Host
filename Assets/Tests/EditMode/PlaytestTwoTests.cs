@@ -175,7 +175,8 @@ namespace SimWorldHost.Tests
         public void TheRecenterButtonSaysItsKeys()
         {
             UiShell shell = _world.NewShell();
-            StringAssert.Contains("Home", shell.ShownRecenter);
+            StringAssert.Contains("[Home]", shell.ShownRecenterTip);
+            StringAssert.Contains("[C]", shell.ShownRecenterTip);
         }
 
         [Test]
@@ -190,8 +191,8 @@ namespace SimWorldHost.Tests
             shell.Escape();
             Assert.IsFalse(menu.Asking);
             Assert.IsTrue(_world.Harness.Running, "Nothing was loaded.");
-            StringAssert.Contains("F5", menu.GetComponentsInChildren<TextMeshProUGUI>(true).First(t => t.text.StartsWith("Save")).text);
-            StringAssert.Contains("F9", menu.GetComponentsInChildren<TextMeshProUGUI>(true).First(t => t.text.StartsWith("Load")).text);
+            StringAssert.Contains("[F5]", UiTip.Of(menu.GetComponentsInChildren<Button>(true).First(b => b.name == "Save  F5")));
+            StringAssert.Contains("[F9]", UiTip.Of(menu.GetComponentsInChildren<Button>(true).First(b => b.name == "Load  F9")));
         }
 
         [Test]

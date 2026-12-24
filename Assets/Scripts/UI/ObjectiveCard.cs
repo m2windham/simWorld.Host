@@ -33,7 +33,10 @@ namespace SimWorldHost.UI
         public const float RefusalSeconds = 4f;
 
         /// <summary>The card's hover after the era panel's line: what a click does.</summary>
-        public const string ClickHint = "Click for everything the next era still needs.";
+        public const string ClickHint = "Click for what is left";
+
+        /// <summary>The card's step line when nothing is left for the next era.</summary>
+        public const string DoneText = "All done";
 
         /// <summary>A click on the card's body: the shell opens the era panel.</summary>
         public event System.Action Opened;
@@ -62,11 +65,11 @@ namespace SimWorldHost.UI
         /// <summary>The card's hover: the era panel's progress line, word for word, then what a click does.</summary>
         public string ShownTip => _cardTip != null ? _cardTip.Text : null;
 
-        /// <summary>The line: "Toward Classical: 43%  ·  Next: Writing" (no Next part when there is none). Its head is
+        /// <summary>The line: "Next era: Classical 43%  ·  Next: Writing" (no Next part when there is none). Its head is
         /// the era panel's (<see cref="EraPanel.ProgressText"/> begins with it) and its percent the ring's.</summary>
         public static string ObjectiveText(string nextEra, float progress, string next)
         {
-            string text = "Toward " + nextEra + ": " + EraPanel.Percent(progress);
+            string text = EraPanel.NextEraText(nextEra, progress);
             return string.IsNullOrEmpty(next) ? text : text + "  ·  Next: " + next;
         }
 
@@ -101,7 +104,7 @@ namespace SimWorldHost.UI
             if (gates != null)
             {
                 foreach (EraGateLine g in gates)
-                    if (g.IsCurrent) return g.Label + " (studying, " + ResearchPanel.Percent(g.ProgressPercent) + ")";
+                    if (g.IsCurrent) return g.Label + " (" + ResearchPanel.Percent(g.ProgressPercent) + ")";
                 foreach (EraGateLine g in gates)
                     if (g.CanStartNow) { study = g.DefName; return g.Label; }
                 if (gates.Count > 0)
@@ -176,7 +179,7 @@ namespace SimWorldHost.UI
             else
             {
                 _refusal = null;
-                _line.text = next == null ? "Everything it needs is done." : "Next: " + next;
+                _line.text = next == null ? DoneText : "Next: " + next;
                 _line.color = UiStyle.CardInk;
                 UiTip.Set(_line, tip);
             }

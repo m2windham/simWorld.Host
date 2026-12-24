@@ -43,7 +43,7 @@ namespace SimWorldHost.UI
         public static string TitleText(string label) => "A new era: " + label;
 
         public static string NextText(string next) =>
-            next == null ? "This is the last era." : "Next: " + next + ". The ring at the top left fills as you get closer; click it for what is still needed.";
+            next == null ? "Final era" : "Next era: " + next;
 
         /// <summary>The core's lines about the era, one per line.</summary>
         public static string OpensText(System.Collections.Generic.IReadOnlyList<string> lines) =>
@@ -70,6 +70,9 @@ namespace SimWorldHost.UI
 
             Button close = UiStyle.CreateButton("Close", inner, UiStyle.Plank, UiStyle.Plaster, out TextMeshProUGUI label);
             label.text = "Onward";
+            // A tick, with the word on hover; the word where there is no art.
+            UiGlyph.Set(close, label, UiArt.Icon(UiArt.Actions, "Check"), UiStyle.Plaster, 5f);
+            UiTip.Set(close, "Onward");
             UiStyle.Size(close.gameObject, -1f, 30f);
             UiLever.Tag(close, Lever.CloseEraBanner);
             close.onClick.AddListener(Close);

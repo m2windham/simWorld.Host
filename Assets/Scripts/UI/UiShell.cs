@@ -576,9 +576,9 @@ namespace SimWorldHost.UI
         public void ToggleMenu() => SetMenuOpen(!MenuOpen);
 
         /// <summary>What the clock says a pause the game made is for (<see cref="TimeControls.PauseReason"/>).</summary>
-        public const string PauseForRaid = "a raid";
-        public const string PauseForDecision = "a decision waits";
-        public const string PauseForMenu = "menu open";
+        public const string PauseForRaid = "Raid";
+        public const string PauseForDecision = "Decision";
+        public const string PauseForMenu = "Menu";
 
         public void SetMenuOpen(bool open)
         {
@@ -979,6 +979,9 @@ namespace SimWorldHost.UI
         /// <summary>The recenter button's label, which carries its keys.</summary>
         public string ShownRecenter => _recenter != null ? _recenter.GetComponentInChildren<TextMeshProUGUI>(true).text : null;
 
+        /// <summary>The recenter button's tooltip, which carries its keys.</summary>
+        public string ShownRecenterTip => _recenter != null ? UiTip.Of(_recenter) : null;
+
         /// <summary>Back to the settlement (Home or C, or the button): the framing a load gets.</summary>
         public void Recenter()
         {
@@ -1213,10 +1216,13 @@ namespace SimWorldHost.UI
             topStack.childForceExpandHeight = true;
             Button edictsButton = TopButton(topButtons, "Edicts", Lever.ShowEdicts);
             edictsButton.onClick.AddListener(ToggleEdicts);
-            UiTip.Set(edictsButton, "Edicts: standing orders that set what everyone works at for days.");
+            // The edict mark the chronicle uses, with the word on hover; the word where there is no art.
+            UiGlyph.Set(edictsButton, edictsButton.GetComponentInChildren<TextMeshProUGUI>(true),
+                UiArt.Icon(ChronicleMarks.Folder, ChronicleMarks.Edict), UiStyle.CardInk, 4f);
+            UiTip.Set(edictsButton, "Edicts: standing work orders");
             Button menuButton = TopButton(topButtons, "Menu", Lever.ShowGameMenu);
             menuButton.onClick.AddListener(ToggleMenu);
-            UiTip.Set(menuButton, "New game, save (F5), load (F9), options and volume (Esc).");
+            UiTip.Set(menuButton, "Menu: save [F5], load [F9], options [Esc]");
 
             // The build column, from under the top cards to the bottom margin, while Build is on: Edicts above,
             // Build below. Build takes its own height and Edicts takes what is left, scrolling its rows inside it,
@@ -1293,17 +1299,17 @@ namespace SimWorldHost.UI
             _legend.Build();
             _legend.gameObject.SetActive(false);
 
-            // Recenter: its keys on its face so the player need not guess them.
+            // Recenter: its keys on its hover.
             RectTransform centre = UiStyle.CreateRect("Recenter", corner);
             centre.sizeDelta = new Vector2(StockReadout.Width, 28f);
             UiStyle.Size(centre.gameObject, StockReadout.Width, 28f);
             _recenter = UiStyle.CreateButton("Button", centre, UiStyle.CardFill, UiStyle.CardInk, out TextMeshProUGUI centreLabel);
-            centreLabel.text = "Back to settlement  (Home / C)";
+            centreLabel.text = "Recenter";
             centreLabel.fontSize = UiStyle.SmallSize;
             UiStyle.Stretch((RectTransform)_recenter.transform, 0f);
             UiLever.Tag(_recenter, Lever.RecenterView);
             _recenter.onClick.AddListener(Recenter);
-            UiTip.Set(_recenter, "Bring the view back over the open settlement.");
+            UiTip.Set(_recenter, "Center on settlement [Home] [C]");
 
             RectTransform stock = UiStyle.CreateRect("StockReadout", corner);
             stock.sizeDelta = new Vector2(StockReadout.Width, 0f);

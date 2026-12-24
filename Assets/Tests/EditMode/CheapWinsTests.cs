@@ -139,7 +139,7 @@ namespace SimWorldHost.Tests
         public void TheChipCountsWhatWaits()
         {
             Assert.IsNull(DecisionWatch.ChipText(0));
-            Assert.AreEqual("Waiting for you (2)", DecisionWatch.ChipText(2));
+            Assert.AreEqual("Decisions (2)", DecisionWatch.ChipText(2));
             Assert.AreEqual("Trader at Blackland", DecisionWatch.TraderLabel("trader", "Blackland"));
             Assert.AreEqual("Pause on decisions: on", HostOptions.ToggleText(GameMenu.PauseOnDecisionsName, true));
         }
@@ -331,7 +331,7 @@ namespace SimWorldHost.Tests
         [Test]
         public void AStudyButtonSaysWhenItGatesTheNextEra()
         {
-            Assert.AreEqual("Study Fire, toward the next era", ResearchNotice.PickText(new ResearchPick("Fire", "Fire", true)));
+            Assert.AreEqual("Study Fire  ·  next era", ResearchNotice.PickText(new ResearchPick("Fire", "Fire", true)));
             Assert.AreEqual("Study Slings", ResearchNotice.PickText(new ResearchPick("Slings", "Slings", false)));
         }
 

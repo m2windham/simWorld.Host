@@ -83,7 +83,7 @@ namespace SimWorldHost.Tests
                     StringAssert.StartsWith("Medical care set to ", panel.ShownFeedback, "The core's reason names the setting, in plain words.");
                     StringAssert.DoesNotContain(category.ToString(), panel.ShownFeedback, "No enum name reaches the player.");
                     Assert.AreEqual(category, MapViewSnapshot.CaptureLevers().MedicalCare, "The read agrees with the map.");
-                    StringAssert.StartsWith("In force: " + BuildPanel.CareLabel(category) + ".", panel.ShownMode,
+                    StringAssert.StartsWith(BuildPanel.CareInForce + BuildPanel.CareLabel(category), panel.ShownMode,
                         "The setting in force, read back from the core.");
                 }
             }

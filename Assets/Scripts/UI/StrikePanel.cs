@@ -111,8 +111,8 @@ namespace SimWorldHost.UI
 
         /// <summary>Send's hover: what the button does and what it risks.</summary>
         public static string SendTip(StrikeOptionView o, int sent) =>
-            "Sends " + Count(sent) + " of " + o.FromName + "'s fighters with food from its granary to fight " + Count(o.FightingMen)
-            + " at " + o.CampName + ". Those who fall do not come back. Asks twice.";
+            "Send " + Count(sent) + " from " + o.FromName + " against " + Count(o.FightingMen) + " at " + o.CampName
+            + ". Takes food from its granary. The fallen do not return";
 
         private static string Count(int n) => n.ToString(CultureInfo.InvariantCulture);
 

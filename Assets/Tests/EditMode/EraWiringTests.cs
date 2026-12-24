@@ -69,7 +69,7 @@ namespace SimWorldHost.Tests
 
             EdictOption resting = Edict("HarvestFeast", EdictAvailability.Cooldown, "Can be issued again in 6 days.",
                 duration: 5f, cooldown: 10f, cooldownLeft: 6f);
-            Assert.AreEqual("Resting, 6 of 10 days left", StyledEdictPanel.TimeText(resting));
+            Assert.AreEqual("Cooldown: 6 of 10 days left", StyledEdictPanel.TimeText(resting));
             Assert.AreEqual(0.6f, StyledEdictPanel.TimeFraction(resting), 1e-4f);
             Assert.AreEqual(EdictControl.None, StyledEdictPanel.ControlFor(EdictAvailability.Cooldown));
 
@@ -89,7 +89,7 @@ namespace SimWorldHost.Tests
             Assert.AreEqual("Expand", StyledEdictPanel.FoldGlyph(false));
             Assert.AreEqual("Collapse", StyledEdictPanel.FoldGlyph(true));
             StringAssert.StartsWith("Show", StyledEdictPanel.FoldTip(3, 0, false));
-            StringAssert.StartsWith("Fold", StyledEdictPanel.FoldTip(3, 0, true));
+            StringAssert.StartsWith("Hide", StyledEdictPanel.FoldTip(3, 0, true));
             Assert.IsNull(StyledEdictPanel.FoldTip(0, 0, false));
             Assert.AreEqual("- Food eaten -20%\n- Mood -5", StyledEdictPanel.EffectsText(new[] { "Food eaten -20%", "Mood -5" }));
         }
@@ -121,7 +121,7 @@ namespace SimWorldHost.Tests
             Assert.AreEqual("- Food eaten -20%", panel.ShownEffects("LeanRations"));
             Assert.AreEqual("3 of 8 days left", panel.ShownTime("LeanRations"));
             Assert.AreEqual("Can be issued again in 6 days.", panel.ShownReason("HarvestFeast"), "The core's reason, verbatim.");
-            Assert.AreEqual("Resting, 6 of 10 days left", panel.ShownTime("HarvestFeast"));
+            Assert.AreEqual("Cooldown: 6 of 10 days left", panel.ShownTime("HarvestFeast"));
             Assert.AreEqual(0.6f, panel.ShownBar("HarvestFeast"), 1e-4f);
             panel.SetOpen(false);
 
@@ -150,13 +150,13 @@ namespace SimWorldHost.Tests
         [Test]
         public void TheProgressLineSaysWhatTheShareIsMadeOf()
         {
-            Assert.AreEqual("Toward Agrarian: 43%  (3 of 7 research done, its one goal still to meet)",
+            Assert.AreEqual("Next era: Agrarian 43%  ·  Research 3/7  ·  Goal 0/1",
                 EraPanel.ProgressText("Agrarian", 0.434f, 3, 7, 0, 1));
-            Assert.AreEqual("Toward Agrarian: 100%  (7 of 7 research done, its one goal met)",
+            Assert.AreEqual("Next era: Agrarian 100%  ·  Research 7/7  ·  Goal 1/1",
                 EraPanel.ProgressText("Agrarian", 1f, 7, 7, 1, 1));
-            Assert.AreEqual("Toward Iron: 50%  (4 of 8 research done, 1 of 3 goals met)", EraPanel.ProgressText("Iron", 0.5f, 4, 8, 1, 3));
-            Assert.AreEqual("Toward Bronze: 10%  (1 of 9 research done)", EraPanel.ProgressText("Bronze", 0.1f, 1, 9, 0, 0));
-            StringAssert.StartsWith("This is the last era", EraPanel.ProgressText(null, 1f, 0, 0, 0, 0));
+            Assert.AreEqual("Next era: Iron 50%  ·  Research 4/8  ·  Goals 1/3", EraPanel.ProgressText("Iron", 0.5f, 4, 8, 1, 3));
+            Assert.AreEqual("Next era: Bronze 10%  ·  Research 1/9", EraPanel.ProgressText("Bronze", 0.1f, 1, 9, 0, 0));
+            Assert.AreEqual(EraPanel.FinalEraText, EraPanel.ProgressText(null, 1f, 0, 0, 0, 0));
         }
 
         [Test]
@@ -178,10 +178,10 @@ namespace SimWorldHost.Tests
         {
             Assert.AreEqual("Homes: 3 of 8 in a recent form, 2 being rebuilt", EraPanel.RenewalLine("Homes", 8, 3, 2));
             Assert.AreEqual("Walls: 40 of 40 in a recent form", EraPanel.RenewalLine("Walls", 40, 40, 0));
-            Assert.AreEqual("Rivals are in the Bronze age era, 1 era ahead. Their raiders are armed as in the Agrarian era.",
+            Assert.AreEqual("Rivals: Bronze age, 1 era ahead  ·  Raider arms: Agrarian",
                 EraPanel.RivalText("Bronze age", 1, "Agrarian"));
-            Assert.AreEqual("Rivals are in the Agrarian era, level with you.", EraPanel.RivalText("Agrarian", 0, null));
-            Assert.AreEqual("Rivals are in the Sticks and stones era, 2 eras behind.", EraPanel.RivalText("Sticks and stones", -2, null));
+            Assert.AreEqual("Rivals: Agrarian, level", EraPanel.RivalText("Agrarian", 0, null));
+            Assert.AreEqual("Rivals: Sticks and stones, 2 eras behind", EraPanel.RivalText("Sticks and stones", -2, null));
             Assert.IsNull(EraPanel.RivalText(null, 0, null));
         }
 
@@ -199,7 +199,7 @@ namespace SimWorldHost.Tests
             Assert.AreEqual("New edicts: harvest feast.\nHouses to learn: longhouse.",
                 EraBanner.OpensText(new[] { "New edicts: harvest feast.", "Houses to learn: longhouse." }));
             Assert.AreEqual(string.Empty, EraBanner.OpensText(null));
-            StringAssert.StartsWith("Next: Bronze age.", EraBanner.NextText("Bronze age"));
+            Assert.AreEqual("Next era: Bronze age", EraBanner.NextText("Bronze age"));
         }
 
         // ---- stuff and fire on the map ----

@@ -106,9 +106,9 @@ namespace SimWorldHost.Tests
         [Test]
         public void ThePauseButtonsHoverSaysWhatPressingItDoesNow()
         {
-            StringAssert.StartsWith("Run", TimeControls.PauseTip(paused: true));
+            StringAssert.StartsWith("Resume", TimeControls.PauseTip(paused: true));
             StringAssert.StartsWith("Pause", TimeControls.PauseTip(paused: false));
-            StringAssert.Contains("Space", TimeControls.PauseTip(true));
+            StringAssert.Contains("[Space]", TimeControls.PauseTip(true));
         }
 
         [Test]

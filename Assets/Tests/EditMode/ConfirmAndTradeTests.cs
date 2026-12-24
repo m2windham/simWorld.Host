@@ -147,7 +147,7 @@ namespace SimWorldHost.Tests
             CollectionAssert.AreEqual(new[] { "Trade agreement" }, DiplomacyPanel.ActiveTreatyLabels(treaties), "Lapsed ones are history.");
 
             string tip = DiplomacyPanel.DeclareWarTip("Ashfall", DiplomacyPanel.ActiveTreatyLabels(treaties));
-            StringAssert.StartsWith("Declares war on Ashfall.", tip);
+            StringAssert.StartsWith("Declare war on Ashfall.", tip);
             StringAssert.Contains("will not trade", tip);
             StringAssert.Contains("Trade agreement", tip);
             StringAssert.DoesNotContain("Old pact", tip);
@@ -178,10 +178,11 @@ namespace SimWorldHost.Tests
         [Test]
         public void TheRoleButtonsSayWhomTheyReach()
         {
-            Assert.AreEqual("Give to all 12 here", RolesPanel.HereLabel(12, clears: false));
-            Assert.AreEqual("Clear for all 12 here", RolesPanel.HereLabel(12, clears: true));
-            Assert.AreEqual("Give to all in every settlement", RolesPanel.EverywhereText(false));
-            Assert.AreEqual("Clear for all in every settlement", RolesPanel.EverywhereText(true));
+            Assert.AreEqual("Assign to 12 here", RolesPanel.HereLabel(12, clears: false));
+            Assert.AreEqual("Clear 12 here", RolesPanel.HereLabel(12, clears: true));
+            Assert.AreEqual(RolesPanel.EverywhereLabel, RolesPanel.EverywhereText(false));
+            Assert.AreEqual("Assign in all towns", RolesPanel.EverywhereLabel);
+            Assert.AreEqual("Clear in all towns", RolesPanel.EverywhereText(true));
             Assert.AreEqual("Confirm: all 12 here", RolesPanel.HereConfirm(12));
             Assert.AreEqual("Confirm: every settlement", RolesPanel.EverywhereConfirm);
             StringAssert.Contains("Office holders keep theirs", RolesPanel.HereTip("Hunter", false));
@@ -205,8 +206,8 @@ namespace SimWorldHost.Tests
         [Test]
         public void RescindsHoverSaysItStartsTheRest()
         {
-            Assert.AreEqual("Ends it now. It then rests 3 days before it can be issued again. Asks twice.", StyledEdictPanel.RescindTip(3f));
-            Assert.AreEqual("Ends it now. Asks twice.", StyledEdictPanel.RescindTip(0f));
+            Assert.AreEqual("End it now. Cooldown: 3 days", StyledEdictPanel.RescindTip(3f));
+            Assert.AreEqual("End it now", StyledEdictPanel.RescindTip(0f));
         }
 
         [Test]

@@ -42,11 +42,11 @@ namespace SimWorldHost.UI
 
         // ---- the view model ----
 
-        /// <summary>"The Annalist tells this story, on Medium." in the core's labels.</summary>
+        /// <summary>"Storyteller: The Annalist  ·  Medium" in the core's labels.</summary>
         public static string CurrentText(StorytellerView view)
         {
-            string teller = view.Current != null ? view.Current.Label + " tells this story" : "No storyteller is telling this story";
-            return view.CurrentDifficulty != null ? teller + ", on " + view.CurrentDifficulty.Label + "." : teller + ".";
+            string teller = view.Current != null ? "Storyteller: " + view.Current.Label : "No storyteller";
+            return view.CurrentDifficulty != null ? teller + "  ·  " + view.CurrentDifficulty.Label : teller;
         }
 
         // ---- the screen ----

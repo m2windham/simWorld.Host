@@ -49,13 +49,13 @@ namespace SimWorldHost.UI
         /// <summary>What a dock button's tooltip says it opens.</summary>
         public static string TipFor(string label) => label switch
         {
-            "People" => "Your people: who they are, what they do and how they feel. Their roles are on the same page.",
-            "Build" => "What you can raise, mark and order on the map, with the edicts above it.",
-            "Work" => "Who does which work first: each person's priorities.",
-            "Research" => "What your people research, and what each finished research opens.",
-            "Letters" => "News and questions from your realm and beyond; some ask you to choose.",
-            "Realm" => "The other peoples: treaties, tribute, the traders who visit and the strikes you send against enemy camps.",
-            "Chronicle" => "Your settlement's history as it happened.",
+            "People" => "People: who they are, mood, roles",
+            "Build" => "Build: buildings, zones, orders",
+            "Work" => "Work: priorities per person",
+            "Research" => "Research: projects and what they open",
+            "Letters" => "Letters: news and requests",
+            "Realm" => "Realm: treaties, tribute, trade, strikes",
+            "Chronicle" => "Chronicle: history",
             _ => null,
         };
 

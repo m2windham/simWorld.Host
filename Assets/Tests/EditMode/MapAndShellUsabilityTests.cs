@@ -37,7 +37,7 @@ namespace SimWorldHost.Tests
         {
             Assert.AreEqual("Paused", TimeControls.PausedText(null), "The player's own pause needs no reason.");
             string raid = TimeControls.PausedText(UiShell.PauseForRaid);
-            Assert.AreEqual("Paused (a raid)", raid);
+            Assert.AreEqual("Paused (Raid)", raid);
             Assert.AreEqual("Paused", raid.Substring(0, raid.IndexOf(TimeControls.BehindMarker, System.StringComparison.Ordinal)),
                 "The narrow slot cuts at the bracket, so it still reads Paused.");
         }
@@ -57,7 +57,7 @@ namespace SimWorldHost.Tests
                 Assert.AreNotEqual(KeyCode.None, key, label + " has a key.");
                 Assert.IsFalse(taken.Contains(key), label + "'s key is already the game's: " + key);
                 Assert.IsTrue(seen.Add(key), label + " shares its key.");
-                StringAssert.EndsWith("Key: " + key, DockKeys.WithKey("Opens it.", label), "The tooltip names it.");
+                StringAssert.EndsWith("[" + key + "]", DockKeys.WithKey("Opens it.", label), "The tooltip names it.");
             }
         }
 
@@ -95,27 +95,27 @@ namespace SimWorldHost.Tests
         public void AFinishedBuildingSaysWhichOfItsKindItIs(int n, string ordinal)
         {
             Assert.AreEqual(ordinal, BuildFinishedNotice.Ordinal(n));
-            Assert.AreEqual("The settlement's " + ordinal + " granary.",
+            Assert.AreEqual("Town's " + ordinal + " granary",
                 BuildFinishedNotice.LineText(SimWorld.Map.View.BuildingRole.Store, "granary", n));
         }
 
         [Test]
         public void TheFinishedCardNamesWhatWasBuiltAndLeavesRoomsAndBenchesAlone()
         {
-            Assert.AreEqual("The granary is finished.", BuildFinishedNotice.TitleText("granary"));
-            Assert.AreEqual("The settlement's hall stands whole.",
+            Assert.AreEqual("Granary finished", BuildFinishedNotice.TitleText("granary"));
+            Assert.AreEqual("Town hall complete",
                 BuildFinishedNotice.LineText(SimWorld.Map.View.BuildingRole.Hall, "communal hall", 1));
             Assert.IsTrue(BuildFinishedNotice.Announces(SimWorld.Map.View.BuildingRole.House));
             Assert.IsTrue(BuildFinishedNotice.Announces(SimWorld.Map.View.BuildingRole.Store));
             Assert.IsFalse(BuildFinishedNotice.Announces(SimWorld.Map.View.BuildingRole.Room), "A room closing is not a build.");
             Assert.IsFalse(BuildFinishedNotice.Announces(SimWorld.Map.View.BuildingRole.Bench), "Benches are many and small.");
-            Assert.AreEqual("2 more finished.", BuildFinishedNotice.MoreText(2));
+            Assert.AreEqual("+2 more", BuildFinishedNotice.MoreText(2));
         }
 
         [Test]
         public void TheMoodHoverSaysWhatWeighsOnThemMost()
         {
-            Assert.AreEqual("Weighing on them most: stung by harsh words (-8 mood).", RosterPanel.WorstThoughtTip("Stung by harsh words", -7.6f));
+            Assert.AreEqual("Worst thought: Stung by harsh words (-8)", RosterPanel.WorstThoughtTip("Stung by harsh words", -7.6f));
             Assert.IsNull(RosterPanel.WorstThoughtTip(null, 0f), "Nothing weighs on them: no hover.");
         }
 
@@ -144,7 +144,7 @@ namespace SimWorldHost.Tests
         {
             Assert.AreEqual("Cancel plan", CellInspector.CancelPlanLabel);
             Assert.AreEqual("Stop building", CellInspector.StopBuildingLabel);
-            StringAssert.Contains("goes back on the ground", CellInspector.StopBuildingTip,
+            StringAssert.Contains("Materials go back on the ground", CellInspector.StopBuildingTip,
                 "Stopping a site says what becomes of what was brought for it.");
         }
     }
