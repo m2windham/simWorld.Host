@@ -84,7 +84,11 @@ namespace SimWorldHost.UI
         public bool OnAutosave => _slot >= SlotCount;
 
         /// <summary>What Save says with an autosave chosen.</summary>
-        public const string AutosaveIsLoadOnly = "Autosaves are written by the game itself. Choose slot 1, 2 or 3 to save.";
+        public const string AutosaveIsLoadOnly = "Autosaves are load only. Save to slot 1, 2 or 3";
+
+        /// <summary>The Save and Load buttons' hovers, with their keys.</summary>
+        public const string SaveTip = "Save [F5]";
+        public const string LoadTip = "Load [F9]";
 
         /// <summary>The report as the line shows it: the slot's name where the harness wrote the path.</summary>
         public string ShownFeedback => _feedback != null ? _feedback.text : null;
@@ -159,8 +163,13 @@ namespace SimWorldHost.UI
             RectTransform buttons = UiStyle.CreateRect("Buttons", inner);
             UiStyle.AddHorizontalRun(buttons.gameObject, UiStyle.Padding * 0.5f, UiStyle.Spacing);
             AddButton(buttons, "New game", 96f, UiStyle.Plank, UiStyle.Plaster, Lever.SetupNewGame, OpenSetup);
-            AddButton(buttons, "Save  F5", 86f, UiStyle.Thatch, UiStyle.TimberDark, Lever.AskSaveGame, AskSave);
-            AddButton(buttons, "Load  F9", 86f, UiStyle.Thatch, UiStyle.TimberDark, Lever.AskLoadGame, AskLoad);
+            // The keys on the hover, not the face; the objects keep their old names.
+            Button save = AddButton(buttons, "Save  F5", 86f, UiStyle.Thatch, UiStyle.TimberDark, Lever.AskSaveGame, AskSave);
+            save.GetComponentInChildren<TextMeshProUGUI>(true).text = "Save";
+            UiTip.Set(save, SaveTip);
+            Button load = AddButton(buttons, "Load  F9", 86f, UiStyle.Thatch, UiStyle.TimberDark, Lever.AskLoadGame, AskLoad);
+            load.GetComponentInChildren<TextMeshProUGUI>(true).text = "Load";
+            UiTip.Set(load, LoadTip);
 
             RectTransform slots = UiStyle.CreateRect("Slots", inner);
             UiStyle.AddHorizontalRun(slots.gameObject, UiStyle.Padding * 0.5f, UiStyle.Spacing);
@@ -213,8 +222,7 @@ namespace SimWorldHost.UI
             _dayNight.GetComponentInChildren<TextMeshProUGUI>(true).fontSize = UiStyle.SmallSize;
             _hints = AddButton(options, "", 160f, UiStyle.Daub, UiStyle.TimberDark, Lever.SetHints, ToggleHints, RowHeight);
             _hints.GetComponentInChildren<TextMeshProUGUI>(true).fontSize = UiStyle.SmallSize;
-            UiTip.Set(_hints, "Short hints in the first days: your first stockpile, field and building, the first research "
-                + "pick, letter and caravan. Each comes once, and none pauses the game.");
+            UiTip.Set(_hints, "First-days tips: stockpile, field, building, research, letter, caravan. Once each, no pause");
             ShowOptions();
             BuildVolumes(inner);
 
@@ -406,12 +414,12 @@ namespace SimWorldHost.UI
 
         public static string PauseTip(PauseKind kind) => kind switch
         {
-            PauseKind.Raid => "Pause when raiders or another threat arrive.",
-            PauseKind.Letter => "Pause when a letter asks something of you: a quest, a tribute demand, any other choice.",
-            PauseKind.Trader => "Pause when a caravan arrives at one of your settlements.",
-            PauseKind.Treaty => "Pause when a treaty can be signed, or one is about to lapse.",
-            PauseKind.Research => "Pause when a project finishes and the next is yours to pick. Off by default: the scholars pick for themselves within a day, and the card waits on the map.",
-            PauseKind.EraPath => "Pause when a new era asks you to choose its path.",
+            PauseKind.Raid => "Raiders or another threat arrive",
+            PauseKind.Letter => "A letter needs an answer: quest, tribute demand, other choice",
+            PauseKind.Trader => "A caravan arrives",
+            PauseKind.Treaty => "A treaty can be signed, or is about to lapse",
+            PauseKind.Research => "The next research is yours to pick. Off by default: it is picked for you within a day",
+            PauseKind.EraPath => "A new era's path is yours to choose",
             _ => string.Empty,
         };
 
@@ -521,11 +529,12 @@ namespace SimWorldHost.UI
 
         /// <summary>What the box asks before a save writes over <paramref name="slotName"/>.</summary>
         public static string SaveQuestion(string slotName, string savedInfo) =>
-            "Overwrite " + slotName + "? It holds a world " + savedInfo + ". Press F5 again or Overwrite to save over it.";
+            "Overwrite " + slotName + (savedInfo != null && savedInfo.StartsWith("saved ", StringComparison.Ordinal) ? " (" + savedInfo + ")" : "")
+            + "? Press F5 again to confirm";
 
         /// <summary>What the box asks before a load replaces the running world.</summary>
         public static string LoadQuestion(string slotName) =>
-            "Load " + slotName + "? The running world ends and anything since its last save is lost. Press F9 again or Load.";
+            "Load " + slotName + "? Unsaved progress is lost. Press F9 again to confirm";
 
         /// <summary>Save (the button, F5): straight in to an empty slot, else asks first. A second F5 while it
         /// asks is the yes.</summary>

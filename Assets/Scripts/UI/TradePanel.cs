@@ -70,7 +70,7 @@ namespace SimWorldHost.UI
 
         public string ShownFeedback => _feedbackRow != null && _feedbackRow.activeSelf ? _feedback.text : null;
 
-        public const string NoCaravan = "No trade caravan is at any of our settlements now. They come and go on their own.";
+        public const string NoCaravan = "No caravan at our settlements. Caravans come and go on their own";
 
         // ---- the view model ----
 
@@ -86,13 +86,13 @@ namespace SimWorldHost.UI
         public static string Details(VisitingTraderView t)
         {
             // A market stall's two facts, short: when it packs up and the silver on each side (UI round 2, batch 5).
-            string text = "Leaves in " + Duration(t.TicksUntilDeparture) + ". Silver: " + Count(t.TraderSilver) + " theirs, "
-                + Count(t.SettlementSilver) + " ours.";
+            string text = "Leaves in " + Duration(t.TicksUntilDeparture) + "  ·  Silver: " + Count(t.TraderSilver) + " theirs, "
+                + Count(t.SettlementSilver) + " ours";
             string gains = TradeTerms.Gains(t.NegotiatorName, t.NegotiatorPriceGain, t.TreatyPriceGain);
             return gains == null ? text : text + " " + gains;
         }
 
-        /// <summary>"Trust: Wary, goodwill -20. Buy prices 15% higher, sell prices 13% lower." — the tier, the
+        /// <summary>"Trust: Wary, goodwill -20" — the tier, the
         /// goodwill and the two factors the prices already carry, in words.</summary>
         public static string TrustText(VisitingTraderView t)
         {
@@ -104,29 +104,29 @@ namespace SimWorldHost.UI
 
         /// <summary>The hover on the trust line: what the tier does to the prices shown.</summary>
         public static string TrustTip(VisitingTraderView t) =>
-            "Their trust in us sets the prices: " + PriceEffect(t.TrustBuyPriceFactor, t.TrustSellPriceFactor);
+            "Set by their trust: " + PriceEffect(t.TrustBuyPriceFactor, t.TrustSellPriceFactor);
 
         /// <summary>The hover on the Gift all column.</summary>
-        public const string GiftAllTip = "Goodwill that giving all of it would win.";
+        public const string GiftAllTip = "Goodwill for giving all of it";
 
         /// <summary>The Gift section's heading and its hover.</summary>
         public const string GiftHeading = "Gift";
-        public const string GiftTip = "Given for nothing in return, to win their goodwill. A gift is not taken back.";
+        public const string GiftTip = "Nothing in return. Raises their goodwill. Cannot be taken back";
 
         /// <summary>Whether a line belongs in the Gift section: something we hold, to a caravan of some civilization.</summary>
         public static bool Giftable(VisitingTraderView t, TradeLineView line) => t.FactionGoodwill.HasValue && line.CountSettlementHas > 0;
 
-        /// <summary>"Buy prices 15% higher, sell prices 13% lower." or "Prices as usual." from the two factors.</summary>
+        /// <summary>"Buy +15%, sell -13%" or "Normal prices" from the two factors.</summary>
         public static string PriceEffect(float buyFactor, float sellFactor)
         {
             int buy = Mathf.RoundToInt((buyFactor - 1f) * 100f);
             int sell = Mathf.RoundToInt((sellFactor - 1f) * 100f);
-            if (buy == 0 && sell == 0) return "Prices as usual.";
-            return "Buy prices " + Percent(buy, "higher", "lower") + ", sell prices " + Percent(sell, "higher", "lower") + ".";
+            if (buy == 0 && sell == 0) return "Normal prices";
+            return "Buy " + Signed(buy) + ", sell " + Signed(sell);
         }
 
-        private static string Percent(int delta, string up, string down) =>
-            delta == 0 ? "as usual" : Count(Mathf.Abs(delta)) + "% " + (delta > 0 ? up : down);
+        private static string Signed(int delta) =>
+            delta == 0 ? "normal" : (delta > 0 ? "+" : "-") + Count(Mathf.Abs(delta)) + "%";
 
         /// <summary>The line in place of Buy and Sell when the tier refuses trade: the core's refusal,
         /// <see cref="VisitingTraderView.TrustReason"/>, verbatim. Null while trade is allowed.</summary>
@@ -136,7 +136,7 @@ namespace SimWorldHost.UI
         public static string SilverGiftText(VisitingTraderView t)
         {
             if (!t.FactionGoodwill.HasValue || t.SettlementSilver <= 0) return null;
-            return "Our silver: " + Count(t.SettlementSilver) + ". All of it would win " + Count(t.GoodwillIfAllSilverGifted) + " goodwill.";
+            return "Our silver: " + Count(t.SettlementSilver) + "  ·  all of it: +" + Count(t.GoodwillIfAllSilverGifted) + " goodwill";
         }
 
         /// <summary>"+3": the goodwill giving all of a line would win; a dash when there is nothing to give.</summary>

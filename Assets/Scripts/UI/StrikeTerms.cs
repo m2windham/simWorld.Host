@@ -12,8 +12,8 @@ namespace SimWorldHost.UI
     /// </summary>
     public static class StrikeTerms
     {
-        public const string NoCamp = "No enemy camp is within a war party's march of any of our towns.";
-        public const string NoneAway = "No war party is away.";
+        public const string NoCamp = "No enemy camp within marching range";
+        public const string NoneAway = "No war party away";
         public const string Explainer =
             "A war party sets out from one of our towns with its best fighters and food from its granary, fights the band "
             + "at its camp, and the survivors march home. What happened there is told in a letter when they return.";

@@ -15,10 +15,10 @@ namespace SimWorldHost.UI
     /// </summary>
     public static class TreatyTerms
     {
-        public const string NoWar = "While it holds, neither side may declare war on the other.";
-        public const string EndsWar = "Signed now, it ends the war.";
-        public const string BetterTrade = "While it holds, trade between us goes at a better price.";
-        public const string NoLapse = "It does not lapse on its own.";
+        public const string NoWar = "No war between us while it holds";
+        public const string EndsWar = "Signing ends the war";
+        public const string BetterTrade = "Better trade prices while it holds";
+        public const string NoLapse = "Does not lapse";
 
         /// <summary>The hover for <paramref name="treaty"/>, offered to a people we are or are not at war with.</summary>
         public static string Tip(TreatyOption treaty, bool atWar) =>

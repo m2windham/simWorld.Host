@@ -127,9 +127,9 @@ namespace SimWorldHost.Tests
             StringAssert.Contains(" | " + after.CountSettlementHas + " | ", panel.ShownRows[row], "The screen re-read the seam.");
         }
 
-        [TestCase(1f, 1f, "Prices as usual.")]
-        [TestCase(1.15f, 1f / 1.15f, "Buy prices 15% higher, sell prices 13% lower.")]
-        [TestCase(0.9f, 1f / 0.9f, "Buy prices 10% lower, sell prices 11% higher.")]
+        [TestCase(1f, 1f, "Normal prices")]
+        [TestCase(1.15f, 1f / 1.15f, "Buy +15%, sell -13%")]
+        [TestCase(0.9f, 1f / 0.9f, "Buy -10%, sell +11%")]
         public void ThePriceEffectIsTheTwoFactorsInWords(float buy, float sell, string expected)
         {
             Assert.AreEqual(expected, TradePanel.PriceEffect(buy, sell));
