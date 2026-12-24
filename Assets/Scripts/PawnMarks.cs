@@ -39,8 +39,13 @@ namespace SimWorldHost
         /// <summary>Above this ViewSize the markers show (the far-LOD threshold: where a body stops reading).</summary>
         public const float MarkViewSize = 20f;
 
-        /// <summary>A marker's size as a share of ViewSize, so it keeps one size on screen.</summary>
-        public const float MarkShare = 0.022f;
+        /// <summary>A marker's size as a share of ViewSize, so it keeps one size on screen. 0.022 (to 2026-12-24)
+        /// made a work crew of six one orange blot; at this size each person keeps a mark of their own.</summary>
+        public const float MarkShare = 0.015f;
+
+        /// <summary>How much bigger the dark trim behind a marker is than the marker: a map pin's outline, so a
+        /// marker reads against any ground. The settlement register's built things have dark trim; so do its marks.</summary>
+        public const float TrimScale = 1.45f;
 
         private static readonly HashSet<string> Hostile = new HashSet<string>();
 
@@ -94,16 +99,24 @@ namespace SimWorldHost
             return faction == PlayerFaction ? PawnMark.Citizen : PawnMark.None;
         }
 
-        /// <summary>A marker's colour, from the palette: the settlement's thatch for our own, berry red for a
-        /// threat, copper for the downed, stone grey for the dead.</summary>
+        /// <summary>
+        /// A marker's colour, from the palette: plaster cream for our own, berry red for a threat, copper for the
+        /// downed, stone grey for the dead. Our own were thatch (#B7903F) until 2026-12-24, which is within a shade
+        /// of the dry grass they stand on (leaf_dry, #A58F3C): the playtest saw "orange blobs" and no people.
+        /// Cream is the lightest swatch the settlement has, and with <see cref="TrimColour"/> round it stands out
+        /// from grass, soil, sand and snow alike.
+        /// </summary>
         public static Color MarkColour(PawnMark mark) => mark switch
         {
-            PawnMark.Citizen => Swatch("thatch", new Color(0.718f, 0.565f, 0.247f)),
+            PawnMark.Citizen => Swatch("plaster", new Color(0.910f, 0.863f, 0.761f)),
             PawnMark.Hostile => Swatch("berry", new Color(0.710f, 0.263f, 0.247f)),
             PawnMark.Downed => Swatch("copper", new Color(0.722f, 0.451f, 0.2f)),
             PawnMark.Dead => Swatch("stone_wall", new Color(0.604f, 0.557f, 0.502f)),
             _ => Color.clear,
         };
+
+        /// <summary>The dark trim drawn behind every marker (<see cref="TrimScale"/>): timber dark.</summary>
+        public static Color TrimColour => Swatch("timber_dark", new Color(0.243f, 0.165f, 0.102f));
 
         /// <summary>How much bigger a pawn is drawn at <paramref name="viewSize"/>: 1 up close, rising
         /// linearly to <see cref="FarScale"/> at <see cref="FarViewSize"/>.</summary>

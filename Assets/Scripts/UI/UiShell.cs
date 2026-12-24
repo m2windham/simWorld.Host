@@ -374,6 +374,7 @@ namespace SimWorldHost.UI
             // Nothing selected, nothing to inspect: the panel is hidden rather than left as an empty box.
             if (!UiSelection.SelectedCell.HasValue) _inspector.gameObject.SetActive(false);
             _settlementOpen = settlementOpen;
+            if (_zoneLabels != null) _zoneLabels.SetOpen(settlementOpen && !TitleOpen);
             ShowFirstSteps();
             RenderHints(snapshot, settlementOpen);
             TickBuilt(snapshot);
@@ -932,6 +933,10 @@ namespace SimWorldHost.UI
         private FirstSteps _firstSteps;
         private FirstDaysHints _hints;
         private BuildFinishedNotice _built;
+        private ZoneLabels _zoneLabels;
+
+        /// <summary>The names on the map's zones, for tests.</summary>
+        public ZoneLabels ZoneNames => _zoneLabels;
 
         /// <summary>The "is finished" card, for tests.</summary>
         public BuildFinishedNotice BuildFinished => _built;
@@ -1174,6 +1179,11 @@ namespace SimWorldHost.UI
             canvasGo.AddComponent<GraphicRaycaster>();
             // Hides every card at once while the title is up; the title and the menu window ignore it.
             _hud = canvasGo.AddComponent<CanvasGroup>();
+
+            // Zone names on the map, first so every card and window draws over them.
+            RectTransform zoneNames = UiStyle.CreateRect("ZoneLabels", canvasGo.transform);
+            _zoneLabels = zoneNames.gameObject.AddComponent<ZoneLabels>();
+            _zoneLabels.Build((RectTransform)canvasGo.transform);
 
             // The top cards: the badge and figures at the left, the clock at the right.
             RectTransform bar = UiStyle.CreateRect("StatusBar", canvasGo.transform);

@@ -46,6 +46,10 @@ namespace SimWorldHost.UI
                 Image fill = swatch.gameObject.AddComponent<Image>();
                 fill.color = PawnMarks.MarkColour(mark);
                 fill.raycastTarget = false;
+                // The map's markers have a dark trim (PawnMarks.TrimColour); the key shows it too.
+                Outline trim = swatch.gameObject.AddComponent<Outline>();
+                trim.effectColor = PawnMarks.TrimColour;
+                trim.effectDistance = new Vector2(2f, -2f);
                 UiStyle.Size(swatch.gameObject, 12f, 12f);
                 TextMeshProUGUI text = UiStyle.CreateText("Word_" + mark, inner, UiStyle.SmallSize, UiStyle.Ink);
                 text.text = word;
