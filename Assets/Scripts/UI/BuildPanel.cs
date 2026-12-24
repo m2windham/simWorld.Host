@@ -195,17 +195,17 @@ namespace SimWorldHost.UI
             return string.IsNullOrEmpty(o.EraLabel) ? text : text + "  ·  " + o.EraLabel;
         }
 
-        /// <summary>One material against what the town holds: "Wood 25 of 377 held", or "Granite blocks 5, only 3
-        /// held" when it is short.</summary>
+        /// <summary>One material against what the town holds: "Wood 25 (have 377)", or "Granite blocks 5 (only 3)"
+        /// when it is short.</summary>
         public static string MaterialText(string label, int count, int held)
         {
             string need = label + " " + count.ToString(System.Globalization.CultureInfo.InvariantCulture);
             string have = held.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            return held >= count ? need + " of " + have + " held" : need + ", only " + have + " held";
+            return held >= count ? need + " (have " + have + ")" : need + " (only " + have + ")";
         }
 
         /// <summary>What <paramref name="o"/> costs built of <paramref name="stuffDefName"/>: its fixed materials and
-        /// <see cref="BuildableOption.StuffCount"/> of the stuff, each against what is held. "Cost: nothing" when it
+        /// <see cref="BuildableOption.StuffCount"/> of the stuff, each against what is held. "Cost: free" when it
         /// takes none.</summary>
         public static string CostText(BuildableOption o, string stuffDefName)
         {
@@ -218,7 +218,7 @@ namespace SimWorldHost.UI
                     if (s.DefName == stuffDefName) parts.Add(MaterialText(s.Label, o.StuffCount, s.Held));
                 }
             }
-            return "Cost: " + (parts.Count > 0 ? string.Join(", ", parts) : "nothing");
+            return "Cost: " + (parts.Count > 0 ? string.Join(", ", parts) : "free");
         }
 
         /// <summary>True when the town holds less than <paramref name="o"/> takes of anything, with
@@ -444,6 +444,7 @@ namespace SimWorldHost.UI
 
         private TextMeshProUGUI _mode;
         private TextMeshProUGUI _feedback;
+        private TextMeshProUGUI _whyNot;
 
         private BuildMode _current;
         private string _defName;
@@ -492,6 +493,9 @@ namespace SimWorldHost.UI
         public bool Active => _current != BuildMode.None;
 
         public string ShownMode => _mode != null && _mode.gameObject.activeSelf ? _mode.text : null;
+
+        /// <summary>Why the placement under the mouse is refused, the core's words, or null when it is not.</summary>
+        public string ShownWhyNot => _whyNot != null && _whyNot.gameObject.activeSelf ? _whyNot.text : null;
 
         /// <summary>The last command's reason as shown, or null when none is.</summary>
         public string ShownFeedback => _feedback != null && _feedback.gameObject.activeSelf ? _feedback.text : null;
@@ -632,7 +636,7 @@ namespace SimWorldHost.UI
                 _care.Add((category, (Image)button.targetGraphic, label));
             }
 
-            Header(careSection, "Settlement's own marks");
+            Header(careSection, "Town's own marks");
             RectTransform initiatives = UiStyle.CreateRect("Initiatives", careSection);
             AddTwoPerRow(initiatives.gameObject);
             foreach (string def in Initiatives)
@@ -661,6 +665,9 @@ namespace SimWorldHost.UI
             RectTransform foot = UiStyle.CreateRect("Status", inner);
             UiStyle.AddVerticalStack(foot.gameObject, UiStyle.Padding, 2f);
             _mode = UiStyle.CreateText("Mode", foot, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Bold);
+            // Why the thing in hand cannot go where the ghost is: the core's reason, verbatim, in the refusal ink.
+            _whyNot = UiStyle.CreateText("WhyNot", foot, UiStyle.SmallSize, UiStyle.RefusalInk, FontStyles.Bold);
+            _whyNot.gameObject.SetActive(false);
             _feedback = UiStyle.CreateText("Feedback", foot, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Italic);
             _section = BuildSection.Build;
             RefreshCatalogue();
@@ -1076,17 +1083,40 @@ namespace SimWorldHost.UI
         {
             string what = ModeLabel(mode, defName);
             // The hint a drawing tool gives: the two gestures and the way out, no more (UI round 2, batch 5).
-            if (!drag.InProgress) return what + ": drag, or click two corners. Esc stops.";
+            if (!drag.InProgress) return what + ": drag or click two corners  ·  " + CancelHint;
             (Vector3Int from, Vector3Int to) = RectDrag.ClampedToMap(drag.Anchor.Value, drag.Current, mapSize);
             Vector2Int size = RectDrag.SizeOf(from, to);
-            string dims = size.x + " by " + size.y + ", " + (size.x * size.y) + " cell" + (size.x * size.y == 1 ? "" : "s");
+            string dims = size.x + " x " + size.y + " (" + (size.x * size.y) + " cell" + (size.x * size.y == 1 ? "" : "s") + ")";
             if (drag.OneGesture && drag.Current == drag.Anchor.Value)
-                return what + ": drag to the opposite corner and let go, or let go and click it. Right click cancels.";
+                return what + ": drag to the opposite corner, or release and click it  ·  " + CancelHint;
             return drag.Held
-                ? what + ": " + dims + ". Let go to finish; right click cancels."
+                ? what + ": " + dims + "  ·  Release to finish  ·  " + CancelHint
                 : what + ": " + dims + " from " + from.x + ", " + from.z
-                  + ". Click the opposite corner; right click cancels.";
+                  + "  ·  Click the opposite corner  ·  " + CancelHint;
         }
+
+        /// <summary>The way out of any map tool, at the end of its line.</summary>
+        public const string CancelHint = "Right click: cancel";
+
+        /// <summary>The mode line while a goods group waits for a stockpile: "Keep Food: click a stockpile".</summary>
+        public static string KeepText(string group)
+        {
+            string goods = group == AllGoods ? "all goods" : GoodsGroupNames.Contains(group) ? group : LabelFor(group);
+            return "Keep " + goods + ": click a stockpile  ·  " + CancelHint;
+        }
+
+        private static readonly HashSet<string> GoodsGroupNames = GoodsGroupNameSet();
+
+        private static HashSet<string> GoodsGroupNameSet()
+        {
+            var names = new HashSet<string>();
+            foreach ((string name, string[] _) in GoodsGroups) names.Add(name);
+            return names;
+        }
+
+        /// <summary>The mode line while placing: "Wall (Granite) · North", then the keys.</summary>
+        public static string PlacingText(string thing, string stuff, string facing) =>
+            thing + (stuff != null ? " (" + stuff + ")" : "") + "  ·  " + facing + "  ·  R: rotate  ·  " + CancelHint;
 
         /// <summary>Every cell from one corner to the other, both inclusive, in either order.</summary>
         public static List<IntVec3> CellsBetween(Vector3Int a, Vector3Int b)
@@ -1260,17 +1290,17 @@ namespace SimWorldHost.UI
             }
 
             _mode.gameObject.SetActive(true);
+            string whyNot = null;
             switch (_current)
             {
                 case BuildMode.Place:
                     CheckFit(force: false);
-                    _mode.text = "Placing " + LabelFor(_defName) + (_stuff != null ? " of " + LabelFor(_stuff) : "")
-                        + ", facing " + new Rot4(_rot) + ". R turns; right click or Esc stops."
-                        + (UiSelection.PendingFits == false && !string.IsNullOrEmpty(UiSelection.PendingWhyNot)
-                            ? " Cannot go here: " + UiSelection.PendingWhyNot : "");
+                    _mode.text = PlacingText(LabelFor(_defName), _stuff != null ? LabelFor(_stuff) : null, new Rot4(_rot).ToString());
+                    whyNot = UiSelection.PendingFits == false && !string.IsNullOrEmpty(UiSelection.PendingWhyNot)
+                        ? UiSelection.PendingWhyNot : null;
                     break;
                 case BuildMode.StockpileGoods:
-                    _mode.text = "Keep " + _defName + ": click any cell of a stockpile. Right click or Esc stops.";
+                    _mode.text = KeepText(_defName);
                     break;
                 case BuildMode.Stockpile:
                 case BuildMode.GrowingZone:
@@ -1285,6 +1315,8 @@ namespace SimWorldHost.UI
                     _mode.text = _section == BuildSection.Mark ? MarkIdleText(marks) : IdleText(_section, levers);
                     break;
             }
+            _whyNot.gameObject.SetActive(whyNot != null);
+            if (whyNot != null) _whyNot.text = whyNot;
         }
 
         /// <summary>A tab in <paramref name="tabs"/> and the section root it shows, under <paramref name="inner"/>.</summary>
@@ -1303,6 +1335,9 @@ namespace SimWorldHost.UI
             return root;
         }
 
+        /// <summary>The Rules tab's status line opens with this, then the care in force: "Care: Herbal only".</summary>
+        public const string CareInForce = "Care: ";
+
         /// <summary>The status line with no mode on: what the list shown is for, and what the settlement has
         /// now, read from <paramref name="levers"/>.</summary>
         public static string IdleText(BuildSection section, SettlementLevers levers)
@@ -1310,23 +1345,23 @@ namespace SimWorldHost.UI
             switch (section)
             {
                 case BuildSection.Zones:
-                    if (!levers.HasMap) return "Mark or unmark a zone, or set what a stockpile keeps.";
+                    if (!levers.HasMap) return "Zones and what stockpiles keep";
                     int stockpiles = 0, fields = 0;
                     foreach (ZoneView z in levers.Zones)
                     {
                         if (z.Kind == ZoneKind.Stockpile) stockpiles++;
                         else fields++;
                     }
-                    return Count(stockpiles, "stockpile") + ", " + Count(fields, "field")
-                        + ". Pick a zone's cell to see what it keeps or sows.";
+                    return Count(stockpiles, "stockpile") + "  ·  " + Count(fields, "field")
+                        + "  ·  Click a zone to inspect";
                 case BuildSection.Areas:
-                    if (!levers.HasMap) return "Paint or unpaint an area by two corners.";
-                    return "Town bounds: " + Count(levers.Home.TrueCount, "cell") + ". Snow clearing: "
-                        + Count(levers.SnowClear.TrueCount, "cell") + ".";
+                    if (!levers.HasMap) return "Paint areas by two corners";
+                    return "Town bounds: " + Count(levers.Home.TrueCount, "cell") + "  ·  Snow clearing: "
+                        + Count(levers.SnowClear.TrueCount, "cell");
                 case BuildSection.Care:
-                    if (!levers.HasMap) return "How the sick are tended, and what the settlement marks unasked.";
-                    return "In force: " + CareLabel(levers.MedicalCare) + ".";
-                default: return "Choose something to build.";
+                    if (!levers.HasMap) return "Medical care and the town's own marks";
+                    return CareInForce + CareLabel(levers.MedicalCare);
+                default: return "Pick something to build";
             }
         }
 
@@ -1334,14 +1369,15 @@ namespace SimWorldHost.UI
         /// settlement's, from <paramref name="marks"/>.</summary>
         public static string MarkIdleText(DesignationsView marks)
         {
-            if (!marks.HasMap) return "Mark things for work by two corners. Your marks are worked first.";
+            if (!marks.HasMap) return "Mark work by two corners. Yours go first";
             int yours = 0;
             foreach (DesignationView d in marks.Designations)
             {
                 if (d.ByPlayer) yours++;
             }
-            return Count(yours, "mark") + " yours, " + (marks.Designations.Count - yours).ToString(System.Globalization.CultureInfo.InvariantCulture)
-                + " the settlement's. Yours are worked first.";
+            return "Yours: " + yours.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + "  ·  Town's: " + (marks.Designations.Count - yours).ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + "  ·  Yours go first";
         }
 
         /// <summary>Whether the settlement's own initiative for <paramref name="def"/> is on, as last read; true

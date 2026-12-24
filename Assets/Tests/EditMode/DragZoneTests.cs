@@ -198,7 +198,7 @@ namespace SimWorldHost.Tests
 
             panel.Hover(C(8, 7));
             Assert.AreEqual((C(5, 5), C(8, 7), false), UiSelection.PendingRect.Value, "The preview follows the drag.");
-            StringAssert.Contains("4 by 3, 12 cells", panel.ShownMode, "The size under way is on the mode line.");
+            StringAssert.Contains("4 x 3 (12 cells)", panel.ShownMode, "The size under way is on the mode line.");
             Assert.AreEqual(before, panel.ShownFeedback, "Nothing has been asked of the core yet.");
 
             MapCommandResult result = panel.ReleaseCell(C(8, 7));
@@ -420,7 +420,7 @@ namespace SimWorldHost.Tests
                 panel.PressCell(C(-3, -3));
                 panel.Hover(C(2, 2));
                 Assert.AreEqual((C(0, 0), C(2, 2), false), UiSelection.PendingRect.Value);
-                StringAssert.Contains("3 by 3, 9 cells", panel.ShownMode);
+                StringAssert.Contains("3 x 3 (9 cells)", panel.ShownMode);
                 Assert.IsTrue(panel.Back(), "Dropped; still in the mode.");
 
                 // Two clicks: the first arms a corner one in from the far edge, then the mouse runs well past it.
@@ -431,7 +431,7 @@ namespace SimWorldHost.Tests
                 Assert.AreEqual((C(far, farZ - 1), C(far, farZ), false), UiSelection.PendingRect.Value,
                     "The preview stops at the edge, as the release will.");
                 Assert.AreEqual(UiSelection.PendingRect.Value.a, panel.PendingRect.Value.a);
-                StringAssert.Contains("1 by 2, 2 cells from " + far + ", " + (farZ - 1), panel.ShownMode);
+                StringAssert.Contains("1 x 2 (2 cells) from " + far + ", " + (farZ - 1), panel.ShownMode);
 
                 panel.Hover(C(far + 5, farZ + 5));
                 Assert.AreEqual((C(far, farZ - 1), C(far, farZ), false), UiSelection.PendingRect.Value);
