@@ -225,7 +225,7 @@ namespace SimWorldHost.Tests
             IReadOnlyList<LetterView> after = GodViewSnapshot.Capture().Letters;
             Assert.IsFalse(after.Any(l => !l.IsChoice), "Every news letter went.");
             Assert.AreEqual(questions, after.Count(l => l.IsChoice), "No question was dropped unanswered.");
-            StringAssert.EndsWith("put away.", panel.ShownFeedback);
+            StringAssert.StartsWith("Cleared ", panel.ShownFeedback, "The line says how many letters went.");
             Assert.IsFalse(panel.ShownDismissAll, "With no news left there is nothing to clear.");
         }
 
