@@ -135,18 +135,22 @@ namespace SimWorldHost.UI
         /// <summary>The progress line: toward the next era, the share done, and what it is made of.</summary>
         public static string ProgressText(string next, float progress, int gatesDone, int gatesTotal, int conditionsMet, int conditions)
         {
-            if (next == null) return "This is the last era: there is nothing further to reach.";
-            string line = "Toward " + next + ": " + Percent(progress) + "  ("
-                + gatesDone.ToString(CultureInfo.InvariantCulture) + " of " + gatesTotal.ToString(CultureInfo.InvariantCulture)
-                + " research done";
-            if (conditions == 1) line += conditionsMet >= 1 ? ", its one goal met" : ", its one goal still to meet";
-            else if (conditions > 1)
+            if (next == null) return FinalEraText;
+            string line = NextEraText(next, progress) + "  ·  Research "
+                + gatesDone.ToString(CultureInfo.InvariantCulture) + "/" + gatesTotal.ToString(CultureInfo.InvariantCulture);
+            if (conditions > 0)
             {
-                line += ", " + conditionsMet.ToString(CultureInfo.InvariantCulture) + " of "
-                    + conditions.ToString(CultureInfo.InvariantCulture) + " goals met";
+                line += (conditions == 1 ? "  ·  Goal " : "  ·  Goals ") + conditionsMet.ToString(CultureInfo.InvariantCulture) + "/"
+                    + conditions.ToString(CultureInfo.InvariantCulture);
             }
-            return line + ")";
+            return line;
         }
+
+        /// <summary>The progress line in the last era.</summary>
+        public const string FinalEraText = "Final era";
+
+        /// <summary>The head of the progress line, which the objective card shows too: "Next era: Classical 43%".</summary>
+        public static string NextEraText(string next, float progress) => "Next era: " + next + " " + Percent(progress);
 
         /// <summary>
         /// One goal of the era as the core words it (<see cref="EraConditionLine.Text"/>: "Food in store for 10 days:

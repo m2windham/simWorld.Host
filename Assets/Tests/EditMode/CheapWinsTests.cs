@@ -139,7 +139,7 @@ namespace SimWorldHost.Tests
         public void TheChipCountsWhatWaits()
         {
             Assert.IsNull(DecisionWatch.ChipText(0));
-            Assert.AreEqual("Waiting for you (2)", DecisionWatch.ChipText(2));
+            Assert.AreEqual("Decisions (2)", DecisionWatch.ChipText(2));
             Assert.AreEqual("Trader at Blackland", DecisionWatch.TraderLabel("trader", "Blackland"));
             Assert.AreEqual("Pause on decisions: on", HostOptions.ToggleText(GameMenu.PauseOnDecisionsName, true));
         }

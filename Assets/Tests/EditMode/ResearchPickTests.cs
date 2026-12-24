@@ -30,7 +30,7 @@ namespace SimWorldHost.Tests
         {
             var d = new Decision(HostDecisionKind.Research, "research:Fire", "Pick the next research", "5 hours");
             Assert.AreEqual("Research  ·  5 hours left", DecisionChip.KickerText(d, 1));
-            Assert.AreEqual("Choose research", DecisionChip.ButtonText(HostDecisionKind.Research));
+            Assert.AreEqual("Pick research", DecisionChip.ButtonText(HostDecisionKind.Research));
             Assert.AreEqual("The scholars have begun Pottery. 5 hours to change course.", ResearchNotice.WindowText("Pottery", "5 hours"));
             Assert.AreEqual("The scholars have begun Pottery.", ResearchNotice.WindowText("Pottery", null));
         }

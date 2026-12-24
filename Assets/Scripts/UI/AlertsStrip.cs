@@ -151,7 +151,7 @@ namespace SimWorldHost.UI
         /// <summary>A condition's explanation: the core's description and how long it has left.</summary>
         public static string ConditionExplanation(ConditionLine c)
         {
-            string left = c.Permanent ? "It does not end on its own." : "Time left: " + c.TimeLeftLabel + ".";
+            string left = c.Permanent ? "Permanent" : c.TimeLeftLabel + " left";
             return string.IsNullOrEmpty(c.Description) ? c.Label + ". " + left : c.Label + ": " + c.Description + "\n" + left;
         }
 
@@ -468,7 +468,10 @@ namespace SimWorldHost.UI
 
         /// <summary>A chip's hover: the explanation the click shows, and that a click shows more.</summary>
         public static string HoverText(string explanation) =>
-            string.IsNullOrEmpty(explanation) ? "Click for who and where." : explanation + "\nClick for who and where.";
+            string.IsNullOrEmpty(explanation) ? HoverClick : explanation + "\n" + HoverClick;
+
+        /// <summary>What a click on a chip does, the last line of its hover.</summary>
+        public const string HoverClick = "Click: show who and where";
 
         private Chip CreateChip()
         {

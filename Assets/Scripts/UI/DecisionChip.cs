@@ -190,11 +190,11 @@ namespace SimWorldHost.UI
         public static string TraderLabel(string kind, string settlement) =>
             (string.IsNullOrEmpty(kind) ? "A trader" : char.ToUpperInvariant(kind[0]) + kind.Substring(1)) + " at " + settlement;
 
-        public static string TreatyLabel(string civilization) => civilization + " would sign a treaty";
+        public static string TreatyLabel(string civilization) => "Treaty: " + civilization;
 
         /// <summary>The chip's text, or null with nothing waiting.</summary>
         public static string ChipText(int count) =>
-            count <= 0 ? null : "Waiting for you (" + count.ToString(CultureInfo.InvariantCulture) + ")";
+            count <= 0 ? null : "Decisions (" + count.ToString(CultureInfo.InvariantCulture) + ")";
 
         /// <summary>The pause rule: an arrival pauses a running game when the player has the option on.</summary>
         public static bool ShouldPause(bool option, bool paused, int arrivals) => option && !paused && arrivals > 0;
@@ -341,11 +341,11 @@ namespace SimWorldHost.UI
         /// <summary>The card's one button for a decision of <paramref name="kind"/>.</summary>
         public static string ButtonText(DecisionKind kind) => kind switch
         {
-            DecisionKind.Trader => "Meet the trader",
-            DecisionKind.Treaty => "See the offer",
-            DecisionKind.Research => "Choose research",
-            DecisionKind.EraPath => "Choose the path",
-            _ => "Read and decide",
+            DecisionKind.Trader => "Trade",
+            DecisionKind.Treaty => "View offer",
+            DecisionKind.Research => "Pick research",
+            DecisionKind.EraPath => "Pick path",
+            _ => "Open",
         };
 
         public void Build()

@@ -36,10 +36,10 @@ namespace SimWorldHost.UI
         private UiTip _headTip;
 
         /// <summary>The header's tooltip with people listed.</summary>
-        public const string HeadTip = "The people to look at now, worst first. Go takes you to them.";
+        public const string HeadTip = "Most urgent first";
 
         /// <summary>The header's tooltip with nobody listed: the card folds to its header, and this says why.</summary>
-        public const string CalmTip = "Nobody needs you right now.";
+        public const string CalmTip = "All fine";
 
         /// <summary>The header's tooltip as it stands.</summary>
         public string ShownHeadTip => _headTip != null ? _headTip.Text : null;
@@ -88,7 +88,7 @@ namespace SimWorldHost.UI
             allLabel.textWrappingMode = TextWrappingModes.NoWrap;
             UiStyle.Size(all.gameObject, 92f, 22f);
             UiLever.Tag(all, Lever.ViewRoster);
-            UiTip.Set(all, "Everyone, on the People page.");
+            UiTip.Set(all, "Open People [P]");
             all.onClick.AddListener(() => _roster?.Invoke());
 
             _list = UiStyle.CreateRect("Lines", transform);
@@ -101,13 +101,13 @@ namespace SimWorldHost.UI
         {
             switch (reason)
             {
-                case AttentionReason.Downed: return "Down, can't get up";
-                case AttentionReason.MentalBreak: return "Having a break";
+                case AttentionReason.Downed: return "Downed";
+                case AttentionReason.MentalBreak: return "Breakdown";
                 case AttentionReason.Starving: return "Starving";
                 case AttentionReason.BreakRisk: return "Near breaking";
                 case AttentionReason.Sick: return "Sick";
                 case AttentionReason.Hungry: return "Very hungry";
-                case AttentionReason.NoWorkAllowed: return "All work switched off";
+                case AttentionReason.NoWorkAllowed: return "All work off";
                 default: return reason.ToString();
             }
         }
@@ -222,7 +222,7 @@ namespace SimWorldHost.UI
             // The same locate mark as a letter's "Jump to": show them on the map.
             Sprite locate = UiArt.Icon(UiArt.Actions, "JumpTo");
             UiGlyph.Set(row.Go, go, locate, UiStyle.AccentInk, 4f);
-            UiTip.Set(row.Go, "Show them on the map.");
+            UiTip.Set(row.Go, "Show on map");
             UiStyle.Size(row.Go.gameObject, locate != null ? 22f : 40f, 22f);
             UiLever.Tag(row.Go, Lever.FocusCitizen);
             row.Go.onClick.AddListener(() => _go?.Invoke(row.Id));
