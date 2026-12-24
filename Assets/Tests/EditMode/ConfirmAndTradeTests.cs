@@ -205,8 +205,8 @@ namespace SimWorldHost.Tests
         [Test]
         public void RescindsHoverSaysItStartsTheRest()
         {
-            Assert.AreEqual("Ends it now. It then rests 3 days before it can be issued again. Asks twice.", StyledEdictPanel.RescindTip(3f));
-            Assert.AreEqual("Ends it now. Asks twice.", StyledEdictPanel.RescindTip(0f));
+            Assert.AreEqual("End it now. Cooldown: 3 days", StyledEdictPanel.RescindTip(3f));
+            Assert.AreEqual("End it now", StyledEdictPanel.RescindTip(0f));
         }
 
         [Test]

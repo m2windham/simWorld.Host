@@ -48,8 +48,8 @@ namespace SimWorldHost.UI
 
         public const string DecideLaterLabel = "Decide later";
         public const string CloseLabel = "Close";
-        public const string DecideLaterTip = "Close the page. The town's path stands unless you choose another before the time runs out.";
-        public const string CloseTip = "Close the page. The path stands for the era.";
+        public const string DecideLaterTip = "Close. The current path stands if time runs out";
+        public const string CloseTip = "Close. The path is final for this era";
 
         /// <summary>The close button's face: "Decide later" while the era's choice is open, "Close" once it is
         /// settled (closing then decides nothing).</summary>
@@ -83,15 +83,15 @@ namespace SimWorldHost.UI
         public static string AgeText(string eraLabel) =>
             string.IsNullOrEmpty(eraLabel) ? "A new era" : eraLabel.StartsWith("The ") ? eraLabel : "The " + eraLabel;
 
-        /// <summary>The window line: "The town has taken Palace economy. 2 days to choose another." / "Chosen: ...".</summary>
+        /// <summary>The window line: "Path: Palace economy (town's pick)  ·  2 days to change" / "Path: ... (final)".</summary>
         public static string WindowText(EraPathView path)
         {
             if (path == null) return string.Empty;
             string current = path.CurrentPathLabel ?? "no path yet";
             if (path.AwaitingChoice)
-                return "The town has taken " + current + "." +
-                       (string.IsNullOrEmpty(path.ChoiceTimeLeftText) ? "" : " " + path.ChoiceTimeLeftText + " to choose another; then it stands for the era.");
-            return (path.ChosenByPlayer ? "You chose " : "The town took ") + current + ". It stands for the era.";
+                return "Path: " + current + " (town's pick)" +
+                       (string.IsNullOrEmpty(path.ChoiceTimeLeftText) ? "" : "  ·  " + path.ChoiceTimeLeftText + " to change, then final");
+            return "Path: " + current + (path.ChosenByPlayer ? " (your pick, final)" : " (town's pick, final)");
         }
 
         /// <summary>A card's tag line: whether it is the path in force and whether it is the town's own.</summary>
@@ -308,8 +308,8 @@ namespace SimWorldHost.UI
             UiConfirm confirm = UiConfirm.Attach(choose, face, () => Choose(handle));
             confirm.Describe(handle, ButtonText(o), ConfirmText(o));
             UiTip.Set(choose, o.IsCurrent
-                ? "Confirm the path the town has taken. One choice per era: there is no other after this. Asks twice."
-                : "Take this path for the rest of the era. One choice per era: there is no other after this. Asks twice.");
+                ? "Keep the town's pick. One choice per era"
+                : "Take this path for the era. One choice per era");
             _shownPaths.Add(o.Label);
             _choose.Add(choose);
             _confirms.Add(confirm);

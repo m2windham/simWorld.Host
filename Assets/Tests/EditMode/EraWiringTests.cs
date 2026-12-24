@@ -69,7 +69,7 @@ namespace SimWorldHost.Tests
 
             EdictOption resting = Edict("HarvestFeast", EdictAvailability.Cooldown, "Can be issued again in 6 days.",
                 duration: 5f, cooldown: 10f, cooldownLeft: 6f);
-            Assert.AreEqual("Resting, 6 of 10 days left", StyledEdictPanel.TimeText(resting));
+            Assert.AreEqual("Cooldown: 6 of 10 days left", StyledEdictPanel.TimeText(resting));
             Assert.AreEqual(0.6f, StyledEdictPanel.TimeFraction(resting), 1e-4f);
             Assert.AreEqual(EdictControl.None, StyledEdictPanel.ControlFor(EdictAvailability.Cooldown));
 
@@ -89,7 +89,7 @@ namespace SimWorldHost.Tests
             Assert.AreEqual("Expand", StyledEdictPanel.FoldGlyph(false));
             Assert.AreEqual("Collapse", StyledEdictPanel.FoldGlyph(true));
             StringAssert.StartsWith("Show", StyledEdictPanel.FoldTip(3, 0, false));
-            StringAssert.StartsWith("Fold", StyledEdictPanel.FoldTip(3, 0, true));
+            StringAssert.StartsWith("Hide", StyledEdictPanel.FoldTip(3, 0, true));
             Assert.IsNull(StyledEdictPanel.FoldTip(0, 0, false));
             Assert.AreEqual("- Food eaten -20%\n- Mood -5", StyledEdictPanel.EffectsText(new[] { "Food eaten -20%", "Mood -5" }));
         }
@@ -121,7 +121,7 @@ namespace SimWorldHost.Tests
             Assert.AreEqual("- Food eaten -20%", panel.ShownEffects("LeanRations"));
             Assert.AreEqual("3 of 8 days left", panel.ShownTime("LeanRations"));
             Assert.AreEqual("Can be issued again in 6 days.", panel.ShownReason("HarvestFeast"), "The core's reason, verbatim.");
-            Assert.AreEqual("Resting, 6 of 10 days left", panel.ShownTime("HarvestFeast"));
+            Assert.AreEqual("Cooldown: 6 of 10 days left", panel.ShownTime("HarvestFeast"));
             Assert.AreEqual(0.6f, panel.ShownBar("HarvestFeast"), 1e-4f);
             panel.SetOpen(false);
 
