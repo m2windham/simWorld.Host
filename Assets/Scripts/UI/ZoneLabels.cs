@@ -195,6 +195,20 @@ namespace SimWorldHost.UI
             }
         }
 
+        /// <summary>
+        /// The card behind a name: the theme's dark map-card fill, a little see-through, under <see cref="UiStyle.CardInk"/>.
+        /// Not <see cref="UiStyle.CardTint"/>, which is white for a theme whose card art brings the colour: a plain fill has
+        /// no art, and the first DougPC look (2026-12-24) found light ink on a near-white card.
+        /// </summary>
+        public static Color CardBackground
+        {
+            get
+            {
+                Color c = UiStyle.CardFill;
+                return new Color(c.r, c.g, c.b, 0.85f);
+            }
+        }
+
         /// <summary>The zone's own tint, the same as its hatch (<see cref="ZoneOverlay"/>), so name and shading pair.</summary>
         public static Color KindColour(ZoneKind kind) => kind == ZoneKind.Stockpile
             ? (DefColors.TryPalette("blueprint", out Color s) ? s : new Color(0.35f, 0.56f, 0.71f))
@@ -205,7 +219,7 @@ namespace SimWorldHost.UI
             RectTransform rect = UiStyle.CreateRect("ZoneName_" + index.ToString(CultureInfo.InvariantCulture), _root);
             rect.anchorMin = rect.anchorMax = Vector2.zero;
             rect.pivot = new Vector2(0.5f, 0.5f);
-            Image back = UiStyle.AddFill(rect.gameObject, UiStyle.CardTint(0.82f));
+            Image back = UiStyle.AddFill(rect.gameObject, CardBackground);
             back.raycastTarget = false;
             HorizontalLayoutGroup run = UiStyle.AddHorizontalRun(rect.gameObject, 6f, 4f);
             run.childAlignment = TextAnchor.MiddleLeft;

@@ -109,6 +109,15 @@ namespace SimWorldHost.Tests
         }
 
         [Test]
+        public void ANameCardIsDarkUnderLightInk()
+        {
+            // The first Editor look found light ink on a near-white card: the fill must be the dark map-card colour.
+            Color back = ZoneLabels.CardBackground;
+            Assert.Greater(Luminance(UiStyle.CardInk) - Luminance(back), 0.4f, "the name reads against its card");
+            Assert.Greater(back.a, 0.6f, "the card is solid enough to read over any ground");
+        }
+
+        [Test]
         public void SmallZonesKeepQuietWhenTheMapIsFarOff()
         {
             Assert.IsTrue(ZoneLabels.ShowsAt(4, 12f), "close in, every zone is named");
