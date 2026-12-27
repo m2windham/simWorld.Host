@@ -20,6 +20,7 @@ namespace SimWorldHost.UI
     [DisallowMultipleComponent]
     public sealed class NeedsYou : MonoBehaviour
     {
+        /// <summary>The card's width at 100% text; it grows with the text size (<see cref="LayOut"/>).</summary>
         public const float Width = 300f;
         public const int MaxRows = 4;
 
@@ -71,7 +72,7 @@ namespace SimWorldHost.UI
             RectTransform head = UiStyle.CreateRect("Head", transform);
             HorizontalLayoutGroup run = UiStyle.AddHorizontalRun(head.gameObject, 0f, UiStyle.Spacing);
             run.childAlignment = TextAnchor.MiddleLeft;
-            UiStyle.Size(head.gameObject, -1f, 24f);
+            UiStyle.SizeWithText(head.gameObject, -1f, 24f);
             _headTip = UiTip.Set(head, HeadTip);
             TextMeshProUGUI title = UiStyle.CreateText("Title", head, UiStyle.SmallSize, UiStyle.AccentInk, FontStyles.Bold | FontStyles.UpperCase);
             title.text = "Needs you";
@@ -86,13 +87,25 @@ namespace SimWorldHost.UI
             allLabel.fontSize = UiStyle.SmallSize;
             allLabel.fontStyle = FontStyles.Underline;
             allLabel.textWrappingMode = TextWrappingModes.NoWrap;
-            UiStyle.Size(all.gameObject, 92f, 22f);
+            UiStyle.SizeWithText(all.gameObject, 92f, 22f);
             UiLever.Tag(all, Lever.ViewRoster);
             UiTip.Set(all, "Open People [P]");
             all.onClick.AddListener(() => _roster?.Invoke());
 
             _list = UiStyle.CreateRect("Lines", transform);
             UiStyle.AddVerticalStack(_list.gameObject, 0f, 2f);
+        }
+
+        /// <summary>
+        /// Widens the card with the text size (<see cref="UiStyle.TextScale"/>): its header holds "Needs you", the count
+        /// and "All people" on one line, and at 120% text in a 300-wide card the count ran over the title (DougPC,
+        /// PR 87). The shell calls this at build and when the text size changes.
+        /// </summary>
+        public void LayOut()
+        {
+            Build();
+            var rect = (RectTransform)transform;
+            rect.sizeDelta = new Vector2(UiStyle.WithText(Width), rect.sizeDelta.y);
         }
 
         /// <summary>The core's reason in a few words, for a row that already shows the name (the core's own sentence,
@@ -193,7 +206,7 @@ namespace SimWorldHost.UI
             RectTransform root = UiStyle.CreateRect("Line", _list);
             HorizontalLayoutGroup run = UiStyle.AddHorizontalRun(root.gameObject, 0f, UiStyle.Spacing + 2f);
             run.childAlignment = TextAnchor.MiddleLeft;
-            UiStyle.Size(root.gameObject, -1f, 24f);
+            UiStyle.SizeWithText(root.gameObject, -1f, 24f);
             row.Root = root.gameObject;
             row.Tip = UiTip.Set(root, null);
 

@@ -59,6 +59,7 @@ namespace SimWorldHost.UI
             notice.anchorMin = notice.anchorMax = new Vector2(0f, 1f);
             notice.pivot = new Vector2(0f, 1f);
             notice.anchoredPosition = new Vector2(NoticeLeft, -NoticeTop);
+            _notice = notice;
             Canvas over = notice.gameObject.AddComponent<Canvas>();
             over.overrideSorting = true;
             over.sortingOrder = 22;
@@ -91,7 +92,15 @@ namespace SimWorldHost.UI
 
         // Right of the left column (300 wide at the 8 px margin), level with its top under the badge and its path line.
         private const float NoticeLeft = 8f + 300f + 8f;
-        private const float NoticeTop = 16f + SettlementStatusBar.Height + SettlementStatusBar.PathLine;
+        private static float NoticeTop => 16f + SettlementStatusBar.Height + SettlementStatusBar.PathLine;
+        private RectTransform _notice;
+
+        /// <summary>Puts the error notice under the badge as it stands: the badge grows with the text size, and the
+        /// shell calls this when it does (<see cref="UiShell.LayTop"/>).</summary>
+        public void PlaceNotice()
+        {
+            if (_notice != null) _notice.anchoredPosition = new Vector2(NoticeLeft, -NoticeTop);
+        }
 
         private void Start()
         {

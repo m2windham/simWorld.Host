@@ -58,12 +58,13 @@ namespace SimWorldHost.UI
 
         private const float LeftColumnWidth = 300f;
 
-        /// <summary>From the top of the screen to under the top cards.</summary>
-        private const float TopBelow = 2f * Margin + SettlementStatusBar.Height;
+        /// <summary>From the top of the screen to under the top cards, which grow with the text size
+        /// (<see cref="SettlementStatusBar.Height"/>): everything hung under them moves with them (<see cref="LayTop"/>).</summary>
+        private static float TopBelow => 2f * Margin + SettlementStatusBar.Height;
 
         // The register window starts under the badge with its path line, which it covered ("Path: ...", polish
         // 2026-12-07). Only the window: the right-hand column and cards are clear of the badge.
-        private const float RegisterTop = TopBelow + SettlementStatusBar.PathLine;
+        private static float RegisterTop => TopBelow + SettlementStatusBar.PathLine;
 
         /// <summary>The dock's height, and from the bottom of the screen to over it.</summary>
         private const float DockHeight = RegisterTabs.ButtonHeight + 2f * UiStyle.Spacing;
@@ -256,6 +257,7 @@ namespace SimWorldHost.UI
 
         private void OnDestroy()
         {
+            UiStyle.TextScaleChanged -= OnTextScale;
             UiSelection.SelectedCell = null;
             UiSelection.Pending = null;
             UiSelection.PendingRect = null;
@@ -267,8 +269,65 @@ namespace SimWorldHost.UI
         /// <c>Awake</c> does not run, can build the same shell.</summary>
         public void Build()
         {
-            if (_canvas == null) BuildCanvas();
+            if (_canvas != null) return;
+            BuildCanvas();
+            LayTop();
+            UiStyle.TextScaleChanged += OnTextScale;
         }
+
+        // The text size changed: the top cards and the objective take their new heights and all that hangs under them
+        // follows. A shell destroyed without OnDestroy (an EditMode test) lets go of the event here.
+        private void OnTextScale()
+        {
+            if (this == null) { UiStyle.TextScaleChanged -= OnTextScale; return; }
+            LayTop();
+        }
+
+        /// <summary>
+        /// Lays out the top band for the text size in force: the top cards' height (<see cref="SettlementStatusBar.LayOut"/>),
+        /// the objective's, the game menu's width and Needs-you's, and every card, column and window hung under the
+        /// band (<see cref="TopBelow"/>, <see cref="RegisterTop"/>). Run at build and on every text-size change; at
+        /// 100% it lays out exactly what was built. Public for an EditMode test.
+        /// </summary>
+        public void LayTop()
+        {
+            float top = TopBelow;
+            var bar = (RectTransform)_statusBar.transform;
+            bar.offsetMin = new Vector2(Margin, -Margin - SettlementStatusBar.Height);
+            bar.offsetMax = new Vector2(-Margin, -Margin);
+            _statusBar.LayOut();
+            _topButtons.sizeDelta = new Vector2(TopButtonsWidth, SettlementStatusBar.Height);
+
+            var right = (RectTransform)_rightColumn.transform;
+            right.offsetMax = new Vector2(right.offsetMax.x, -top);
+            var column = (RectTransform)_picker.transform.parent;
+            column.anchoredPosition = new Vector2(Margin, -RegisterTop);
+            var register = (RectTransform)_register.transform;
+            register.offsetMax = new Vector2(register.offsetMax.x, -RegisterTop);
+            var waiting = (RectTransform)_decisionChip.transform;
+            waiting.anchoredPosition = new Vector2(0f, -top);
+            var citizen = (RectTransform)_citizen.transform;
+            citizen.offsetMax = new Vector2(citizen.offsetMax.x, -top);
+            var menu = (RectTransform)_menuWindow.transform;
+            menu.anchoredPosition = new Vector2(-Margin, -top);
+            menu.sizeDelta = new Vector2(UiStyle.WithText(LeftColumnWidth), menu.sizeDelta.y);
+            _menu.LayOut();
+            var objective = (RectTransform)_objective.transform;
+            objective.anchoredPosition = new Vector2(-Margin, -top);
+            objective.sizeDelta = new Vector2(ObjectiveCard.Width, ObjectiveCard.Height);
+            _needs.LayOut();
+
+            _placedAlertsTop = float.NaN;
+            PlaceAlerts();
+            _card.TopMargin = UnderDecision();
+            PlaceNotice(_register.Open != RegisterTab.None);
+            _placedColumn = null;
+            PlaceColumns();
+            if (_release != null) _release.PlaceNotice();
+        }
+
+        private RectTransform _topButtons;
+        private float _placedAlertsTop = float.NaN;
 
         /// <summary>Hands the pacer and the harness to the controls that need them. Null hides those controls:
         /// no harness, no path. The two are separate so a test can hand the time controls a fake pacer.</summary>
@@ -413,10 +472,12 @@ namespace SimWorldHost.UI
         private void PlaceAlerts()
         {
             bool shown = _objective.gameObject.activeSelf;
-            if (shown == _objectiveShown) return;
+            float top = TopBelow + (shown ? ObjectiveCard.Height + Margin : 0f);
+            if (shown == _objectiveShown && top == _placedAlertsTop) return;
             _objectiveShown = shown;
+            _placedAlertsTop = top;
             var alerts = (RectTransform)_alerts.transform;
-            alerts.offsetMax = new Vector2(alerts.offsetMax.x, -TopBelow - (shown ? ObjectiveCard.Height + Margin : 0f));
+            alerts.offsetMax = new Vector2(alerts.offsetMax.x, -top);
         }
 
         /// <summary>
@@ -609,9 +670,16 @@ namespace SimWorldHost.UI
             float width = ((RectTransform)corner.parent).rect.width;
             // On a narrow screen (1280) the shifted stock card would sit over the dock's right end: it rises above it.
             bool raised = StockOverDock(width, shift);
-            if (column == _placedColumn && raised == _placedRaised) return;
+            // And at the left: on a narrow canvas (125% UI scale) Needs-you and the inspector sat under the dock's
+            // left end and the dock covered "All people" (DougPC, PR 87): that corner rises above the dock too.
+            bool lifted = width > 0f && NeedsOverDock(width, ((RectTransform)_needs.transform).sizeDelta.x);
+            if (column == _placedColumn && raised == _placedRaised && lifted == _placedLifted) return;
             _placedColumn = column;
             _placedRaised = raised;
+            _placedLifted = lifted;
+            float foot = lifted ? DockAbove : Margin;
+            ((RectTransform)_needs.transform).anchoredPosition = new Vector2(Margin, foot);
+            ((RectTransform)_inspector.transform).anchoredPosition = new Vector2(Margin, foot);
             _rightColumn.SetActive(column);
             var alerts = (RectTransform)_alerts.transform;
             alerts.offsetMin = new Vector2(-Margin - shift - AlertsStrip.ChipWidth, alerts.offsetMin.y);
@@ -621,6 +689,15 @@ namespace SimWorldHost.UI
 
         private bool? _placedColumn;
         private bool _placedRaised;
+        private bool _placedLifted;
+
+        /// <summary>Whether the bottom-left corner's card, <paramref name="cardWidth"/> wide from the left margin of a
+        /// canvas <paramref name="width"/> wide, would reach under the dock (centred at the bottom).</summary>
+        public static bool NeedsOverDock(float width, float cardWidth) =>
+            Margin + cardWidth > (width - RegisterTabs.Width) * 0.5f - UiStyle.Spacing;
+
+        /// <summary>The bottom-left corner's lower edge above the screen's: raised over the dock, or at the margin.</summary>
+        public float NeedsCornerBottom => ((RectTransform)_needs.transform).anchoredPosition.y;
 
         /// <summary>Whether the stock card, <paramref name="shift"/> left of the right margin on a canvas
         /// <paramref name="width"/> wide, would reach over the dock (centred at the bottom).</summary>
@@ -1021,8 +1098,8 @@ namespace SimWorldHost.UI
         {
             var canvas = (RectTransform)_canvas.transform;
             if (canvas.rect.height <= 0f) return 0f;
-            // From the bottom margin up to under the top cards.
-            return Mathf.Max(0f, canvas.rect.height - Margin - TopBelow);
+            // From the corner's foot (the bottom margin, or over the dock on a narrow canvas) up to under the top cards.
+            return Mathf.Max(0f, canvas.rect.height - NeedsCornerBottom - TopBelow);
         }
 
         /// <summary>
@@ -1241,6 +1318,7 @@ namespace SimWorldHost.UI
 
             // Edicts and Menu, a small card left of the clock.
             RectTransform topButtons = UiStyle.CreateRect("TopButtons", bar);
+            _topButtons = topButtons;
             topButtons.anchorMin = topButtons.anchorMax = new Vector2(1f, 1f);
             topButtons.pivot = new Vector2(1f, 1f);
             topButtons.anchoredPosition = new Vector2(-SettlementStatusBar.ClockWidth - UiStyle.Padding, 0f);

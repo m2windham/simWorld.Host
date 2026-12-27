@@ -39,8 +39,15 @@ namespace SimWorldHost.UI
     /// </summary>
     public sealed class SettlementStatusBar : MonoBehaviour
     {
-        /// <summary>The cards' height, from the top margin.</summary>
-        public const float Height = 56f;
+        /// <summary>The cards' height at 100% text, from the top margin.</summary>
+        public const float BaseHeight = 56f;
+
+        /// <summary>The cards' height at the text size in force: they hold three lines at the left and two at the
+        /// right, so they grow with the text (<see cref="UiStyle.TextScale"/>) or those lines go blank.</summary>
+        public static float Height => HeightAt(UiStyle.TextScale);
+
+        /// <summary>The cards' height at text scale <paramref name="scale"/>, never below their 100% height.</summary>
+        public static float HeightAt(float scale) => Mathf.Round(BaseHeight * Mathf.Max(1f, scale));
 
         public const float BadgeWidth = 300f;
         public const float StatsWidth = 210f;
@@ -78,6 +85,10 @@ namespace SimWorldHost.UI
         private string _eraFull, _eraShort;
         private string _shownNeeds;
         private RectTransform _clockSlot;
+        private RectTransform _statsCard;
+        private RectTransform _clockCard;
+        private RectTransform _when;
+        private GridLayoutGroup _statsGrid;
 
         /// <summary>How far the era line had to tighten to fit: 0 not at all, 2 the short era.</summary>
         public int Tightness { get; private set; }
@@ -142,8 +153,14 @@ namespace SimWorldHost.UI
         /// <summary>The badge's path line as drawn, or null when the era offers no path.</summary>
         public string ShownPath => _path != null && _path.gameObject.activeSelf ? _path.text : null;
 
-        /// <summary>The badge grows by this much when it carries the era's path line.</summary>
-        public const float PathLine = 20f;
+        /// <summary>The badge grows by this much at 100% text when it carries the era's path line.</summary>
+        public const float BasePathLine = 20f;
+
+        /// <summary>The badge grows by this much when it carries the era's path line, at the text size in force.</summary>
+        public static float PathLine => PathLineAt(UiStyle.TextScale);
+
+        /// <summary>The path line's height at text scale <paramref name="scale"/>.</summary>
+        public static float PathLineAt(float scale) => Mathf.Round(BasePathLine * Mathf.Max(1f, scale));
 
         /// <summary>The badge's path line: "Path: Palace economy". While the choice is open the decision card and the page
         /// carry the prompt and its time left; the badge has room for one short line.</summary>
@@ -304,10 +321,11 @@ namespace SimWorldHost.UI
 
             // ---- the stats, two by two ----
             RectTransform stats = Card("Stats", new Vector2(0f, 1f), BadgeWidth + UiStyle.Padding, StatsWidth);
+            _statsCard = stats;
             GridLayoutGroup grid = stats.gameObject.AddComponent<GridLayoutGroup>();
+            _statsGrid = grid;
             int pad = Mathf.RoundToInt(UiStyle.Padding);
             grid.padding = new RectOffset(pad, pad, Mathf.RoundToInt(UiStyle.Spacing), Mathf.RoundToInt(UiStyle.Spacing));
-            grid.cellSize = new Vector2((StatsWidth - 2f * pad) * 0.5f, (Height - 2f * UiStyle.Spacing) * 0.5f);
             grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
             grid.constraintCount = 2;
             for (int i = 0; i < StatNames.Length; i++)
@@ -342,12 +360,12 @@ namespace SimWorldHost.UI
 
             // ---- the clock ----
             RectTransform clock = Card("Clock", new Vector2(1f, 1f), 0f, ClockWidth);
+            _clockCard = clock;
             RectTransform top = UiStyle.CreateRect("When", clock);
+            _when = top;
             top.anchorMin = new Vector2(0f, 1f);
             top.anchorMax = new Vector2(1f, 1f);
             top.pivot = new Vector2(0.5f, 1f);
-            top.offsetMin = new Vector2(UiStyle.Padding, -Height * 0.5f + 2f);
-            top.offsetMax = new Vector2(-UiStyle.Padding, -2f);
             UiStyle.AddHorizontalRun(top.gameObject, 0f, UiStyle.Padding);
             _date = UiStyle.CreateText("Date", top, UiStyle.SmallSize, UiStyle.CardInk);
             _date.textWrappingMode = TextWrappingModes.NoWrap;
@@ -363,15 +381,13 @@ namespace SimWorldHost.UI
             _clockSlot.anchorMin = new Vector2(0f, 0f);
             _clockSlot.anchorMax = new Vector2(1f, 0f);
             _clockSlot.pivot = new Vector2(0.5f, 0f);
-            _clockSlot.offsetMin = new Vector2(UiStyle.Padding * 0.5f, UiStyle.Spacing);
-            _clockSlot.offsetMax = new Vector2(-UiStyle.Padding * 0.5f, Height * 0.5f - 2f);
             // The open settlement's season and weather (GodViewSnapshot.AmbienceAt), left of the right-aligned speeds.
             _weather = UiStyle.CreateText("Weather", clock, UiStyle.SmallSize, UiStyle.CardMuted);
             var weather = (RectTransform)_weather.transform;
             weather.anchorMin = weather.anchorMax = new Vector2(0f, 0f);
             weather.pivot = new Vector2(0f, 0f);
             weather.anchoredPosition = new Vector2(UiStyle.Padding, UiStyle.Spacing);
-            weather.sizeDelta = new Vector2(WeatherWidth, Height * 0.5f - 2f - UiStyle.Spacing);
+            weather.sizeDelta = new Vector2(WeatherWidth, 0f);
             _weather.textWrappingMode = TextWrappingModes.NoWrap;
             _weather.overflowMode = TextOverflowModes.Ellipsis;
             _weather.alignment = TextAlignmentOptions.MidlineLeft;
@@ -380,7 +396,6 @@ namespace SimWorldHost.UI
             RectTransform mark = UiStyle.CreateRect("WeatherMark", clock);
             mark.anchorMin = mark.anchorMax = new Vector2(0f, 0f);
             mark.pivot = new Vector2(0f, 0.5f);
-            mark.anchoredPosition = new Vector2(UiStyle.Padding, UiStyle.Spacing + (Height * 0.5f - 2f - UiStyle.Spacing) * 0.5f);
             mark.sizeDelta = new Vector2(WeatherMarkSize, WeatherMarkSize);
             _weatherMark = mark.gameObject.AddComponent<Image>();
             _weatherMark.raycastTarget = false;
@@ -405,6 +420,43 @@ namespace SimWorldHost.UI
             _eraPanel.Build();
             _gates = gates.gameObject;
             _gates.SetActive(false);
+            LayOut();
+        }
+
+        /// <summary>
+        /// Sizes the cards and everything in them that depends on their height, for the text size in force
+        /// (<see cref="Height"/>): the shell calls this again when the text size changes. The widths stay: the cards
+        /// already fill the top of the narrowest canvas (1024 wide at 125% UI scale), and every line in them cuts or
+        /// shortens what does not fit across.
+        /// </summary>
+        public void LayOut()
+        {
+            Build();
+            float height = Height;
+            float half = height * 0.5f;
+            _statsCard.sizeDelta = new Vector2(_statsCard.sizeDelta.x, height);
+            _clockCard.sizeDelta = new Vector2(_clockCard.sizeDelta.x, height);
+            int pad = Mathf.RoundToInt(UiStyle.Padding);
+            _statsGrid.cellSize = new Vector2((StatsWidth - 2f * pad) * 0.5f, (height - 2f * UiStyle.Spacing) * 0.5f);
+            _when.offsetMin = new Vector2(UiStyle.Padding, -half + 2f);
+            _when.offsetMax = new Vector2(-UiStyle.Padding, -2f);
+            _clockSlot.offsetMin = new Vector2(UiStyle.Padding * 0.5f, UiStyle.Spacing);
+            _clockSlot.offsetMax = new Vector2(-UiStyle.Padding * 0.5f, half - 2f);
+            var weather = (RectTransform)_weather.transform;
+            float line = half - 2f - UiStyle.Spacing;
+            weather.sizeDelta = new Vector2(weather.sizeDelta.x, line);
+            var mark = (RectTransform)_weatherMark.transform;
+            mark.anchoredPosition = new Vector2(mark.anchoredPosition.x, UiStyle.Spacing + line * 0.5f);
+            SizeBadge(_path.gameObject.activeSelf);
+        }
+
+        // The badge: the cards' height, and the path line under the era while it shows; the era panel hangs under it.
+        private void SizeBadge(bool path)
+        {
+            float height = Height + (path ? PathLine : 0f);
+            if (_badge.sizeDelta.y == height) return;
+            _badge.sizeDelta = new Vector2(_badge.sizeDelta.x, height);
+            _gatesRect.anchoredPosition = new Vector2(0f, -height - UiStyle.Spacing);
         }
 
         // A dark card at the top of the band, anchored at its corner (left or right), Height tall.
@@ -560,12 +612,7 @@ namespace SimWorldHost.UI
             bool shown = line != null;
             if (shown) _path.text = line;
             if (_path.gameObject.activeSelf != shown) _path.gameObject.SetActive(shown);
-            float height = Height + (shown ? PathLine : 0f);
-            if (_badge.sizeDelta.y != height)
-            {
-                _badge.sizeDelta = new Vector2(_badge.sizeDelta.x, height);
-                _gatesRect.anchoredPosition = new Vector2(0f, -height - UiStyle.Spacing);
-            }
+            SizeBadge(shown);
         }
 
         /// <summary>Lays the cards out for these values (<see cref="Render"/>'s, or a test's longest ones).

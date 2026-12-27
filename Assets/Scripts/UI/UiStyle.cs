@@ -95,6 +95,58 @@ namespace SimWorldHost.UI
         public const float Padding = 8f;
         public const float Spacing = 4f;
 
+        // ---- text size ----
+
+        /// <summary>
+        /// The text-size setting in force (1 = 100%), set by <see cref="TextScaler"/>. Every size above is the size at
+        /// 100%; a box sized to hold text at 100% holds it at this scale only if it grows by it too, so the fixed chrome
+        /// (the top cards, the objective, the menu) reads this and lays itself out again on <see cref="TextScaleChanged"/>,
+        /// and a box pinned with <see cref="SizeWithText"/> grows on its own.
+        /// </summary>
+        public static float TextScale { get; private set; } = 1f;
+
+        /// <summary>Raised after <see cref="TextScale"/> changes, for the chrome that lays itself out by it.</summary>
+        public static event Action TextScaleChanged;
+
+        /// <summary>Sets <see cref="TextScale"/> (only <see cref="TextScaler"/> does) and tells the chrome.</summary>
+        public static void SetTextScale(float scale)
+        {
+            if (Mathf.Approximately(scale, TextScale)) return;
+            TextScale = scale;
+            TextScaleChanged?.Invoke();
+        }
+
+        /// <summary><paramref name="size"/> reference pixels at the text size in force: a box that holds text.</summary>
+        public static float WithText(float size) => size * TextScale;
+
+        /// <summary>
+        /// The height one line of <paramref name="font"/> takes at <paramref name="fontSize"/>, ascender to descender:
+        /// what a box must give a label for it to draw at all. A label that cuts what does not fit (an ellipsis or
+        /// truncate label) draws nothing when even its first line is taller than its box.
+        /// </summary>
+        public static float LineHeight(TMP_FontAsset font, float fontSize) => fontSize * LineRatio(font);
+
+        /// <summary>One line's height per point of <paramref name="font"/> (about 1.2); 1.25 when it cannot be read.</summary>
+        public static float LineRatio(TMP_FontAsset font)
+        {
+            if (font == null) return 1.25f;
+            UnityEngine.TextCore.FaceInfo face = font.faceInfo;
+            if (face.pointSize <= 0f || face.ascentLine - face.descentLine <= 0f) return 1.25f;
+            return (face.ascentLine - face.descentLine) / face.pointSize;
+        }
+
+        /// <summary>
+        /// <see cref="Size"/> for a box that holds text (a label, a button, a row of them): pinned at 100% and grown by
+        /// <see cref="TextScale"/> above it (<see cref="TextBox"/>), so the text-size setting never draws text bigger
+        /// than its box. Its parent must have room to grow too, or lay itself out by <see cref="TextScale"/>.
+        /// </summary>
+        public static LayoutElement SizeWithText(GameObject go, float width, float height)
+        {
+            LayoutElement element = Size(go, width, height);
+            if (go.GetComponent<TextBox>() == null) go.AddComponent<TextBox>();
+            return element;
+        }
+
         // ---- faces ----
 
         private static readonly Dictionary<string, TMP_FontAsset> Fonts = new Dictionary<string, TMP_FontAsset>();
