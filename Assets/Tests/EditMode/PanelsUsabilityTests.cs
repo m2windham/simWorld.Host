@@ -66,9 +66,9 @@ namespace SimWorldHost.Tests
                 "A question is never put away unanswered: the core refuses it.");
             Assert.IsEmpty(LettersPanel.NewsIDs(null));
 
-            Assert.AreEqual("1 letter of news put away.", LettersPanel.DismissAllText(1, null));
-            Assert.AreEqual("12 letters of news put away.", LettersPanel.DismissAllText(12, null));
-            Assert.AreEqual("There was no news to put away.", LettersPanel.DismissAllText(0, null));
+            Assert.AreEqual("Cleared 1 letter", LettersPanel.DismissAllText(1, null));
+            Assert.AreEqual("Cleared 12 letters", LettersPanel.DismissAllText(12, null));
+            Assert.AreEqual("No news to clear", LettersPanel.DismissAllText(0, null));
             Assert.AreEqual("No letter.", LettersPanel.DismissAllText(0, "No letter."), "A refusal in the core's words.");
             StringAssert.EndsWith("No letter.", LettersPanel.DismissAllText(3, "No letter."));
         }
@@ -184,7 +184,7 @@ namespace SimWorldHost.Tests
         {
             Assert.IsTrue(EraPanel.OffersResearch(EraPanel.PickText));
             Assert.IsFalse(EraPanel.OffersResearch(null), "A gate under way: nothing to pick.");
-            Assert.IsFalse(EraPanel.OffersResearch("None can start yet: each waits on other research."));
+            Assert.IsFalse(EraPanel.OffersResearch(EraPanel.NoneStartableText));
         }
 
         [Test]
@@ -225,7 +225,7 @@ namespace SimWorldHost.Tests
             IReadOnlyList<LetterView> after = GodViewSnapshot.Capture().Letters;
             Assert.IsFalse(after.Any(l => !l.IsChoice), "Every news letter went.");
             Assert.AreEqual(questions, after.Count(l => l.IsChoice), "No question was dropped unanswered.");
-            StringAssert.EndsWith("put away.", panel.ShownFeedback);
+            StringAssert.StartsWith("Cleared ", panel.ShownFeedback, "The line says how many letters went.");
             Assert.IsFalse(panel.ShownDismissAll, "With no news left there is nothing to clear.");
         }
 

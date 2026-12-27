@@ -44,7 +44,8 @@ namespace SimWorldHost.Tests
             HasTip(shell.TimeControls.transform.Find("Pause"), "Pause");
             for (int i = 1; i <= TimeControls.SpeedMultipliers.Length; i++)
                 HasTip(shell.TimeControls.transform.Find("Speed" + i), "Speed " + i);
-            StringAssert.Contains("key 3", TimeControls.SpeedTip(2));
+            StringAssert.Contains("[3]", TimeControls.SpeedTip(2));
+            StringAssert.Contains("x6", TimeControls.SpeedTip(2));
         }
 
         [Test]

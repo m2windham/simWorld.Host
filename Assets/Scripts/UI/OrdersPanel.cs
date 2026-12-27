@@ -207,7 +207,7 @@ namespace SimWorldHost.UI
             _armed = kindIndex;
             _prompt.gameObject.SetActive(true);
             _prompt.text = JobLabel(_buttons[kindIndex].job.DefName) + ": click " + _buttons[kindIndex].job.TargetHint
-                + ". Right click or Esc stops.";
+                + "  ·  " + BuildPanel.CancelHint;
             RenderButtons();
         }
 
@@ -309,13 +309,16 @@ namespace SimWorldHost.UI
         /// <summary>The status line for one citizen's order state, from <see cref="CitizenOrdersView"/>.</summary>
         public static string StatusOf(CitizenOrdersView state)
         {
-            if (state == null || !state.HasOrders) return "On their own work.";
+            if (state == null || !state.HasOrders) return OwnWork;
             string text = state.OnPlayerOrder
                 ? "On your order: " + JobLabel(state.CurrentJobDefName)
-                : "Not yet on your order";
-            if (state.QueuedOrders > 0) text += ", " + state.QueuedOrders.ToString(CultureInfo.InvariantCulture) + " more queued";
-            return text + ".";
+                : "Order not started yet";
+            if (state.QueuedOrders > 0) text += "  ·  " + state.QueuedOrders.ToString(CultureInfo.InvariantCulture) + " more queued";
+            return text;
         }
+
+        /// <summary>The status line for a citizen with no orders.</summary>
+        public const string OwnWork = "On their own work";
 
         /// <summary>The roster citizen standing on the cell, or null.</summary>
         public static PawnView CitizenAt(MapViewSnapshot s, SettlementRoster roster, int x, int z)

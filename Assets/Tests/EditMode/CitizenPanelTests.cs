@@ -54,12 +54,12 @@ namespace SimWorldHost.Tests
             Assert.AreEqual("ate without table", CitizenPanel.ThoughtText("ate without table", 1));
         }
 
-        [TestCase(0.62f, "comfortable", DetailTone.Good, "well above breaking")]
-        [TestCase(0.50f, "steady", DetailTone.Good, "a fair way above breaking")]
+        [TestCase(0.62f, "comfortable", DetailTone.Good, "Well above breaking")]
+        [TestCase(0.50f, "steady", DetailTone.Good, "A fair way above breaking")]
         [TestCase(0.40f, "close to low spirits", DetailTone.Neutral, "a little more weight")]
-        [TestCase(0.30f, "low spirits", DetailTone.Bad, "an outburst could come")]
-        [TestCase(0.15f, "near breaking", DetailTone.Bad, "a bad breakdown could come")]
-        [TestCase(0.05f, "at breaking point", DetailTone.Bad, "anything could set them off")]
+        [TestCase(0.30f, "low spirits", DetailTone.Bad, "An outburst could come")]
+        [TestCase(0.15f, "near breaking", DetailTone.Bad, "A bad breakdown could come")]
+        [TestCase(0.05f, "at breaking point", DetailTone.Bad, "Anything could set them off")]
         public void BreakRiskIsReadAgainstTheCoresThresholds(float mood, string expected, DetailTone tone, string tipHas)
         {
             Assert.AreEqual(expected, CitizenPanel.BreakRiskText(mood, 0.35f, 0.20f, 0.10f, out DetailTone got));

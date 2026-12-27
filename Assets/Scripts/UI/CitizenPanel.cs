@@ -145,13 +145,13 @@ namespace SimWorldHost.UI
             if (!mood.HasValue || !minor.HasValue || !major.HasValue || !extreme.HasValue) return null;
             float m = mood.Value;
             string why;
-            if (m < extreme.Value) why = "anything could set them off.";
-            else if (m < major.Value) why = "a bad breakdown could come.";
-            else if (m < minor.Value) why = "an outburst could come.";
-            else if (m - minor.Value < 0.10f) why = "holding, but a little more weight would bring an outburst near.";
-            else if (m - minor.Value < 0.25f) why = "a fair way above breaking.";
-            else why = "well above breaking.";
-            return "Spirits: how close their mood is to breaking. Now " + why;
+            if (m < extreme.Value) why = "Anything could set them off";
+            else if (m < major.Value) why = "A bad breakdown could come";
+            else if (m < minor.Value) why = "An outburst could come";
+            else if (m - minor.Value < 0.10f) why = "Holding; a little more weight brings an outburst near";
+            else if (m - minor.Value < 0.25f) why = "A fair way above breaking";
+            else why = "Well above breaking";
+            return "Spirits: margin before a break. " + why;
         }
 
         /// <summary>
@@ -337,7 +337,7 @@ namespace SimWorldHost.UI
         }
 
         /// <summary>Blood lost per day (a fraction of all their blood) in words.</summary>
-        public static string BleedText(float perDay) => "losing " + Pct(perDay) + " of their blood a day";
+        public static string BleedText(float perDay) => Pct(perDay) + " of blood per day";
 
         private static string Pct(float fraction)
         {
@@ -371,7 +371,7 @@ namespace SimWorldHost.UI
             // Mood, its figure on the heading (it was a heading, a row and a need, three times), the break line,
             // then why.
             lines.Add(new DetailLine("Mood", RosterPanel.MoodText(c.MoodLevel, null, c.MoodFidelity), DetailTone.Heading,
-                "Mood: how they feel. The reasons below add up to it."));
+                "Mood: the sum of the reasons below"));
             string risk = BreakRiskText(c.MoodLevel, c.BreakThresholdMinor, c.BreakThresholdMajor, c.BreakThresholdExtreme, out DetailTone riskTone);
             if (risk != null)
             {
@@ -380,11 +380,11 @@ namespace SimWorldHost.UI
             }
             if (c.ThoughtsFidelity == CitizenFidelity.NotTracked)
             {
-                lines.Add(new DetailLine("Nobody is tracking their thoughts at this tier.", null, DetailTone.Muted));
+                lines.Add(new DetailLine("Thoughts not tracked", null, DetailTone.Muted));
             }
             else if (c.Thoughts.Count == 0)
             {
-                lines.Add(new DetailLine("Nothing in particular on their mind.", null, DetailTone.Muted));
+                lines.Add(new DetailLine("Nothing on their mind", null, DetailTone.Muted));
             }
             else
             {
@@ -392,14 +392,14 @@ namespace SimWorldHost.UI
                 {
                     lines.Add(new DetailLine(ThoughtText(label, count), Signed(offset), ToneOf(offset)));
                 }
-                lines.Add(new DetailLine("All reasons together", Signed(c.ThoughtsMoodOffset), ToneOf(c.ThoughtsMoodOffset)));
+                lines.Add(new DetailLine("Total", Signed(c.ThoughtsMoodOffset), ToneOf(c.ThoughtsMoodOffset)));
             }
 
             // Needs.
             lines.Add(new DetailLine("Needs", null, DetailTone.Heading));
             if (c.NeedsFidelity == CitizenFidelity.NotTracked || c.Needs.Count == 0)
             {
-                lines.Add(new DetailLine("Nobody is tracking their needs at this tier.", null, DetailTone.Muted));
+                lines.Add(new DetailLine("Needs not tracked", null, DetailTone.Muted));
             }
             else
             {
@@ -418,10 +418,10 @@ namespace SimWorldHost.UI
                     : "—",
                 DetailTone.Heading));
             if (c.BleedRateTotal > 0f) lines.Add(new DetailLine("Bleeding", BleedText(c.BleedRateTotal), DetailTone.Bad));
-            if (c.NeedsTending) lines.Add(new DetailLine("Needs tending", "a doctor should see them", DetailTone.Bad));
+            if (c.NeedsTending) lines.Add(new DetailLine("Needs tending", "doctor needed", DetailTone.Bad));
             if (c.HediffFidelity == CitizenFidelity.NotTracked)
             {
-                lines.Add(new DetailLine("Nobody is tracking their health at this tier.", null, DetailTone.Muted));
+                lines.Add(new DetailLine("Health not tracked", null, DetailTone.Muted));
             }
             else
             {
@@ -448,7 +448,7 @@ namespace SimWorldHost.UI
             lines.Add(new DetailLine(KnowHowHeading, null, DetailTone.Heading));
             if (c.SkillsFidelity == CitizenFidelity.NotTracked || c.Skills.Count == 0)
             {
-                lines.Add(new DetailLine("Nobody is tracking their skills at this tier.", null, DetailTone.Muted));
+                lines.Add(new DetailLine("Skills not tracked", null, DetailTone.Muted));
             }
             else
             {
@@ -493,8 +493,11 @@ namespace SimWorldHost.UI
             Button show = UiStyle.CreateButton("ShowOnMap", header, UiStyle.Plank, UiStyle.Plaster, out TextMeshProUGUI showLabel);
             showLabel.text = ShowOnMapLabel;
             showLabel.fontSize = UiStyle.SmallSize;
-            UiTip.Set(show, "Close the sheet and take the view to them.");
-            UiStyle.Size(show.gameObject, 108f, 24f);
+            // The locate mark, as on a letter, with the words on hover; the words where there is no art.
+            Sprite locate = UiArt.Icon(UiArt.Actions, "JumpTo");
+            UiGlyph.Set(show, showLabel, locate, UiStyle.Plaster, 5f);
+            UiTip.Set(show, ShowOnMapLabel);
+            UiStyle.Size(show.gameObject, locate != null ? 26f : 108f, 24f);
             UiLever.Tag(show, Lever.FocusCitizen);
             show.onClick.AddListener(() => { if (CitizenId.HasValue) ShowOnMap?.Invoke(CitizenId.Value); });
             Button close = UiStyle.CreateButton("Close", header, UiStyle.Plank, UiStyle.Plaster, out TextMeshProUGUI x);
@@ -545,7 +548,7 @@ namespace SimWorldHost.UI
             if (citizen == null)
             {
                 _title.text = "Citizen";
-                _lines.Add(new DetailLine("Nothing in the world holds their record any more.", null, DetailTone.Muted));
+                _lines.Add(new DetailLine("No longer in the world", null, DetailTone.Muted));
             }
             else
             {
@@ -569,7 +572,7 @@ namespace SimWorldHost.UI
                 row.Value.text = line.Value ?? "";
                 row.Value.gameObject.SetActive(!string.IsNullOrEmpty(line.Value));
                 if (line.Tip != null || UiTip.Of(row.Label) != null) UiTip.Set(row.Label, line.Tip);
-                // A whole-row sentence ("Nobody is tracking ...") takes the full width.
+                // A whole-row sentence ("Thoughts not tracked") takes the full width.
                 float labelWidth = string.IsNullOrEmpty(line.Value) ? Width
                     : line.Value.IndexOf('\n') >= 0 ? ListLabelWidth : LabelWidth;
                 row.LabelSize.preferredWidth = labelWidth;

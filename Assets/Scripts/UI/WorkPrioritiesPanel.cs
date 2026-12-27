@@ -80,13 +80,13 @@ namespace SimWorldHost.UI
 
         /// <summary>The key as the line shows it: the order of the four words and what a blank cell means. The rest
         /// (<see cref="Legend"/>) is on its hover, read once (UI round 2, batch 4).</summary>
-        public const string LegendShort = "First, then Soon, Later, Last. Blank: left alone.";
+        public const string LegendShort = "First > Soon > Later > Last. Blank: not done";
 
         /// <summary>The grid's key, in the core's words for <see cref="WorkPriorityRow.ManualPriorities"/>.</summary>
         public const string Legend =
-            "First is taken up before Soon, Soon before Later, Later before Last; an empty cell is work they leave alone. "
-            + "Grey: this citizen's work is only switched on or off, not put in order; choosing an order for one puts it in order. "
-            + "Click a cell for the next order, right-click to step back.";
+            "First before Soon, Soon before Later, Later before Last. Blank: not done.\n"
+            + "Grey: this citizen's work is only switched on or off, not put in order; picking an order for one orders it.\n"
+            + "Click: next order. Right click: back.";
 
         public string ShownFeedback => _feedbackRow != null && _feedbackRow.activeSelf ? _feedback.text : null;
 
@@ -267,8 +267,8 @@ namespace SimWorldHost.UI
 
             _shownOrders.AddRange(StandingOrders(edicts));
             _orders.text = _shownOrders.Count == 0
-                ? "No edict is in force; these priorities decide routine work."
-                : "Edicts in force come before these priorities:\n" + string.Join("\n", _shownOrders);
+                ? "No edicts in force: these priorities decide routine work"
+                : "Edicts in force come first:\n" + string.Join("\n", _shownOrders);
 
             int columns = table != null ? table.WorkTypes.Count : 0;
             while (_headers.Count < columns)

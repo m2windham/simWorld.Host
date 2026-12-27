@@ -28,8 +28,8 @@ namespace SimWorldHost.UI
         /// <summary>A speed button's tooltip: its key and how fast, against the first.</summary>
         public static string SpeedTip(int speed)
         {
-            string key = "Speed " + (speed + 1).ToString(CultureInfo.InvariantCulture) + " (key " + (speed + 1).ToString(CultureInfo.InvariantCulture) + ")";
-            return speed == 0 ? key + ": the normal pace." : key + ": about " + Mathf.RoundToInt(SpeedMultipliers[speed]).ToString(CultureInfo.InvariantCulture) + " times the normal pace.";
+            string n = (speed + 1).ToString(CultureInfo.InvariantCulture);
+            return "Speed " + n + " (x" + Mathf.RoundToInt(SpeedMultipliers[speed]).ToString(CultureInfo.InvariantCulture) + ") [" + n + "]";
         }
 
         /// <summary>Below this share of the asked rate the label shows what the game really runs at.</summary>
@@ -148,7 +148,7 @@ namespace SimWorldHost.UI
         private Button _pause;
 
         /// <summary>The pause button's hover: what pressing it does now.</summary>
-        public static string PauseTip(bool paused) => paused ? "Run the world (Space)." : "Pause the world (Space).";
+        public static string PauseTip(bool paused) => paused ? "Resume [Space]" : "Pause [Space]";
 
         /// <summary>Attaches the pacer. Its current rate becomes speed 1.</summary>
         public void Bind(ITickPacer pacer)

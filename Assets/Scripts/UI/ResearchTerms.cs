@@ -31,15 +31,21 @@ namespace SimWorldHost.UI
         public static string TakesText(ResearchProjectOption p) =>
             p.DaysLeftText ?? "cost " + Points(p.PricedCost);
 
-        /// <summary>"the age waits on it" for research an unmet condition of this age asks for, "next age" for the
-        /// way into the next one, null for the rest and for anything finished.</summary>
+        /// <summary>"era goal" for research an unmet condition of this era asks for, "next era" for the way into
+        /// the next one, null for the rest and for anything finished.</summary>
         public static string NeedMark(ResearchProjectOption p)
         {
             if (p.IsFinished) return null;
-            if (p.AgeWaitsOn) return "the era waits on it";
-            if (p.OnWayToNextAge) return "next era";
+            if (p.AgeWaitsOn) return EraGoalMark;
+            if (p.OnWayToNextAge) return NextEraMark;
             return null;
         }
+
+        /// <summary>The mark on research one of this era's goals needs.</summary>
+        public const string EraGoalMark = "era goal";
+
+        /// <summary>The mark on research the next era needs.</summary>
+        public const string NextEraMark = "next era";
 
         /// <summary>The hover on a project's name: why it is marked, the points it really costs and the days.
         /// Null for a finished project.</summary>
@@ -47,10 +53,10 @@ namespace SimWorldHost.UI
         {
             if (p.IsFinished) return null;
             var lines = new List<string>();
-            if (p.AgeWaitsOn) lines.Add("The era we are in waits on this: one of its goals needs what it teaches.");
-            else if (p.OnWayToNextAge) lines.Add("The way into the next era goes through this.");
-            lines.Add("Costs the town " + Points(p.PricedCost) + " points.");
-            if (p.DaysLeftText != null) lines.Add("About " + p.DaysLeftText + " at the pace the scholars keep now.");
+            if (p.AgeWaitsOn) lines.Add("Era goal: a goal of this era needs it");
+            else if (p.OnWayToNextAge) lines.Add("Next era: needed to reach it");
+            lines.Add("Cost: " + Points(p.PricedCost) + " points");
+            if (p.DaysLeftText != null) lines.Add("~" + p.DaysLeftText + " at the current pace");
             return string.Join("\n", lines);
         }
 
@@ -62,32 +68,34 @@ namespace SimWorldHost.UI
                 return "studying, " + Percent(p.ProgressPercent) + (p.DaysLeftText != null ? ", " + p.DaysLeftText + " left" : "") + Marked(p);
             if (p.IsFinished) return "finished";
             if (!p.CanStartNow)
-                return (p.LockedBehind.Count > 0 ? "locked behind " + string.Join(", ", p.LockedBehind) : "locked") + Marked(p);
+                return (p.LockedBehind.Count > 0 ? "needs " + string.Join(", ", p.LockedBehind) : "locked") + Marked(p);
             return (p.ProgressPercent > 0f ? Percent(p.ProgressPercent) + " done, " : "") + TakesText(p) + Marked(p);
         }
 
         /// <summary>
-        /// The pick notice's line: "The scholars have begun Pottery, about 4 days; the age waits on it. 5 hours to
-        /// change course." The days and the mark come from <paramref name="option"/> (null: the line without them),
+        /// The pick notice's line: "Researching Pottery, ~4 days  ·  era goal  ·  5 hours to change". The days and
+        /// the mark come from <paramref name="option"/> (null: the line without them),
         /// so the question can be answered without opening the research screen (onboarding blueprint C6).
         /// </summary>
         public static string PickLine(string label, ResearchProjectOption option, string timeLeft)
         {
-            string line = "The scholars have begun " + label;
-            if (option != null && option.DaysLeftText != null) line += ", about " + option.DaysLeftText;
+            string line = PickHead + label;
+            if (option != null && option.DaysLeftText != null) line += ", ~" + option.DaysLeftText;
             string mark = option == null ? null : NeedMark(option);
-            if (mark == "the era waits on it") line += "; the era waits on it";
-            else if (mark != null) line += "; it leads to the next era";
-            return line + "." + (string.IsNullOrEmpty(timeLeft) ? "" : " " + timeLeft + " to change course.");
+            if (mark != null) line += Separator + mark;
+            return line + (string.IsNullOrEmpty(timeLeft) ? "" : Separator + timeLeft + " to change");
         }
 
-        /// <summary>A Study button's face: "Study Fire, about 2 days", and ", toward the next era" on a gate of the
+        /// <summary>The pick notice's line opens with this, then the project the scholars began.</summary>
+        public const string PickHead = "Researching ";
+
+        /// <summary>A Study button's face: "Study Fire, ~2 days", and "  ·  next era" on a gate of the
         /// era worked toward. Without a pace (<paramref name="option"/> null or no days) it is the name alone: the
         /// points go on the hover, since a bare number on a button reads as the price to pick it.</summary>
         public static string StudyText(string label, bool isEraGate, ResearchProjectOption option) =>
             "Study " + label
-            + (option != null && option.DaysLeftText != null ? ", about " + option.DaysLeftText : "")
-            + (isEraGate ? ", toward the next era" : "");
+            + (option != null && option.DaysLeftText != null ? ", ~" + option.DaysLeftText : "")
+            + (isEraGate ? Separator + NextEraMark : "");
 
         /// <summary>A Study button's hover: the project's description, then <see cref="NeedTip"/>.</summary>
         public static string StudyTip(string description, ResearchProjectOption option)

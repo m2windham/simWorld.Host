@@ -31,18 +31,18 @@ namespace SimWorldHost.Tests
         {
             ResearchProjectOption p = Option(days: 4f, asks: true, gate: true);
             Assert.AreEqual(
-                "The scholars have begun Pit dwellings, about " + p.DaysLeftText + "; the era waits on it. 5 hours to change course.",
+                "Researching Pit dwellings, ~" + p.DaysLeftText + "  ·  era goal  ·  5 hours to change",
                 ResearchTerms.PickLine("Pit dwellings", p, "5 hours"));
         }
 
         [Test]
         public void ThePickLineNamesTheNextAgeAndLeavesOutDaysBeforeThereIsAPace()
         {
-            Assert.AreEqual("The scholars have begun Pit dwellings; it leads to the next era.",
+            Assert.AreEqual("Researching Pit dwellings  ·  next era",
                 ResearchTerms.PickLine("Pit dwellings", Option(gate: true), null));
-            Assert.AreEqual("The scholars have begun Pit dwellings. 5 hours to change course.",
+            Assert.AreEqual("Researching Pit dwellings  ·  5 hours to change",
                 ResearchTerms.PickLine("Pit dwellings", Option(), "5 hours"));
-            Assert.AreEqual("The scholars have begun Pit dwellings. 5 hours to change course.",
+            Assert.AreEqual("Researching Pit dwellings  ·  5 hours to change",
                 ResearchTerms.PickLine("Pit dwellings", null, "5 hours"));
         }
 
@@ -50,7 +50,7 @@ namespace SimWorldHost.Tests
         public void AStudyButtonSaysTheDaysAndPutsThePointsAndTheReasonOnHover()
         {
             ResearchProjectOption p = Option(days: 2f, gate: true);
-            Assert.AreEqual("Study Pit dwellings, about " + p.DaysLeftText + ", toward the next era",
+            Assert.AreEqual("Study Pit dwellings, ~" + p.DaysLeftText + "  ·  next era",
                 ResearchTerms.StudyText("Pit dwellings", true, p));
             Assert.AreEqual("Study Pit dwellings", ResearchTerms.StudyText("Pit dwellings", false, Option()));
 

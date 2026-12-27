@@ -58,7 +58,7 @@ namespace SimWorldHost.UI
         private const float RowGap = 1f;
 
         /// <summary>The food line's label: the stored nutrition, said plainly.</summary>
-        public const string FoodLabel = "Food in store";
+        public const string FoodLabel = "Food";
 
         private readonly List<string> _shown = new List<string>();
         private readonly List<string> _shownIcons = new List<string>();
@@ -113,7 +113,7 @@ namespace SimWorldHost.UI
             Button toggle = UiStyle.CreateButton("Header", inner, new Color(1f, 1f, 1f, 0f), UiStyle.CardInk, out TextMeshProUGUI title);
             UiStyle.Size(toggle.gameObject, -1f, 22f);
             title.text = "Stock";
-            UiTip.Set(toggle, "The settlement's stores. Click for every kind, or the first few.");
+            UiTip.Set(toggle, "Stores. Click to show all or fewer");
             title.alignment = TextAlignmentOptions.Left;
             title.fontStyle = FontStyles.Bold;
             title.fontSize = UiStyle.SmallSize;

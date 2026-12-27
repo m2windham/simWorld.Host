@@ -32,11 +32,11 @@ namespace SimWorldHost.UI
         /// <summary>The steps, in order: what to do, the button that does it, and its lever.</summary>
         public static readonly (string text, string button, Lever lever)[] Steps =
         {
-            ("Click one of your people on the map to see who they are and how they feel.", "Show me", Lever.FocusCitizen),
-            ("Open Build: what you can raise, mark and order. Edicts sit above it.", "Build", Lever.ShowBuild),
-            ("Mark a stockpile: choose Stockpile, then drag a rectangle on open ground.", "Stockpile", Lever.MarkStockpile),
-            ("Choose what your people research next. The card under the clock names what the next era still needs.", "Research", Lever.ViewResearch),
-            ("Press Play, or keys 1–5, to set the pace. Space pauses.", "Play", Lever.TickRate),
+            ("Click one of your people to see who they are and how they feel.", "Show me", Lever.FocusCitizen),
+            ("Open Build [B]: buildings, zones, orders. Edicts sit above it.", "Build", Lever.ShowBuild),
+            ("Mark a stockpile: pick Stockpile, then drag on open ground.", "Stockpile", Lever.MarkStockpile),
+            ("Pick the next research [T]. The card under the clock shows what the next era needs.", "Research", Lever.ViewResearch),
+            ("Set the speed: Play or [1-5]. [Space] pauses.", "Play", Lever.TickRate),
         };
 
         private TextMeshProUGUI _kicker;

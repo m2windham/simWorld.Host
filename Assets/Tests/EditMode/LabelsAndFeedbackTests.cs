@@ -38,8 +38,8 @@ namespace SimWorldHost.Tests
         [Test]
         public void AnAlertChipExplainsItselfOnHover()
         {
-            Assert.AreEqual("Nobody tends the sick.\nClick for who and where.", AlertsStrip.HoverText("Nobody tends the sick."));
-            Assert.AreEqual("Click for who and where.", AlertsStrip.HoverText(null));
+            Assert.AreEqual("Nobody tends the sick.\n" + AlertsStrip.HoverClick, AlertsStrip.HoverText("Nobody tends the sick."));
+            Assert.AreEqual(AlertsStrip.HoverClick, AlertsStrip.HoverText(null));
         }
 
         [Test]
@@ -62,7 +62,7 @@ namespace SimWorldHost.Tests
         public void TheObjectiveSaysWhatTheRingSays()
         {
             // The card reads the era's progress as the ring and the era panel do, not a count of its own.
-            Assert.AreEqual("Toward Classical: 43%", ObjectiveCard.ObjectiveText("Classical", 0.43f, null));
+            Assert.AreEqual("Next era: Classical 43%", ObjectiveCard.ObjectiveText("Classical", 0.43f, null));
         }
 
         [Test]

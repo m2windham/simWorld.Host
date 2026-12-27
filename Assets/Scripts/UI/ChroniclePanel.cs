@@ -113,15 +113,15 @@ namespace SimWorldHost.UI
         public const int PageSize = 100;
 
         /// <summary>The empty line with "Moments only" on and no moment yet.</summary>
-        public const string NoMoments = "No moments yet: the turning points of this story will gather here.";
+        public const string NoMoments = "No key moments yet";
 
         /// <summary>The filter button's face, off and on.</summary>
-        public const string MomentsOffText = "Moments only";
-        public const string MomentsOnText = "Show every entry";
+        public const string MomentsOffText = "Key moments";
+        public const string MomentsOnText = "All entries";
 
         /// <summary>The filter button's hover.</summary>
         public const string MomentsTip =
-            "Moments only: the turning points the chronicle keeps, such as an era reached, a comeback, a close call or the last founder.";
+            "Key moments only: era reached, comeback, close call, last founder";
 
         private int _limit = PageSize;
         private bool _momentsOnly;
@@ -212,7 +212,7 @@ namespace SimWorldHost.UI
             _olderLabel.fontSize = UiStyle.SmallSize;
             UiStyle.Size(_older.gameObject, 240f, 26f);
             UiLever.Tag(_older, Lever.ViewChronicle);
-            UiTip.Set(_older, "The entries before these, a page at a time.");
+            UiTip.Set(_older, "Show the next page of older entries");
             _older.onClick.AddListener(ShowOlder);
             _older.gameObject.SetActive(false);
         }

@@ -87,7 +87,7 @@ namespace SimWorldHost.Tests
         {
             Assert.IsNull(ResearchNotice.NoticeText(new string[0]));
             Assert.AreEqual("Research done: pottery", ResearchNotice.NoticeText(new[] { "pottery" }));
-            Assert.AreEqual("Research done: a, b, c and 2 more", ResearchNotice.NoticeText(new[] { "a", "b", "c", "d", "e" }));
+            Assert.AreEqual("Research done: a, b, c +2 more", ResearchNotice.NoticeText(new[] { "a", "b", "c", "d", "e" }));
         }
 
         // ---- with a real game ----

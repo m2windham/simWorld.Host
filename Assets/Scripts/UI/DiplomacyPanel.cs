@@ -57,7 +57,7 @@ namespace SimWorldHost.UI
 
         public string ShownFeedback => _feedbackRow != null && _feedbackRow.activeSelf ? _feedback.text : null;
 
-        public const string NoneKnown = "No other civilization is known yet.";
+        public const string NoneKnown = "No other peoples known yet";
         public const string DeclareWarLabel = "Declare war";
         public const string MakePeaceLabel = "Make peace";
 
@@ -162,15 +162,15 @@ namespace SimWorldHost.UI
         /// </summary>
         public static string DeclareWarTip(string name, IReadOnlyList<string> activeTreaties)
         {
-            string text = "Declares war on " + name + ". Their goodwill falls as low as it goes, their caravans will not trade "
-                + "with us, and peace needs their agreement.";
+            string text = "Declare war on " + name + ". Goodwill drops to the minimum, their caravans will not trade, "
+                + "peace needs their consent";
             if (activeTreaties != null && activeTreaties.Count > 0)
-                text += " While it lasts, what we hold with them counts for nothing: " + string.Join(", ", activeTreaties) + ".";
-            return text + " Asks twice.";
+                text += "\nVoided while at war: " + string.Join(", ", activeTreaties);
+            return text;
         }
 
         /// <summary>Make peace's hover.</summary>
-        public const string MakePeaceTip = "Asks them for peace. They answer for themselves, and may refuse while the war goes their way.";
+        public const string MakePeaceTip = "Ask for peace. They may refuse while the war goes their way";
 
         // ---- the screen ----
 

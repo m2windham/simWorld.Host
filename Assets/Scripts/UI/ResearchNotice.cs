@@ -88,7 +88,7 @@ namespace SimWorldHost.UI
         {
             if (labels == null || labels.Count == 0) return null;
             if (labels.Count <= 3) return "Research done: " + string.Join(", ", labels);
-            return "Research done: " + string.Join(", ", new List<string>(labels).GetRange(0, 3)) + " and "
+            return "Research done: " + string.Join(", ", new List<string>(labels).GetRange(0, 3)) + " +"
                 + (labels.Count - 3).ToString(System.Globalization.CultureInfo.InvariantCulture) + " more";
         }
 

@@ -26,9 +26,9 @@ namespace SimWorldHost.Tests
         [TearDown]
         public void TearDown() => _world.Dispose();
 
-        [TestCase("Sticks and stones", "Agrarian", 0.43f, "Sticks and stones  ·  toward Agrarian 43%")]
-        [TestCase(null, "Sticks and stones", 0.25f, "Toward Sticks and stones  25%")]
-        [TestCase("Exotic", null, 1f, "Exotic  ·  the last era")]
+        [TestCase("Sticks and stones", "Agrarian", 0.43f, "Sticks and stones → Agrarian 43%")]
+        [TestCase(null, "Sticks and stones", 0.25f, "Next: Sticks and stones 25%")]
+        [TestCase("Exotic", null, 1f, "Exotic (final era)")]
         [TestCase(null, null, 0f, "No era yet")]
         public void TheEraSaysWhereTheCivilizationIsAndHowFarToTheNext(string current, string next, float progress, string expected)
         {
@@ -38,11 +38,11 @@ namespace SimWorldHost.Tests
         [Test]
         public void AGateSaysWhetherItCanStartAndWhatItWaitsOn()
         {
-            Assert.AreEqual("Pottery: can start now", SettlementStatusBar.GateText("Pottery", false, true, 0f, new string[0]));
-            Assert.AreEqual("Pottery: being researched, 40%", SettlementStatusBar.GateText("Pottery", true, true, 0.4f, new string[0]));
-            Assert.AreEqual("Smithing: needs Bronze working, Fire",
+            Assert.AreEqual("Pottery: Ready", SettlementStatusBar.GateText("Pottery", false, true, 0f, new string[0]));
+            Assert.AreEqual("Pottery: Researching 40%", SettlementStatusBar.GateText("Pottery", true, true, 0.4f, new string[0]));
+            Assert.AreEqual("Smithing: Needs Bronze working, Fire",
                 SettlementStatusBar.GateText("Smithing", false, false, 0f, new[] { "Bronze working", "Fire" }));
-            Assert.AreEqual("Weaving: can start now (25% done)", SettlementStatusBar.GateText("Weaving", false, true, 0.25f, new string[0]));
+            Assert.AreEqual("Weaving: Ready (25%)", SettlementStatusBar.GateText("Weaving", false, true, 0.25f, new string[0]));
         }
 
         [Test]

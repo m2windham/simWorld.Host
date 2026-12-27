@@ -130,7 +130,7 @@ namespace SimWorldHost.Tests
 
                 panel.EndMode();
                 panel.ShowSection(BuildSection.Mark);
-                StringAssert.Contains("yours", panel.ShownMode, "The Mark tab counts the player's marks.");
+                StringAssert.Contains("Yours", panel.ShownMode, "The Mark tab counts the player's marks.");
 
                 panel.BeginUndesignate();
                 panel.ClickCell(cell);

@@ -141,20 +141,26 @@ namespace SimWorldHost.UI
             orderLabel.text = "Order";
             orderLabel.fontSize = UiStyle.SmallSize;
             UiStyle.Size(order.gameObject, -1f, -1f).flexibleWidth = 1f;
+            UiTip.Set(order, "Give orders");
             UiLever.Tag(order, Lever.ShowOrders);
             order.onClick.AddListener(() => _order?.Invoke());
             Button sheet = UiStyle.CreateButton("FullSheet", actions, new Color(1f, 1f, 1f, 0.12f), UiStyle.CardInk, out TextMeshProUGUI sheetLabel);
             sheetLabel.text = "Full sheet";
             sheetLabel.fontSize = UiStyle.SmallSize;
             UiStyle.Size(sheet.gameObject, -1f, -1f).flexibleWidth = 1f;
+            UiTip.Set(sheet, "Open full sheet");
             UiLever.Tag(sheet, Lever.ViewCitizen);
             sheet.onClick.AddListener(() => { if (_id.HasValue) _fullSheet?.Invoke(_id.Value); });
             // Show: the view goes back to them (a pinned card keeps its person after the player has panned away).
             Button show = UiStyle.CreateButton("Show", actions, new Color(1f, 1f, 1f, 0.12f), UiStyle.CardInk, out TextMeshProUGUI showLabel);
             showLabel.text = "Show";
             showLabel.fontSize = UiStyle.SmallSize;
-            UiTip.Set(show, "Take the view to them.");
-            UiStyle.Size(show.gameObject, -1f, -1f).flexibleWidth = 1f;
+            // The locate mark, as on a letter, with the words on hover; the word where there is no art.
+            Sprite locate = UiArt.Icon(UiArt.Actions, "JumpTo");
+            UiGlyph.Set(show, showLabel, locate, UiStyle.CardInk, 6f);
+            UiTip.Set(show, "Show on map");
+            LayoutElement showSize = UiStyle.Size(show.gameObject, locate != null ? 28f : -1f, -1f);
+            showSize.flexibleWidth = locate != null ? 0f : 1f;
             UiLever.Tag(show, Lever.FocusCitizen);
             show.onClick.AddListener(() => { if (_id.HasValue) ShowOnMap?.Invoke(_id.Value); });
             Button close = UiStyle.CreateButton("Close", actions, new Color(1f, 1f, 1f, 0.12f), UiStyle.CardInk, out TextMeshProUGUI closeLabel);

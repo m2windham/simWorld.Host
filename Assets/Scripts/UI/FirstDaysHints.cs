@@ -44,18 +44,13 @@ namespace SimWorldHost.UI
         /// <summary>Each hint's line. The words name only what the HUD shows and the game does.</summary>
         public static string Text(Hint hint) => hint switch
         {
-            Hint.Stockpile => "Stockpile marked. Your people carry loose goods into it when they have a free hand. "
-                + "Next, food: Build, then Zones, to mark a growing field.",
-            Hint.Field => "Field marked. Growers sow it, tend it and bring in the harvest. Food, top left, says how many "
-                + "days the stores would last.",
-            Hint.Build => "Planned. Haulers bring its materials and a builder raises it, when they have a free "
-                + "hand.",
-            Hint.ResearchPick => "A research is done and the scholars have begun the next. The card at the top says how long "
-                + "you have to change course; after that their choice stands.",
-            Hint.Letter => "A letter has come. Letters, in the dock, keeps them. A question waits on the card at the top "
-                + "until you answer it.",
-            Hint.Trader => "A caravan is at your settlement. Meet the trader from the card at the top to buy, sell or "
-                + "gift before they move on.",
+            Hint.Stockpile => "Stockpile marked. People with a free hand carry loose goods into it. "
+                + "Next, food: Build > Zones > Field.",
+            Hint.Field => "Field marked. Growers sow, tend and harvest it. Food (top left) shows days of food in store.",
+            Hint.Build => "Planned. Haulers bring the materials, then a builder raises it.",
+            Hint.ResearchPick => "Research done; the next has begun. The card at the top shows how long you have to change it.",
+            Hint.Letter => "New letter. Letters [L] keeps them. A question waits on the card at the top until you answer.",
+            Hint.Trader => "A caravan is here. Trade on the card at the top to buy, sell or gift before it leaves.",
             _ => string.Empty,
         };
 
@@ -104,7 +99,7 @@ namespace SimWorldHost.UI
 
             _kicker = UiStyle.CreateText("Kicker", transform, UiStyle.SmallSize, UiStyle.AccentInk, FontStyles.Bold | FontStyles.UpperCase);
             _kicker.characterSpacing = 4f;
-            _kicker.text = "First days  ·  hint";
+            _kicker.text = "Tip";
             _text = UiStyle.CreateText("Text", transform, UiStyle.SmallSize, UiStyle.CardInk);
 
             RectTransform row = UiStyle.CreateRect("Actions", transform);
@@ -118,12 +113,16 @@ namespace SimWorldHost.UI
             offLabel.fontSize = UiStyle.SmallSize;
             UiStyle.Size(off.gameObject, 84f, ButtonHeight);
             UiLever.Tag(off, Lever.SetHints);
-            UiTip.Set(off, "No more hints. The game menu turns them back on.");
+            UiTip.Set(off, "Hide all hints. Turn back on in the Menu");
             off.onClick.AddListener(TurnOff);
             Button ok = UiStyle.CreateButton("GotIt", row, UiStyle.Accent, UiStyle.TimberDark, out TextMeshProUGUI okLabel);
             okLabel.text = "Got it";
             okLabel.fontSize = UiStyle.SmallSize;
-            UiStyle.Size(ok.gameObject, 84f, ButtonHeight);
+            // A tick, with the words on hover; the words where there is no art.
+            Sprite tick = UiArt.Icon(UiArt.Actions, "Check");
+            UiGlyph.Set(ok, okLabel, tick, UiStyle.TimberDark, 4f);
+            UiTip.Set(ok, "Got it");
+            UiStyle.Size(ok.gameObject, tick != null ? 36f : 84f, ButtonHeight);
             UiLever.Tag(ok, Lever.DismissHint);
             ok.onClick.AddListener(Dismiss);
             gameObject.SetActive(false);

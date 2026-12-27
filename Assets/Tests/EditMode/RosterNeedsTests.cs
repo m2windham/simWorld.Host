@@ -28,10 +28,10 @@ namespace SimWorldHost.Tests
         [Test]
         public void TheHoverSaysWhatEachNeedAsksFor()
         {
-            Assert.AreEqual("Hungry: they need a meal soon, and will weaken without one.\nExhausted: they need a bed and a night's sleep.",
+            Assert.AreEqual("Hungry: needs a meal soon or will weaken\nExhausted: needs a bed and a night's sleep",
                 NeedTerms.Tip(new[] { NeedTerms.Food, NeedTerms.Rest }, dead: false));
             Assert.IsNull(NeedTerms.Tip(new string[0], dead: false));
-            Assert.AreEqual("Warmth: this need is running out.", NeedTerms.Tip(new[] { "Warmth" }, dead: false));
+            Assert.AreEqual("Warmth: running low", NeedTerms.Tip(new[] { "Warmth" }, dead: false));
             Assert.AreEqual("warmth", NeedTerms.Word("Warmth"));
         }
 

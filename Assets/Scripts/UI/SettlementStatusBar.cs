@@ -68,11 +68,11 @@ namespace SimWorldHost.UI
         private const float WeatherMarkSize = 14f;
         private UiTip _badgeTip;
         private string _historyShown = string.Empty;
-        private const string BadgeTip = "Your settlement and its era. The ring fills toward the next era; click for what it still needs.";
+        private const string BadgeTip = "Era progress. Click for what is left";
 
         /// <summary>The badge's tooltip as it stands: what the badge is, then the paths taken, when there are any.</summary>
         public string ShownBadgeTip => _badgeTip != null ? _badgeTip.Text : null;
-        private const string WeatherTip = "The season, the weather and the air outside, at the open settlement.";
+        private const string WeatherTip = "Season, weather, outdoor temperature";
         private TextMeshProUGUI _time;
         private readonly TextMeshProUGUI[] _stats = new TextMeshProUGUI[4];
         private string _eraFull, _eraShort;
@@ -107,10 +107,10 @@ namespace SimWorldHost.UI
         /// because the card may show its icon in place of the word.</summary>
         public static readonly string[] StatTips =
         {
-            "People: everyone living here.",
-            "Food: how many days the food in store would feed everyone. Red under five days.",
-            "Mood: how everyone feels, on average. Red under 35%: some may break.",
-            "Health: how healthy everyone is, on average. Red under 50%.",
+            "People: population",
+            "Food: days of food in store. Red under 5 days",
+            "Mood: average. Red under 35%: breaks likely",
+            "Health: average. Red under 50%",
         };
 
         private readonly bool[] _statIconShown = new bool[4];
@@ -118,7 +118,7 @@ namespace SimWorldHost.UI
         /// <summary>For each figure, whether its icon stands in for its word.</summary>
         public IReadOnlyList<bool> ShownStatIcons => _statIconShown;
 
-        private const string DateTip = "The day, season and hour in the world.";
+        private const string DateTip = "Date and time";
         private UiTip _dateTip;
 
         /// <summary>The date's tooltip as it stands: the long date with the year, then what the line is.</summary>
@@ -180,16 +180,17 @@ namespace SimWorldHost.UI
         /// (<see cref="EraOutlook.Progress"/>, 0-1).</summary>
         public static string EraText(string current, string next, float progress)
         {
-            if (current == null) return next == null ? "No era yet" : "Toward " + next + "  " + EraPanel.Percent(progress);
-            if (next == null) return current + "  ·  the last era";
-            return current + "  ·  toward " + next + " " + EraPanel.Percent(progress);
+            if (current == null) return next == null ? "No era yet" : "Next: " + next + " " + EraPanel.Percent(progress);
+            if (next == null) return current + " (final era)";
+            return current + " → " + next + " " + EraPanel.Percent(progress);
         }
 
-        /// <summary>The era readout when the slot is short of room: "Agrarian · Bronze age 43%".</summary>
+        /// <summary>The era readout when the slot is short of room: "Next: Bronze age 43%" (the badge's icon is the
+        /// era it is in).</summary>
         public static string ShortEraText(string current, string next, float progress)
         {
             if (current == null || next == null) return EraText(current, next, progress);
-            return current + " → " + next + " " + EraPanel.Percent(progress);
+            return "Next: " + next + " " + EraPanel.Percent(progress);
         }
 
         /// <summary>
@@ -208,12 +209,12 @@ namespace SimWorldHost.UI
         public static string GateText(string label, bool isCurrent, bool canStartNow, float progress, IReadOnlyList<string> lockedBehind)
         {
             string pct = ResearchPanel.Percent(progress);
-            if (isCurrent) return label + ": being researched, " + pct;
+            if (isCurrent) return label + ": Researching " + pct;
             string state;
-            if (canStartNow) state = "can start now";
-            else if (lockedBehind != null && lockedBehind.Count > 0) state = "needs " + string.Join(", ", lockedBehind);
-            else state = "cannot start yet";
-            return progress > 0f ? label + ": " + state + " (" + pct + " done)" : label + ": " + state;
+            if (canStartNow) state = "Ready";
+            else if (lockedBehind != null && lockedBehind.Count > 0) state = "Needs " + string.Join(", ", lockedBehind);
+            else state = "Locked";
+            return progress > 0f ? label + ": " + state + " (" + pct + ")" : label + ": " + state;
         }
 
         /// <summary>The era line's slot: the badge less its ring and padding.</summary>
@@ -298,7 +299,7 @@ namespace SimWorldHost.UI
             UiStyle.Voice(pathButton);
             UiLever.Tag(pathButton, Lever.ShowEraPath);
             pathButton.onClick.AddListener(() => _openPath?.Invoke());
-            UiTip.Set(pathButton, "The path this era follows. Click to read the paths and, while the choice is open, choose.");
+            UiTip.Set(pathButton, "Era path. Click to view or choose");
             _path.gameObject.SetActive(false);
 
             // ---- the stats, two by two ----
@@ -357,7 +358,7 @@ namespace SimWorldHost.UI
             _time.overflowMode = TextOverflowModes.Ellipsis;
             _time.alignment = TextAlignmentOptions.Right;
             _dateTip = UiTip.Set(_date, DateTip);
-            UiTip.Set(_time, "Whether the world runs, and how fast (Space pauses; 1-5 set the speed).");
+            UiTip.Set(_time, "Game speed [Space] pause [1-5] speed");
             _clockSlot = UiStyle.CreateRect("Controls", clock);
             _clockSlot.anchorMin = new Vector2(0f, 0f);
             _clockSlot.anchorMax = new Vector2(1f, 0f);

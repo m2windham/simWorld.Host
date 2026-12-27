@@ -36,8 +36,8 @@ namespace SimWorldHost.UI
         private const float EverywhereWidth = 240f;
         private const float StripeWidth = 4f;
 
-        public const string EverywhereLabel = "Give to all in every settlement";
-        public const string ClearEverywhereLabel = "Clear for all in every settlement";
+        public const string EverywhereLabel = "Assign in all towns";
+        public const string ClearEverywhereLabel = "Clear in all towns";
         public const string NoRoleLabel = "No role";
         public const string NoSettlement = "No settlement is open.";
 
@@ -77,11 +77,11 @@ namespace SimWorldHost.UI
         public static string OfficeText(RoleOption role) =>
             role.OfficeDefName == null ? "" : "office role (" + DefLabels.LabelOf(role.OfficeDefName) + ")";
 
-        /// <summary>"Give to all 12 here"; for the No role row (<paramref name="clears"/>), "Clear for all 12 here".
+        /// <summary>"Assign to 12 here"; for the No role row (<paramref name="clears"/>), "Clear 12 here".
         /// The count is everyone listed in the open settlement: the core skips children too young to work and anyone
         /// whose role is their seat (<see cref="HereTip"/> says so).</summary>
         public static string HereLabel(int listed, bool clears) =>
-            (clears ? "Clear for all " : "Give to all ") + listed.ToString(CultureInfo.InvariantCulture) + " here";
+            (clears ? "Clear " : "Assign to ") + listed.ToString(CultureInfo.InvariantCulture) + " here";
 
         /// <summary>The Everywhere button's face.</summary>
         public static string EverywhereText(bool clears) => clears ? ClearEverywhereLabel : EverywhereLabel;
@@ -93,12 +93,12 @@ namespace SimWorldHost.UI
 
         /// <summary>The hovers on the two buttons: who it reaches and that it replaces what each had.</summary>
         public static string HereTip(string role, bool clears) =>
-            (clears ? "Takes the role from everyone who works here" : "Gives " + role + " to everyone who works here")
-            + ", in place of the role each has now. Office holders keep theirs; children too young to work are left out. Asks twice.";
+            (clears ? "Clear the role of every worker here" : "Assign " + role + " to every worker here")
+            + ", replacing their role. Office holders keep theirs; young children are skipped";
 
         public static string EverywhereTip(string role, bool clears) =>
-            (clears ? "Takes the role from everyone who works, in every settlement" : "Gives " + role + " to everyone who works, in every settlement")
-            + ", in place of the role each has now. Office holders keep theirs. Asks twice.";
+            (clears ? "Clear the role of every worker in all towns" : "Assign " + role + " to every worker in all towns")
+            + ", replacing their role. Office holders keep theirs";
 
         /// <summary>How many listed citizens hold <paramref name="roleDefName"/> (null: none).</summary>
         public static int HeldBy(string roleDefName, SettlementRoster roster)

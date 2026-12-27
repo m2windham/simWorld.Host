@@ -72,6 +72,9 @@ namespace SimWorldHost.UI
 
         // ---------------------------------------------------------------- what a zone is called
 
+        /// <summary>After a field's name when its sowing is stopped, on the map and in the inspector alike.</summary>
+        public const string SowingStopped = " (sowing stopped)";
+
         /// <summary>
         /// The name a zone wears on the map. A field is called by its crop ("Rice field"), and says so when sowing
         /// is stopped; a stockpile by the name a settlement gave it, or else by what it keeps (<see cref="StoreName"/>).
@@ -84,7 +87,7 @@ namespace SimWorldHost.UI
             {
                 string crop = zone.PlantDefToGrow != null ? CropWord(labelOf(zone.PlantDefToGrow)) : null;
                 string name = string.IsNullOrEmpty(crop) ? "Field" : crop + " field";
-                return zone.AllowSow ? name : name + " (sowing stopped)";
+                return zone.AllowSow ? name : name + SowingStopped;
             }
             if (!string.IsNullOrEmpty(zone.Label) && zone.Label != "Stockpile") return zone.Label;
             var kept = new List<string>(zone.Allowed.Count);

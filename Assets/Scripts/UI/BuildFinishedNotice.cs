@@ -50,16 +50,20 @@ namespace SimWorldHost.UI
         /// <summary>The card's line as shown, or null when it is closed.</summary>
         public string ShownLine => gameObject.activeSelf && _line != null ? _line.text : null;
 
-        /// <summary>"The granary is finished."</summary>
-        public static string TitleText(string label) => "The " + (string.IsNullOrEmpty(label) ? "building" : label) + " is finished.";
+        /// <summary>"Granary finished"</summary>
+        public static string TitleText(string label)
+        {
+            string what = string.IsNullOrEmpty(label) ? "building" : label;
+            return char.ToUpperInvariant(what[0]) + what.Substring(1) + " finished";
+        }
 
-        /// <summary>Which of its kind it is: "The settlement's first granary." "The settlement's 3rd house."; the hall
-        /// is one of a kind and says so.</summary>
+        /// <summary>Which of its kind it is: "Town's first granary", "Town's 3rd house"; the hall is one of a kind
+        /// and says so.</summary>
         public static string LineText(BuildingRole role, string label, int ordinal)
         {
-            if (role == BuildingRole.Hall) return "The settlement's hall stands whole.";
+            if (role == BuildingRole.Hall) return "Town hall complete";
             string what = string.IsNullOrEmpty(label) ? "building" : label;
-            return "The settlement's " + Ordinal(ordinal) + " " + what + ".";
+            return "Town's " + Ordinal(ordinal) + " " + what;
         }
 
         /// <summary>first, second, third, then 4th, 5th…</summary>
@@ -123,14 +127,20 @@ namespace SimWorldHost.UI
             Button show = UiStyle.CreateButton("Show", actions, UiStyle.Accent, UiStyle.TimberDark, out TextMeshProUGUI showLabel);
             showLabel.text = "Show";
             showLabel.fontSize = UiStyle.SmallSize;
-            UiTip.Set(show, "Take the view there.");
-            UiStyle.Size(show.gameObject, 96f, -1f);
+            // The locate mark and the cross, as on a letter, with the words on hover; the words where there is no art.
+            Sprite locate = UiArt.Icon(UiArt.Actions, "JumpTo");
+            UiGlyph.Set(show, showLabel, locate, UiStyle.TimberDark, 4f);
+            UiTip.Set(show, "Show on map");
+            UiStyle.Size(show.gameObject, locate != null ? 28f : 96f, -1f);
             UiLever.Tag(show, Lever.JumpToEvent);
             show.onClick.AddListener(() => { _show?.Invoke(_cell); Close(); });
             Button close = UiStyle.CreateButton("Close", actions, UiStyle.Plank, UiStyle.Plaster, out TextMeshProUGUI closeLabel);
             closeLabel.text = "Close";
             closeLabel.fontSize = UiStyle.SmallSize;
-            UiStyle.Size(close.gameObject, 96f, -1f);
+            Sprite cross = UiArt.Icon(UiArt.Actions, "Close");
+            UiGlyph.Set(close, closeLabel, cross, UiStyle.Plaster, 6f);
+            UiTip.Set(close, "Close");
+            UiStyle.Size(close.gameObject, cross != null ? 28f : 96f, -1f);
             UiLever.Tag(close, Lever.DismissBuildNotice);
             close.onClick.AddListener(Close);
             gameObject.SetActive(false);
@@ -176,14 +186,14 @@ namespace SimWorldHost.UI
             Build();
             (string title, string line, Vector2Int cell) = _queue.Dequeue();
             _title.text = title;
-            _line.text = _queue.Count > 0 ? line + " " + MoreText(_queue.Count) : line;
+            _line.text = _queue.Count > 0 ? line + "  ·  " + MoreText(_queue.Count) : line;
             _cell = cell;
             _until = now + ShowSeconds;
             gameObject.SetActive(true);
         }
 
-        /// <summary>"1 more finished." when others wait behind this one.</summary>
-        public static string MoreText(int waiting) => waiting.ToString(CultureInfo.InvariantCulture) + " more finished.";
+        /// <summary>"+1 more" when others wait behind this one.</summary>
+        public static string MoreText(int waiting) => "+" + waiting.ToString(CultureInfo.InvariantCulture) + " more";
 
         /// <summary>Closes the card; the next waiting one, if any, shows at the next tick.</summary>
         public void Close()

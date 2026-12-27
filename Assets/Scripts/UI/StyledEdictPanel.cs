@@ -276,10 +276,10 @@ namespace SimWorldHost.UI
         public static string FoldTip(int later, int past, bool open)
         {
             if (later + past == 0) return null;
-            if (open) return "Fold these edicts away.";
-            if (past == 0) return "Show the edicts later eras will open, and what each waits on.";
-            if (later == 0) return "Show the edicts this town has left behind.";
-            return "Show the edicts of eras not reached yet and of eras left behind.";
+            if (open) return "Hide these edicts";
+            if (past == 0) return "Show edicts of later eras and what each needs";
+            if (later == 0) return "Show edicts left behind";
+            return "Show edicts of later and past eras";
         }
 
         /// <summary>The chevron beside the fold line: across while shut, down while open.</summary>
@@ -317,7 +317,7 @@ namespace SimWorldHost.UI
             }
             if (e.Availability == EdictAvailability.Cooldown && e.CooldownDaysLeft > 0f)
             {
-                return "Resting, " + Number(e.CooldownDaysLeft) + " of " + Days(e.CooldownDays) + " left";
+                return "Cooldown: " + Number(e.CooldownDaysLeft) + " of " + Days(e.CooldownDays) + " left";
             }
             // An edict that stands until rescinded: how long it has stood and what its cost has grown to
             // (EdictTerms, feedback D).
@@ -842,8 +842,8 @@ namespace SimWorldHost.UI
         /// a rescind as from a lapse).</summary>
         public static string RescindTip(float cooldownDays) =>
             cooldownDays > 0f
-                ? "Ends it now. It then rests " + Days(cooldownDays) + " before it can be issued again. Asks twice."
-                : "Ends it now. Asks twice.";
+                ? "End it now. Cooldown: " + Days(cooldownDays)
+                : "End it now";
 
         // The answer to the last press goes after a few seconds (UiAnswerLine), and when the drawer closes.
         private void Update()

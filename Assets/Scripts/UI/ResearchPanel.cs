@@ -154,13 +154,13 @@ namespace SimWorldHost.UI
         /// <summary>The line under the header: what is being studied and how far along, by the seam's numbers.</summary>
         public static string CurrentText(ResearchOverview research)
         {
-            if (research.CurrentProjectDefName == null) return "No research project is set.";
+            if (research.CurrentProjectDefName == null) return "No research set";
             foreach (ResearchProjectOption p in research.Projects)
             {
                 if (p.DefName == research.CurrentProjectDefName)
-                    return "Studying " + p.Label + ": " + Percent(research.CurrentProjectProgressPercent) + " done.";
+                    return "Researching " + p.Label + " " + Percent(research.CurrentProjectProgressPercent);
             }
-            return "Studying " + research.CurrentProjectDefName + ": " + Percent(research.CurrentProjectProgressPercent) + " done.";
+            return "Researching " + SimWorld.Map.View.DefLabels.LabelOf(research.CurrentProjectDefName) + " " + Percent(research.CurrentProjectProgressPercent);
         }
 
         /// <summary>The state column: progress and the days left for one being studied, what it will take for
@@ -228,7 +228,7 @@ namespace SimWorldHost.UI
             _lockedLabel.alignment = TextAlignmentOptions.MidlineLeft;
             ((RectTransform)_lockedLabel.transform).offsetMin = new Vector2(UiStyle.Padding, 2f);
             UiStyle.Size(_lockedHeading.gameObject, 220f, ButtonHeight);
-            UiTip.Set(_lockedHeading, "The research that waits on other research first, and what each waits on.");
+            UiTip.Set(_lockedHeading, "Needs other research first");
             UiLever.Tag(_lockedHeading, Lever.ViewResearch);
             _lockedHeading.onClick.AddListener(() =>
             {

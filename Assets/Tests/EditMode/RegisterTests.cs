@@ -79,7 +79,7 @@ namespace SimWorldHost.Tests
         public void UnlistedPeopleAreCountedNotHidden()
         {
             Assert.IsNull(RosterPanel.FooterText(0));
-            Assert.AreEqual("and 7 more nobody is tracking individually", RosterPanel.FooterText(7));
+            Assert.AreEqual("+7 more, not tracked one by one", RosterPanel.FooterText(7));
         }
 
         // ---- work grid view model ----
