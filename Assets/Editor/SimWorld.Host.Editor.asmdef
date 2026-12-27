@@ -2,7 +2,8 @@
   "name": "SimWorld.Host.Editor",
   "rootNamespace": "SimWorldHost.EditorTools",
   "references": [
-    "SimWorld.Host.Runtime"
+    "SimWorld.Host.Runtime",
+    "SimWorld.Core"
   ],
   "includePlatforms": [
     "Editor"
