@@ -80,7 +80,7 @@ namespace SimWorldHost.Tests
                 {
                     Click(panel, "Care " + category);
                     Assert.AreEqual(category, map.medicalCare, $"The '{BuildPanel.CareLabel(category)}' button set the map's own care.");
-                    StringAssert.StartsWith("Medical care set to ", panel.ShownFeedback, "The core's reason names the setting, in plain words.");
+                    StringAssert.StartsWith(BuildPanel.CareInForce, panel.ShownFeedback, "The core's reason names the setting, in plain words.");
                     StringAssert.DoesNotContain(category.ToString(), panel.ShownFeedback, "No enum name reaches the player.");
                     Assert.AreEqual(category, MapViewSnapshot.CaptureLevers().MedicalCare, "The read agrees with the map.");
                     StringAssert.StartsWith(BuildPanel.CareInForce + BuildPanel.CareLabel(category), panel.ShownMode,
