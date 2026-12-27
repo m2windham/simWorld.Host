@@ -171,14 +171,14 @@ namespace SimWorldHost.UI
         public static float Nearest(float[] choices, float value)
         {
             float best = choices[0];
-            foreach (float c in choices) if (Mathf.Abs(c - value) < Mathf.Abs(best - value)) best = c;
+            foreach (float c in choices) if (Math.Abs(c - value) < Math.Abs(best - value)) best = c;
             return best;
         }
 
         public static int IndexOf(float[] choices, float value)
         {
             int best = 0;
-            for (int i = 0; i < choices.Length; i++) if (Mathf.Abs(choices[i] - value) < Mathf.Abs(choices[best] - value)) best = i;
+            for (int i = 0; i < choices.Length; i++) if (Math.Abs(choices[i] - value) < Math.Abs(choices[best] - value)) best = i;
             return best;
         }
 

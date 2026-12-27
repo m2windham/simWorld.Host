@@ -1,0 +1,23 @@
+{
+  "name": "SimWorld.Host.PlayModeTests",
+  "rootNamespace": "SimWorldHost.PlayModeTests",
+  "references": [
+    "SimWorld.Core",
+    "SimWorld.Host.Runtime",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

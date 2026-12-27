@@ -59,9 +59,9 @@ namespace SimWorldHost.UI
             switch (level)
             {
                 case GraphicsLevel.Low:
-                    return new QualityPreset(Mathf.Min(authoredScale, LowRenderScale), Mathf.Min(authoredShadow, LowShadowCap), false);
+                    return new QualityPreset(System.Math.Min(authoredScale, LowRenderScale), System.Math.Min(authoredShadow, LowShadowCap), false);
                 case GraphicsLevel.Medium:
-                    return new QualityPreset(authoredScale, Mathf.Min(authoredShadow, MediumShadowCap), true);
+                    return new QualityPreset(authoredScale, System.Math.Min(authoredShadow, MediumShadowCap), true);
                 default:
                     return new QualityPreset(authoredScale, authoredShadow, true);
             }

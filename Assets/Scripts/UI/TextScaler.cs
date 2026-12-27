@@ -24,14 +24,14 @@ namespace SimWorldHost.UI
         public float Scale => _scale;
 
         /// <summary>The size a label of <paramref name="baseSize"/> is drawn at under <paramref name="scale"/>, to a tenth.</summary>
-        public static float Scaled(float baseSize, float scale) => Mathf.Round(baseSize * scale * 10f) * 0.1f;
+        public static float Scaled(float baseSize, float scale) => (float)System.Math.Round(baseSize * scale * 10f) / 10f;
 
         /// <summary>
         /// The base size of a label now <paramref name="current"/> that this last drew at <paramref name="applied"/>
         /// from <paramref name="lastBase"/>: unchanged when it still shows what this set, else what a panel set since.
         /// </summary>
         public static float BaseOf(float current, float lastBase, float applied) =>
-            Mathf.Abs(current - applied) < 0.05f ? lastBase : current;
+            System.Math.Abs(current - applied) < 0.05f ? lastBase : current;
 
         public void SetScale(float scale)
         {
