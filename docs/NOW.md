@@ -4,7 +4,39 @@ This is the one file that changes as the work moves. `AGENTS.md` is the standing
 brief. It does not change often, and its §4 table is a snapshot from before lane
 zero, so do not plan from it. Plan from this file.
 
-_Updated 2026-12-08._
+_Updated 2026-12-27._
+
+## Release shell (2026-12-27, branch `pzod/project-thread-k3lsnt`, needs the core's town-lost and faults PR)
+
+Release blockers from the Dec 27 audit, host side. Not yet run in the Editor; compile-checked outside Unity.
+
+- **A built game carries its content.** `Editor/ShipCoreData.cs` (after every player build) copies the core's
+  `Data` folder into `<game>_Data/StreamingAssets/SimWorldData` and fails the build when there is no content.
+  `CoreContentBootstrap.ResolveDataDirectory`: `SIMWORLD_DATA`, then a player's own copy, then the sibling repo,
+  then the core's search. The release player no longer needs `SIMWORLD_DATA` (it still wins when set). A failed
+  load is logged and shown by the error notice instead of throwing out of `Awake`. `Editor/ShipLicences.cs` puts
+  the font licences in a `Licences` folder beside the exe.
+- **Leaving.** The game menu's second row: Settings (gear), Title (house), Quit (power). With unsaved progress
+  (`SimHarness.HasUnsavedProgress`: the clock ran since the last save, load or start) Exit to title, Quit and the
+  window's close (`Application.wantsToQuit`) ask Save / Don't save / Cancel (`UI/SessionFlow.cs`). Batch, verify,
+  frame-cost and soak runs are never asked. The refusal happens before `quitting`, so `QuitCrashWorkaround` is
+  untouched.
+- **Town lost** (`UI/TownLostCard.cs`): once per loss, a card with the core's line and the day; pauses; Keep
+  watching / Load a save / Exit to title.
+- **Errors** (`UI/FaultNotice.cs`): a warning mark and "Something went wrong. The game kept running." for a core
+  fault (written to the log), "... The game paused." for a tick that threw out of the simulation (the harness now
+  catches it, logs it, pauses), the missing-data line for a failed content load. Detail and log path on hover.
+- **Loading card** (`UI/LoadingVeil.cs`) for New world and Load (two frames drawn first). Not in measured runs.
+  The backdrop world at launch still generates before any UI exists.
+- **Settings** (`UI/SettingsPanel.cs`, `DisplayOptions.cs`, `GraphicsQuality.cs`, `TextScaler.cs`): window mode,
+  resolution, VSync, frame cap, graphics Low/Medium/High (Medium: 2048 shadow map; Low: also 80% render scale and
+  no SSAO; on a runtime copy of the URP asset, restored when play ends), UI scale 80-125%, text size 100-120%.
+  Saved per user (`simworld.display.*`); nothing is applied until the player changes it; measured runs apply none.
+- **Title**: version (`Application.version`) in the lower left, a Credits page. `submitAnalytics` off.
+- **Fixes**: the weather line drops the season rather than cut it ("Permanent s..."); the finished-building card
+  reads the hint card's height after a layout rebuild, so it no longer covers it.
+- **Tests**: `ShippedContentTests`, `ReleaseShellLogicTests`, `ReleaseShellTests`; the project's first Play-mode
+  test, `Tests/PlayMode/NewGameSmokeTest` (new world through the menu, 300 frames at top speed, no errors).
 
 ## Dusk UI, round five: first-days hints, era page room, IL2CPP release (2026-12-08, branch `host/ui-dusk`, core `419d4b4`)
 
@@ -99,7 +131,8 @@ _Updated 2026-12-08._
     shows in full in its tip.
   - Before and after captures: `docs/baseline/2026-12-07_polish_{before,after}_{sheet,build,roster,work,erapath}_{1280,1920}.png`,
     plus the new pause toggles in `2026-12-07_polish_after_menu_*.png`.
-- **Release**: `H:\dev\_buildselease-2026-12-07\` at `d0b2518`, Mono, 140 MB, one warning (the expected "No
+- **Release**: `H:\dev\_builds
+elease-2026-12-07\` at `d0b2518`, Mono, 140 MB, one warning (the expected "No
   RuntimePipelineConfig"; the CS0618 warnings are gone).
 - **Proof**: EditMode 941 of 941 at `d0b2518` on core `c45ae5d`. Zero compile errors. `-verify` on the release
   (`verifyB`, 877 s): combined report 25 of 25, exit 0, 0 exceptions. The solo scenario alone was 24 of 25: no

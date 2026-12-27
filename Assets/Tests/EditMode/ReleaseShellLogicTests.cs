@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using NUnit.Framework;
 using SimWorldHost.UI;
 using UnityEngine;
@@ -39,29 +38,6 @@ namespace SimWorldHost.Tests
             Assert.AreEqual("3 Dec 09:05", GameMenu.WhenText(new DateTime(2026, 12, 3, 9, 5, 0), new DateTime(2026, 12, 27, 20, 0, 0)));
         }
 
-        [Test]
-        public void ASaveIsSwappedInWholeOverTheOldOne()
-        {
-            string dir = Path.Combine(Path.GetTempPath(), "simworld-save-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(dir);
-            try
-            {
-                string slot = Path.Combine(dir, "simworld-save.xml");
-                File.WriteAllText(slot + ".tmp", "first");
-                SimHarness.ReplaceWith(slot + ".tmp", slot);
-                Assert.AreEqual("first", File.ReadAllText(slot));
-                Assert.IsFalse(File.Exists(slot + ".tmp"));
-                File.WriteAllText(slot + ".tmp", "second");
-                SimHarness.ReplaceWith(slot + ".tmp", slot);
-                Assert.AreEqual("second", File.ReadAllText(slot), "Over an existing save.");
-                Assert.IsFalse(File.Exists(slot + ".tmp"));
-            }
-            finally
-            {
-                Directory.Delete(dir, recursive: true);
-            }
-        }
-
         // ---- the town lost, and what went wrong ----
 
         [Test]
@@ -83,11 +59,23 @@ namespace SimWorldHost.Tests
         public void TheErrorNoticeCountsOnlyNewFaults()
         {
             var watch = new FaultWatch();
-            Assert.AreEqual(0, watch.Read(0));
-            Assert.AreEqual(2, watch.Read(2));
-            Assert.AreEqual(0, watch.Read(2));
-            Assert.AreEqual(1, watch.Read(3));
-            Assert.AreEqual(1, watch.Read(1), "A shorter list is a new game's: it starts over.");
+            var list = new List<string>();
+            int Read() => watch.Read(list.Count, i => list[i]);
+            Assert.AreEqual(0, Read());
+            list.Add("a"); list.Add("b");
+            Assert.AreEqual(2, Read());
+            Assert.AreEqual(0, Read());
+            list.Add("c");
+            Assert.AreEqual(1, Read());
+            // Full: the oldest drops off as each new one comes, so the length stands still.
+            list.RemoveAt(0); list.Add("d");
+            list.RemoveAt(0); list.Add("e");
+            Assert.AreEqual(2, Read(), "Counted from the last one seen, not by length.");
+            list.Clear(); list.Add("x");
+            Assert.AreEqual(1, Read(), "A new game's list is all new.");
+            list.Clear();
+            Assert.AreEqual(0, Read());
+            Assert.AreEqual("12|Weather|boom", FaultWatch.Key(12, "Weather", "boom"));
             Assert.AreEqual("Research: index out of range\nDetails: C:/log.txt",
                 FaultNotice.DetailText("Research", "index out of range", "C:/log.txt"));
             Assert.AreEqual("Game data is missing", FaultNotice.DetailText(null, "Game data is missing", null));

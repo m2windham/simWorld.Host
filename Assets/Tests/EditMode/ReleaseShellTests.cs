@@ -93,24 +93,26 @@ namespace SimWorldHost.Tests
         }
 
         [Test]
-        public void ASaveClearsUnsavedProgressAndLeavesNoTempFile()
+        public void ASaveClearsUnsavedProgressAndLeavesOnlyTheSave()
         {
-            UiShell shell = _world.StartedShell(out int _);
+            _world.StartedShell(out int _);
             for (int i = 0; i < 10; i++) Find.TickManager.DoSingleTick();
             Assert.IsTrue(_world.Harness.HasUnsavedProgress);
-            string path = Path.Combine(Path.GetTempPath(), "simworld-release-" + System.Guid.NewGuid().ToString("N") + ".xml");
+            string dir = Path.Combine(Path.GetTempPath(), "simworld-release-" + System.Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            string path = Path.Combine(dir, "simworld-save.xml");
             try
             {
                 Assert.IsTrue(_world.Harness.SaveGame(path), _world.Harness.Status);
                 Assert.IsFalse(_world.Harness.HasUnsavedProgress);
-                Assert.IsTrue(File.Exists(path));
-                Assert.IsFalse(File.Exists(path + ".tmp"));
+                Find.TickManager.DoSingleTick();
+                Assert.IsTrue(_world.Harness.HasUnsavedProgress, "The clock ran again since.");
                 Assert.IsTrue(_world.Harness.SaveGame(path), "Over the first: " + _world.Harness.Status);
-                Assert.IsFalse(File.Exists(path + ".tmp"));
+                CollectionAssert.AreEqual(new[] { path }, Directory.GetFiles(dir), "Nothing but the save is left beside it.");
             }
             finally
             {
-                if (File.Exists(path)) File.Delete(path);
+                Directory.Delete(dir, recursive: true);
             }
         }
 

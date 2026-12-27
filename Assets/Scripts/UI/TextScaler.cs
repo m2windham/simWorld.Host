@@ -6,20 +6,18 @@ namespace SimWorldHost.UI
 {
     /// <summary>
     /// The text-size setting (<see cref="DisplayOptions.TextScale"/>) over every label under this canvas. Panels set
-    /// their sizes from <see cref="UiStyle"/>'s fixed sizes, often after building, so this keeps each label's own size
-    /// as its base and draws it at base times the scale: a size a panel sets later becomes the new base. It walks the
-    /// labels a few times a second, which is enough for a setting that changes rarely; a label a panel has just made
-    /// can show at its base size for that long. Labels that size themselves (auto-size) are left alone.
+    /// their sizes from <see cref="UiStyle"/>'s fixed sizes, some on every redraw, so this keeps each label's own size as
+    /// its base and draws it at base times the scale: a size a panel sets later becomes the new base. It runs in
+    /// <c>LateUpdate</c>, after every panel has drawn and before the canvas renders, so a label a panel has just reset
+    /// never shows at its unscaled size; and only while the scale is not 100%, so the default costs nothing. Labels that
+    /// size themselves (auto-size) are left alone.
     /// </summary>
     public sealed class TextScaler : MonoBehaviour
     {
-        public const float WalkSeconds = 0.25f;
-
         private readonly Dictionary<TMP_Text, float> _base = new Dictionary<TMP_Text, float>();
         private readonly List<TMP_Text> _found = new List<TMP_Text>(1024);
         private readonly List<TMP_Text> _gone = new List<TMP_Text>();
         private float _scale = 1f;
-        private float _next;
 
         public float Scale => _scale;
 
@@ -39,13 +37,12 @@ namespace SimWorldHost.UI
             if (Mathf.Approximately(scale, _scale) && _base.Count > 0) return;
             _scale = scale;
             Walk();
+            if (Mathf.Approximately(scale, 1f)) _base.Clear(); // back at 100%: every label is at its base again
         }
 
-        private void Update()
+        private void LateUpdate()
         {
-            if (Time.unscaledTime < _next) return;
-            _next = Time.unscaledTime + WalkSeconds;
-            if (Mathf.Approximately(_scale, 1f) && _base.Count == 0) return; // never scaled: nothing to keep
+            if (Mathf.Approximately(_scale, 1f)) return; // at 100% every label is at its own size already
             Walk();
         }
 

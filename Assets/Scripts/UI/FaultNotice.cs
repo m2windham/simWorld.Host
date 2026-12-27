@@ -7,22 +7,33 @@ using UnityEngine.UI;
 
 namespace SimWorldHost.UI
 {
-    /// <summary>How many entries of a growing list are new since the last read. A list that shrank (a new game, a load)
-    /// starts over. Pure.</summary>
+    /// <summary>How many entries of a list that grows at its end are new since the last read. Counted from the last
+    /// entry seen, by its key, not by length: the core keeps only its latest twenty faults, so past that the list stops
+    /// growing while new ones still arrive. A list whose last-seen entry is gone (a new game, a load) is all new. Pure.</summary>
     public sealed class FaultWatch
     {
-        private int _seen;
+        private string _lastKey;
 
-        public int Seen => _seen;
-
-        /// <summary>The number of entries added since the last read of a list now <paramref name="count"/> long.</summary>
-        public int Read(int count)
+        /// <summary>The number of entries at the end of a list of <paramref name="count"/> whose keys
+        /// <paramref name="keyAt"/> gives that were not there at the last read.</summary>
+        public int Read(int count, System.Func<int, string> keyAt)
         {
-            if (count < _seen) _seen = 0;
-            int fresh = count - _seen;
-            _seen = count;
+            if (count <= 0)
+            {
+                _lastKey = null;
+                return 0;
+            }
+            int fresh = count;
+            if (_lastKey != null)
+                for (int i = count - 1; i >= 0; i--)
+                    if (keyAt(i) == _lastKey) { fresh = count - 1 - i; break; }
+            _lastKey = keyAt(count - 1);
             return fresh;
         }
+
+        /// <summary>One entry's key: its tick, source and words together.</summary>
+        public static string Key(int tick, string source, string message) =>
+            tick.ToString(CultureInfo.InvariantCulture) + "|" + source + "|" + message;
     }
 
     /// <summary>
@@ -42,7 +53,7 @@ namespace SimWorldHost.UI
         public const string PausedLine = "Something went wrong. The game paused.";
 
         private readonly FaultWatch _core = new FaultWatch();
-        private readonly FaultWatch _host = new FaultWatch();
+        private int _hostSeen;
         private TextMeshProUGUI _line;
         private UiTip _tip;
         private string _contentShown;
@@ -112,15 +123,17 @@ namespace SimWorldHost.UI
                 Show(content, DetailText(null, content, log));
             }
 
-            int fresh = _host.Read(HostFaults.Count);
-            if (fresh > 0)
+            // HostFaults.Count counts every one ever added, so a count is enough there.
+            if (HostFaults.Count < _hostSeen) _hostSeen = 0;
+            if (HostFaults.Count > _hostSeen)
             {
+                _hostSeen = HostFaults.Count;
                 HostFault f = HostFaults.Latest;
                 Show(PausedLine, DetailText(f.Source, f.Message, log));
             }
 
             int count = coreFaults != null ? coreFaults.Count : 0;
-            fresh = _core.Read(count);
+            int fresh = _core.Read(count, i => FaultWatch.Key(coreFaults[i].Tick, coreFaults[i].Source, coreFaults[i].Message));
             if (fresh > 0)
             {
                 for (int i = count - fresh; i < count; i++)

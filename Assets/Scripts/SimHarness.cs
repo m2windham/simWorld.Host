@@ -173,18 +173,15 @@ namespace SimWorldHost
                 return false;
             }
 
-            // Written beside the slot first and swapped in only once whole, so a crash, a full disk or an exception
-            // part way through leaves the slot's previous save as it was (the core's saver truncates its target and
-            // streams into it). Any exception: a save that throws must not take the game down with it.
-            string temp = path + ".tmp";
+            // The core writes the file aside and swaps it in whole (core safe saves, 2026-12-27), so a failed save leaves
+            // the slot's previous save as it was. Any exception is caught: a save that throws must not take the game
+            // down with it.
             try
             {
-                Scribe.SaveToFile(game, "game", temp);
-                ReplaceWith(temp, path);
+                Scribe.SaveToFile(game, "game", path);
             }
             catch (Exception e)
             {
-                TryDelete(temp);
                 Status = "Save failed: " + e.Message;
                 if (e is ScribeException || e is IOException || e is UnauthorizedAccessException) Debug.LogWarning("[SimHarness] " + Status);
                 else Debug.LogException(e);
@@ -195,21 +192,6 @@ namespace SimWorldHost
             Status = "Saved to " + path + ".";
             Debug.Log("[SimHarness] " + Status);
             return true;
-        }
-
-        /// <summary>Puts the finished file <paramref name="temp"/> in <paramref name="path"/>'s place: a replace when
-        /// there is a save there already (one step on the same volume), a move when there is not.</summary>
-        public static void ReplaceWith(string temp, string path)
-        {
-            if (File.Exists(path)) File.Replace(temp, path, null);
-            else File.Move(temp, path);
-        }
-
-        private static void TryDelete(string path)
-        {
-            try { if (File.Exists(path)) File.Delete(path); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
         }
 
         // ---- unsaved progress ----
