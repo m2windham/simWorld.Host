@@ -47,7 +47,7 @@ namespace SimWorldHost.UI
         public const float ClockWidth = 400f;
 
         /// <summary>The weather line, bottom left of the clock beside the speed buttons.</summary>
-        public const float WeatherWidth = 170f;
+        public const float WeatherWidth = 196f;
         private const float Ring = 48f;
 
         /// <summary>A figure's icon, square, beside its value.</summary>
@@ -491,7 +491,8 @@ namespace SimWorldHost.UI
             Sprite weatherMark = ambience == null ? null : UiArt.Icon(UiArt.Weather, ambience.WeatherDefName);
             ShowWeatherMark(weatherMark);
             string weather = ambience == null ? string.Empty
-                : WeatherLine(ambience.SeasonLabel, ambience.WeatherLabel, ambience.OutdoorTemperature, weatherMark != null);
+                : FitWeatherLine(ambience.SeasonLabel, ambience.WeatherLabel, ambience.OutdoorTemperature, weatherMark != null,
+                    t => _weather.GetPreferredValues(t).x, ((RectTransform)_weather.transform).sizeDelta.x);
             if (weather != _weather.text)
             {
                 _weather.text = weather;
@@ -523,6 +524,18 @@ namespace SimWorldHost.UI
             if (!marked && !string.IsNullOrEmpty(weather)) text += "  ·  " + weather;
             if (!string.IsNullOrEmpty(season)) text += "  ·  " + season;
             return text;
+        }
+
+        /// <summary>
+        /// <see cref="WeatherLine"/>, or, when that is wider than <paramref name="room"/> by <paramref name="width"/>, the
+        /// line without the season: a long season ("Permanent summer") was cut mid-word at 1280 ("Permanent s...", the
+        /// Dec 27 Editor run). Whole words or none; the tip still says the season.
+        /// </summary>
+        public static string FitWeatherLine(string season, string weather, float celsius, bool marked, System.Func<string, float> width, float room)
+        {
+            string line = WeatherLine(season, weather, celsius, marked);
+            if (string.IsNullOrEmpty(season) || width == null || room <= 0f || width(line) <= room) return line;
+            return WeatherLine(null, weather, celsius, marked);
         }
 
         private void ShowWeatherMark(Sprite sprite)

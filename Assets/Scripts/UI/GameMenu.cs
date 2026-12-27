@@ -52,6 +52,22 @@ namespace SimWorldHost.UI
 
         /// <summary>Called after Load or New game has put a world in place: the title closes on it.</summary>
         public Action WorldChanged;
+
+        /// <summary>The second row's buttons: Settings, Exit to title, Quit. Set by the shell
+        /// (<see cref="ReleaseShell"/>); a button whose hook is unset does nothing.</summary>
+        public Action OpenSettings;
+        public Action ExitToTitle;
+        public Action QuitGame;
+
+        /// <summary>
+        /// Runs a slow step (world generation, reading a save) behind a loading card: shows the line, lets it draw, then
+        /// runs the step (<see cref="LoadingVeil.Run"/>). Unset, as in an EditMode test or a measured run, the step runs
+        /// at once.
+        /// </summary>
+        public Action<string, Action> RunBusy;
+
+        /// <summary>The harness the menu saves, loads and starts games through; null with none.</summary>
+        public SimHarness Harness => _harness;
         private TMP_InputField _seed;
         private TextMeshProUGUI _tellerLabel;
         private TextMeshProUGUI _levelLabel;
@@ -131,11 +147,30 @@ namespace SimWorldHost.UI
         public static string SlotInfoText(string slotName, DateTime? savedAt, DateTime now)
         {
             if (!savedAt.HasValue) return slotName + "  ·  empty";
-            DateTime at = savedAt.Value;
-            string when = at.Date == now.Date
-                ? "today " + at.ToString("HH:mm", CultureInfo.InvariantCulture)
-                : at.ToString("d MMM HH:mm", CultureInfo.InvariantCulture);
-            return slotName + "  ·  saved " + when;
+            return slotName + "  ·  saved " + WhenText(savedAt.Value, now);
+        }
+
+        /// <summary>When a save was written, as the slot row says it: "today 14:32", or "3 Dec 09:05".</summary>
+        public static string WhenText(DateTime at, DateTime now) => at.Date == now.Date
+            ? "today " + at.ToString("HH:mm", CultureInfo.InvariantCulture)
+            : at.ToString("d MMM HH:mm", CultureInfo.InvariantCulture);
+
+        /// <summary>
+        /// The slot the leave prompt's Save writes to (<see cref="SessionFlow"/>): the chosen slot when it is one of the
+        /// menu's own, else the first empty one, else Slot 1. An autosave is never written from the menu.
+        /// </summary>
+        public int LeaveSaveSlot()
+        {
+            if (!OnAutosave) return _slot;
+            for (int i = 0; i < SlotCount; i++) if (!File.Exists(SlotPath(i))) return i;
+            return 0;
+        }
+
+        /// <summary>When <paramref name="slot"/> (a menu slot) was last written, as <see cref="WhenText"/>; null when empty.</summary>
+        public string SavedWhen(int slot)
+        {
+            string path = SlotPath(Mathf.Clamp(slot, 0, SlotCount - 1));
+            return File.Exists(path) ? WhenText(File.GetLastWriteTime(path), DateTime.Now) : null;
         }
 
         /// <summary>The option after <paramref name="current"/> in <paramref name="handles"/>, wrapping; the first
@@ -170,6 +205,13 @@ namespace SimWorldHost.UI
             Button load = AddButton(buttons, "Load  F9", 86f, UiStyle.Thatch, UiStyle.TimberDark, Lever.AskLoadGame, AskLoad);
             load.GetComponentInChildren<TextMeshProUGUI>(true).text = "Load";
             UiTip.Set(load, LoadTip);
+
+            // Settings, Exit to title and Quit: marks with their words on hover, as the top buttons are.
+            RectTransform leave = UiStyle.CreateRect("Leave", inner);
+            UiStyle.AddHorizontalRun(leave.gameObject, UiStyle.Padding * 0.5f, UiStyle.Spacing);
+            _settingsButton = AddMarkButton(leave, "Settings", "Settings", Lever.ShowSettings, () => OpenSettings?.Invoke(), SettingsTip);
+            _titleButton = AddMarkButton(leave, "Title", "Title", Lever.ExitToTitle, () => ExitToTitle?.Invoke(), ExitToTitleTip);
+            _quitButton = AddMarkButton(leave, "Quit", "Quit", Lever.AskQuit, () => QuitGame?.Invoke(), QuitTip);
 
             RectTransform slots = UiStyle.CreateRect("Slots", inner);
             UiStyle.AddHorizontalRun(slots.gameObject, UiStyle.Padding * 0.5f, UiStyle.Spacing);
@@ -585,6 +627,12 @@ namespace SimWorldHost.UI
         {
             CancelAsk();
             if (_harness == null) return;
+            if (RunBusy != null) RunBusy(LoadingVeil.LoadingLine(SlotName(_slot)), LoadNow);
+            else LoadNow();
+        }
+
+        private void LoadNow()
+        {
             bool ok = _harness.LoadGame(SavePath);
             if (ok) Reframe();
             Show(ok);
@@ -669,7 +717,12 @@ namespace SimWorldHost.UI
             string level = SetupOpen && _level != null ? _level : story.CurrentDifficulty?.DefName;
             if (SetupOpen && !string.IsNullOrWhiteSpace(_seed.text)) _harness.Seed = _seed.text.Trim();
             CancelNewGame();
+            if (RunBusy != null) RunBusy(LoadingVeil.NewWorldLine, () => StartNewGame(teller, level));
+            else StartNewGame(teller, level);
+        }
 
+        private void StartNewGame(string teller, string level)
+        {
             _harness.StartGame();
             if (!_harness.Running)
             {
@@ -763,6 +816,36 @@ namespace SimWorldHost.UI
             _feedback.color = ok ? UiStyle.Ink : UiStyle.RefusalInk;
             _feedbackDetail.text = status;
             _feedbackHover.HasContent = status.Length > 0;
+        }
+
+        public const string SettingsTip = "Settings: display, graphics, interface";
+        public const string ExitToTitleTip = "Exit to title";
+        public const string QuitTip = "Quit to desktop";
+
+        private Button _settingsButton;
+        private Button _titleButton;
+        private Button _quitButton;
+
+        /// <summary>The second row's buttons (Settings, Title, Quit), for tests.</summary>
+        public Button SettingsButton => _settingsButton;
+        public Button TitleButton => _titleButton;
+        public Button QuitButton => _quitButton;
+
+        // A square-ish button with an Actions glyph and its word on hover; the word on its face where the art is missing.
+        private static Button AddMarkButton(Transform parent, string glyph, string word, Lever lever,
+            UnityEngine.Events.UnityAction action, string tip)
+        {
+            Button button = AddButton(parent, word, 86f, UiStyle.Daub, UiStyle.TimberDark, lever, action);
+            TextMeshProUGUI label = button.GetComponentInChildren<TextMeshProUGUI>(true);
+            label.fontSize = UiStyle.SmallSize;
+            Sprite sprite = UiArt.Icon(UiArt.Actions, glyph);
+            if (sprite != null)
+            {
+                UiGlyph.Set(button, label, sprite, UiStyle.TimberDark, 5f);
+                UiStyle.Size(button.gameObject, 40f, ButtonHeight);
+            }
+            UiTip.Set(button, tip);
+            return button;
         }
 
         private static Button AddButton(Transform parent, string text, float width, Color fill, Color ink, Lever lever,

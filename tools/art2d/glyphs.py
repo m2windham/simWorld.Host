@@ -16,6 +16,10 @@ UI round 2 (2026-12-14), from docs/requests/ui-text-cleanup-icons.md:
 
 Batch 3: ChronicleMarks/<Family>, the chronicle's family marks (Conflict, Diplomacy, Life, Death, Food, Progress,
 Edict, Nature), chosen by ChronicleMarks.cs.
+
+Release shell (2026-12-27): Actions/Settings, Title, Quit (the game menu's second row), Warning (the error notice),
+Previous (a Settings row's back arrow; Expand is its next), Window, Display, VSync, FrameCap, Quality, UiScale,
+TextSize (the Settings rows' marks).
 """
 
 from __future__ import annotations
@@ -308,6 +312,115 @@ def _nature(g: Glyph) -> None:
     for i in range(8):
         a = math.radians(45 * i)
         g.line([(12 + 7 * math.cos(a), 12 + 7 * math.sin(a)), (12 + 9.5 * math.cos(a), 12 + 9.5 * math.sin(a))])
+
+
+# ---- Release shell (2026-12-27): the game menu's second row, the error notice and the Settings rows. ----
+
+
+def _arrowhead(g: Glyph, tip: tuple[float, float], direction: tuple[float, float], size: float = 3.0) -> None:
+    """Two short strokes back from tip, either side of direction."""
+    dx, dy = direction
+    length = math.hypot(dx, dy)
+    dx, dy = dx / length, dy / length
+    for turn in (math.radians(150), math.radians(-150)):
+        c, s_ = math.cos(turn), math.sin(turn)
+        bx, by = dx * c - dy * s_, dx * s_ + dy * c
+        g.line([tip, (tip[0] + bx * size, tip[1] + by * size)])
+
+
+@glyph("Actions/Settings")
+def _settings(g: Glyph) -> None:
+    # A gear: hub, rim and eight teeth.
+    g.ring(12, 12, 2.8)
+    g.ring(12, 12, 6.6)
+    for i in range(8):
+        a = math.radians(45 * i + 22.5)
+        g.line([(12 + 6.6 * math.cos(a), 12 + 6.6 * math.sin(a)), (12 + 9.4 * math.cos(a), 12 + 9.4 * math.sin(a))])
+
+
+@glyph("Actions/Title")
+def _title(g: Glyph) -> None:
+    # A house: back to the title, as "home" is in most menus.
+    g.line([(3.5, 11.5), (12, 4), (20.5, 11.5)])
+    g.line([(6.5, 10), (6.5, 20), (17.5, 20), (17.5, 10)])
+    g.line([(10.5, 20), (10.5, 15), (13.5, 15), (13.5, 20)])
+
+
+@glyph("Actions/Quit")
+def _quit(g: Glyph) -> None:
+    # The power mark.
+    g.line(_arc(12, 13, 7.5, -50, 230, 48))
+    g.line([(12, 3.5), (12, 11.5)])
+
+
+@glyph("Actions/Warning")
+def _warning(g: Glyph) -> None:
+    g.line([(12, 3.5), (21, 19.5), (3, 19.5)], closed=True)
+    g.line([(12, 9), (12, 13.8)])
+    g.dot(12, 16.8, 1.3)
+
+
+@glyph("Actions/Previous")
+def _previous(g: Glyph) -> None:
+    # Expand's chevron turned back.
+    g.line([(14.5, 6), (8.5, 12), (14.5, 18)])
+
+
+@glyph("Actions/Window")
+def _window(g: Glyph) -> None:
+    g.line([(3.5, 5), (20.5, 5), (20.5, 19), (3.5, 19)], closed=True)
+    g.line([(3.5, 9), (20.5, 9)])
+
+
+@glyph("Actions/Display")
+def _display(g: Glyph) -> None:
+    g.line([(3, 4), (21, 4), (21, 16), (3, 16)], closed=True)
+    g.line([(12, 16), (12, 19.5)])
+    g.line([(8, 20), (16, 20)])
+
+
+@glyph("Actions/VSync")
+def _vsync(g: Glyph) -> None:
+    # Two arrows chasing round: in step with the screen.
+    top = _arc(12, 12, 7, 200, 335, 30)
+    bottom = _arc(12, 12, 7, 20, 155, 30)
+    g.line(top)
+    g.line(bottom)
+    for a, tip in ((335, top[-1]), (155, bottom[-1])):
+        r = math.radians(a)
+        _arrowhead(g, tip, (-math.sin(r), math.cos(r)))
+
+
+@glyph("Actions/FrameCap")
+def _frame_cap(g: Glyph) -> None:
+    # A gauge with its needle.
+    g.line(_arc(12, 13.5, 8, 135, 405, 54))
+    g.line([(12, 13.5), (16.5, 9)])
+    g.dot(12, 13.5, 1.6)
+
+
+@glyph("Actions/Quality")
+def _quality(g: Glyph) -> None:
+    # A four-point sparkle.
+    g.line([(12, 3), (14, 10), (21, 12), (14, 14), (12, 21), (10, 14), (3, 12), (10, 10)], closed=True)
+
+
+@glyph("Actions/UiScale")
+def _ui_scale(g: Glyph) -> None:
+    # Two corner arrows pulling apart.
+    g.line([(4, 9.5), (4, 4), (9.5, 4)])
+    g.line([(4, 4), (10, 10)])
+    g.line([(20, 14.5), (20, 20), (14.5, 20)])
+    g.line([(20, 20), (14, 14)])
+
+
+@glyph("Actions/TextSize")
+def _text_size(g: Glyph) -> None:
+    # A large A and a small one.
+    g.line([(3, 20), (9, 4.5), (15, 20)])
+    g.line([(5.4, 14.5), (12.6, 14.5)])
+    g.line([(15, 20), (18, 12), (21, 20)])
+    g.line([(16.2, 17), (19.8, 17)])
 
 
 def render(path: str) -> Image.Image:

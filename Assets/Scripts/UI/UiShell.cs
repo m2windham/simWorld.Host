@@ -232,6 +232,7 @@ namespace SimWorldHost.UI
             HandleDragRelease();
             Tick(Time.unscaledTime);
             ShowLegend(_iso != null ? _iso.ViewSize : 0f);
+            if (_hints != null && _hints.gameObject.activeSelf != _builtPlacedOverHint) PlaceBuilt();
         }
 
         /// <summary>Shows the marker legend while the markers are on the map and the map is in view (with the
@@ -887,6 +888,7 @@ namespace SimWorldHost.UI
         /// <summary>Escape: leaves build mode if it is on, otherwise clears the selection.</summary>
         public void Escape()
         {
+            if (_release != null && _release.Escape()) return;
             if (_build.Active) _build.Back();
             else if (_inspector.Orders.Targeting) _inspector.Orders.Disarm();
             else if (_menu.SetupOpen) _menu.CancelNewGame();
@@ -917,11 +919,16 @@ namespace SimWorldHost.UI
         private int _eraOrderSeen = -1;
         private bool _measured;
         private TitleScreen _title;
+        private ReleaseShell _release;
+        private CanvasScaler _scaler;
         private ObjectiveCard _objective;
         private CanvasGroup _hud;
         private bool _objectiveShown;
 
         public TitleScreen Title => _title;
+
+        /// <summary>Leaving, the town-lost card, the error notice, loading, Settings and Credits.</summary>
+        public ReleaseShell Release => _release;
         public ObjectiveCard Objective => _objective;
         public bool TitleOpen => _title != null && _title.Open;
 
@@ -946,11 +953,30 @@ namespace SimWorldHost.UI
             if (_built == null) return;
             int tile = snapshot.ContentLoaded && snapshot.FocusedSettlementTile.HasValue && !TitleOpen ? snapshot.FocusedSettlementTile.Value : -1;
             _built.Tick(tile, Time.unscaledTime);
+            PlaceBuilt();
+        }
+
+        // The "is finished" card stands above the hint card while one shows. The hint's height is read after its layout
+        // is brought up to date: a hint opened or re-worded this refresh still had last frame's height (zero for a
+        // new one), so the finished card covered it until the next refresh (Dec 27 Editor run). Also run every frame
+        // the hint shows or hides between refreshes ("Got it").
+        private void PlaceBuilt()
+        {
+            if (_built == null || _hints == null) return;
             var rect = (RectTransform)_built.transform;
             var hint = (RectTransform)_hints.transform;
-            float y = DockAbove + (_hints.gameObject.activeSelf ? hint.rect.height + Margin : 0f);
+            bool hinted = _hints.gameObject.activeSelf;
+            if (hinted) LayoutRebuilder.ForceRebuildLayoutImmediate(hint);
+            _builtPlacedOverHint = hinted;
+            float y = BuiltCardY(DockAbove, hinted, hint.rect.height);
             if (!Mathf.Approximately(rect.anchoredPosition.y, y)) rect.anchoredPosition = new Vector2(0f, y);
         }
+
+        private bool _builtPlacedOverHint;
+
+        /// <summary>Where the "is finished" card's foot stands: over the dock, and over the hint card when it shows.</summary>
+        public static float BuiltCardY(float dockAbove, bool hintShown, float hintHeight) =>
+            dockAbove + (hintShown ? hintHeight + Margin : 0f);
 
         /// <summary>The first-days hint card above the dock.</summary>
         public FirstDaysHints Hints => _hints;
@@ -1049,10 +1075,17 @@ namespace SimWorldHost.UI
             {
                 if (Input.GetKeyDown(KeyCode.Escape))
                 {
-                    if (_menu.SetupOpen) _menu.CancelNewGame();
+                    if (_release != null && _release.Escape()) { }
+                    else if (_menu.SetupOpen) _menu.CancelNewGame();
                     else if (_menu.Asking) _menu.CancelAsk();
                     else SetMenuOpen(false);
                 }
+                return;
+            }
+            // A card of the release shell (the leave prompt, Settings, the town-lost card) holds the keys but Escape.
+            if (_release != null && _release.ModalOpen)
+            {
+                if (Input.GetKeyDown(KeyCode.Escape)) Escape();
                 return;
             }
             // Typing a seed is not pausing the game or saving it, nor moving the view.
@@ -1174,6 +1207,7 @@ namespace SimWorldHost.UI
             _canvas.sortingOrder = 10;
 
             var scaler = canvasGo.AddComponent<CanvasScaler>();
+            _scaler = scaler;
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = UiStyle.ReferenceResolution;
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
@@ -1496,6 +1530,9 @@ namespace SimWorldHost.UI
             _title = title.gameObject.AddComponent<TitleScreen>();
             _title.Build();
             _title.Bind(TitleContinue, TitleNewWorld, () => SetMenuOpen(true), () => SetMenuOpen(true));
+            // Leaving with a save prompt, the town-lost card, the error notice, loading, Settings and Credits.
+            _release = canvasGo.AddComponent<ReleaseShell>();
+            _release.Build(this, canvasGo.transform, _scaler);
             // A name on an alert takes the view to that person and pins their card, as Needs-you's Go does: the
             // player wants to see who needs rescue, not read their sheet. Off the map, the sheet as before.
             _alerts.Bind(id => { if (!FocusCitizen(id)) ShowCitizen(id); });
