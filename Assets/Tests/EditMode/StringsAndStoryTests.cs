@@ -25,7 +25,31 @@ namespace SimWorldHost.Tests
             "Scripts/UI/GreatWorkCard.cs",
             "Scripts/UI/OutlawCard.cs",
             "Scripts/UI/AffairsUi.cs",
+            // The older screens, converted by the strings lane (2026-12-28), biggest-visible first.
+            "Scripts/UI/TitleScreen.cs",
+            "Scripts/UI/GameMenu.cs",
+            "Scripts/UI/HostOptions.cs",
+            "Scripts/UI/SettingsPanel.cs",
+            "Scripts/UI/DisplayOptions.cs",
+            "Scripts/UI/CreditsPanel.cs",
+            "Scripts/UI/TownLostCard.cs",
+            "Scripts/UI/FaultNotice.cs",
+            "Scripts/UI/LoadingVeil.cs",
+            "Scripts/UI/TimeControls.cs",
+            "Scripts/UI/SessionFlow.cs",
+            "Scripts/UI/ReleaseShell.cs",
+            "Scripts/UI/UiConfirm.cs",
+            "Scripts/UI/SettlementStatusBar.cs",
+            "Scripts/UI/DockKeys.cs",
+            "Scripts/UI/RegisterTabs.cs",
+            "Scripts/UI/UiShell.cs",
+            "Scripts/UI/AlertsStrip.cs",
+            "Scripts/UI/LettersPanel.cs",
         };
+
+        /// <summary>A comment that clears its line: the literal on it is a name, a log line or the core's own text that
+        /// the host matches, never shown as the host's words.</summary>
+        public const string NotPlayerText = "// not player text";
 
         // Application.dataPath inside Unity; SIMWORLD_HOST_ASSETS lets the same test run outside it.
         private static string Assets =>
@@ -34,12 +58,17 @@ namespace SimWorldHost.Tests
         private static readonly Regex KeyCall = new Regex(@"Strings\.(?:Get|Format)\(\s*""([^""]+)""");
         private static readonly Regex NameLike = new Regex(@"^[A-Za-z][A-Za-z0-9]*$");
         // What hands a literal straight to the player: a label's text, a hover, a dialog button's or title's words.
-        private static readonly Regex PlayerSink = new Regex(@"(?:\.text\s*=|UiTip\.Set\([^,]+,|TextButton\([^,]+,|Title\([^,]+,)\s*$");
+        // The screens' own AddButton(parent, "words", ...) helpers count too (their names are the words).
+        private static readonly Regex PlayerSink = new Regex(@"(?:\.text\s*=|UiTip\.Set\([^,]+,|(?:Add|Text)Button\([^,]+,|Title\([^,]+,)\s*$");
+        // A handle, a file name, a key prefix or a format: no space, and a mark no word carries.
+        private static readonly Regex HandleLike = new Regex(@"^[^\s]*[_.\-:/\[\]][^\s]*$");
 
         /// <summary>Why a literal on <paramref name="line"/> would be player text the table should hold, or null.</summary>
         public static string HardCoded(string literal, string line)
         {
             if (Strings.Has(literal)) return null;
+            if (line.Contains(NotPlayerText)) return null;
+            if (literal.Length == 1) return null;
             // A key's stem, completed in code from a value ("recap.cause." + cause).
             if (literal.EndsWith(".", StringComparison.Ordinal) && Strings.Keys.Any(k => k.StartsWith(literal, StringComparison.Ordinal))) return null;
             // Rich-text markup and format slots carry no words.
@@ -50,6 +79,7 @@ namespace SimWorldHost.Tests
             int at = line.IndexOf("\"" + literal + "\"", StringComparison.Ordinal);
             string before = at >= 0 ? line.Substring(0, at) : line;
             if (NameLike.IsMatch(literal) && !PlayerSink.IsMatch(before)) return null;
+            if (HandleLike.IsMatch(literal) && !PlayerSink.IsMatch(before)) return null;
             return "\"" + literal + "\" is player text outside the table";
         }
 
@@ -67,6 +97,12 @@ namespace SimWorldHost.Tests
             Assert.IsNull(HardCoded("Previous", "UiModal.GlyphButton(nav, \"Previous\", Strings.Get(\"recap.back\"), 30f, Lever.RecapStep, Back, tip);"));
             Assert.IsNull(HardCoded("Quiet", "Text(_body, \"Quiet\", 18, ink).text = Strings.Get(\"recap.quietAge\");"));
             Assert.IsNull(HardCoded("{0}  <color=#{1}><size=85%>{2}</size></color>", "const string NoteMarkup = ..."));
+            Assert.IsNotNull(HardCoded("Credits", "AddButton(card, \"Credits\", false, Lever.ShowCredits, Show);"), "A screen's own AddButton helper.");
+            Assert.IsNull(HardCoded("simworld-save.xml", "string name = \"simworld-save.xml\";"));
+            Assert.IsNull(HardCoded("Volume_", "UiStyle.CreateRect(\"Volume_\" + name, box);"));
+            Assert.IsNull(HardCoded("x", "closeLabel.text = \"x\";"), "A one-character fallback glyph.");
+            Assert.IsNull(HardCoded("Save  F5", "AddButton(b, \"Save  F5\", 86f, Save); " + NotPlayerText + ": a name"));
+            Assert.IsNotNull(HardCoded("Done:", "label.text = \"Done:\";"), "A word with a colon, shown, is still words.");
         }
 
         [Test]
@@ -107,6 +143,30 @@ namespace SimWorldHost.Tests
                 if (cause != RecapCause.Unknown && !Strings.Has("recap.cause." + cause)) missing.Add("recap.cause." + cause);
             foreach (RecapRole role in Enum.GetValues(typeof(RecapRole)))
                 if (!Strings.Has("recap.role." + role)) missing.Add("recap.role." + role);
+            // The older screens' keys built from an enum or a handle list.
+            foreach (PauseKind kind in GameMenu.PauseKinds)
+            {
+                if (!Strings.Has("menu.pause." + kind)) missing.Add("menu.pause." + kind);
+                if (!Strings.Has("menu.pauseTip." + kind)) missing.Add("menu.pauseTip." + kind);
+            }
+            foreach (string bus in GameMenu.VolumeNames)
+                if (!Strings.Has("menu.volume." + bus)) missing.Add("menu.volume." + bus);
+            foreach (DisplaySetting setting in Enum.GetValues(typeof(DisplaySetting)))
+            {
+                if (!Strings.Has("display.label." + setting)) missing.Add("display.label." + setting);
+                if (!Strings.Has("display.tip." + setting)) missing.Add("display.tip." + setting);
+            }
+            foreach (WindowChoice choice in Enum.GetValues(typeof(WindowChoice)))
+                if (!Strings.Has("display.window." + choice)) missing.Add("display.window." + choice);
+            foreach (GraphicsLevel level in Enum.GetValues(typeof(GraphicsLevel)))
+                if (!Strings.Has("display.quality." + level)) missing.Add("display.quality." + level);
+            foreach (string stat in new[] { "People", "Food", "Mood", "Health" })
+                if (!Strings.Has("status.stat." + stat)) missing.Add("status.stat." + stat);
+            foreach ((string label, RegisterTab _, Lever _) in RegisterTabs.Items)
+            {
+                if (!Strings.Has("dock." + label)) missing.Add("dock." + label);
+                if (!Strings.Has("dock.tip." + label)) missing.Add("dock.tip." + label);
+            }
             Assert.Greater(asked, 20, "Found almost no table calls: the scan is looking in the wrong place.");
             Assert.IsEmpty(missing, string.Join("\n", missing));
         }

@@ -71,7 +71,7 @@ namespace SimWorldHost.UI
 
         /// <summary>The log line for one core fault.</summary>
         public static string LogLine(int tick, string source, string message) =>
-            "[Fault] tick " + tick.ToString(CultureInfo.InvariantCulture) + " " + source + ": " + message;
+            "[Fault] tick " + tick.ToString(CultureInfo.InvariantCulture) + " " + source + ": " + message; // not player text: the log
 
         public void Build()
         {

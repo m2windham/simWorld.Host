@@ -179,7 +179,7 @@ namespace SimWorldHost.UI
         /// "Research finished: ".</summary>
         public static string ResearchName(LetterView letter)
         {
-            const string prefix = "Research finished: ";
+            const string prefix = "Research finished: "; // not player text: the core's own label, matched
             return letter.Label != null && letter.Label.StartsWith(prefix, System.StringComparison.Ordinal)
                 ? letter.Label.Substring(prefix.Length)
                 : letter.Label;

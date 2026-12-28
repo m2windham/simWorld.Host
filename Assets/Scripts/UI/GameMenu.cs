@@ -79,7 +79,7 @@ namespace SimWorldHost.UI
         /// one-slot menu wrote, so an old save still loads from it.</summary>
         public static string SlotPath(int slot)
         {
-            string name = slot == 0 ? "simworld-save.xml" : $"simworld-save-{slot + 1}.xml";
+            string name = slot == 0 ? "simworld-save.xml" : $"simworld-save-{slot + 1}.xml"; // not player text: a file name
             return Path.Combine(Application.persistentDataPath, name);
         }
 
@@ -152,8 +152,8 @@ namespace SimWorldHost.UI
 
         /// <summary>When a save was written, as the slot row says it: "today 14:32", or "3 Dec 09:05".</summary>
         public static string WhenText(DateTime at, DateTime now) => at.Date == now.Date
-            ? Strings.Format("menu.today", at.ToString("HH:mm", CultureInfo.InvariantCulture))
-            : at.ToString("d MMM HH:mm", CultureInfo.InvariantCulture);
+            ? Strings.Format("menu.today", at.ToString(Strings.Get("menu.timeFormat"), CultureInfo.InvariantCulture))
+            : at.ToString(Strings.Get("menu.dateFormat"), CultureInfo.InvariantCulture);
 
         /// <summary>
         /// The slot the leave prompt's Save writes to (<see cref="SessionFlow"/>): the chosen slot when it is one of the
@@ -199,10 +199,10 @@ namespace SimWorldHost.UI
             UiStyle.AddHorizontalRun(buttons.gameObject, UiStyle.Padding * 0.5f, UiStyle.Spacing);
             AddButton(buttons, Strings.Get("menu.newGame"), 96f, UiStyle.Plank, UiStyle.Plaster, Lever.SetupNewGame, OpenSetup);
             // The keys on the hover, not the face; the objects keep their old names.
-            Button save = AddButton(buttons, "Save  F5", 86f, UiStyle.Thatch, UiStyle.TimberDark, Lever.AskSaveGame, AskSave);
+            Button save = AddButton(buttons, "Save  F5", 86f, UiStyle.Thatch, UiStyle.TimberDark, Lever.AskSaveGame, AskSave); // not player text: the name, relabelled below
             save.GetComponentInChildren<TextMeshProUGUI>(true).text = Strings.Get("menu.save");
             UiTip.Set(save, SaveTip);
-            Button load = AddButton(buttons, "Load  F9", 86f, UiStyle.Thatch, UiStyle.TimberDark, Lever.AskLoadGame, AskLoad);
+            Button load = AddButton(buttons, "Load  F9", 86f, UiStyle.Thatch, UiStyle.TimberDark, Lever.AskLoadGame, AskLoad); // not player text: the name, relabelled below
             load.GetComponentInChildren<TextMeshProUGUI>(true).text = Strings.Get("menu.load");
             UiTip.Set(load, LoadTip);
 

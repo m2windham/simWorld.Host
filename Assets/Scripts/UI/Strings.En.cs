@@ -97,6 +97,8 @@ namespace SimWorldHost.UI
             ["menu.slotEmpty"] = "{0}  ·  empty",
             ["menu.slotSaved"] = "{0}  ·  saved {1}",
             ["menu.today"] = "today {0}",
+            ["menu.timeFormat"] = "HH:mm",
+            ["menu.dateFormat"] = "d MMM HH:mm",
             ["menu.autosaveLoadOnly"] = "Autosaves are load only. Save to slot 1, 2 or 3",
             ["menu.saveTip"] = "Save [F5]",
             ["menu.loadTip"] = "Load [F9]",
