@@ -335,6 +335,10 @@ namespace SimWorldHost.UI
         /// <c>build.goods.&lt;handle without spaces&gt;</c>.</summary>
         public static string GoodsName(string group) => Strings.Get("build.goods." + group.Replace(" ", string.Empty));
 
+        /// <summary>A goods group's name inside a sentence ("some food", "Store: food"): its own table line, since a
+        /// language that capitalises nouns (German) must not have it lower-cased in code.</summary>
+        public static string GoodsNameInLine(string group) => Strings.Get("build.goodsInLine." + group.Replace(" ", string.Empty));
+
         /// <summary>The defNames a goods entry sends: one group's, or every group's for <see cref="AllGoods"/>.</summary>
         public static List<string> GoodsFor(string group)
         {

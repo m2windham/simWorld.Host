@@ -124,7 +124,8 @@ namespace SimWorldHost.UI
             for (int i = 0; i < jobs.Count; i++)
             {
                 int captured = i;
-                Button b = UiStyle.CreateButton("Order " + jobs[i].DefName, grid, UiStyle.Thatch, UiStyle.TimberDark, out TextMeshProUGUI label);
+                Button b = UiStyle.CreateButton("Order " + jobs[i].DefName, grid, // not player text: a name
+                    UiStyle.Thatch, UiStyle.TimberDark, out TextMeshProUGUI label);
                 label.text = JobLabel(jobs[i].DefName);
                 label.fontSize = UiStyle.SmallSize;
                 UiLever.Tag(b, Lever.OrderJob);
@@ -136,7 +137,7 @@ namespace SimWorldHost.UI
             _status = UiStyle.CreateText("Status", inner, UiStyle.SmallSize, UiStyle.MutedInk);
 
             Button cancel = UiStyle.CreateButton("CancelOrders", inner, UiStyle.Plank, UiStyle.Plaster, out TextMeshProUGUI cancelLabel);
-            cancelLabel.text = "Cancel orders";
+            cancelLabel.text = Strings.Get("orders.cancel");
             cancelLabel.fontSize = UiStyle.SmallSize;
             UiStyle.Size(cancel.gameObject, -1f, ButtonHeight);
             UiLever.Tag(cancel, Lever.CancelOrder);
@@ -183,7 +184,7 @@ namespace SimWorldHost.UI
             // One line for who and what they are doing, so the panel stays short under a long pawn description.
             CitizenLine line = FindLine(roster, _subject);
             _doing = line != null && !string.IsNullOrEmpty(line.ActivityLabel) ? line.ActivityLabel : null;
-            _title.text = _doing != null ? "Orders: " + subject.Label + ", " + _doing : "Orders: " + subject.Label;
+            _title.text = _doing != null ? Strings.Format("orders.titleDoing", subject.Label, _doing) : Strings.Format("orders.title", subject.Label);
 
             // Only what this person could do: the second playtest offered a baby Mine, Hunt and Tend patient.
             _allowed.Clear();
@@ -206,8 +207,8 @@ namespace SimWorldHost.UI
             }
             _armed = kindIndex;
             _prompt.gameObject.SetActive(true);
-            _prompt.text = JobLabel(_buttons[kindIndex].job.DefName) + ": click " + _buttons[kindIndex].job.TargetHint
-                + "  ·  " + BuildPanel.CancelHint;
+            _prompt.text = Strings.Format("orders.prompt", JobLabel(_buttons[kindIndex].job.DefName), _buttons[kindIndex].job.TargetHint,
+                BuildPanel.CancelHint);
             RenderButtons();
         }
 
@@ -240,9 +241,8 @@ namespace SimWorldHost.UI
                 int? target = TargetAt(snapshot, x, z, _subject);
                 if (!target.HasValue)
                 {
-                    _prompt.text = JobLabel(job.DefName) + ": nothing there at "
-                        + x.ToString(CultureInfo.InvariantCulture) + ", " + z.ToString(CultureInfo.InvariantCulture)
-                        + ". Click " + job.TargetHint + ".";
+                    _prompt.text = Strings.Format("orders.nothingThere", JobLabel(job.DefName), x.ToString(CultureInfo.InvariantCulture),
+                        z.ToString(CultureInfo.InvariantCulture), job.TargetHint);
                     return null;
                 }
                 result = MapCommands.OrderJob(_subject, job.DefName, target.Value);
@@ -311,14 +311,14 @@ namespace SimWorldHost.UI
         {
             if (state == null || !state.HasOrders) return OwnWork;
             string text = state.OnPlayerOrder
-                ? "On your order: " + JobLabel(state.CurrentJobDefName)
-                : "Order not started yet";
-            if (state.QueuedOrders > 0) text += "  ·  " + state.QueuedOrders.ToString(CultureInfo.InvariantCulture) + " more queued";
+                ? Strings.Format("orders.onYourOrder", JobLabel(state.CurrentJobDefName))
+                : Strings.Get("orders.notStarted");
+            if (state.QueuedOrders > 0) text = Strings.Format("orders.queued", text, state.QueuedOrders.ToString(CultureInfo.InvariantCulture));
             return text;
         }
 
         /// <summary>The status line for a citizen with no orders.</summary>
-        public const string OwnWork = "On their own work";
+        public static string OwnWork => Strings.Get("orders.ownWork");
 
         /// <summary>The roster citizen standing on the cell, or null.</summary>
         public static PawnView CitizenAt(MapViewSnapshot s, SettlementRoster roster, int x, int z)
@@ -353,7 +353,7 @@ namespace SimWorldHost.UI
         }
 
         /// <summary>The status line for someone the core offers no order at all (a baby, someone who cannot move).</summary>
-        public static string NoOrdersText(string label) => label + " cannot take orders now.";
+        public static string NoOrdersText(string label) => Strings.Format("orders.none", label);
 
         private void RenderButtons()
         {

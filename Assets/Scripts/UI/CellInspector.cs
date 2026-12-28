@@ -695,7 +695,7 @@ namespace SimWorldHost.UI
                 }
                 else
                 {
-                    into.Add(new InspectorLine("Sows", DefLabels.LabelOf(zone.PlantDefToGrow) + (zone.AllowSow ? "" : ZoneLabels.SowingStopped),
+                    into.Add(new InspectorLine("Sows", ZoneLabels.WithSowing(DefLabels.LabelOf(zone.PlantDefToGrow), zone.AllowSow),
                         nameof(SettlementLevers.Zones)));
                 }
                 break;
@@ -749,7 +749,7 @@ namespace SimWorldHost.UI
                     if (names.Contains(d)) kept++;
                 }
                 if (inEra > 0 && kept == inEra) parts.Add(BuildPanel.GoodsName(group));
-                else if (kept > 0) parts.Add(Strings.Format("insp.keepsSome", BuildPanel.GoodsName(group).ToLowerInvariant()));
+                else if (kept > 0) parts.Add(Strings.Format("insp.keepsSome", BuildPanel.GoodsNameInLine(group)));
             }
             foreach (DefOption d in allowed)
             {

@@ -51,6 +51,16 @@ namespace SimWorldHost.UI
         public static string Format(string key, params object[] args) =>
             string.Format(CultureInfo.InvariantCulture, Get(key), args);
 
+        /// <summary>"a, b, c": items joined by the language's list rule, <c>list.pair</c> ("{0}, {1}") applied left to
+        /// right, so a language that writes lists another way (Chinese "、") changes one line. Empty for none.</summary>
+        public static string List(IEnumerable<string> items)
+        {
+            string joined = null;
+            if (items == null) return string.Empty;
+            foreach (string item in items) joined = joined == null ? item : Format("list.pair", joined, item);
+            return joined ?? string.Empty;
+        }
+
         /// <summary>A whole number as the player reads it ("1,204").</summary>
         public static string Number(int value) => value.ToString("N0", CultureInfo.InvariantCulture);
 

@@ -266,20 +266,20 @@ namespace SimWorldHost.UI
         {
             int n = later + past;
             if (n == 0) return null;
-            string what = past == 0 ? "Later eras" : later == 0 ? "Left behind" : "Other eras";
+            string what = Strings.Get(past == 0 ? "edict.fold.later" : later == 0 ? "edict.fold.past" : "edict.fold.other");
             // The chevron beside it says open or shut, as a file tree's does, so the words only name the fold
             // (UI round 2, batch 4); what a click does is on the hover (FoldTip).
-            return what + " (" + n.ToString(CultureInfo.InvariantCulture) + ")";
+            return Strings.Format("edict.fold", what, n.ToString(CultureInfo.InvariantCulture));
         }
 
         /// <summary>The fold line's hover: what a click on it does.</summary>
         public static string FoldTip(int later, int past, bool open)
         {
             if (later + past == 0) return null;
-            if (open) return "Hide these edicts";
-            if (past == 0) return "Show edicts of later eras and what each needs";
-            if (later == 0) return "Show edicts left behind";
-            return "Show edicts of later and past eras";
+            if (open) return Strings.Get("edict.foldTip.hide");
+            if (past == 0) return Strings.Get("edict.foldTip.later");
+            if (later == 0) return Strings.Get("edict.foldTip.past");
+            return Strings.Get("edict.foldTip.other");
         }
 
         /// <summary>The chevron beside the fold line: across while shut, down while open.</summary>
@@ -297,7 +297,7 @@ namespace SimWorldHost.UI
         public static string Days(float days)
         {
             float d = Mathf.Ceil(days * 10f - 1e-4f) / 10f;
-            return d == 1f ? "1 day" : d.ToString("0.#", CultureInfo.InvariantCulture) + " days";
+            return d == 1f ? Strings.Get("edict.oneDay") : Strings.Format("edict.days", d.ToString("0.#", CultureInfo.InvariantCulture));
         }
 
         /// <summary>
@@ -313,11 +313,11 @@ namespace SimWorldHost.UI
                 && e.DaysRemaining.HasValue)
             {
                 // "2 of 5 days left": the bar under it shows the same share (UI round 2, batch 4).
-                return Number(e.DaysRemaining.Value) + " of " + Days(e.DurationDays) + " left";
+                return Strings.Format("edict.left", Number(e.DaysRemaining.Value), Days(e.DurationDays));
             }
             if (e.Availability == EdictAvailability.Cooldown && e.CooldownDaysLeft > 0f)
             {
-                return "Cooldown: " + Number(e.CooldownDaysLeft) + " of " + Days(e.CooldownDays) + " left";
+                return Strings.Format("edict.cooldownLeft", Number(e.CooldownDaysLeft), Days(e.CooldownDays));
             }
             // An edict that stands until rescinded: how long it has stood and what its cost has grown to
             // (EdictTerms, feedback D).
@@ -365,7 +365,7 @@ namespace SimWorldHost.UI
             run.childForceExpandWidth = false;
             UiStyle.Size(header.gameObject, -1f, HeaderHeight);
             _title = UiStyle.CreateText("Title", header, UiStyle.TitleSize, UiStyle.HeaderInk, FontStyles.Bold);
-            _title.text = "Edicts";
+            _title.text = Strings.Get("edict.title");
             UiStyle.Size(_title.gameObject, -1f, -1f).flexibleWidth = 1f;
             _newsText = UiStyle.CreateText("News", header, UiStyle.SmallSize, UiStyle.Thatch, FontStyles.Bold);
             _newsText.gameObject.SetActive(false);
@@ -521,7 +521,7 @@ namespace SimWorldHost.UI
         {
             bool any = _news.Count > 0;
             _newsText.gameObject.SetActive(any);
-            if (any) _newsText.text = _news.Count.ToString(CultureInfo.InvariantCulture) + " new";
+            if (any) _newsText.text = Strings.Format("edict.news", _news.Count.ToString(CultureInfo.InvariantCulture));
         }
 
         /// <summary>
@@ -532,8 +532,8 @@ namespace SimWorldHost.UI
         public void ShowSlots(int used, int limit)
         {
             Build();
-            _title.text = "Edicts " + used.ToString(CultureInfo.InvariantCulture)
-                + "/" + limit.ToString(CultureInfo.InvariantCulture);
+            _title.text = Strings.Format("edict.titleSlots", used.ToString(CultureInfo.InvariantCulture),
+                limit.ToString(CultureInfo.InvariantCulture));
         }
 
         /// <summary>A new game or a load: the next read sets the baseline again, so nothing in it is news.</summary>
@@ -651,7 +651,7 @@ namespace SimWorldHost.UI
             }
             row.Control = control;
 
-            row.Label.text = isNew ? edict.Label + "  (new)" : edict.Label;
+            row.Label.text = isNew ? Strings.Format("edict.labelNew", edict.Label) : edict.Label;
             row.Label.color = control == EdictControl.None ? UiStyle.MutedInk : UiStyle.Ink;
 
             // Verbatim. The core composes this sentence and pins it to what IssueEdict would answer; any
@@ -842,8 +842,8 @@ namespace SimWorldHost.UI
         /// a rescind as from a lapse).</summary>
         public static string RescindTip(float cooldownDays) =>
             cooldownDays > 0f
-                ? "End it now. Cooldown: " + Days(cooldownDays)
-                : "End it now";
+                ? Strings.Format("edict.rescindTipCooldown", Days(cooldownDays))
+                : Strings.Get("edict.rescindTip");
 
         // The answer to the last press goes after a few seconds (UiAnswerLine), and when the drawer closes.
         private void Update()

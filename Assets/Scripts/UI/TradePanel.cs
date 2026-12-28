@@ -70,15 +70,16 @@ namespace SimWorldHost.UI
 
         public string ShownFeedback => _feedbackRow != null && _feedbackRow.activeSelf ? _feedback.text : null;
 
-        public const string NoCaravan = "No caravan at our settlements. Caravans come and go on their own";
+        public static string NoCaravan => Strings.Get("trade.noCaravan");
 
         // ---- the view model ----
 
         /// <summary>"Bulk goods trader from Ashfall, at Oakmere" — the seam's labels and names.</summary>
         public static string Title(VisitingTraderView t)
         {
-            string from = string.IsNullOrEmpty(t.FactionName) ? "" : " from " + t.FactionName;
-            return t.TraderKindLabel + from + ", at " + t.SettlementName;
+            return string.IsNullOrEmpty(t.FactionName)
+                ? Strings.Format("trade.title", t.TraderKindLabel, t.SettlementName)
+                : Strings.Format("trade.titleFrom", t.TraderKindLabel, t.FactionName, t.SettlementName);
         }
 
         /// <summary>"Leaves in 2 days 5 hours. Caravan silver 840; Oakmere holds 120. Negotiator: Ada, 8% better prices.
@@ -86,8 +87,8 @@ namespace SimWorldHost.UI
         public static string Details(VisitingTraderView t)
         {
             // A market stall's two facts, short: when it packs up and the silver on each side (UI round 2, batch 5).
-            string text = "Leaves in " + Duration(t.TicksUntilDeparture) + "  ·  Silver: " + Count(t.TraderSilver) + " theirs, "
-                + Count(t.SettlementSilver) + " ours";
+            string text = Strings.Format("trade.details", Duration(t.TicksUntilDeparture), Count(t.TraderSilver),
+                Count(t.SettlementSilver));
             string gains = TradeTerms.Gains(t.NegotiatorName, t.NegotiatorPriceGain, t.TreatyPriceGain);
             return gains == null ? text : text + " " + gains;
         }
@@ -96,22 +97,23 @@ namespace SimWorldHost.UI
         /// goodwill and the two factors the prices already carry, in words.</summary>
         public static string TrustText(VisitingTraderView t)
         {
-            string goodwill = t.FactionGoodwill.HasValue ? ", goodwill " + Count(t.FactionGoodwill.Value) : ", no civilization";
+            string goodwill = t.FactionGoodwill.HasValue ? Strings.Format("trade.goodwill", Count(t.FactionGoodwill.Value))
+                : Strings.Get("trade.noCivilization");
             // What trust does to prices is already in the Buy at and Sell at columns; the words for it are on the
             // line's hover (TrustTip), as a shop's price tag shows the price and the reason sits behind it.
-            return "Trust: " + t.TrustTier + goodwill;
+            return Strings.Format("trade.trust", t.TrustTier, goodwill);
         }
 
         /// <summary>The hover on the trust line: what the tier does to the prices shown.</summary>
         public static string TrustTip(VisitingTraderView t) =>
-            "Set by their trust: " + PriceEffect(t.TrustBuyPriceFactor, t.TrustSellPriceFactor);
+            Strings.Format("trade.trustTip", PriceEffect(t.TrustBuyPriceFactor, t.TrustSellPriceFactor));
 
         /// <summary>The hover on the Gift all column.</summary>
-        public const string GiftAllTip = "Goodwill for giving all of it";
+        public static string GiftAllTip => Strings.Get("trade.giftAllTip");
 
         /// <summary>The Gift section's heading and its hover.</summary>
-        public const string GiftHeading = "Gift";
-        public const string GiftTip = "Nothing in return. Raises their goodwill. Cannot be taken back";
+        public static string GiftHeading => Strings.Get("trade.giftHeading");
+        public static string GiftTip => Strings.Get("trade.giftTip");
 
         /// <summary>Whether a line belongs in the Gift section: something we hold, to a caravan of some civilization.</summary>
         public static bool Giftable(VisitingTraderView t, TradeLineView line) => t.FactionGoodwill.HasValue && line.CountSettlementHas > 0;
@@ -121,12 +123,12 @@ namespace SimWorldHost.UI
         {
             int buy = Mathf.RoundToInt((buyFactor - 1f) * 100f);
             int sell = Mathf.RoundToInt((sellFactor - 1f) * 100f);
-            if (buy == 0 && sell == 0) return "Normal prices";
-            return "Buy " + Signed(buy) + ", sell " + Signed(sell);
+            if (buy == 0 && sell == 0) return Strings.Get("trade.normalPrices");
+            return Strings.Format("trade.priceEffect", Signed(buy), Signed(sell));
         }
 
         private static string Signed(int delta) =>
-            delta == 0 ? "normal" : (delta > 0 ? "+" : "-") + Count(Mathf.Abs(delta)) + "%";
+            delta == 0 ? Strings.Get("trade.normal") : (delta > 0 ? "+" : "-") + Count(Mathf.Abs(delta)) + "%";
 
         /// <summary>The line in place of Buy and Sell when the tier refuses trade: the core's refusal,
         /// <see cref="VisitingTraderView.TrustReason"/>, verbatim. Null while trade is allowed.</summary>
@@ -136,7 +138,7 @@ namespace SimWorldHost.UI
         public static string SilverGiftText(VisitingTraderView t)
         {
             if (!t.FactionGoodwill.HasValue || t.SettlementSilver <= 0) return null;
-            return "Our silver: " + Count(t.SettlementSilver) + "  ·  all of it: +" + Count(t.GoodwillIfAllSilverGifted) + " goodwill";
+            return Strings.Format("trade.silverGift", Count(t.SettlementSilver), Count(t.GoodwillIfAllSilverGifted));
         }
 
         /// <summary>"+3": the goodwill giving all of a line would win; a dash when there is nothing to give.</summary>
@@ -150,13 +152,11 @@ namespace SimWorldHost.UI
             if (ticks < 0) ticks = 0;
             int days = ticks / GenDate.TicksPerDay;
             int hours = ticks % GenDate.TicksPerDay / GenDate.TicksPerHour;
-            if (days == 0 && hours == 0) return "under an hour";
-            if (days == 0) return Unit(hours, "hour");
-            if (hours == 0) return Unit(days, "day");
-            return Unit(days, "day") + " " + Unit(hours, "hour");
+            if (days == 0 && hours == 0) return Strings.Get("trade.underAnHour");
+            if (days == 0) return Strings.Count("trade.hours", hours);
+            if (hours == 0) return Strings.Count("trade.days", days);
+            return Strings.Format("trade.daysHours", Strings.Count("trade.days", days), Strings.Count("trade.hours", hours));
         }
-
-        private static string Unit(int n, string unit) => Count(n) + " " + unit + (n == 1 ? "" : "s");
 
         public static string Price(float silver) => silver.ToString("0.##", CultureInfo.InvariantCulture);
 
@@ -168,9 +168,9 @@ namespace SimWorldHost.UI
         public static List<string> Controls(VisitingTraderView t, TradeLineView line)
         {
             var controls = new List<string>();
-            if (t.TrustAllowsTrade && line.CountTraderHas > 0) foreach (int s in Steps) controls.Add("Buy " + Count(s));
-            if (t.TrustAllowsTrade && line.CountSettlementHas > 0) foreach (int s in Steps) controls.Add("Sell " + Count(s));
-            if (t.FactionGoodwill.HasValue && line.CountSettlementHas > 0) foreach (int s in Steps) controls.Add("Gift " + Count(s));
+            if (t.TrustAllowsTrade && line.CountTraderHas > 0) foreach (int s in Steps) controls.Add(Strings.Format("trade.buyStep", Count(s)));
+            if (t.TrustAllowsTrade && line.CountSettlementHas > 0) foreach (int s in Steps) controls.Add(Strings.Format("trade.sellStep", Count(s)));
+            if (t.FactionGoodwill.HasValue && line.CountSettlementHas > 0) foreach (int s in Steps) controls.Add(Strings.Format("trade.giftStep", Count(s)));
             return controls;
         }
 
@@ -286,11 +286,11 @@ namespace SimWorldHost.UI
 
             // The market: what the caravan carries against what we hold, Buy and Sell.
             RectTransform columns = Run("Columns", root);
-            Cell(columns, "Good", GoodWidth, UiStyle.MutedInk, FontStyles.Bold);
-            Cell(columns, "Caravan", NumberWidth, UiStyle.MutedInk, FontStyles.Bold);
-            Cell(columns, "Ours", NumberWidth, UiStyle.MutedInk, FontStyles.Bold);
-            Cell(columns, "Buy at", NumberWidth, UiStyle.MutedInk, FontStyles.Bold);
-            Cell(columns, "Sell at", NumberWidth, UiStyle.MutedInk, FontStyles.Bold);
+            Cell(columns, Strings.Get("trade.col.good"), GoodWidth, UiStyle.MutedInk, FontStyles.Bold);
+            Cell(columns, Strings.Get("trade.col.caravan"), NumberWidth, UiStyle.MutedInk, FontStyles.Bold);
+            Cell(columns, Strings.Get("trade.col.ours"), NumberWidth, UiStyle.MutedInk, FontStyles.Bold);
+            Cell(columns, Strings.Get("trade.col.buyAt"), NumberWidth, UiStyle.MutedInk, FontStyles.Bold);
+            Cell(columns, Strings.Get("trade.col.sellAt"), NumberWidth, UiStyle.MutedInk, FontStyles.Bold);
             block.Market = UiStyle.CreateRect("Market", root);
             UiStyle.AddVerticalStack(block.Market.gameObject, 0f, 2f);
 
@@ -310,16 +310,16 @@ namespace SimWorldHost.UI
             UiStyle.Size(block.SilverText.gameObject, -1f, RowHeight).flexibleWidth = 1f;
             foreach (int step in SilverSteps)
             {
-                Button gift = Step(block.SilverRun.transform, "Gift " + Count(step), UiStyle.Copper, UiStyle.Plaster, Lever.GiftToTrader,
+                Button gift = Step(block.SilverRun.transform, Strings.Format("trade.giftStep", Count(step)), UiStyle.Copper, UiStyle.Plaster, Lever.GiftToTrader,
                     () => Show(GodCommands.GiftToTrader(block.Tile, SilverDefName, step)));
                 UiStyle.Size(gift.gameObject, StepWidth * 1.5f, RowHeight);
                 block.SilverSteps.Add(gift);
             }
 
             RectTransform giftColumns = Run("GiftColumns", gifts);
-            Cell(giftColumns, "Good", GoodWidth, UiStyle.MutedInk, FontStyles.Bold);
-            Cell(giftColumns, "Ours", NumberWidth, UiStyle.MutedInk, FontStyles.Bold);
-            UiTip.Set(Cell(giftColumns, "Gift all", NumberWidth, UiStyle.MutedInk, FontStyles.Bold), GiftAllTip);
+            Cell(giftColumns, Strings.Get("trade.col.good"), GoodWidth, UiStyle.MutedInk, FontStyles.Bold);
+            Cell(giftColumns, Strings.Get("trade.col.ours"), NumberWidth, UiStyle.MutedInk, FontStyles.Bold);
+            UiTip.Set(Cell(giftColumns, Strings.Get("trade.col.giftAll"), NumberWidth, UiStyle.MutedInk, FontStyles.Bold), GiftAllTip);
             block.GiftList = UiStyle.CreateRect("GiftLines", gifts);
             UiStyle.AddVerticalStack(block.GiftList.gameObject, 0f, 2f);
             return block;
@@ -346,19 +346,19 @@ namespace SimWorldHost.UI
             for (int s = 0; s < Steps.Length; s++)
             {
                 int step = Steps[s];
-                line.BuySteps[s] = Step(line.Root.transform, "Buy " + Count(step), UiStyle.Thatch, UiStyle.TimberDark, Lever.BuyFromTrader,
+                line.BuySteps[s] = Step(line.Root.transform, Strings.Format("trade.buyStep", Count(step)), UiStyle.Thatch, UiStyle.TimberDark, Lever.BuyFromTrader,
                     () => Show(GodCommands.BuyFromTrader(line.Tile, line.DefName, step)));
             }
             for (int s = 0; s < Steps.Length; s++)
             {
                 int step = Steps[s];
-                line.SellSteps[s] = Step(line.Root.transform, "Sell " + Count(step), UiStyle.Plank, UiStyle.Plaster, Lever.SellToTrader,
+                line.SellSteps[s] = Step(line.Root.transform, Strings.Format("trade.sellStep", Count(step)), UiStyle.Plank, UiStyle.Plaster, Lever.SellToTrader,
                     () => Show(GodCommands.SellToTrader(line.Tile, line.DefName, step)));
             }
             for (int s = 0; s < Steps.Length; s++)
             {
                 int step = Steps[s];
-                line.GiftSteps[s] = Step(line.GiftRoot.transform, "Gift " + Count(step), UiStyle.Copper, UiStyle.Plaster, Lever.GiftToTrader,
+                line.GiftSteps[s] = Step(line.GiftRoot.transform, Strings.Format("trade.giftStep", Count(step)), UiStyle.Copper, UiStyle.Plaster, Lever.GiftToTrader,
                     () => Show(GodCommands.GiftToTrader(line.Tile, line.DefName, step)));
             }
             return line;

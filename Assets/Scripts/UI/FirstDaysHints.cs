@@ -44,13 +44,12 @@ namespace SimWorldHost.UI
         /// <summary>Each hint's line. The words name only what the HUD shows and the game does.</summary>
         public static string Text(Hint hint) => hint switch
         {
-            Hint.Stockpile => "Stockpile marked. People with a free hand carry loose goods into it. "
-                + "Next, food: Build > Zones > Field.",
-            Hint.Field => "Field marked. Growers sow, tend and harvest it. Food (top left) shows days of food in store.",
-            Hint.Build => "Planned. Haulers bring the materials, then a builder raises it.",
-            Hint.ResearchPick => "Research done; the next has begun. The card at the top shows how long you have to change it.",
-            Hint.Letter => "New letter. Letters [L] keeps them. A question waits on the card at the top until you answer.",
-            Hint.Trader => "A caravan is here. Trade on the card at the top to buy, sell or gift before it leaves.",
+            Hint.Stockpile => Strings.Get("hints.Stockpile"),
+            Hint.Field => Strings.Get("hints.Field"),
+            Hint.Build => Strings.Get("hints.Build"),
+            Hint.ResearchPick => Strings.Get("hints.ResearchPick"),
+            Hint.Letter => Strings.Get("hints.Letter"),
+            Hint.Trader => Strings.Get("hints.Trader"),
             _ => string.Empty,
         };
 
@@ -99,7 +98,7 @@ namespace SimWorldHost.UI
 
             _kicker = UiStyle.CreateText("Kicker", transform, UiStyle.SmallSize, UiStyle.AccentInk, FontStyles.Bold | FontStyles.UpperCase);
             _kicker.characterSpacing = 4f;
-            _kicker.text = "Tip";
+            _kicker.text = Strings.Get("hints.kicker");
             _text = UiStyle.CreateText("Text", transform, UiStyle.SmallSize, UiStyle.CardInk);
 
             RectTransform row = UiStyle.CreateRect("Actions", transform);
@@ -109,19 +108,19 @@ namespace SimWorldHost.UI
             UiStyle.Size(row.gameObject, -1f, ButtonHeight);
             UiStyle.Size(UiStyle.CreateRect("Gap", row).gameObject, -1f, -1f).flexibleWidth = 1f;
             Button off = UiStyle.CreateButton("Off", row, new Color(1f, 1f, 1f, 0.10f), UiStyle.CardInk, out TextMeshProUGUI offLabel);
-            offLabel.text = "Hints off";
+            offLabel.text = Strings.Get("hints.off");
             offLabel.fontSize = UiStyle.SmallSize;
             UiStyle.Size(off.gameObject, 84f, ButtonHeight);
             UiLever.Tag(off, Lever.SetHints);
-            UiTip.Set(off, "Hide all hints. Turn back on in the Menu");
+            UiTip.Set(off, Strings.Get("hints.offTip"));
             off.onClick.AddListener(TurnOff);
             Button ok = UiStyle.CreateButton("GotIt", row, UiStyle.Accent, UiStyle.TimberDark, out TextMeshProUGUI okLabel);
-            okLabel.text = "Got it";
+            okLabel.text = Strings.Get("hints.gotIt");
             okLabel.fontSize = UiStyle.SmallSize;
             // A tick, with the words on hover; the words where there is no art.
             Sprite tick = UiArt.Icon(UiArt.Actions, "Check");
             UiGlyph.Set(ok, okLabel, tick, UiStyle.TimberDark, 4f);
-            UiTip.Set(ok, "Got it");
+            UiTip.Set(ok, Strings.Get("hints.gotIt"));
             UiStyle.Size(ok.gameObject, tick != null ? 36f : 84f, ButtonHeight);
             UiLever.Tag(ok, Lever.DismissHint);
             ok.onClick.AddListener(Dismiss);

@@ -176,7 +176,7 @@ namespace SimWorldHost.UI
             return null;
         }
 
-        public static string StakesText(string ifRefused) => "If refused: " + ifRefused;
+        public static string StakesText(string ifRefused) => Strings.Format("chip.ifRefused", ifRefused);
 
         // A caravan's key is its settlement and arrival tick, so the next caravan at the same place is news again.
         private static string TraderKey(GodViewSnapshot snapshot, PendingDecisionView d)
@@ -188,13 +188,14 @@ namespace SimWorldHost.UI
         }
 
         public static string TraderLabel(string kind, string settlement) =>
-            (string.IsNullOrEmpty(kind) ? "A trader" : char.ToUpperInvariant(kind[0]) + kind.Substring(1)) + " at " + settlement;
+            Strings.Format("chip.traderAt", string.IsNullOrEmpty(kind) ? Strings.Get("chip.aTrader") : char.ToUpperInvariant(kind[0]) + kind.Substring(1),
+                settlement);
 
-        public static string TreatyLabel(string civilization) => "Treaty: " + civilization;
+        public static string TreatyLabel(string civilization) => Strings.Format("chip.treaty", civilization);
 
         /// <summary>The chip's text, or null with nothing waiting.</summary>
         public static string ChipText(int count) =>
-            count <= 0 ? null : "Decisions (" + count.ToString(CultureInfo.InvariantCulture) + ")";
+            count <= 0 ? null : Strings.Format("chip.text", count.ToString(CultureInfo.InvariantCulture));
 
         /// <summary>The pause rule: an arrival pauses a running game when the player has the option on.</summary>
         public static bool ShouldPause(bool option, bool paused, int arrivals) => option && !paused && arrivals > 0;
@@ -328,24 +329,24 @@ namespace SimWorldHost.UI
         {
             string kind = first.Kind switch
             {
-                DecisionKind.Trader => "Trader",
-                DecisionKind.Treaty => "Treaty offer",
-                DecisionKind.Research => "Research",
-                DecisionKind.EraPath => "A new era",
-                _ => "Decision",
+                DecisionKind.Trader => Strings.Get("chip.kind.Trader"),
+                DecisionKind.Treaty => Strings.Get("chip.kind.Treaty"),
+                DecisionKind.Research => Strings.Get("chip.kind.Research"),
+                DecisionKind.EraPath => Strings.Get("chip.kind.EraPath"),
+                _ => Strings.Get("chip.kind.Other"),
             };
-            string text = string.IsNullOrEmpty(first.TimeLeft) ? kind : kind + "  ·  " + first.TimeLeft + " left";
-            return count > 1 ? text + "  ·  1 of " + count.ToString(CultureInfo.InvariantCulture) : text;
+            string text = string.IsNullOrEmpty(first.TimeLeft) ? kind : Strings.Format("chip.timeLeft", kind, first.TimeLeft);
+            return count > 1 ? Strings.Format("chip.oneOf", text, count.ToString(CultureInfo.InvariantCulture)) : text;
         }
 
         /// <summary>The card's one button for a decision of <paramref name="kind"/>.</summary>
         public static string ButtonText(DecisionKind kind) => kind switch
         {
-            DecisionKind.Trader => "Trade",
-            DecisionKind.Treaty => "View offer",
-            DecisionKind.Research => "Pick research",
-            DecisionKind.EraPath => "Pick path",
-            _ => "Open",
+            DecisionKind.Trader => Strings.Get("chip.button.Trader"),
+            DecisionKind.Treaty => Strings.Get("chip.button.Treaty"),
+            DecisionKind.Research => Strings.Get("chip.button.Research"),
+            DecisionKind.EraPath => Strings.Get("chip.button.EraPath"),
+            _ => Strings.Get("chip.button.Other"),
         };
 
         public void Build()

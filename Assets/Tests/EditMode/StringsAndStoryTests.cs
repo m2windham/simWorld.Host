@@ -58,6 +58,18 @@ namespace SimWorldHost.Tests
             "Scripts/UI/StockReadout.cs",
             "Scripts/UI/StorytellerPanel.cs",
             "Scripts/UI/MarkLegend.cs",
+            // The strings-3 lane (2026-12-28).
+            "Scripts/UI/ChronicleMarks.cs",
+            "Scripts/UI/TradePanel.cs",
+            "Scripts/UI/RolesPanel.cs",
+            "Scripts/UI/StyledEdictPanel.cs",
+            "Scripts/UI/DiplomacyPanel.cs",
+            "Scripts/UI/NeedsYou.cs",
+            "Scripts/UI/BenchBillsPanel.cs",
+            "Scripts/UI/ZoneLabels.cs",
+            "Scripts/UI/OrdersPanel.cs",
+            "Scripts/UI/FirstDaysHints.cs",
+            "Scripts/UI/DecisionChip.cs",
         };
 
         /// <summary>A comment that clears its line: the literal on it is a name, a log line or the core's own text that
@@ -184,7 +196,12 @@ namespace SimWorldHost.Tests
             foreach (string group in BuildPanel.HeadingWords)
                 if (!Strings.Has("build.heading." + group)) missing.Add("build.heading." + group);
             foreach ((string group, string[] _) in BuildPanel.GoodsGroups)
+            {
                 if (!Strings.Has("build.goods." + group.Replace(" ", string.Empty))) missing.Add("build.goods." + group);
+                if (!Strings.Has("build.goodsInLine." + group.Replace(" ", string.Empty))) missing.Add("build.goodsInLine." + group);
+            }
+            foreach (DiplomaticStanding standing in Enum.GetValues(typeof(DiplomaticStanding)))
+                if (!Strings.Has("diplo.standing." + standing)) missing.Add("diplo.standing." + standing);
             if (!Strings.Has("build.goods." + BuildPanel.AllGoods.Replace(" ", string.Empty))) missing.Add("build.goods.AllGoods");
             foreach (MedicalCareCategory care in BuildPanel.MedicalCareOptions)
                 if (!Strings.Has("build.care." + care)) missing.Add("build.care." + care);

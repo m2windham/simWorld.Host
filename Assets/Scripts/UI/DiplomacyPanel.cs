@@ -57,9 +57,9 @@ namespace SimWorldHost.UI
 
         public string ShownFeedback => _feedbackRow != null && _feedbackRow.activeSelf ? _feedback.text : null;
 
-        public const string NoneKnown = "No other peoples known yet";
-        public const string DeclareWarLabel = "Declare war";
-        public const string MakePeaceLabel = "Make peace";
+        public static string NoneKnown => Strings.Get("diplo.noneKnown");
+        public static string DeclareWarLabel => Strings.Get("diplo.declareWar");
+        public static string MakePeaceLabel => Strings.Get("diplo.makePeace");
 
         /// <summary>Declare war's face after the first press.</summary>
         public static string DeclareWarConfirm => UiConfirm.ConfirmText(Strings.Get("confirm.declareWar"));
@@ -78,26 +78,28 @@ namespace SimWorldHost.UI
         /// <summary>"hostile, goodwill -40, at war" — the seam's standing and numbers; "defeated" says so first.</summary>
         public static string StandingText(FactionRelationView c)
         {
-            string text = c.Standing.ToString().ToLowerInvariant() + ", goodwill " + c.Goodwill.ToString(CultureInfo.InvariantCulture);
-            if (c.AtWar) text += ", at war";
-            return c.Defeated ? "defeated; " + text : text;
+            string text = Strings.Format(c.AtWar ? "diplo.standingAtWar" : "diplo.standing", Strings.Get("diplo.standing." + c.Standing),
+                c.Goodwill.ToString(CultureInfo.InvariantCulture));
+            return c.Defeated ? Strings.Format("diplo.defeated", text) : text;
         }
 
         /// <summary>"Trade pact until Day 3 of Seedtide, 5500, 9h; Old pact (lapsed)", or "no treaty".</summary>
         public static string TreatiesText(IReadOnlyList<TreatyView> treaties)
         {
-            if (treaties.Count == 0) return "no treaty";
+            if (treaties.Count == 0) return Strings.Get("diplo.noTreaty");
             var parts = new List<string>(treaties.Count);
             foreach (TreatyView t in treaties)
             {
-                if (!t.Active) parts.Add(t.Label + " (lapsed)");
-                else if (t.ExpiresAtTick.HasValue) parts.Add(t.Label + " until " + LettersPanel.WhenText(t.ExpiresAtTick.Value));
+                if (!t.Active) parts.Add(Strings.Format("diplo.lapsed", t.Label));
+                else if (t.ExpiresAtTick.HasValue) parts.Add(Strings.Format("diplo.until", t.Label, LettersPanel.WhenText(t.ExpiresAtTick.Value)));
                 else parts.Add(t.Label);
             }
-            return string.Join("; ", parts);
+            string joined = null;
+            foreach (string part in parts) joined = joined == null ? part : Strings.Format("diplo.treatyPair", joined, part);
+            return joined;
         }
 
-        public static string SignLabel(TreatyOption treaty) => "Sign " + treaty.Label;
+        public static string SignLabel(TreatyOption treaty) => Strings.Format("diplo.sign", treaty.Label);
 
         /// <summary>The seam's offer of <paramref name="treaty"/> to <paramref name="c"/>, or null if it lists none.</summary>
         public static TreatyOfferView OfferFor(FactionRelationView c, TreatyOption treaty)
@@ -162,15 +164,14 @@ namespace SimWorldHost.UI
         /// </summary>
         public static string DeclareWarTip(string name, IReadOnlyList<string> activeTreaties)
         {
-            string text = "Declare war on " + name + ". Goodwill drops to the minimum, their caravans will not trade, "
-                + "peace needs their consent";
+            string text = Strings.Format("diplo.declareWarTip", name);
             if (activeTreaties != null && activeTreaties.Count > 0)
-                text += "\nVoided while at war: " + string.Join(", ", activeTreaties);
+                text += "\n" + Strings.Format("diplo.voided", Strings.List(activeTreaties));
             return text;
         }
 
         /// <summary>Make peace's hover.</summary>
-        public const string MakePeaceTip = "Ask for peace. They may refuse while the war goes their way";
+        public static string MakePeaceTip => Strings.Get("diplo.makePeaceTip");
 
         // ---- the screen ----
 
