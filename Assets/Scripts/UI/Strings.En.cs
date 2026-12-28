@@ -1126,6 +1126,8 @@ namespace SimWorldHost.UI
             ["harness.noSettlement"] = "A world generated but founded no settlement.",
             ["harness.couldNotOpen"] = "Could not open {0}: {1}",
             ["harness.founded"] = "{0} is founded and open.",
+            ["fault.missingData"] = "Game data is missing or damaged. Reinstall the game.",
+            ["register.closeTip"] = "Close (Escape)",
         };
     }
 }

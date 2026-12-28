@@ -102,6 +102,8 @@ namespace SimWorldHost.Tests
             "Scripts/UI/ResearchTerms.cs",
             "Scripts/UI/QuestTerms.cs",
             "Scripts/SimHarness.cs",
+            "Scripts/CoreContentBootstrap.cs",
+            "Scripts/UI/RegisterWindow.cs",
         };
 
         /// <summary>A comment that clears its line: the literal on it is a name, a log line or the core's own text that
