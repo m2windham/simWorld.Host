@@ -117,15 +117,15 @@ namespace SimWorldHost.UI
         }
 
         /// <summary>The heading over the project being studied.</summary>
-        public const string CurrentHeading = "Researching";
+        public static string CurrentHeading => Strings.Get("research.current");
 
         /// <summary>The heading over the projects that can start now.</summary>
-        public const string AvailableHeading = "Can start";
+        public static string AvailableHeading => Strings.Get("research.available");
 
         /// <summary>The locked group's heading, a button that folds it: "Locked (12): show" while folded,
         /// "Locked (12): hide" while open.</summary>
         public static string LockedHeading(int count, bool open) =>
-            "Locked (" + count.ToString(CultureInfo.InvariantCulture) + "): " + (open ? "hide" : "show");
+            Strings.Format(open ? "research.lockedHide" : "research.lockedShow", count.ToString(CultureInfo.InvariantCulture));
 
         /// <summary>How many projects are locked.</summary>
         public static int LockedCount(IReadOnlyList<ResearchProjectOption> projects)
@@ -140,7 +140,7 @@ namespace SimWorldHost.UI
         /// 59% done as "1%" while the era list said 59%. Both now format through here.</summary>
         public static string Percent(float fraction) => ResearchTerms.Percent(fraction);
 
-        public static string CostText(float cost) => "cost " + Mathf.RoundToInt(cost).ToString(CultureInfo.InvariantCulture);
+        public static string CostText(float cost) => Strings.Format("research.cost", Mathf.RoundToInt(cost).ToString(CultureInfo.InvariantCulture));
 
         /// <summary>See <see cref="ResearchTerms.TakesText"/>.</summary>
         public static string TakesText(ResearchProjectOption p) => ResearchTerms.TakesText(p);
@@ -154,13 +154,14 @@ namespace SimWorldHost.UI
         /// <summary>The line under the header: what is being studied and how far along, by the seam's numbers.</summary>
         public static string CurrentText(ResearchOverview research)
         {
-            if (research.CurrentProjectDefName == null) return "No research set";
+            if (research.CurrentProjectDefName == null) return Strings.Get("research.none");
             foreach (ResearchProjectOption p in research.Projects)
             {
                 if (p.DefName == research.CurrentProjectDefName)
-                    return "Researching " + p.Label + " " + Percent(research.CurrentProjectProgressPercent);
+                    return Strings.Format("research.researching", p.Label, Percent(research.CurrentProjectProgressPercent));
             }
-            return "Researching " + SimWorld.Map.View.DefLabels.LabelOf(research.CurrentProjectDefName) + " " + Percent(research.CurrentProjectProgressPercent);
+            return Strings.Format("research.researching", SimWorld.Map.View.DefLabels.LabelOf(research.CurrentProjectDefName),
+                Percent(research.CurrentProjectProgressPercent));
         }
 
         /// <summary>The state column: progress and the days left for one being studied, what it will take for
@@ -173,7 +174,7 @@ namespace SimWorldHost.UI
         {
             int n = 0;
             foreach (ResearchProjectOption p in projects) if (GroupOf(p) == Group.Finished) n++;
-            return n == 0 ? null : n.ToString(CultureInfo.InvariantCulture) + " finished";
+            return n == 0 ? null : Strings.Format("research.finished", n.ToString(CultureInfo.InvariantCulture));
         }
 
         /// <summary>How many finished names the hover lists before "and N more".</summary>
@@ -189,8 +190,9 @@ namespace SimWorldHost.UI
             foreach (ResearchProjectOption p in projects) if (GroupOf(p) == Group.Finished) labels.Add(p.Label);
             if (labels.Count == 0) return null;
             int skip = Mathf.Max(0, labels.Count - FinishedTipNames);
-            string names = string.Join(", ", labels.GetRange(skip, labels.Count - skip));
-            return skip == 0 ? names + "." : names + ", and " + skip.ToString(CultureInfo.InvariantCulture) + " more.";
+            string names = Strings.List(labels.GetRange(skip, labels.Count - skip));
+            return skip == 0 ? Strings.Format("research.finishedTip", names)
+                : Strings.Format("research.finishedTipMore", names, skip.ToString(CultureInfo.InvariantCulture));
         }
 
         /// <summary>Whether a row shows its description under it: only the one being studied, as a tech tree shows
@@ -228,7 +230,7 @@ namespace SimWorldHost.UI
             _lockedLabel.alignment = TextAlignmentOptions.MidlineLeft;
             ((RectTransform)_lockedLabel.transform).offsetMin = new Vector2(UiStyle.Padding, 2f);
             UiStyle.Size(_lockedHeading.gameObject, 220f, ButtonHeight);
-            UiTip.Set(_lockedHeading, "Needs other research first");
+            UiTip.Set(_lockedHeading, Strings.Get("research.lockedTip"));
             UiLever.Tag(_lockedHeading, Lever.ViewResearch);
             _lockedHeading.onClick.AddListener(() =>
             {
@@ -369,7 +371,7 @@ namespace SimWorldHost.UI
             UiStyle.Size(row.State.gameObject, -1f, -1f).flexibleWidth = 1f;
 
             row.Study = UiStyle.CreateButton("Study", top, UiStyle.Thatch, UiStyle.TimberDark, out TextMeshProUGUI study);
-            study.text = "Study";
+            study.text = Strings.Get("research.study");
             study.fontSize = UiStyle.SmallSize;
             UiStyle.Size(row.Study.gameObject, StudyWidth, ButtonHeight);
             UiLever.Tag(row.Study, Lever.SetResearchProject);

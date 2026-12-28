@@ -84,10 +84,11 @@ namespace SimWorldHost.UI
         private readonly List<int> _order = new List<int>();
         private readonly TextMeshProUGUI[] _heads = new TextMeshProUGUI[4];
         private SettlementRoster _lastRoster;
-        private static readonly string[] HeadNames = { "Mood", "Health", "Name", "Doing" };
+        // English handles, in RosterSort order; shown through roster.head.<handle>.
+        public static readonly string[] HeadNames = { "Mood", "Health", "Name", "Doing" };
 
         /// <summary>The weapon column's head.</summary>
-        public const string WeaponHead = "Weapon";
+        public static string WeaponHead => Strings.Get("roster.weapon");
 
         /// <summary>The order in force, and whether it is turned.</summary>
         public RosterSort Sort => _sort;
@@ -105,7 +106,9 @@ namespace SimWorldHost.UI
 
         /// <summary>A column head's text: its name, and an arrow on the one in force (up: lowest first).</summary>
         public static string HeadText(RosterSort column, RosterSort sort, bool descending) =>
-            HeadNames[(int)column] + (column != sort ? "" : descending ? "  ↓" : "  ↑");
+            column != sort ? HeadName(column) : Strings.Format(descending ? "roster.headDown" : "roster.headUp", HeadName(column));
+
+        private static string HeadName(RosterSort column) => Strings.Get("roster.head." + HeadNames[(int)column]);
 
         /// <summary>The citizens' indexes in <paramref name="citizens"/> ordered by <paramref name="sort"/>: lowest first
         /// (turned when <paramref name="descending"/>), the untracked and the dead after the rest, ties in the seam's
@@ -185,8 +188,10 @@ namespace SimWorldHost.UI
         {
             if (string.IsNullOrEmpty(label)) return null;
             int points = Mathf.RoundToInt(offset);
-            string cost = points < 0 ? " (" + points.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")" : "";
-            return "Worst thought: " + char.ToUpperInvariant(label[0]) + label.Substring(1) + cost;
+            string thought = char.ToUpperInvariant(label[0]) + label.Substring(1);
+            return points < 0
+                ? Strings.Format("roster.worstThoughtCost", thought, points.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                : Strings.Format("roster.worstThought", thought);
         }
 
         /// <summary>The core's label for the weapon in hand ("bronze spear"); a dash for empty hands.</summary>
@@ -219,10 +224,10 @@ namespace SimWorldHost.UI
         {
             switch (band)
             {
-                case MentalBreakIntensity.Minor: return "low spirits";
-                case MentalBreakIntensity.Major: return "near breaking";
-                case MentalBreakIntensity.Extreme: return "at breaking point";
-                default: return "steady";
+                case MentalBreakIntensity.Minor: return Strings.Get("roster.band.Minor");
+                case MentalBreakIntensity.Major: return Strings.Get("roster.band.Major");
+                case MentalBreakIntensity.Extreme: return Strings.Get("roster.band.Extreme");
+                default: return Strings.Get("roster.band.None");
             }
         }
 
@@ -232,17 +237,17 @@ namespace SimWorldHost.UI
             string text = Measured(level.Value, fidelity);
             if (band.HasValue && band.Value != MentalBreakIntensity.None)
             {
-                text += ", " + BreakBandText(band.Value);
+                text = Strings.Format("roster.moodBand", text, BreakBandText(band.Value));
             }
             return text;
         }
 
         public static string HealthText(float fraction, CitizenFidelity fidelity, bool downed, bool dead, bool sick)
         {
-            if (dead) return "dead";
+            if (dead) return Strings.Get("roster.dead");
             string text = fidelity == CitizenFidelity.NotTracked ? Dash : Measured(fraction, fidelity);
-            if (downed) text += ", down";
-            if (sick) text += ", sick";
+            if (downed) text = Strings.Format("roster.down", text);
+            if (sick) text = Strings.Format("roster.sick", text);
             return text;
         }
 
@@ -256,7 +261,7 @@ namespace SimWorldHost.UI
         public static string FooterText(int unlisted)
         {
             if (unlisted <= 0) return null;
-            return "+" + unlisted.ToString(CultureInfo.InvariantCulture) + " more, not tracked one by one";
+            return Strings.Format("roster.footer", unlisted.ToString(CultureInfo.InvariantCulture));
         }
 
         // ---- the screen ----
@@ -291,7 +296,7 @@ namespace SimWorldHost.UI
                 UiLever.Tag(sortButton, Lever.SortRoster);
                 var column = (RosterSort)i;
                 sortButton.onClick.AddListener(() => SortBy(column));
-                UiTip.Set(t, "Sort by " + HeadNames[i].ToLowerInvariant() + " (click again to reverse)");
+                UiTip.Set(t, Strings.Get("roster.sortTip." + HeadNames[i]));
             }
             ShowHeads();
 
@@ -428,7 +433,7 @@ namespace SimWorldHost.UI
                 _shown.Add(row.ToString());
             }
 
-            string footer = roster == null ? "No settlement is open." : FooterText(roster.UnlistedCohortPopulation);
+            string footer = roster == null ? Strings.Get("roles.noSettlement") : FooterText(roster.UnlistedCohortPopulation);
             _footer.gameObject.SetActive(footer != null);
             if (footer != null) _footer.text = footer;
         }

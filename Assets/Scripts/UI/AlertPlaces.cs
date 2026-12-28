@@ -21,12 +21,12 @@ namespace SimWorldHost.UI
         }
 
         /// <summary>The button's words: "Look west", or "Look there" when the edge is not known.</summary>
-        public static string LookLabel(string edge) => string.IsNullOrEmpty(edge) ? "Look there" : "Look " + edge;
+        public static string LookLabel(string edge) => Strings.Get(string.IsNullOrEmpty(edge) ? "alert.lookThere" : "alert.look." + edge);
 
         /// <summary>The button's tip.</summary>
         public static string LookTip(string edge) =>
             string.IsNullOrEmpty(edge)
-                ? "Pan to where they are expected."
-                : "Pan to the " + edge + " edge, where the watch saw them coming.";
+                ? Strings.Get("alert.lookThereTip")
+                : Strings.Get("alert.lookTip." + edge);
     }
 }

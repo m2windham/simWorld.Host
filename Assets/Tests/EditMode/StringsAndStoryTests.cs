@@ -70,6 +70,18 @@ namespace SimWorldHost.Tests
             "Scripts/UI/OrdersPanel.cs",
             "Scripts/UI/FirstDaysHints.cs",
             "Scripts/UI/DecisionChip.cs",
+            "Scripts/UI/ResearchPanel.cs",
+            "Scripts/UI/WorkPrioritiesPanel.cs",
+            "Scripts/UI/RosterPanel.cs",
+            "Scripts/UI/FirstSteps.cs",
+            "Scripts/UI/StrikePanel.cs",
+            "Scripts/UI/ChroniclePanel.cs",
+            "Scripts/UI/LossTally.cs",
+            "Scripts/UI/ResearchNotice.cs",
+            "Scripts/UI/EraBanner.cs",
+            "Scripts/UI/AlertPlaces.cs",
+            "Scripts/UI/LetterFold.cs",
+            "Scripts/UI/SettlementPicker.cs",
         };
 
         /// <summary>A comment that clears its line: the literal on it is a name, a log line or the core's own text that
@@ -199,6 +211,16 @@ namespace SimWorldHost.Tests
             {
                 if (!Strings.Has("build.goods." + group.Replace(" ", string.Empty))) missing.Add("build.goods." + group);
                 if (!Strings.Has("build.goodsInLine." + group.Replace(" ", string.Empty))) missing.Add("build.goodsInLine." + group);
+            }
+            foreach (string head in RosterPanel.HeadNames)
+            {
+                if (!Strings.Has("roster.head." + head)) missing.Add("roster.head." + head);
+                if (!Strings.Has("roster.sortTip." + head)) missing.Add("roster.sortTip." + head);
+            }
+            foreach (string edge in new[] { "west", "east", "south", "north" })
+            {
+                if (!Strings.Has("alert.look." + edge)) missing.Add("alert.look." + edge);
+                if (!Strings.Has("alert.lookTip." + edge)) missing.Add("alert.lookTip." + edge);
             }
             foreach (DiplomaticStanding standing in Enum.GetValues(typeof(DiplomaticStanding)))
                 if (!Strings.Has("diplo.standing." + standing)) missing.Add("diplo.standing." + standing);

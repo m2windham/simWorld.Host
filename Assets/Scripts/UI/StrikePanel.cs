@@ -106,13 +106,12 @@ namespace SimWorldHost.UI
         /// the camp's fighters; without the camp's count, "Confirm: send 5".</summary>
         public static string ConfirmLabel(int sent, int campFighters) =>
             campFighters >= 0
-                ? UiConfirm.ConfirmText(Count(sent) + " against " + Count(campFighters) + (campFighters == 1 ? " fighter" : " fighters"))
-                : UiConfirm.ConfirmText("send " + Count(sent));
+                ? UiConfirm.ConfirmText(Strings.Format("strike.against", Count(sent), Strings.Count("strike.fighters", campFighters)))
+                : UiConfirm.ConfirmText(Strings.Format("strike.sendN", Count(sent)));
 
         /// <summary>Send's hover: what the button does and what it risks.</summary>
         public static string SendTip(StrikeOptionView o, int sent) =>
-            "Send " + Count(sent) + " from " + o.FromName + " against " + Count(o.FightingMen) + " at " + o.CampName
-            + ". Takes food from its granary. The fallen do not return";
+            Strings.Format("strike.sendTip", Count(sent), o.FromName, Count(o.FightingMen), o.CampName);
 
         private static string Count(int n) => n.ToString(CultureInfo.InvariantCulture);
 

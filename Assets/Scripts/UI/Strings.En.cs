@@ -864,6 +864,140 @@ namespace SimWorldHost.UI
             ["chip.button.Research"] = "Pick research",
             ["chip.button.EraPath"] = "Pick path",
             ["chip.button.Other"] = "Open",
+
+            // Research panel (strings-3 lane)
+            ["research.current"] = "Researching",
+            ["research.available"] = "Can start",
+            ["research.lockedShow"] = "Locked ({0}): show",
+            ["research.lockedHide"] = "Locked ({0}): hide",
+            ["research.cost"] = "cost {0}",
+            ["research.none"] = "No research set",
+            ["research.researching"] = "Researching {0} {1}",
+            ["research.finished"] = "{0} finished",
+            ["research.finishedTip"] = "{0}.",
+            ["research.finishedTipMore"] = "{0}, and {1} more.",
+            ["research.lockedTip"] = "Needs other research first",
+            ["research.study"] = "Study",
+
+            // Work priorities (strings-3 lane)
+            ["work.legendShort"] = "First > Soon > Later > Last. Blank: not done",
+            ["work.legend"] = "First before Soon, Soon before Later, Later before Last. Blank: not done.\nGrey: this citizen's work is only switched on or off, not put in order; picking an order for one orders it.\nClick: next order. Right click: back.",
+            ["work.barred"] = "{0} cannot do {1}.",
+            ["work.barredWhy"] = "{0} cannot do {1}: {2}",
+            ["work.citizen"] = "Citizen",
+            ["work.noEdicts"] = "No edicts in force: these priorities decide routine work",
+            ["work.edictsFirst"] = "Edicts in force come first:",
+
+            // Roster (strings-3 lane)
+            ["roster.weapon"] = "Weapon",
+            ["roster.head.Mood"] = "Mood",
+            ["roster.head.Health"] = "Health",
+            ["roster.head.Name"] = "Name",
+            ["roster.head.Doing"] = "Doing",
+            ["roster.headUp"] = "{0}  ↑",
+            ["roster.headDown"] = "{0}  ↓",
+            ["roster.sortTip.Mood"] = "Sort by mood (click again to reverse)",
+            ["roster.sortTip.Health"] = "Sort by health (click again to reverse)",
+            ["roster.sortTip.Name"] = "Sort by name (click again to reverse)",
+            ["roster.sortTip.Doing"] = "Sort by doing (click again to reverse)",
+            ["roster.worstThought"] = "Worst thought: {0}",
+            ["roster.worstThoughtCost"] = "Worst thought: {0} ({1})",
+            ["roster.band.Minor"] = "low spirits",
+            ["roster.band.Major"] = "near breaking",
+            ["roster.band.Extreme"] = "at breaking point",
+            ["roster.band.None"] = "steady",
+            ["roster.moodBand"] = "{0}, {1}",
+            ["roster.dead"] = "dead",
+            ["roster.down"] = "{0}, down",
+            ["roster.sick"] = "{0}, sick",
+            ["roster.footer"] = "+{0} more, not tracked one by one",
+
+            // First steps guide (strings-3 lane)
+            ["guide.step.Focus"] = "Click one of your people to see who they are and how they feel.",
+            ["guide.button.Focus"] = "Show me",
+            ["guide.step.Build"] = "Open Build [B]: buildings, zones, orders. Edicts sit above it.",
+            ["guide.button.Build"] = "Build",
+            ["guide.step.Stockpile"] = "Mark a stockpile: pick Stockpile, then drag on open ground.",
+            ["guide.button.Stockpile"] = "Stockpile",
+            ["guide.step.Research"] = "Pick the next research [T]. The card under the clock shows what the next era needs.",
+            ["guide.button.Research"] = "Research",
+            ["guide.step.Speed"] = "Set the speed: Play or [1-5]. [Space] pauses.",
+            ["guide.button.Speed"] = "Play",
+            ["guide.kicker"] = "First steps  ·  {0} of {1}",
+            ["guide.skipStep"] = "Skip step",
+            ["guide.skipGuide"] = "Skip guide",
+
+            // Strike panel (strings-3 lane)
+            ["strike.against"] = "{0} against {1}",
+            ["strike.fighters.one"] = "{0} fighter",
+            ["strike.fighters.many"] = "{0} fighters",
+            ["strike.sendN"] = "send {0}",
+            ["strike.sendTip"] = "Send {0} from {1} against {2} at {3}. Takes food from its granary. The fallen do not return",
+
+            // Chronicle panel (strings-3 lane)
+            ["chron.noMoments"] = "No key moments yet",
+            ["chron.momentsOff"] = "Key moments",
+            ["chron.momentsOn"] = "All entries",
+            ["chron.momentsTip"] = "Key moments only: era reached, comeback, close call, last founder",
+            ["chron.older"] = "Earlier entries ({0} more)",
+            ["chron.empty"] = "Nothing has been recorded yet.",
+            ["chron.olderTip"] = "Show the next page of older entries",
+
+            // Loss tally (strings-3 lane)
+            ["loss.line"] = "Lost so far: {0}",
+            ["loss.partPair"] = "{0}  ·  {1}",
+            ["loss.people.one"] = "{0} person",
+            ["loss.people.many"] = "{0} people",
+            ["loss.buildings.one"] = "{0} building",
+            ["loss.buildings.many"] = "{0} buildings",
+            ["loss.days.one"] = "{0} day",
+            ["loss.days.many"] = "{0} days",
+            ["loss.causeCount"] = "{0} to {1}",
+            ["loss.peopleCauses"] = "{0} ({1})",
+            ["loss.food"] = "food for {0}",
+            ["loss.otherCauses"] = "Other causes: {0}",
+            ["loss.source"] = "{0}: {1}",
+            ["loss.cause.Age"] = "old age",
+            ["loss.cause.Starvation"] = "hunger",
+            ["loss.cause.Disease"] = "sickness",
+            ["loss.cause.Injury"] = "wounds",
+            ["loss.cause.Exposure"] = "cold or heat",
+            ["loss.cause.Childbirth"] = "childbirth",
+            ["loss.cause.Other"] = "other causes",
+
+            // Research notice (strings-3 lane)
+            ["rnotice.done"] = "Research done: {0}",
+            ["rnotice.doneMore"] = "Research done: {0} +{1} more",
+            ["rnotice.pick"] = "Pick the next research",
+            ["rnotice.keep"] = "Keep {0}",
+
+            // Era banner (strings-3 lane)
+            ["banner.title"] = "A new era: {0}",
+            ["banner.final"] = "Final era",
+            ["banner.next"] = "Next era: {0}",
+            ["banner.onward"] = "Onward",
+
+            // Alert places (strings-3 lane)
+            ["alert.lookThere"] = "Look there",
+            ["alert.lookThereTip"] = "Pan to where they are expected.",
+            ["alert.look.west"] = "Look west",
+            ["alert.lookTip.west"] = "Pan to the west edge, where the watch saw them coming.",
+            ["alert.look.east"] = "Look east",
+            ["alert.lookTip.east"] = "Pan to the east edge, where the watch saw them coming.",
+            ["alert.look.south"] = "Look south",
+            ["alert.lookTip.south"] = "Pan to the south edge, where the watch saw them coming.",
+            ["alert.look.north"] = "Look north",
+            ["alert.lookTip.north"] = "Pan to the north edge, where the watch saw them coming.",
+
+            // Letter fold (strings-3 lane)
+            ["fold.more"] = "{0} and {1} more",
+            ["fold.earlier"] = "and {0} earlier",
+            ["fold.times"] = "{0} ×{1}",
+
+            // Settlement picker (strings-3 lane)
+            ["picker.title"] = "Settlements",
+            ["picker.shown"] = "Shown",
+            ["picker.open"] = "Open",
         };
     }
 }

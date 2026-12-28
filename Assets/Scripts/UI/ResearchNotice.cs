@@ -87,9 +87,9 @@ namespace SimWorldHost.UI
         public static string NoticeText(IReadOnlyList<string> labels)
         {
             if (labels == null || labels.Count == 0) return null;
-            if (labels.Count <= 3) return "Research done: " + string.Join(", ", labels);
-            return "Research done: " + string.Join(", ", new List<string>(labels).GetRange(0, 3)) + " +"
-                + (labels.Count - 3).ToString(System.Globalization.CultureInfo.InvariantCulture) + " more";
+            if (labels.Count <= 3) return Strings.Format("rnotice.done", Strings.List(labels));
+            return Strings.Format("rnotice.doneMore", Strings.List(new List<string>(labels).GetRange(0, 3)),
+                (labels.Count - 3).ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
 
         /// <summary>
@@ -224,10 +224,10 @@ namespace SimWorldHost.UI
             _suggested = research.SuggestedProjectDefName;
             string label = Label(research, _suggested);
             if (!gameObject.activeSelf) _names.Clear();
-            _text.text = NoticeText(_names) ?? "Pick the next research";
+            _text.text = NoticeText(_names) ?? Strings.Get("rnotice.pick");
             _window.text = ResearchTerms.PickLine(label, Option(research, _suggested), research.ResearchPickTimeLeftText);
             _window.gameObject.SetActive(true);
-            _keep.GetComponentInChildren<TextMeshProUGUI>(true).text = "Keep " + label;
+            _keep.GetComponentInChildren<TextMeshProUGUI>(true).text = Strings.Format("rnotice.keep", label);
             _keep.gameObject.SetActive(_suggested != null);
             _answer.gameObject.SetActive(false);
             ShowPicks(snapshot);
