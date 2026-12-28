@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using SimWorld.God.View;
+using SimWorld.Health;
 using SimWorldHost.UI;
 using UnityEngine;
 
@@ -45,6 +46,8 @@ namespace SimWorldHost.Tests
             "Scripts/UI/UiShell.cs",
             "Scripts/UI/AlertsStrip.cs",
             "Scripts/UI/LettersPanel.cs",
+            // The strings-2 lane (2026-12-28).
+            "Scripts/UI/BuildPanel.cs",
         };
 
         /// <summary>A comment that clears its line: the literal on it is a name, a log line or the core's own text that
@@ -55,7 +58,9 @@ namespace SimWorldHost.Tests
         private static string Assets =>
             Environment.GetEnvironmentVariable("SIMWORLD_HOST_ASSETS") ?? Application.dataPath;
 
-        private static readonly Regex KeyCall = new Regex(@"Strings\.(?:Get|Format)\(\s*""([^""]+)""");
+        private static readonly Regex KeyCall = new Regex(@"Strings\.(?:Get|Format|EnglishOf)\(\s*""([^""]+)""");
+        // A count's key names two lines, ".one" and ".many".
+        private static readonly Regex CountCall = new Regex(@"Strings\.Count\(\s*""([^""]+)""");
         private static readonly Regex NameLike = new Regex(@"^[A-Za-z][A-Za-z0-9]*$");
         // What hands a literal straight to the player: a label's text, a hover, a dialog button's or title's words.
         // The screens' own AddButton(parent, "words", ...) helpers count too (their names are the words).
@@ -137,6 +142,12 @@ namespace SimWorldHost.Tests
                     if (m.Groups[1].Value.EndsWith(".", StringComparison.Ordinal)) continue;
                     if (!Strings.Has(m.Groups[1].Value)) missing.Add(Path.GetFileName(file) + ": " + m.Groups[1].Value);
                 }
+                foreach (Match m in CountCall.Matches(File.ReadAllText(file)))
+                {
+                    asked++;
+                    foreach (string form in new[] { ".one", ".many" })
+                        if (!Strings.Has(m.Groups[1].Value + form)) missing.Add(Path.GetFileName(file) + ": " + m.Groups[1].Value + form);
+                }
             }
             // Keys built from a value: one per cause of a loss (bar Unknown) and per remembered role.
             foreach (RecapCause cause in Enum.GetValues(typeof(RecapCause)))
@@ -160,6 +171,13 @@ namespace SimWorldHost.Tests
                 if (!Strings.Has("display.window." + choice)) missing.Add("display.window." + choice);
             foreach (GraphicsLevel level in Enum.GetValues(typeof(GraphicsLevel)))
                 if (!Strings.Has("display.quality." + level)) missing.Add("display.quality." + level);
+            foreach (string group in BuildPanel.HeadingWords)
+                if (!Strings.Has("build.heading." + group)) missing.Add("build.heading." + group);
+            foreach ((string group, string[] _) in BuildPanel.GoodsGroups)
+                if (!Strings.Has("build.goods." + group.Replace(" ", string.Empty))) missing.Add("build.goods." + group);
+            if (!Strings.Has("build.goods." + BuildPanel.AllGoods.Replace(" ", string.Empty))) missing.Add("build.goods.AllGoods");
+            foreach (MedicalCareCategory care in BuildPanel.MedicalCareOptions)
+                if (!Strings.Has("build.care." + care)) missing.Add("build.care." + care);
             foreach (string stat in new[] { "People", "Food", "Mood", "Health" })
                 if (!Strings.Has("status.stat." + stat)) missing.Add("status.stat." + stat);
             foreach ((string label, RegisterTab _, Lever _) in RegisterTabs.Items)
@@ -178,7 +196,7 @@ namespace SimWorldHost.Tests
             {
                 string text = Strings.Get(key);
                 Assert.IsFalse(string.IsNullOrWhiteSpace(text), key);
-                Assert.DoesNotThrow(() => string.Format(text, "a", "b", "c", "d"), key);
+                Assert.DoesNotThrow(() => string.Format(text, "a", "b", "c", "d", "e", "f"), key);
             }
         }
 

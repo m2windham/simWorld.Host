@@ -37,6 +37,16 @@ namespace SimWorldHost.UI
             return English.TryGetValue(key, out string text) ? text : key;
         }
 
+        /// <summary>The English text for <paramref name="key"/> whatever language is shown: for an object's name, which
+        /// tests and tools find by, so it stays the same in every language.</summary>
+        public static string EnglishOf(string key) =>
+            key != null && English.TryGetValue(key, out string text) ? text : key;
+
+        /// <summary>"1 cell" or "3 cells": <paramref name="key"/> + ".one" for one, else + ".many" with the number in
+        /// <c>{0}</c>. A language with more plural forms can say it in the ".many" line.</summary>
+        public static string Count(string key, int n) =>
+            n == 1 ? Format(key + ".one", n) : Format(key + ".many", n);
+
         /// <summary><see cref="Get"/> with <c>{0}</c>-style slots filled.</summary>
         public static string Format(string key, params object[] args) =>
             string.Format(CultureInfo.InvariantCulture, Get(key), args);
