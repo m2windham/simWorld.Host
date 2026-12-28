@@ -49,6 +49,8 @@ namespace SimWorldHost.Tests
             // The strings-2 lane (2026-12-28).
             "Scripts/UI/BuildPanel.cs",
             "Scripts/UI/CellInspector.cs",
+            "Scripts/UI/CitizenPanel.cs",
+            "Scripts/UI/CitizenCard.cs",
         };
 
         /// <summary>A comment that clears its line: the literal on it is a name, a log line or the core's own text that
@@ -190,6 +192,10 @@ namespace SimWorldHost.Tests
             string inspector = File.ReadAllText(Path.Combine(Assets, "Scripts/UI/CellInspector.cs"));
             foreach (Match m in new Regex(@"(?:new InspectorLine\(|AddIfAny\(into, |const string \w+Label = )""([^""]+)""").Matches(inspector))
                 if (!Strings.Has("insp.label." + m.Groups[1].Value.Replace(" ", string.Empty))) missing.Add("insp.label." + m.Groups[1].Value);
+            foreach ((string group, string[] _) in CitizenPanel.SkillGroups)
+                if (!Strings.Has("cit.label." + group.Replace(" ", string.Empty))) missing.Add("cit.label." + group);
+            foreach (string label in new[] { CitizenPanel.SpiritsLabel, CitizenPanel.KnowHowHeading, CitizenPanel.OtherSkills })
+                if (!Strings.Has("cit.label." + label.Replace(" ", string.Empty))) missing.Add("cit.label." + label);
             foreach (SimWorld.Pawns.Gender gender in Enum.GetValues(typeof(SimWorld.Pawns.Gender)))
                 if (!Strings.Has("insp.gender." + gender)) missing.Add("insp.gender." + gender);
             Assert.Greater(asked, 20, "Found almost no table calls: the scan is looking in the wrong place.");
