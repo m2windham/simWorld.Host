@@ -10,8 +10,9 @@ namespace SimWorldHost.UI
     /// <c>Resources/Strings/&lt;code&gt;.txt</c>, one <c>key = text</c> per line, read by <see cref="UseLanguage"/>; a key
     /// it leaves out falls back to English, so a half-done translation still shows every line.
     ///
-    /// <para/>English only at launch (decided 2026-12-27). Screens built from then on take their words from here; older
-    /// screens keep theirs until a translation pass converts them. Words that come from the simulation (a refusal's
+    /// <para/>English only at launch (decided 2026-12-27). Screens built from then on take their words from here, and the
+    /// strings lane (2026-12-28) moved the title, menu, settings, status bar, dock, alerts and letters screens' own words
+    /// in; <c>docs/localisation.md</c> lists what is still to move. Words that come from the simulation (a refusal's
     /// reason, a letter, a recap's headline) are the core's and are shown as they arrive, never looked up.
     /// </summary>
     public static partial class Strings
@@ -42,6 +43,29 @@ namespace SimWorldHost.UI
 
         /// <summary>A whole number as the player reads it ("1,204").</summary>
         public static string Number(int value) => value.ToString("N0", CultureInfo.InvariantCulture);
+
+        /// <summary>The per-user setting that names the language (no menu offers it yet: English only at launch).</summary>
+        public const string LanguageKey = "simworld.language";
+
+        /// <summary>The language to show: <c>-lang &lt;code&gt;</c> on the command line, else <paramref name="saved"/>
+        /// (<see cref="LanguageKey"/>), else "en". A translator tries a file with <c>-lang de</c>.</summary>
+        public static string ChosenLanguage(string[] args, string saved)
+        {
+            if (args != null)
+                for (int i = 0; i + 1 < args.Length; i++)
+                    if (args[i] == "-lang" && !string.IsNullOrWhiteSpace(args[i + 1])) return args[i + 1].Trim();
+            return string.IsNullOrWhiteSpace(saved) ? "en" : saved.Trim();
+        }
+
+        /// <summary>The English table as a translation file: a translator's starting point, the same format
+        /// <see cref="Parse"/> reads (a line break written as <c>\n</c>), keys in table order.</summary>
+        public static string EnglishFile()
+        {
+            var text = new System.Text.StringBuilder("# simWorld host strings: English. One key = text per line.\n");
+            foreach (KeyValuePair<string, string> line in English)
+                text.Append(line.Key).Append(" = ").Append(line.Value.Replace("\n", "\\n")).Append('\n');
+            return text.ToString();
+        }
 
         /// <summary>
         /// Shows <paramref name="code"/>'s table over English, from <c>Resources/Strings/&lt;code&gt;.txt</c>. "en", an

@@ -155,6 +155,9 @@ namespace SimWorldHost.UI
         {
             CoreContentBootstrap.EnsureLoaded();
             RetireSceneUi();
+            // Before any screen is built, so each takes its words in the chosen language (English unless chosen).
+            Strings.UseLanguage(Strings.ChosenLanguage(System.Environment.GetCommandLineArgs(),
+                PlayerPrefs.GetString(Strings.LanguageKey, "en")));
             Build();
             Bind(FindAnyObjectByType<SimHarness>());
 

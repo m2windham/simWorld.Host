@@ -204,6 +204,23 @@ namespace SimWorldHost.Tests
         }
 
         [Test]
+        public void TheEnglishFileReadsBackAsTheTableSoATranslatorCanStartFromIt()
+        {
+            System.Collections.Generic.Dictionary<string, string> read = Strings.Parse(Strings.EnglishFile());
+            Assert.AreEqual(Strings.Keys.Count(), read.Count);
+            foreach (string key in Strings.Keys) Assert.AreEqual(Strings.Get(key), read[key], key);
+        }
+
+        [Test]
+        public void TheLanguageIsTheCommandLinesThenTheSavedOneThenEnglish()
+        {
+            Assert.AreEqual("de", Strings.ChosenLanguage(new[] { "game.exe", "-lang", "de" }, "fr"));
+            Assert.AreEqual("fr", Strings.ChosenLanguage(new[] { "game.exe" }, "fr"));
+            Assert.AreEqual("en", Strings.ChosenLanguage(new[] { "game.exe", "-lang" }, null));
+            Assert.AreEqual("en", Strings.ChosenLanguage(null, " "));
+        }
+
+        [Test]
         public void TheRecapPagesAreTheStoryThenEachAgeThenThePeople()
         {
             Assert.AreEqual(5, RecapPages.Count(3, 2));

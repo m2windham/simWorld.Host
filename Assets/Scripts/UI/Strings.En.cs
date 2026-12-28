@@ -2,8 +2,9 @@ using System.Collections.Generic;
 
 namespace SimWorldHost.UI
 {
-    /// <summary>The English table: every key the host's newer screens use, and the text a player reads. Keep lines
-    /// short and plain; a slot is <c>{0}</c>. A translation file uses the same keys.</summary>
+    /// <summary>The English table: every key the host's screens use, and the text a player reads. Keep lines short and
+    /// plain; a slot is <c>{0}</c>, and a line may move its slots to suit its language. A translation file uses the same
+    /// keys (<c>docs/localisation.md</c>).</summary>
     public static partial class Strings
     {
         private static readonly Dictionary<string, string> English = new Dictionary<string, string>
@@ -342,7 +343,6 @@ namespace SimWorldHost.UI
             ["letters.older"] = "Older letters ({0} more)",
             ["letters.olderTip"] = "Show the next page of older letters",
             ["letters.closedChoice"] = "{0} (closed)",
-//NEXT
         };
     }
 }
