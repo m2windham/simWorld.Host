@@ -24,6 +24,9 @@ translation does and does not reach today.
   `Strings.Format("leave.savesOver", slot, when)`.
 - Slots are numbered, `{0}`, `{1}`. A translation may put them in any order
   and may repeat one (`time.speedTip` uses `{0}` twice).
+- Lists ("a, b, c") are joined by `Strings.List`, which applies `list.pair`
+  (`{0}, {1}`) left to right; a language that writes lists another way (Chinese
+  `、`) changes that one line.
 - Counts use two lines, `<key>.one` and `<key>.many` (`build.count.cell.one =
   {0} cell`), through `Strings.Count(key, n)`. A language with more plural
   forms says what it can in the `.many` line.
@@ -94,6 +97,14 @@ screens before it):
   lines), the cell inspector, the citizen sheet and card, the era panel and era
   path page, the objective card, the build-finished notice, the stock readout,
   the storyteller panel and the mark legend (strings-2 lane, 2026-12-28).
+- The trade, roles, edicts, diplomacy, research, work priorities, roster,
+  strike and chronicle panels; the needs-you card, bench work orders, orders,
+  zone names on the map, first-days hints, first steps, the decision chip, the
+  loss tally, research notice, era banner, alert places, letter fold and
+  settlement picker; the age, creed, edict, kin, need, story, trade, treaty and
+  gear terms (strings-3 lane, 2026-12-28). The map overlays and the chronicle's
+  family marks hold no player words (shader names, log lines and the core's own
+  category words, each marked `// not player text`).
 
 A test (`StringsAndStoryTests.TheTableScreensCarryNoPlayerWordsOfTheirOwn`)
 fails if any of these files gains a hard-coded player string, and
@@ -106,20 +117,14 @@ fails if any of these files gains a hard-coded player string, and
 These still carry English literals in code. Each joins
 `StringsAndStoryTests.TableFiles` when converted:
 
-Counts are literals the no-hard-coded-text matcher finds today (2026-12-28):
+Counts are literals the no-hard-coded-text matcher finds today (2026-12-28,
+after the strings-3 lane):
 
-- Chronicle marks (58), trade panel (30), roles (24), edicts panel (20),
-  diplomacy (15), needs-you list (13), bench bills (13), zone labels (12),
-  orders (12), first-days hints (12), decision chip (12), research panel (11),
-  work priorities (10), roster (10), first steps (10), strike panel (9),
-  chronicle panel (9), loss tally (7), research notice (5), era banner (5),
-  alert places (5), letter fold (4), settlement picker (3), zone, area and
-  designation overlays, rectangle preview, event markers (2 each).
-- The term helpers that turn core values into words: `AgeTerms`, `CreedTerms`,
-  `EdictTerms`, `KinTerms`, `NeedTerms`, `QuestTerms`, `ResearchTerms`,
-  `StoryTerms`, `StrikeTerms`, `TradeTerms`, `TreatyTerms`, `GearText`
-  (about 100 literals between them, `StrikeTerms` 27 and `ResearchTerms` 15
-  the most).
+- `StrikeTerms` (27), `ResearchTerms` (15), `QuestTerms` (10): the term helpers
+  for the strike row, research rows and quest offers. `QuestTerms` keeps
+  English line labels ("Asks", "Risk") that the letters page matches, and a
+  `ClosedHead` ending in a space; both want the handle-plus-`label.` treatment
+  the cell inspector uses.
 - The save and load reports `SimHarness` writes ("Saved to ...", "Load failed:
   ...", 25 literals), shown on the menu's report line.
 
@@ -137,9 +142,26 @@ with each language:
   `era.nameThe`, `era.nameTheNoun` or `era.nameNoun`.
 - `BuildFinishedNotice.Ordinal` makes "4th" from English suffixes
   (`notice.ordinalN`); first to third are table lines.
-- The cell inspector lower-cases a goods group for "some food"
-  (`insp.keepsSome`), right for English, wrong for German nouns.
-- Lists are joined with ", " in code.
+- `AgeTerms.RosterTip` picks `age.agedStageA` or `age.agedStageAn` by the
+  first letter of the core's life-stage label; a language without articles
+  words both lines alike.
+- Several helpers capitalise the first letter of a word from the core: the
+  decision card's trader kind, work priority words, the roster's worst thought,
+  a need's "running low" line. Harmless in scripts without case; wrong for none
+  of the five planned languages.
+- `ZoneLabels.CropWord` strips " crop", " plant" and " bush" from the core's
+  English plant label to name a field; `NeedTerms.Word` lower-cases a need's
+  defName for needs it has no line for; `TreatyTerms.Tip` looks for "declare
+  war" and "better price" in the core's English description. All three follow
+  the core's text and move when the core has its own table.
+- `ChronicleMarks` maps the core's English category words to a family mark. A
+  translated core would need the categories as handles, not words.
+
+Fixed by the strings-3 lane: goods groups inside a sentence ("some food",
+"Store: food") have their own lines (`build.goodsInLine.<Group>`) instead of
+being lower-cased in code; lists join through `list.pair`; the loss tally,
+roster, bench orders and trade lines are built from slots, not appended
+English fragments.
 
 ### Text that comes from the simulation core
 
