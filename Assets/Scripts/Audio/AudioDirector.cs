@@ -77,6 +77,13 @@ namespace SimWorldHost.Audio
         /// <summary>One-shots started since this director woke, for a smoke run to count.</summary>
         public int Played { get; private set; }
 
+        /// <summary>The open settlement's outdoor air in Celsius as last read (every <see cref="MapReadSeconds"/>),
+        /// or NaN at civilization scope. The music reads it rather than asking the map again.</summary>
+        public float OutdoorCelsius => _outdoor;
+
+        /// <summary>What music, ambience and world sounds are scaled by now, 1 when nothing ducks them.</summary>
+        public float Duck => _duck;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Install()
         {
@@ -104,8 +111,12 @@ namespace SimWorldHost.Audio
                 _beds[i] = NewSource(((LoopBed)i).ToString(), true);
                 _beds[i].clip = _loopClips[i];
                 _beds[i].volume = 0f;
-                if (_loopClips[i] != null) _beds[i].Play();
+                if (_loopClips[i] != null && (LoopBed)i != LoopBed.Music) _beds[i].Play();
             }
+
+            // The music is the music director's: situational tracks with crossfades, the old pad as the title.
+            // The Music bed keeps its row (and its clip, which the music director plays as the title) but stays silent.
+            gameObject.AddComponent<MusicDirector>();
         }
 
         private void Start()
@@ -171,6 +182,7 @@ namespace SimWorldHost.Audio
             {
                 _bedLevel[i] = Mathf.MoveTowards(_bedLevel[i], target.Get((LoopBed)i), BedFadePerSecond * dt);
                 CueSpec spec = CueTable.For((LoopBed)i);
+                if ((LoopBed)i == LoopBed.Music) continue;
                 _beds[i].volume = _bedLevel[i] * spec.Gain * AudioVolumes.Effective(spec.Bus) * _duck;
             }
         }
