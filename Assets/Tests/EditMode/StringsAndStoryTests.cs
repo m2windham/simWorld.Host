@@ -82,6 +82,20 @@ namespace SimWorldHost.Tests
             "Scripts/UI/AlertPlaces.cs",
             "Scripts/UI/LetterFold.cs",
             "Scripts/UI/SettlementPicker.cs",
+            "Scripts/UI/ZoneOverlay.cs",
+            "Scripts/UI/AreaOverlay.cs",
+            "Scripts/UI/DesignationOverlay.cs",
+            "Scripts/UI/MapOverlays.cs",
+            "Scripts/UI/RectPreview.cs",
+            "Scripts/UI/EventMarkers.cs",
+            "Scripts/UI/AgeTerms.cs",
+            "Scripts/UI/CreedTerms.cs",
+            "Scripts/UI/EdictTerms.cs",
+            "Scripts/UI/KinTerms.cs",
+            "Scripts/UI/NeedTerms.cs",
+            "Scripts/UI/StoryTerms.cs",
+            "Scripts/UI/TradeTerms.cs",
+            "Scripts/UI/GearText.cs",
         };
 
         /// <summary>A comment that clears its line: the literal on it is a name, a log line or the core's own text that

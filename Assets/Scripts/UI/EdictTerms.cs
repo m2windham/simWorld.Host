@@ -20,7 +20,7 @@ namespace SimWorldHost.UI
 
         /// <summary>"1 day", "466 days".</summary>
         public static string WholeDays(int days) =>
-            days == 1 ? "1 day" : days.ToString(CultureInfo.InvariantCulture) + " days";
+            days == 1 ? Strings.Get("edict.oneDay") : Strings.Format("edict.days", days.ToString(CultureInfo.InvariantCulture));
 
         /// <summary>A mood cost as a whole number of points, without its sign.</summary>
         public static string Points(float mood) =>
@@ -39,9 +39,9 @@ namespace SimWorldHost.UI
         public static string StandingText(bool inForce, float? daysRemaining, int? inForceDays, float moodNow, float? moodBase)
         {
             if (!inForce || daysRemaining.HasValue || !inForceDays.HasValue) return null;
-            string line = "In force " + WholeDays(inForceDays.Value);
+            string line = Strings.Format("edict.inForce", WholeDays(inForceDays.Value));
             if (moodNow < 0f && moodBase.HasValue && Math.Abs(moodNow) > Math.Abs(moodBase.Value) + 0.5f)
-                line += Separator + "mood cost now " + Points(moodNow) + ", up from " + Points(moodBase.Value);
+                line = Strings.Format("edict.inForceCost", line, Points(moodNow), Points(moodBase.Value));
             return line;
         }
 

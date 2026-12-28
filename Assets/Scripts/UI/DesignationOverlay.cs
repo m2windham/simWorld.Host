@@ -98,10 +98,10 @@ namespace SimWorldHost.UI
             _mesh.SetTriangles(new[] { 0, 1, 2, 0, 2, 3 }, 0);
             _mesh.bounds = new Bounds(Vector3.zero, new Vector3(1f, 0.1f, 1f));
 
-            Shader unlit = Shader.Find("Universal Render Pipeline/Unlit");
+            Shader unlit = Shader.Find("Universal Render Pipeline/Unlit"); // not player text: a shader name or log line
             if (unlit == null)
             {
-                Debug.LogWarning("DesignationOverlay: no 'Universal Render Pipeline/Unlit' shader in this build; marks are not drawn.");
+                Debug.LogWarning("DesignationOverlay: no 'Universal Render Pipeline/Unlit' shader in this build; marks are not drawn."); // not player text: a shader name or log line
                 enabled = false;
                 return;
             }

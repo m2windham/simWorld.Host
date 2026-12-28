@@ -28,10 +28,12 @@ namespace SimWorldHost.UI
             var parts = new List<string>();
             int talk = Percent(negotiatorGain), pact = Percent(treatyGain);
             if (!string.IsNullOrEmpty(negotiatorName))
-                parts.Add("Negotiator: " + negotiatorName + (talk > 0 ? ", " + talk.ToString(CultureInfo.InvariantCulture) + "% better prices." : "."));
+                parts.Add(talk > 0 ? Strings.Format("tradeterms.negotiatorGain", negotiatorName, talk.ToString(CultureInfo.InvariantCulture))
+                    : Strings.Format("tradeterms.negotiator", negotiatorName));
             if (pact > 0)
-                parts.Add("Treaty: " + pact.ToString(CultureInfo.InvariantCulture) + (talk > 0 && parts.Count > 0 ? "% more." : "% better prices."));
-            return parts.Count == 0 ? null : string.Join(" ", parts);
+                parts.Add(Strings.Format(talk > 0 && parts.Count > 0 ? "tradeterms.treatyMore" : "tradeterms.treaty", pact.ToString(CultureInfo.InvariantCulture)));
+            if (parts.Count == 0) return null;
+            return parts.Count == 1 ? parts[0] : Strings.Format("tradeterms.both", parts[0], parts[1]);
         }
     }
 }

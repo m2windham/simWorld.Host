@@ -14,7 +14,7 @@ namespace SimWorldHost.UI
 
         /// <summary>"under a year", "1 year", "34 years".</summary>
         public static string Years(int years) =>
-            years <= 0 ? "under a year" : years == 1 ? "1 year" : years + " years";
+            years <= 0 ? Strings.Get("age.underAYear") : Strings.Count("age.years", years);
 
         /// <summary>The citizen panel's Age value: "34 years". When the body's age and the years since birth part (a
         /// body slowed or stopped), both: "34 years (born 61 years ago)". Null when the core does not know.</summary>
@@ -23,7 +23,7 @@ namespace SimWorldHost.UI
             if (!biological.HasValue) return null;
             string text = Years(biological.Value);
             if (chronological.HasValue && chronological.Value > biological.Value)
-                text += " (born " + Years(chronological.Value) + " ago)";
+                text = Strings.Format("age.born", text, Years(chronological.Value));
             return text;
         }
 
@@ -31,11 +31,11 @@ namespace SimWorldHost.UI
         /// no stage.</summary>
         public static string RosterTip(int years, string lifeStageLabel)
         {
-            string text = "Aged " + (years <= 0 ? "under a year" : years.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            if (string.IsNullOrEmpty(lifeStageLabel)) return text;
-            return text + ", " + Article(lifeStageLabel) + " " + lifeStageLabel;
+            string age = years <= 0 ? Strings.Get("age.underAYear") : years.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (string.IsNullOrEmpty(lifeStageLabel)) return Strings.Format("age.aged", age);
+            // English picks "a" or "an" by the core's label; a language without articles words both lines alike.
+            bool vowel = "aeiouAEIOU".IndexOf(lifeStageLabel[0]) >= 0;
+            return Strings.Format(vowel ? "age.agedStageAn" : "age.agedStageA", age, lifeStageLabel);
         }
-
-        private static string Article(string word) => "aeiouAEIOU".IndexOf(word[0]) >= 0 ? "an" : "a";
     }
 }

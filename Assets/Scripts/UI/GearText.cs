@@ -20,11 +20,11 @@ namespace SimWorldHost.UI
         public const float WholeFrom = 0.995f;
 
         /// <summary>The heading over the gear lines, and what its value column holds.</summary>
-        public const string Heading = "Gear";
-        public const string HeadingKey = "era · condition";
+        public static string Heading => Strings.Get("gear.heading");
+        public static string HeadingKey => Strings.Get("gear.headingKey");
 
         /// <summary>The line for a person with nothing in hand or on.</summary>
-        public const string Nothing = "Nothing carried or worn.";
+        public static string Nothing => Strings.Get("gear.nothing");
 
         /// <summary>Hit points left as a whole percentage: "40%".</summary>
         public static string Condition(float fraction) =>
@@ -34,7 +34,7 @@ namespace SimWorldHost.UI
 
         /// <summary>The name column of a gear line: the core's label, the weapon marked "(in hand)".</summary>
         public static string Name(string label, GearSlot slot) =>
-            slot == GearSlot.Weapon ? label + " (in hand)" : label;
+            slot == GearSlot.Weapon ? Strings.Format("gear.inHand", label) : label;
 
         /// <summary>The value column: the era it belongs to, if any, and its condition: "Bronze age · 92%".</summary>
         public static string State(string eraLabel, float fraction) =>
