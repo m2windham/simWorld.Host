@@ -80,10 +80,10 @@ namespace SimWorldHost.UI
         }
 
         /// <summary>The line that sends the player to the Research page, with the button beside it.</summary>
-        public const string PickText = "Pick one in Research";
+        public static string PickText => Strings.Get("era.pick");
 
         /// <summary>The research line when every gate left waits on other research.</summary>
-        public const string NoneStartableText = "None can start: all need other research";
+        public static string NoneStartableText => Strings.Get("era.noneStartable");
 
         /// <summary>Whether the panel offers "Open Research": only where it tells the player to pick one there.</summary>
         public static bool OffersResearch(string nextText) => nextText == PickText;
@@ -108,7 +108,7 @@ namespace SimWorldHost.UI
         /// <summary>The research line once every gate is done (8 of 8): nothing is left to pick, so it says what
         /// is left instead.</summary>
         public static string ResearchDoneText(bool conditionsMet) =>
-            conditionsMet ? "Research done" : "Research done; goals left below";
+            Strings.Get(conditionsMet ? "era.researchDone" : "era.researchDoneGoals");
 
         private static bool AllMet(IReadOnlyList<EraConditionLine> conditions)
         {
@@ -124,36 +124,34 @@ namespace SimWorldHost.UI
 
         /// <summary>The panel's head: the era the civilization is in.</summary>
         public static string TitleText(string current) =>
-            current == null ? "No era yet" : EraName(current);
+            current == null ? Strings.Get("era.none") : EraName(current);
 
         /// <summary>An era's name as a heading: "The Agrarian era", but "The Bronze age", never "The Bronze age era".</summary>
         public static string EraName(string label)
         {
-            if (string.IsNullOrEmpty(label)) return "No era yet";
-            string the = label.StartsWith("The ", System.StringComparison.Ordinal) ? label : "The " + label;
-            return label.EndsWith(" age", System.StringComparison.OrdinalIgnoreCase)
-                || label.EndsWith(" era", System.StringComparison.OrdinalIgnoreCase) ? the : the + " era";
+            if (string.IsNullOrEmpty(label)) return Strings.Get("era.none");
+            // The core's labels are English: these test its words, not the host's (core text stays as sent).
+            bool hasThe = label.StartsWith("The ", System.StringComparison.Ordinal); // not player text: the core's word
+            bool hasNoun = label.EndsWith(" age", System.StringComparison.OrdinalIgnoreCase) // not player text: the core's word
+                || label.EndsWith(" era", System.StringComparison.OrdinalIgnoreCase); // not player text: the core's word
+            if (hasThe) return hasNoun ? label : Strings.Format("era.nameNoun", label);
+            return Strings.Format(hasNoun ? "era.nameThe" : "era.nameTheNoun", label);
         }
 
         /// <summary>The progress line: toward the next era, the share done, and what it is made of.</summary>
         public static string ProgressText(string next, float progress, int gatesDone, int gatesTotal, int conditionsMet, int conditions)
         {
             if (next == null) return FinalEraText;
-            string line = NextEraText(next, progress) + "  ·  Research "
-                + gatesDone.ToString(CultureInfo.InvariantCulture) + "/" + gatesTotal.ToString(CultureInfo.InvariantCulture);
-            if (conditions > 0)
-            {
-                line += (conditions == 1 ? "  ·  Goal " : "  ·  Goals ") + conditionsMet.ToString(CultureInfo.InvariantCulture) + "/"
-                    + conditions.ToString(CultureInfo.InvariantCulture);
-            }
+            string line = Strings.Format("era.progress", NextEraText(next, progress), gatesDone, gatesTotal);
+            if (conditions > 0) line = Strings.Format(conditions == 1 ? "era.progressGoal" : "era.progressGoals", line, conditionsMet, conditions);
             return line;
         }
 
         /// <summary>The progress line in the last era.</summary>
-        public const string FinalEraText = "Final era";
+        public static string FinalEraText => Strings.Get("era.final");
 
         /// <summary>The head of the progress line, which the objective card shows too: "Next era: Classical 43%".</summary>
-        public static string NextEraText(string next, float progress) => "Next era: " + next + " " + Percent(progress);
+        public static string NextEraText(string next, float progress) => Strings.Format("era.next", next, Percent(progress));
 
         /// <summary>
         /// One goal of the era as the core words it (<see cref="EraConditionLine.Text"/>: "Food in store for 10 days:
@@ -167,16 +165,14 @@ namespace SimWorldHost.UI
         public static string ConditionMark(bool met) => met ? "Check" : "Pending";
 
         /// <summary>The hover on a goal's line: the word the mark stands for.</summary>
-        public static string ConditionTip(bool met) => met ? "Met." : "Not met yet.";
+        public static string ConditionTip(bool met) => Strings.Get(met ? "era.met" : "era.notMet");
 
         /// <summary>One kind of structure in the renewal: how many stand in this era's form or the last, of all of
         /// them, and how many are being rebuilt now.</summary>
         public static string RenewalLine(string category, int count, int upToDate, int underway)
         {
-            string line = category + ": " + upToDate.ToString(CultureInfo.InvariantCulture) + " of "
-                + count.ToString(CultureInfo.InvariantCulture) + " in a recent form";
-            if (underway > 0) line += ", " + underway.ToString(CultureInfo.InvariantCulture) + " being rebuilt";
-            return line;
+            string line = Strings.Format("era.renewalLine", category, upToDate, count);
+            return underway > 0 ? Strings.Format("era.renewalUnderway", line, underway) : line;
         }
 
         /// <summary>The rivals' era against the civilization's: ahead, behind or level, and the arms they field.</summary>
@@ -184,15 +180,10 @@ namespace SimWorldHost.UI
         {
             if (rivalEra == null) return null;
             string standing;
-            if (lead == 0) standing = "level";
-            else
-            {
-                int n = Mathf.Abs(lead);
-                standing = n.ToString(CultureInfo.InvariantCulture) + (n == 1 ? " era " : " eras ") + (lead > 0 ? "ahead" : "behind");
-            }
-            string line = "Rivals: " + rivalEra + ", " + standing;
-            if (armsEra != null) line += "  ·  Raider arms: " + armsEra;
-            return line;
+            if (lead == 0) standing = Strings.Get("era.level");
+            else standing = Strings.Count(lead > 0 ? "era.ahead" : "era.behind", Mathf.Abs(lead));
+            string line = Strings.Format("era.rivals", rivalEra, standing);
+            return armsEra != null ? Strings.Format("era.raiderArms", line, armsEra) : line;
         }
 
         /// <summary>The label of an edict by defName from the snapshot's own list, marked when it is in force.</summary>
@@ -203,7 +194,7 @@ namespace SimWorldHost.UI
                 for (int i = 0; i < edicts.Count; i++)
                 {
                     if (edicts[i].DefName != defName) continue;
-                    return edicts[i].IsActive ? edicts[i].Label + " (in force)" : edicts[i].Label;
+                    return edicts[i].IsActive ? Strings.Format("era.inForce", edicts[i].Label) : edicts[i].Label;
                 }
             }
             return DefLabels.LabelOf(defName);
@@ -232,11 +223,11 @@ namespace SimWorldHost.UI
             RectTransform openRow = UiStyle.CreateRect("OpenResearchRow", transform);
             UiStyle.AddHorizontalRun(openRow.gameObject, 0f, 0f);
             _openResearch = UiStyle.CreateButton("OpenResearch", openRow, UiStyle.Thatch, UiStyle.TimberDark, out TextMeshProUGUI open);
-            open.text = "Open Research";
+            open.text = Strings.Get("era.openResearch");
             open.fontSize = UiStyle.SmallSize;
             open.textWrappingMode = TextWrappingModes.NoWrap;
             UiStyle.Size(_openResearch.gameObject, 140f, 26f);
-            UiTip.Set(_openResearch, "Pick the next research [T]");
+            UiTip.Set(_openResearch, Strings.Get("era.openResearchTip"));
             UiLever.Tag(_openResearch, Lever.ViewResearch);
             _openResearch.onClick.AddListener(() => OpenResearch?.Invoke());
             _openResearchRow = openRow.gameObject;
@@ -267,7 +258,7 @@ namespace SimWorldHost.UI
             bool offer = false;
             if (era.NextEraLabel != null && era.MissingGates.Count > 0)
             {
-                _builder.Append("Research still to do:");
+                _builder.Append(Strings.Get("era.stillToDo"));
                 for (int i = 0; i < era.MissingGates.Count; i++)
                 {
                     EraGateLine g = era.MissingGates[i];
@@ -277,7 +268,7 @@ namespace SimWorldHost.UI
                 }
                 if (era.MissingGates.Count > MaxGateLines)
                 {
-                    _builder.Append("\n  and ").Append((era.MissingGates.Count - MaxGateLines).ToString(CultureInfo.InvariantCulture)).Append(" more");
+                    _builder.Append("\n  ").Append(Strings.Format("era.andMore", era.MissingGates.Count - MaxGateLines));
                 }
                 string next = ResearchNextText(era.MissingGates);
                 if (next != null) _builder.Append('\n').Append(next);
@@ -322,38 +313,35 @@ namespace SimWorldHost.UI
         public static string OpenedText(EraOutlook era, IReadOnlyList<EdictOption> edicts)
         {
             var parts = new List<string>(3);
-            AddCount(parts, era.EdictsOpenedHere, "edict", "edicts");
-            AddCount(parts, era.BuildingsOfThisEra, "building", "buildings");
-            AddCount(parts, era.DwellingsOfThisEra, "house", "houses");
-            return parts.Count == 0 ? string.Empty : "This era opened: " + string.Join(", ", parts);
+            AddCount(parts, era.EdictsOpenedHere, "era.count.edict");
+            AddCount(parts, era.BuildingsOfThisEra, "era.count.building");
+            AddCount(parts, era.DwellingsOfThisEra, "era.count.house");
+            return parts.Count == 0 ? string.Empty : Strings.Format("era.opened", string.Join(", ", parts));
         }
 
         /// <summary>The names behind <see cref="OpenedText"/>'s counts: its edicts, buildings and houses, by label.</summary>
         public static string OpenedTip(EraOutlook era, IReadOnlyList<EdictOption> edicts)
         {
             var b = new StringBuilder(256);
-            AppendList(b, "Edicts", era.EdictsOpenedHere, d => EdictLabel(d, edicts));
-            AppendList(b, "Buildings", era.BuildingsOfThisEra, DefLabels.LabelOf);
-            AppendList(b, "Houses", era.DwellingsOfThisEra, DefLabels.LabelOf);
+            AppendList(b, "era.list.edicts", era.EdictsOpenedHere, d => EdictLabel(d, edicts));
+            AppendList(b, "era.list.buildings", era.BuildingsOfThisEra, DefLabels.LabelOf);
+            AppendList(b, "era.list.houses", era.DwellingsOfThisEra, DefLabels.LabelOf);
             return b.ToString();
         }
 
-        private static void AddCount(List<string> parts, IReadOnlyList<string> defNames, string one, string many)
+        private static void AddCount(List<string> parts, IReadOnlyList<string> defNames, string countKey)
         {
             if (defNames == null || defNames.Count == 0) return;
-            parts.Add(defNames.Count.ToString(CultureInfo.InvariantCulture) + " " + (defNames.Count == 1 ? one : many));
+            parts.Add(Strings.Count(countKey, defNames.Count));
         }
 
         private static void AppendList(StringBuilder b, string head, IReadOnlyList<string> defNames, System.Func<string, string> label)
         {
             if (defNames == null || defNames.Count == 0) return;
             if (b.Length > 0) b.Append('\n');
-            b.Append(head).Append(": ");
-            for (int i = 0; i < defNames.Count; i++)
-            {
-                if (i > 0) b.Append(", ");
-                b.Append(label(defNames[i]));
-            }
+            var items = new List<string>(defNames.Count);
+            for (int i = 0; i < defNames.Count; i++) items.Add(label(defNames[i]));
+            b.Append(Strings.Format("era.listLine", Strings.Get(head), string.Join(", ", items)));
         }
 
         /// <summary>The renewal block: the share rebuilt, each kind that stands, heritage, and why it waits.</summary>
@@ -361,7 +349,7 @@ namespace SimWorldHost.UI
         {
             if (r == null) return string.Empty;
             var b = new StringBuilder(256);
-            b.Append("Rebuilt in recent forms: ").Append(Percent(r.Share));
+            b.Append(Strings.Format("era.rebuilt", Percent(r.Share)));
             for (int i = 0; i < r.Categories.Count; i++)
             {
                 RenewalCategoryLine c = r.Categories[i];
@@ -370,10 +358,10 @@ namespace SimWorldHost.UI
             }
             if (r.HeritageCount > 0)
             {
-                b.Append("\n  Kept as heritage: ").Append(r.HeritageCount.ToString(CultureInfo.InvariantCulture));
+                b.Append("\n  ").Append(Strings.Format("era.heritage", r.HeritageCount));
             }
             // The core's own words for why nothing is being rebuilt now.
-            if (!string.IsNullOrEmpty(r.WaitingFor)) b.Append("\nRebuilding waits: ").Append(r.WaitingFor);
+            if (!string.IsNullOrEmpty(r.WaitingFor)) b.Append('\n').Append(Strings.Format("era.waits", r.WaitingFor));
             return b.ToString();
         }
 

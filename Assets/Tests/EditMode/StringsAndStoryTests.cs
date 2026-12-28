@@ -51,6 +51,8 @@ namespace SimWorldHost.Tests
             "Scripts/UI/CellInspector.cs",
             "Scripts/UI/CitizenPanel.cs",
             "Scripts/UI/CitizenCard.cs",
+            "Scripts/UI/EraPanel.cs",
+            "Scripts/UI/EraPathPage.cs",
         };
 
         /// <summary>A comment that clears its line: the literal on it is a name, a log line or the core's own text that
