@@ -24,6 +24,11 @@ namespace SimWorldHost.UI
         private CanvasScaler _scaler;
         private SessionFlow _session;
         private TownLostCard _townLost;
+        private StoryRecapCard _recap;
+        private EndingOffer _ending;
+        private GreatWorkCard _greatWork;
+        private OutlawCard _outlaws;
+        private RectTransform _affairs;
         private FaultNotice _faults;
         private LoadingVeil _veil;
         private SettingsPanel _settings;
@@ -35,6 +40,10 @@ namespace SimWorldHost.UI
 
         public SessionFlow Session => _session;
         public TownLostCard TownLost => _townLost;
+        public StoryRecapCard Recap => _recap;
+        public EndingOffer Ending => _ending;
+        public GreatWorkCard GreatWork => _greatWork;
+        public OutlawCard Outlaws => _outlaws;
         public FaultNotice Faults => _faults;
         public LoadingVeil Veil => _veil;
         public SettingsPanel Settings => _settings;
@@ -44,7 +53,8 @@ namespace SimWorldHost.UI
         /// <summary>Whether one of its cards is up and holds the keyboard (the shell's hotkeys wait).</summary>
         public bool ModalOpen =>
             (_veil != null && _veil.Showing) || (_session != null && _session.Asking) || (_settings != null && _settings.Open)
-            || (_credits != null && _credits.Open) || (_townLost != null && _townLost.Open);
+            || (_credits != null && _credits.Open) || (_townLost != null && _townLost.Open)
+            || (_recap != null && _recap.Open) || (_ending != null && _ending.Asking);
 
         public void Build(UiShell shell, Transform canvas, CanvasScaler scaler)
         {
@@ -70,6 +80,26 @@ namespace SimWorldHost.UI
 
             _townLost = gameObject.AddComponent<TownLostCard>();
             _townLost.Build(canvas, shell.TimeControls, () => shell.SetMenuOpen(true), () => _session.ExitToTitle());
+            _recap = gameObject.AddComponent<StoryRecapCard>();
+            _recap.Build(canvas, shell.TimeControls, () => shell.SetMenuOpen(true), () => _session.ExitToTitle());
+            _townLost.ShowStory = _recap.Show;
+
+            // The town's standing choices: a stack left of the alert chips, under the objective card.
+            _affairs = UiStyle.CreateRect("TownAffairs", canvas);
+            _affairs.anchorMin = _affairs.anchorMax = new Vector2(1f, 1f);
+            _affairs.pivot = new Vector2(1f, 1f);
+            _affairs.sizeDelta = new Vector2(AffairsUi.Width, 0f);
+            VerticalLayoutGroup affairsStack = UiStyle.AddVerticalStack(_affairs.gameObject, 0f, UiStyle.Spacing * 2f);
+            affairsStack.childControlHeight = true;
+            affairsStack.childForceExpandHeight = false;
+            _affairs.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            PlaceAffairs();
+            _ending = gameObject.AddComponent<EndingOffer>();
+            _ending.Build(_affairs, canvas, _recap.Show);
+            _greatWork = gameObject.AddComponent<GreatWorkCard>();
+            _greatWork.Build(_affairs);
+            _outlaws = gameObject.AddComponent<OutlawCard>();
+            _outlaws.Build(_affairs);
             _session = gameObject.AddComponent<SessionFlow>();
             _session.Build(shell, canvas);
             _settings = gameObject.AddComponent<SettingsPanel>();
@@ -95,11 +125,22 @@ namespace SimWorldHost.UI
         private static float NoticeTop => 16f + SettlementStatusBar.Height + SettlementStatusBar.PathLine;
         private RectTransform _notice;
 
+        // Left of the alert chips (210 wide at the 8 px margin), under the objective card.
+        private const float AffairsRight = 8f + AlertsStrip.ChipWidth + 8f;
+        private static float AffairsTop => 2f * 8f + SettlementStatusBar.Height + ObjectiveCard.Height + 8f;
+
+        /// <summary>Puts the town's choice cards under the objective card as it stands (it grows with the text size).</summary>
+        public void PlaceAffairs()
+        {
+            if (_affairs != null) _affairs.anchoredPosition = new Vector2(-AffairsRight, -AffairsTop);
+        }
+
         /// <summary>Puts the error notice under the badge as it stands: the badge grows with the text size, and the
         /// shell calls this when it does (<see cref="UiShell.LayTop"/>).</summary>
         public void PlaceNotice()
         {
             if (_notice != null) _notice.anchoredPosition = new Vector2(NoticeLeft, -NoticeTop);
+            PlaceAffairs();
         }
 
         private void Start()
@@ -132,6 +173,11 @@ namespace SimWorldHost.UI
         {
             bool loaded = snapshot != null && snapshot.ContentLoaded;
             _townLost.Render(snapshot, _shell.TitleOpen);
+            // The choice cards stand down while a page or card of the shell holds the screen.
+            bool aside = _shell.TitleOpen || ModalOpen;
+            _ending.Render(snapshot, aside && !_ending.Asking);
+            _greatWork.Render(snapshot, aside);
+            _outlaws.Render(snapshot, aside);
             _faults.Render(loaded ? snapshot.Faults : null);
         }
 
@@ -166,6 +212,8 @@ namespace SimWorldHost.UI
             if (_session != null && _session.Asking) { _session.CancelLeave(); return true; }
             if (_settings != null && _settings.Open) { _settings.Close(); return true; }
             if (_credits != null && _credits.Open) { _credits.Close(); return true; }
+            if (_ending != null && _ending.Asking) { _ending.Cancel(); return true; }
+            if (_recap != null && _recap.Open) { _recap.Close(); return true; }
             if (_townLost != null && _townLost.Open) { _townLost.KeepWatching(); return true; }
             return false;
         }

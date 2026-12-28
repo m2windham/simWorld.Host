@@ -50,6 +50,10 @@ namespace SimWorldHost.UI
         /// <c>SnowHard</c>...), shown on the clock card. Drawn by tools/art2d/glyphs.py.</summary>
         public const string Weather = "Weather";
 
+        /// <summary>White glyphs for the story recap: one per totals stat by its key (<c>peak</c>, <c>born</c> ...), one per
+        /// moment kind (<c>Founding</c>, <c>CloseCall</c> ...), and <c>Outlaws</c>. Drawn by tools/art2d/glyphs.py.</summary>
+        public const string Recap = "Recap";
+
         private static readonly Dictionary<string, Sprite> Cache = new Dictionary<string, Sprite>();
 
         /// <summary>White trim with cut corners: <see cref="UiStyle.DecoratePanel"/>'s outer image.</summary>

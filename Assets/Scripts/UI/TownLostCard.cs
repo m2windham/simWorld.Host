@@ -52,6 +52,10 @@ namespace SimWorldHost.UI
         private Action _loadSave;
         private Action _exitToTitle;
 
+        /// <summary>Shows the story recap for a loss instead of this card; returns false when it could not (no recap),
+        /// and the card shows as before.</summary>
+        public Func<RunRecap, bool> ShowStory;
+
         public bool Open => _card != null && _card.activeSelf;
         public string ShownLine => Open ? _line.text : null;
         public string ShownDay => Open ? _day.text : null;
@@ -89,7 +93,11 @@ namespace SimWorldHost.UI
                 return;
             }
             if (_watch.Read(snapshot.TownLost, snapshot.TownLostDay, snapshot.TownLostLine))
+            {
+                // The story recap tells the loss in full where the core has one; this card is the fallback.
+                if (ShowStory != null && ShowStory(snapshot.Recap)) return;
                 Show(snapshot.TownLostLine, snapshot.TownLostDay);
+            }
         }
 
         /// <summary>Opens the card with <paramref name="line"/> and <paramref name="day"/> and pauses (public for a test).</summary>
