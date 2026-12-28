@@ -1039,6 +1039,15 @@ namespace SimWorldHost.UI
             ["gear.headingKey"] = "era · condition",
             ["gear.nothing"] = "Nothing carried or worn.",
             ["gear.inHand"] = "{0} (in hand)",
+
+            // Treaty terms (strings-3 lane)
+            ["treaty.noWar"] = "No war between us while it holds",
+            ["treaty.endsWar"] = "Signing ends the war",
+            ["treaty.betterTrade"] = "Better trade prices while it holds",
+            ["treaty.noLapse"] = "Does not lapse",
+            ["treaty.endsWarNoWar"] = "{0} {1}",
+            ["treaty.lasts.one"] = "Lasts {0} day once signed.",
+            ["treaty.lasts.many"] = "Lasts {0} days once signed.",
         };
     }
 }

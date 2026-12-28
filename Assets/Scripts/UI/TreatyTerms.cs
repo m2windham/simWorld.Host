@@ -15,10 +15,10 @@ namespace SimWorldHost.UI
     /// </summary>
     public static class TreatyTerms
     {
-        public const string NoWar = "No war between us while it holds";
-        public const string EndsWar = "Signing ends the war";
-        public const string BetterTrade = "Better trade prices while it holds";
-        public const string NoLapse = "Does not lapse";
+        public static string NoWar => Strings.Get("treaty.noWar");
+        public static string EndsWar => Strings.Get("treaty.endsWar");
+        public static string BetterTrade => Strings.Get("treaty.betterTrade");
+        public static string NoLapse => Strings.Get("treaty.noLapse");
 
         /// <summary>The hover for <paramref name="treaty"/>, offered to a people we are or are not at war with.</summary>
         public static string Tip(TreatyOption treaty, bool atWar) =>
@@ -32,13 +32,13 @@ namespace SimWorldHost.UI
             if (!string.IsNullOrWhiteSpace(description)) lines.Add(description.Trim());
             // A fact the description already states is not said twice: the pact's own words say "neither side
             // will declare war", and saying it again in other words reads as a different promise.
-            bool saysNoWar = Says(description, "declare war", "aggression");
+            bool saysNoWar = Says(description, "declare war", "aggression"); // not player text: matched in the core's description
             if (nonAggression)
             {
-                if (atWar) lines.Add(saysNoWar ? EndsWar : EndsWar + " " + NoWar);
+                if (atWar) lines.Add(saysNoWar ? EndsWar : Strings.Format("treaty.endsWarNoWar", EndsWar, NoWar));
                 else if (!saysNoWar) lines.Add(NoWar);
             }
-            if (tradeAccess && !Says(description, "better price")) lines.Add(BetterTrade);
+            if (tradeAccess && !Says(description, "better price")) lines.Add(BetterTrade); // not player text: matched in the core's description
             lines.Add(LastsText(durationDays));
             return string.Join("\n", lines);
         }
@@ -55,7 +55,7 @@ namespace SimWorldHost.UI
         public static string LastsText(int durationDays)
         {
             if (durationDays <= 0) return NoLapse;
-            return "Lasts " + durationDays.ToString(CultureInfo.InvariantCulture) + (durationDays == 1 ? " day" : " days") + " once signed.";
+            return Strings.Format(durationDays == 1 ? "treaty.lasts.one" : "treaty.lasts.many", durationDays.ToString(CultureInfo.InvariantCulture));
         }
     }
 }

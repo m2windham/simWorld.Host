@@ -96,6 +96,7 @@ namespace SimWorldHost.Tests
             "Scripts/UI/StoryTerms.cs",
             "Scripts/UI/TradeTerms.cs",
             "Scripts/UI/GearText.cs",
+            "Scripts/UI/TreatyTerms.cs",
         };
 
         /// <summary>A comment that clears its line: the literal on it is a name, a log line or the core's own text that
