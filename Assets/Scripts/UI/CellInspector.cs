@@ -31,7 +31,18 @@ namespace SimWorldHost.UI
 
         public bool Heading { get; }
 
-        public string Text => string.IsNullOrEmpty(Label) ? Value : Label + ": " + Value;
+        /// <summary>The label as the player reads it: <see cref="Label"/> is the English handle code and tests match on,
+        /// shown through <c>insp.label.&lt;Label without spaces&gt;</c>.</summary>
+        public string ShownLabel => string.IsNullOrEmpty(Label) ? Label : LabelWords(Label);
+
+        public string Text => string.IsNullOrEmpty(Label) ? Value : Strings.Format("insp.line", ShownLabel, Value);
+
+        /// <summary>The table's words for a line label, or the label itself where the table has none.</summary>
+        public static string LabelWords(string label)
+        {
+            string key = "insp.label." + label.Replace(" ", string.Empty);
+            return Strings.Has(key) ? Strings.Get(key) : label;
+        }
     }
 
     /// <summary>
@@ -271,23 +282,23 @@ namespace SimWorldHost.UI
         }
 
         /// <summary>The heritage control's label for a house that is (<paramref name="isHeritage"/>) or is not kept.</summary>
-        public static string HeritageLabel(bool isHeritage) => isHeritage ? "Allow rebuild" : "Keep as heritage";
+        public static string HeritageLabel(bool isHeritage) => Strings.Get(isHeritage ? "insp.allowRebuild" : "insp.keepHeritage");
 
         /// <summary>The heritage control's hover: what keeping a house does.</summary>
-        public const string HeritageTip = "Heritage: repaired as is, never rebuilt";
+        public static string HeritageTip => Strings.Get("insp.heritageTip");
 
         /// <summary>The line on a house of an older form, which the town replaces in time.</summary>
-        public const string ObsoleteText = "Older form: will be rebuilt in time";
+        public static string ObsoleteText => Strings.Get("insp.obsolete");
 
         /// <summary>True when a Blueprint's footprint covers (<paramref name="x"/>, <paramref name="z"/>).</summary>
         public static bool BlueprintAt(MapViewSnapshot s, int x, int z) => SiteAt(s, x, z) == ThingCategory.Blueprint;
 
         /// <summary>The cancel button's face and hover on a plan (a Blueprint) and on a site under construction
         /// (a Frame).</summary>
-        public const string CancelPlanLabel = "Cancel plan";
-        public const string CancelPlanTip = "Remove the blueprint";
-        public const string StopBuildingLabel = "Stop building";
-        public const string StopBuildingTip = "Halt work. Materials go back on the ground";
+        public static string CancelPlanLabel => Strings.Get("insp.cancelPlan");
+        public static string CancelPlanTip => Strings.Get("insp.cancelPlanTip");
+        public static string StopBuildingLabel => Strings.Get("insp.stopBuilding");
+        public static string StopBuildingTip => Strings.Get("insp.stopBuildingTip");
 
         /// <summary>Blueprint or Frame when one's footprint covers (<paramref name="x"/>, <paramref name="z"/>), the
         /// Blueprint first as the core cancels it first; null when neither does.</summary>
@@ -481,8 +492,8 @@ namespace SimWorldHost.UI
 
         /// <summary>"12 x 10 cells", or "1 cell".</summary>
         public static string SizeText(BuildingView b) =>
-            b.BoundsSize.x * b.BoundsSize.z == 1 ? "1 cell"
-                : b.BoundsSize.x.ToString(CultureInfo.InvariantCulture) + " x " + b.BoundsSize.z.ToString(CultureInfo.InvariantCulture) + " cells";
+            b.BoundsSize.x * b.BoundsSize.z == 1 ? Strings.Count("build.count.cell", 1)
+                : Strings.Format("insp.sizeCells", b.BoundsSize.x, b.BoundsSize.z);
 
         /// <summary>
         /// A building that is no house (<see cref="SettlementBuildings.BuildingAt"/>), named as the core names it: its
@@ -499,7 +510,7 @@ namespace SimWorldHost.UI
                 into.Add(new InspectorLine("Kind", b.RoleLabel, nameof(BuildingView.RoleLabel)));
             }
             into.Add(new InspectorLine("Size", SizeText(b), nameof(BuildingView.BoundsSize)));
-            into.Add(new InspectorLine(null, b.IsComplete ? "Finished" : "Under construction", nameof(BuildingView.IsComplete)));
+            into.Add(new InspectorLine(null, Strings.Get(b.IsComplete ? "insp.finished" : "insp.underConstruction"), nameof(BuildingView.IsComplete)));
 
             if (b.ThingId.HasValue)
             {
@@ -517,8 +528,8 @@ namespace SimWorldHost.UI
                 if (t.DefName == "Bed" && b.Contains(t.Position)) beds++;
                 else if (t.DefName == "Door" && NextTo(b, t.Position)) doors++;
             }
-            into.Add(new InspectorLine("Inside", Count(beds, "bed") + ", " + Count(doors, "door"), nameof(BuildingView.Cells)));
-            if (!b.Roofed) into.Add(new InspectorLine(null, "Not roofed over yet", nameof(BuildingView.Roofed)));
+            into.Add(new InspectorLine("Inside", Strings.Count("insp.count.bed", beds) + ", " + Strings.Count("insp.count.door", doors), nameof(BuildingView.Cells)));
+            if (!b.Roofed) into.Add(new InspectorLine(null, Strings.Get("insp.notRoofed"), nameof(BuildingView.Roofed)));
         }
 
         /// <summary>Within the building's bounds or one cell outside them: where its doors stand (a hall's in its ring, a
@@ -555,17 +566,16 @@ namespace SimWorldHost.UI
             IReadOnlyList<DwellingView> all = null)
         {
             into.Add(new InspectorLine(null, Capitalised(d.Label), nameof(DwellingView.Label), heading: true));
-            into.Add(new InspectorLine("Household", d.HouseholdName ?? "vacant", nameof(DwellingView.HouseholdName)));
-            if (!d.IsComplete) into.Add(new InspectorLine(null, "Under construction", nameof(DwellingView.IsComplete)));
-            into.Add(new InspectorLine("Beds", d.BedsStanding.ToString(CultureInfo.InvariantCulture) + " of "
-                + d.BedsPlanned.ToString(CultureInfo.InvariantCulture) + " built", nameof(DwellingView.BedsStanding)));
+            into.Add(new InspectorLine("Household", d.HouseholdName ?? Strings.Get("insp.vacant"), nameof(DwellingView.HouseholdName)));
+            if (!d.IsComplete) into.Add(new InspectorLine(null, Strings.Get("insp.underConstruction"), nameof(DwellingView.IsComplete)));
+            into.Add(new InspectorLine("Beds", Strings.Format("insp.bedsBuilt", d.BedsStanding, d.BedsPlanned), nameof(DwellingView.BedsStanding)));
             if (d.IndoorTemperature != null)
             {
                 into.Add(new InspectorLine("Air", InsideOutside(d.IndoorTemperature.Value, outdoorTemperature), nameof(DwellingView.IndoorTemperature)));
             }
             else if (d.IsComplete)
             {
-                into.Add(new InspectorLine("Air", "open to the outdoors, " + Degrees(outdoorTemperature), nameof(DwellingView.IndoorTemperature)));
+                into.Add(new InspectorLine("Air", Strings.Format("insp.openAir", Degrees(outdoorTemperature)), nameof(DwellingView.IndoorTemperature)));
             }
             DescribeRenewal(d, all, into);
         }
@@ -601,7 +611,7 @@ namespace SimWorldHost.UI
             if (d.ReplacesDwellingId.HasValue)
             {
                 string old = LabelOfDwelling(all, d.ReplacesDwellingId);
-                into.Add(new InspectorLine("Replaces", old != null ? "the old " + old : "an older house", nameof(DwellingView.ReplacesDwellingId)));
+                into.Add(new InspectorLine("Replaces", old != null ? Strings.Format("insp.theOld", old) : Strings.Get("insp.anOlderHouse"), nameof(DwellingView.ReplacesDwellingId)));
             }
         }
 
@@ -610,19 +620,18 @@ namespace SimWorldHost.UI
         public static string AgeText(float years)
         {
             int whole = Mathf.FloorToInt(Mathf.Max(0f, years));
-            if (whole == 0) return "under a year";
-            return whole == 1 ? "1 year" : whole.ToString(CultureInfo.InvariantCulture) + " years";
+            return whole == 0 ? Strings.Get("insp.underAYear") : Strings.Count("insp.count.year", whole);
         }
 
         /// <summary>The renewal stage in words, naming the replacement where it is known; null for <c>None</c>.</summary>
         public static string RenewalText(string stage, string replacementLabel)
         {
-            string by = replacementLabel ?? "new house";
+            string by = replacementLabel ?? Strings.Get("insp.newHouse");
             switch (stage)
             {
-                case "Planned": return by + " planned";
-                case "Underway": return by + " going up (household stays until done)";
-                case "Replaced": return "replaced by " + by + ", coming down";
+                case "Planned": return Strings.Format("insp.renewal.Planned", by);
+                case "Underway": return Strings.Format("insp.renewal.Underway", by);
+                case "Replaced": return Strings.Format("insp.renewal.Replaced", by);
                 default: return null;
             }
         }
@@ -643,12 +652,12 @@ namespace SimWorldHost.UI
         {
             if (t == null || !t.HasMap || t.RoomTemperature == null) return;
             into.Add(new InspectorLine("Room", InsideOutside(t.RoomTemperature.Value, t.OutdoorTemperature)
-                + ", " + Count(t.RoomCellCount, "cell"), nameof(CellTemperatureView.RoomTemperature)));
+                + ", " + Strings.Count("build.count.cell", t.RoomCellCount), nameof(CellTemperatureView.RoomTemperature)));
         }
 
-        public static string InsideOutside(float inside, float outside) => Degrees(inside) + " (outside " + Degrees(outside) + ")";
+        public static string InsideOutside(float inside, float outside) => Strings.Format("insp.insideOutside", Degrees(inside), Degrees(outside));
 
-        public static string Degrees(float celsius) => Mathf.RoundToInt(celsius).ToString(CultureInfo.InvariantCulture) + " \u00B0C";
+        public static string Degrees(float celsius) => Strings.Format("insp.degrees", Mathf.RoundToInt(celsius));
 
         private static string Capitalised(string s) =>
             string.IsNullOrEmpty(s) ? s : char.ToUpperInvariant(s[0]) + s.Substring(1);
@@ -664,14 +673,12 @@ namespace SimWorldHost.UI
                 foreach (CitizenLine c in roster.Citizens)
                 {
                     if (c.ThingId != p.ThingId) continue;
-                    into.Add(new InspectorLine("Household", c.HouseholdName ?? "none", nameof(CitizenLine.HouseholdName)));
+                    into.Add(new InspectorLine("Household", c.HouseholdName ?? Strings.Get("insp.none"), nameof(CitizenLine.HouseholdName)));
                     break;
                 }
             }
         }
 
-        private static string Count(int n, string noun) =>
-            n.ToString(CultureInfo.InvariantCulture) + " " + noun + (n == 1 ? "" : "s");
 
         /// <summary>The standing rules on the cell, from <see cref="SettlementLevers"/>: the zone that holds it
         /// (what a stockpile keeps, what a field sows) and the areas it is painted into.</summary>
@@ -681,8 +688,7 @@ namespace SimWorldHost.UI
             foreach (ZoneView zone in levers.Zones)
             {
                 if (!ZoneHolds(zone, x, z)) continue;
-                into.Add(new InspectorLine("Zone", zone.Label + ", " + zone.Cells.Count.ToString(CultureInfo.InvariantCulture)
-                    + " cells", nameof(SettlementLevers.Zones)));
+                into.Add(new InspectorLine("Zone", zone.Label + ", " + Strings.Count("build.count.cell", zone.Cells.Count), nameof(SettlementLevers.Zones)));
                 if (zone.Kind == ZoneKind.Stockpile)
                 {
                     into.Add(new InspectorLine("Keeps", KeepsText(zone.Allowed), nameof(SettlementLevers.Zones)));
@@ -696,8 +702,8 @@ namespace SimWorldHost.UI
             }
 
             var areas = new List<string>(2);
-            if (InArea(levers.Home, x, z)) areas.Add("Town bounds");
-            if (InArea(levers.SnowClear, x, z)) areas.Add("Snow clearing");
+            if (InArea(levers.Home, x, z)) areas.Add(Strings.Get("insp.townBounds"));
+            if (InArea(levers.SnowClear, x, z)) areas.Add(Strings.Get("insp.snowClearing"));
             if (areas.Count > 0) into.Add(new InspectorLine("Areas", string.Join(", ", areas), nameof(SettlementLevers.Home)));
         }
 
@@ -725,7 +731,7 @@ namespace SimWorldHost.UI
         public static string KeepsText(IReadOnlyList<DefOption> allowed, System.Func<string, bool> available)
         {
             allowed = InEra(allowed, available);
-            if (allowed.Count == 0) return "Nothing";
+            if (allowed.Count == 0) return Strings.Get("insp.keepsNothing");
             var names = new HashSet<string>();
             foreach (DefOption d in allowed) names.Add(d.DefName);
 
@@ -742,8 +748,8 @@ namespace SimWorldHost.UI
                     inEra++;
                     if (names.Contains(d)) kept++;
                 }
-                if (inEra > 0 && kept == inEra) parts.Add(group);
-                else if (kept > 0) parts.Add("some " + group.ToLowerInvariant());
+                if (inEra > 0 && kept == inEra) parts.Add(BuildPanel.GoodsName(group));
+                else if (kept > 0) parts.Add(Strings.Format("insp.keepsSome", BuildPanel.GoodsName(group).ToLowerInvariant()));
             }
             foreach (DefOption d in allowed)
             {
@@ -762,7 +768,7 @@ namespace SimWorldHost.UI
             {
                 if (!MarkIsOn(d, s, x, z)) continue;
                 parts ??= new List<string>(2);
-                parts.Add(BuildPanel.MarkLabel(d.DefName) + (d.ByPlayer ? " (yours)" : " (town's)"));
+                parts.Add(Strings.Format(d.ByPlayer ? "insp.markYours" : "insp.markTowns", BuildPanel.MarkLabel(d.DefName)));
             }
             if (parts != null) into.Add(new InspectorLine("Marked", string.Join(", ", parts), nameof(DesignationsView.Designations)));
         }
@@ -828,20 +834,20 @@ namespace SimWorldHost.UI
             into.Add(new InspectorLine(null, p.Label, nameof(PawnView.Label), heading: true));
             into.Add(new InspectorLine("Race", DefLabels.LabelOf(p.DefName), nameof(PawnView.DefName)));
             AddIfAny(into, "Kind", DefLabels.LabelOf(p.KindDefName), nameof(PawnView.KindDefName));
-            into.Add(new InspectorLine("Gender", p.Gender.ToString(), nameof(PawnView.Gender)));
-            AddIfAny(into, "Life stage", DefLabels.LabelOf(p.LifeStageDefName), nameof(PawnView.LifeStageDefName));
+            into.Add(new InspectorLine("Gender", Strings.Get("insp.gender." + p.Gender), nameof(PawnView.Gender)));
+            AddIfAny(into, "Life stage", DefLabels.LabelOf(p.LifeStageDefName), nameof(PawnView.LifeStageDefName)); // not player text: a line's handle (insp.label.*)
             AddIfAny(into, "Faction", DefLabels.LabelOf(p.FactionDefName), nameof(PawnView.FactionDefName));
             into.Add(new InspectorLine("Health", Percent(p.HealthFraction), nameof(PawnView.HealthFraction)));
-            if (p.Dead) into.Add(new InspectorLine(null, "Dead", nameof(PawnView.Dead)));
-            if (p.Downed) into.Add(new InspectorLine(null, "Downed", nameof(PawnView.Downed)));
-            if (p.Asleep) into.Add(new InspectorLine(null, "Asleep", nameof(PawnView.Asleep)));
+            if (p.Dead) into.Add(new InspectorLine(null, Strings.Get("insp.dead"), nameof(PawnView.Dead)));
+            if (p.Downed) into.Add(new InspectorLine(null, Strings.Get("insp.downed"), nameof(PawnView.Downed)));
+            if (p.Asleep) into.Add(new InspectorLine(null, Strings.Get("insp.asleep"), nameof(PawnView.Asleep)));
             if (p.Moving)
             {
-                into.Add(new InspectorLine("Walking to",
+                into.Add(new InspectorLine("Walking to", // not player text: a line's handle (insp.label.*)
                     p.Destination.x.ToString(CultureInfo.InvariantCulture) + ", " + p.Destination.z.ToString(CultureInfo.InvariantCulture),
                     nameof(PawnView.Destination)));
             }
-            AddIfAny(into, "State of mind", DefLabels.LabelOf(p.MentalStateDefName), nameof(PawnView.MentalStateDefName));
+            AddIfAny(into, "State of mind", DefLabels.LabelOf(p.MentalStateDefName), nameof(PawnView.MentalStateDefName)); // not player text: a line's handle (insp.label.*)
             if (gear != null)
             {
                 DescribeGear(gear, into);
@@ -871,9 +877,9 @@ namespace SimWorldHost.UI
         public static void DescribeThing(in ThingView t, List<InspectorLine> into, bool heading = true)
         {
             if (heading) into.Add(new InspectorLine(null, DefLabels.LabelOf(t.DefName), nameof(ThingView.DefName), heading: true));
-            if (t.IsNaturalRock) into.Add(new InspectorLine(null, "Natural rock", nameof(ThingView.IsNaturalRock)));
+            if (t.IsNaturalRock) into.Add(new InspectorLine(null, Strings.Get("insp.naturalRock"), nameof(ThingView.IsNaturalRock)));
             // A blueprint carries the stuff the player chose for it (core backlog 11): say it as a plan.
-            AddIfAny(into, t.Category == ThingCategory.Blueprint ? BlueprintStuffLabel : "Made of", DefLabels.LabelOf(t.StuffDefName),
+            AddIfAny(into, t.Category == ThingCategory.Blueprint ? BlueprintStuffLabel : "Made of", DefLabels.LabelOf(t.StuffDefName), // not player text: a line's handle (insp.label.*)
                 nameof(ThingView.StuffDefName));
             if (t.StackCount > 1)
             {
@@ -883,10 +889,10 @@ namespace SimWorldHost.UI
             if (t.IsPlant) into.Add(new InspectorLine("Growth", Percent(t.PlantGrowth), nameof(ThingView.PlantGrowth)));
             // A site reads in the builder's words: planned, then under construction with its share done, then (in the
             // core's own sentence) what it is waiting on, the answer to "I placed it and nothing is happening".
-            if (t.Category == ThingCategory.Blueprint) into.Add(new InspectorLine(StageLabel, "Planned", nameof(ThingView.Category)));
+            if (t.Category == ThingCategory.Blueprint) into.Add(new InspectorLine(StageLabel, Strings.Get("insp.planned"), nameof(ThingView.Category)));
             else if (t.Category == ThingCategory.Frame)
             {
-                into.Add(new InspectorLine(StageLabel, "Under construction, " + Percent(t.BuildProgress), nameof(ThingView.BuildProgress)));
+                into.Add(new InspectorLine(StageLabel, Strings.Format("insp.underConstructionAt", Percent(t.BuildProgress)), nameof(ThingView.BuildProgress)));
             }
             else if (t.BuildProgress < 1f) into.Add(new InspectorLine("Built", Percent(t.BuildProgress), nameof(ThingView.BuildProgress)));
             if (t.Category == ThingCategory.Blueprint || t.Category == ThingCategory.Frame)
@@ -896,8 +902,8 @@ namespace SimWorldHost.UI
             }
             // A campfire or a cooler: is it running, and will it keep running? The switch as it stands (a pawn has
             // to walk over to flip it), and the fuel against a full load; a cold hearth reads "out".
-            if (t.SwitchedOn != null) into.Add(new InspectorLine("Switched", t.SwitchedOn.Value ? "on" : "off", nameof(ThingView.SwitchedOn)));
-            if (t.BurnsFuel) into.Add(new InspectorLine("Fuel", t.FuelFraction <= 0f ? "out" : Percent(t.FuelFraction), nameof(ThingView.FuelFraction)));
+            if (t.SwitchedOn != null) into.Add(new InspectorLine("Switched", Strings.Get(t.SwitchedOn.Value ? "insp.on" : "insp.off"), nameof(ThingView.SwitchedOn)));
+            if (t.BurnsFuel) into.Add(new InspectorLine("Fuel", t.FuelFraction <= 0f ? Strings.Get("insp.fuelOut") : Percent(t.FuelFraction), nameof(ThingView.FuelFraction)));
         }
 
         private static void AddIfAny(List<InspectorLine> into, string label, string value, string source)

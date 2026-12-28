@@ -48,6 +48,7 @@ namespace SimWorldHost.Tests
             "Scripts/UI/LettersPanel.cs",
             // The strings-2 lane (2026-12-28).
             "Scripts/UI/BuildPanel.cs",
+            "Scripts/UI/CellInspector.cs",
         };
 
         /// <summary>A comment that clears its line: the literal on it is a name, a log line or the core's own text that
@@ -185,6 +186,12 @@ namespace SimWorldHost.Tests
                 if (!Strings.Has("dock." + label)) missing.Add("dock." + label);
                 if (!Strings.Has("dock.tip." + label)) missing.Add("dock.tip." + label);
             }
+            // The inspector's line labels are English handles, shown through insp.label.<label without spaces>.
+            string inspector = File.ReadAllText(Path.Combine(Assets, "Scripts/UI/CellInspector.cs"));
+            foreach (Match m in new Regex(@"(?:new InspectorLine\(|AddIfAny\(into, |const string \w+Label = )""([^""]+)""").Matches(inspector))
+                if (!Strings.Has("insp.label." + m.Groups[1].Value.Replace(" ", string.Empty))) missing.Add("insp.label." + m.Groups[1].Value);
+            foreach (SimWorld.Pawns.Gender gender in Enum.GetValues(typeof(SimWorld.Pawns.Gender)))
+                if (!Strings.Has("insp.gender." + gender)) missing.Add("insp.gender." + gender);
             Assert.Greater(asked, 20, "Found almost no table calls: the scan is looking in the wrong place.");
             Assert.IsEmpty(missing, string.Join("\n", missing));
         }
