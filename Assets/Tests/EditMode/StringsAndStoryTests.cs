@@ -97,6 +97,11 @@ namespace SimWorldHost.Tests
             "Scripts/UI/TradeTerms.cs",
             "Scripts/UI/GearText.cs",
             "Scripts/UI/TreatyTerms.cs",
+            // The strings-4 lane (2026-12-28).
+            "Scripts/UI/StrikeTerms.cs",
+            "Scripts/UI/ResearchTerms.cs",
+            "Scripts/UI/QuestTerms.cs",
+            "Scripts/SimHarness.cs",
         };
 
         /// <summary>A comment that clears its line: the literal on it is a name, a log line or the core's own text that
@@ -253,6 +258,11 @@ namespace SimWorldHost.Tests
             string inspector = File.ReadAllText(Path.Combine(Assets, "Scripts/UI/CellInspector.cs"));
             foreach (Match m in new Regex(@"(?:new InspectorLine\(|AddIfAny\(into, |const string \w+Label = )""([^""]+)""").Matches(inspector))
                 if (!Strings.Has("insp.label." + m.Groups[1].Value.Replace(" ", string.Empty))) missing.Add("insp.label." + m.Groups[1].Value);
+            // The quest offer's line labels are handles too, shown through quest.label.<label without spaces>.
+            foreach (string label in QuestTerms.LabelHandles)
+                if (!Strings.Has("quest.label." + label.Replace(" ", string.Empty))) missing.Add("quest.label." + label);
+            foreach (DiplomaticStanding standing in Enum.GetValues(typeof(DiplomaticStanding)))
+                if (!Strings.Has("quest.standing." + standing)) missing.Add("quest.standing." + standing);
             foreach ((string group, string[] _) in CitizenPanel.SkillGroups)
                 if (!Strings.Has("cit.label." + group.Replace(" ", string.Empty))) missing.Add("cit.label." + group);
             foreach (string label in new[] { CitizenPanel.SpiritsLabel, CitizenPanel.KnowHowHeading, CitizenPanel.OtherSkills })

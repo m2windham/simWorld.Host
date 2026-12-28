@@ -22,11 +22,16 @@ namespace SimWorldHost.UI
             Tone = tone;
         }
 
+        /// <summary>The English handle code and tests match on (<see cref="QuestTerms.From"/> and the rest); the player
+        /// reads <see cref="ShownLabel"/>.</summary>
         public string Label { get; }
         public string Value { get; }
         public TermTone Tone { get; }
 
-        public override string ToString() => Label + ": " + Value;
+        /// <summary>The label as the player reads it, through <c>quest.label.&lt;Label without spaces&gt;</c>.</summary>
+        public string ShownLabel => QuestTerms.LabelWords(Label);
+
+        public override string ToString() => Strings.Format("quest.line", ShownLabel, Value);
     }
 
     /// <summary>
@@ -41,14 +46,26 @@ namespace SimWorldHost.UI
     /// </summary>
     public static class QuestTerms
     {
+        // The line labels are English handles, shown through quest.label.<label without spaces> (LabelWords).
         public const string From = "From";
         public const string Grievance = "Grievance";
         public const string Asks = "Asks";
         public const string Treasury = "Treasury";
         public const string Reward = "Reward";
         public const string Risk = "Risk";
-        public const string IfRefused = "If you refuse";
-        public const string TimeLeft = "Time left";
+        public const string IfRefused = "If you refuse"; // not player text: a line's handle (quest.label.*)
+        public const string TimeLeft = "Time left"; // not player text: a line's handle (quest.label.*)
+
+        /// <summary>Every line label, in reading order (the key test checks each has its <c>quest.label.*</c> line).</summary>
+        public static readonly string[] LabelHandles = { From, Grievance, Asks, Treasury, Reward, Risk, IfRefused, TimeLeft };
+
+        /// <summary>The table's words for a line label, or the label itself where the table has none.</summary>
+        public static string LabelWords(string label)
+        {
+            if (string.IsNullOrEmpty(label)) return label;
+            string key = "quest.label." + label.Replace(" ", string.Empty);
+            return Strings.Has(key) ? Strings.Get(key) : label;
+        }
 
         /// <summary>The lines for <paramref name="offer"/>, in reading order. A line with nothing to say (no sender,
         /// no silver asked, an offer that never lapses) is left out rather than drawn empty.</summary>
@@ -73,7 +90,7 @@ namespace SimWorldHost.UI
             var lines = new List<TermLine>(8);
             if (offer == null)
             {
-                if (!string.IsNullOrEmpty(letterTimeLeft)) lines.Add(new TermLine(TimeLeft, letterTimeLeft + " to answer"));
+                if (!string.IsNullOrEmpty(letterTimeLeft)) lines.Add(new TermLine(TimeLeft, Strings.Format("quest.toAnswer", letterTimeLeft)));
                 return lines;
             }
             if (!string.IsNullOrEmpty(offer.Sender))
@@ -95,7 +112,7 @@ namespace SimWorldHost.UI
             lines.Add(new TermLine(Reward, Sentence(offer.Reward)));
             lines.Add(new TermLine(Risk, Sentence(offer.Risk)));
             lines.Add(new TermLine(IfRefused, Sentence(offer.IfRefused)));
-            if (offer.TimeLeftText != null) lines.Add(new TermLine(TimeLeft, offer.TimeLeftText + " to answer"));
+            if (offer.TimeLeftText != null) lines.Add(new TermLine(TimeLeft, Strings.Format("quest.toAnswer", offer.TimeLeftText)));
             return lines;
         }
 
@@ -104,8 +121,8 @@ namespace SimWorldHost.UI
         public static string SenderValue(string sender, DiplomaticStanding? standing, int? goodwill)
         {
             if (!standing.HasValue || !goodwill.HasValue) return Sentence(sender);
-            return Sentence(sender) + " (" + standing.Value.ToString().ToLowerInvariant() + ", goodwill "
-                + goodwill.Value.ToString(CultureInfo.InvariantCulture) + ")";
+            return Strings.Format("quest.sender", Sentence(sender), Strings.Get("quest.standing." + standing.Value),
+                goodwill.Value.ToString(CultureInfo.InvariantCulture));
         }
 
         /// <summary>The core's sentence for what the civilization <paramref name="civilizationId"/> holds against us,
@@ -129,10 +146,10 @@ namespace SimWorldHost.UI
         /// short, and too few goods to make it up".</summary>
         public static string TreasuryValue(int held, int asked, bool canPay)
         {
-            string now = held.ToString(CultureInfo.InvariantCulture) + " silver now";
-            if (held >= asked) return now + ", enough";
+            string now = held.ToString(CultureInfo.InvariantCulture);
+            if (held >= asked) return Strings.Format("quest.treasury.enough", now);
             string gap = (asked - held).ToString(CultureInfo.InvariantCulture);
-            return canPay ? now + "; goods make up the other " + gap : now + ", " + gap + " short, and too few goods to make it up";
+            return Strings.Format(canPay ? "quest.treasury.goods" : "quest.treasury.short", now, gap);
         }
 
         /// <summary>The hover on an answer the core says cannot be given now
@@ -144,11 +161,11 @@ namespace SimWorldHost.UI
             string text = Sentence(refusal.Trim());
             char last = text[text.Length - 1];
             if (last != '.' && last != '!' && last != '?') text += ".";
-            return ClosedHead + text;
+            return Strings.Format("quest.closed", text);
         }
 
-        /// <summary>The words before a closed answer's reason.</summary>
-        public const string ClosedHead = "Not possible now: ";
+        /// <summary>The words before a closed answer's reason (<c>quest.closed</c> with nothing in its slot).</summary>
+        public static string ClosedHead => Strings.Format("quest.closed", string.Empty);
 
         /// <summary>The core's phrase as the start of a line: its first letter capitalised, nothing else changed.</summary>
         public static string Sentence(string phrase) =>

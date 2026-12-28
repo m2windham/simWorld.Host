@@ -13,14 +13,11 @@ namespace SimWorldHost.UI
     /// </summary>
     public static class ResearchTerms
     {
-        /// <summary>The mark's separator, the same as the chronicle's.</summary>
-        public const string Separator = "  ·  ";
-
         /// <summary>A 0-1 share as "59%", rounded and clamped.</summary>
         public static string Percent(float fraction)
         {
             float clamped = fraction < 0f ? 0f : fraction > 1f ? 1f : fraction;
-            return ((int)System.Math.Round(clamped * 100f)).ToString(CultureInfo.InvariantCulture) + "%";
+            return Strings.Format("percent", ((int)System.Math.Round(clamped * 100f)).ToString(CultureInfo.InvariantCulture));
         }
 
         public static string Points(float points) =>
@@ -29,7 +26,7 @@ namespace SimWorldHost.UI
         /// <summary>Days at the town's pace (<see cref="ResearchProjectOption.DaysLeftText"/>), or "cost N" in the
         /// points the town pays (<see cref="ResearchProjectOption.PricedCost"/>).</summary>
         public static string TakesText(ResearchProjectOption p) =>
-            p.DaysLeftText ?? "cost " + Points(p.PricedCost);
+            p.DaysLeftText ?? Strings.Format("research.cost", Points(p.PricedCost));
 
         /// <summary>"era goal" for research an unmet condition of this era asks for, "next era" for the way into
         /// the next one, null for the rest and for anything finished.</summary>
@@ -42,10 +39,10 @@ namespace SimWorldHost.UI
         }
 
         /// <summary>The mark on research one of this era's goals needs.</summary>
-        public const string EraGoalMark = "era goal";
+        public static string EraGoalMark => Strings.Get("research.mark.eraGoal");
 
         /// <summary>The mark on research the next era needs.</summary>
-        public const string NextEraMark = "next era";
+        public static string NextEraMark => Strings.Get("research.mark.nextEra");
 
         /// <summary>The hover on a project's name: why it is marked, the points it really costs and the days.
         /// Null for a finished project.</summary>
@@ -53,10 +50,10 @@ namespace SimWorldHost.UI
         {
             if (p.IsFinished) return null;
             var lines = new List<string>();
-            if (p.AgeWaitsOn) lines.Add("Era goal: a goal of this era needs it");
-            else if (p.OnWayToNextAge) lines.Add("Next era: needed to reach it");
-            lines.Add("Cost: " + Points(p.PricedCost) + " points");
-            if (p.DaysLeftText != null) lines.Add("~" + p.DaysLeftText + " at the current pace");
+            if (p.AgeWaitsOn) lines.Add(Strings.Get("research.tip.eraGoal"));
+            else if (p.OnWayToNextAge) lines.Add(Strings.Get("research.tip.nextEra"));
+            lines.Add(Strings.Format("research.tip.cost", Points(p.PricedCost)));
+            if (p.DaysLeftText != null) lines.Add(Strings.Format("research.tip.pace", p.DaysLeftText));
             return string.Join("\n", lines);
         }
 
@@ -65,11 +62,13 @@ namespace SimWorldHost.UI
         public static string StateText(ResearchProjectOption p)
         {
             if (p.IsCurrent)
-                return "studying, " + Percent(p.ProgressPercent) + (p.DaysLeftText != null ? ", " + p.DaysLeftText + " left" : "") + Marked(p);
-            if (p.IsFinished) return "finished";
+                return Marked(p.DaysLeftText != null
+                    ? Strings.Format("research.state.studyingLeft", Percent(p.ProgressPercent), p.DaysLeftText)
+                    : Strings.Format("research.state.studying", Percent(p.ProgressPercent)), p);
+            if (p.IsFinished) return Strings.Get("research.state.finished");
             if (!p.CanStartNow)
-                return (p.LockedBehind.Count > 0 ? "needs " + string.Join(", ", p.LockedBehind) : "locked") + Marked(p);
-            return (p.ProgressPercent > 0f ? Percent(p.ProgressPercent) + " done, " : "") + TakesText(p) + Marked(p);
+                return Marked(p.LockedBehind.Count > 0 ? Strings.Format("research.state.needs", Strings.List(p.LockedBehind)) : Strings.Get("research.state.locked"), p);
+            return Marked(p.ProgressPercent > 0f ? Strings.Format("research.state.partDone", Percent(p.ProgressPercent), TakesText(p)) : TakesText(p), p);
         }
 
         /// <summary>
@@ -79,23 +78,26 @@ namespace SimWorldHost.UI
         /// </summary>
         public static string PickLine(string label, ResearchProjectOption option, string timeLeft)
         {
-            string line = PickHead + label;
-            if (option != null && option.DaysLeftText != null) line += ", ~" + option.DaysLeftText;
+            string line = Strings.Format("research.pick", label);
+            if (option != null && option.DaysLeftText != null) line = Strings.Format("research.withDays", line, option.DaysLeftText);
             string mark = option == null ? null : NeedMark(option);
-            if (mark != null) line += Separator + mark;
-            return line + (string.IsNullOrEmpty(timeLeft) ? "" : Separator + timeLeft + " to change");
+            if (mark != null) line = Strings.Format("research.marked", line, mark);
+            return string.IsNullOrEmpty(timeLeft) ? line : Strings.Format("research.marked", line, Strings.Format("research.toChange", timeLeft));
         }
 
-        /// <summary>The pick notice's line opens with this, then the project the scholars began.</summary>
-        public const string PickHead = "Researching ";
+        /// <summary>The pick notice's line opens with this, then the project the scholars began (<c>research.pick</c>
+        /// with nothing in its slot).</summary>
+        public static string PickHead => Strings.Format("research.pick", string.Empty);
 
         /// <summary>A Study button's face: "Study Fire, ~2 days", and "  ·  next era" on a gate of the
         /// era worked toward. Without a pace (<paramref name="option"/> null or no days) it is the name alone: the
         /// points go on the hover, since a bare number on a button reads as the price to pick it.</summary>
-        public static string StudyText(string label, bool isEraGate, ResearchProjectOption option) =>
-            "Study " + label
-            + (option != null && option.DaysLeftText != null ? ", ~" + option.DaysLeftText : "")
-            + (isEraGate ? Separator + NextEraMark : "");
+        public static string StudyText(string label, bool isEraGate, ResearchProjectOption option)
+        {
+            string text = Strings.Format("research.studyText", label);
+            if (option != null && option.DaysLeftText != null) text = Strings.Format("research.withDays", text, option.DaysLeftText);
+            return isEraGate ? Strings.Format("research.marked", text, NextEraMark) : text;
+        }
 
         /// <summary>A Study button's hover: the project's description, then <see cref="NeedTip"/>.</summary>
         public static string StudyTip(string description, ResearchProjectOption option)
@@ -105,10 +107,10 @@ namespace SimWorldHost.UI
             return need == null ? description : description + "\n\n" + need;
         }
 
-        private static string Marked(ResearchProjectOption p)
+        private static string Marked(string text, ResearchProjectOption p)
         {
             string mark = NeedMark(p);
-            return mark == null ? "" : Separator + mark;
+            return mark == null ? text : Strings.Format("research.marked", text, mark);
         }
     }
 }

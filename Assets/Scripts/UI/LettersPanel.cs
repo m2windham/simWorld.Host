@@ -677,7 +677,7 @@ namespace SimWorldHost.UI
                 term.Root.SetActive(t < lines.Count);
                 if (t >= lines.Count) continue;
                 TermLine line = lines[t];
-                term.Label.text = line.Label;
+                term.Label.text = line.ShownLabel;
                 term.Value.text = line.Value;
                 term.Value.color = line.Tone == TermTone.Bad ? UiStyle.RefusalInk : line.Tone == TermTone.Good ? UiStyle.GoodInk : UiStyle.Ink;
                 _shownTerms.Add(line.ToString());
