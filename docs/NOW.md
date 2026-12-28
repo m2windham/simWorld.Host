@@ -4,7 +4,33 @@ This is the one file that changes as the work moves. `AGENTS.md` is the standing
 brief. It does not change often, and its §4 table is a snapshot from before lane
 zero, so do not plan from it. Plan from this file.
 
-_Updated 2026-12-27._
+_Updated 2026-12-28._
+
+## Story screens and town choices (2026-12-28, branch `host-next` on PR 87, core `d7332781`)
+
+Compile-checked outside Unity against core `d7332781` (Runtime, Editor, Tests, PlayMode: 0 errors, each built only
+against what its `.asmdef` lists). Not yet run in the Editor.
+
+- **String table** (`UI/Strings.cs`, `UI/Strings.En.cs`). The host's newer player text by key; English in code, a
+  translation as `Resources/Strings/<code>.txt` (`key = text`) over it, English underneath. English only at launch.
+  Everything below takes its words from it; older screens are not converted. `StringsAndStoryTests` fails on a key the
+  code asks for that the table lacks, and on a player word written straight into one of the table screens.
+- **Story recap** (`UI/StoryRecapCard.cs`): the core's `Recap` at a loss (with "Game over. No one is left.") and after
+  the player ends the story. Pages: the story (closing line, cause, totals with icons, the core's labels on hover), one
+  per age with its moments (icon per kind, day, line; who and where on hover), the people remembered. Back/Next and the
+  arrow keys; Keep watching (loss) or Keep playing (ending), Load a save (loss), Exit to title. Pauses ("Story"). The
+  town-lost card is now its fallback when the core gives no recap.
+- **Ending offer** (`UI/EndingOffer.cs`): a card while `Ending.Available`: the core's label and line, Later (back when
+  the offer changes), a prompt before `EndStory()`, then the recap.
+- **Great work** (`UI/GreatWorkCard.cs`): Start (greyed with the core's `StartReason`), stage, bar and percent,
+  `WaitingOn`; a celebration card when it is raised while watched (never on a load).
+- **Outlaws** (`UI/OutlawCard.cs`): band size or quiet days, the core's line, Pay (asks twice), Pardon, Watch roads /
+  End watch, each greyed with the core's reason, its cost on hover; the core's answer under them for 6 s.
+- The three cards stack left of the alert chips under the objective card (`ReleaseShell.PlaceAffairs`) and stand down
+  while a page or card of the shell is up. Twelve new levers (appended, so saved scenes keep their values).
+- Peace offers arrive as an ordinary choice letter, which the letters panel and the decision card already show.
+- Recap glyphs: `Icons/Recap/*` (tools/art2d/glyphs.py).
+- Not done: more music (calm, tension, celebration loops).
 
 ## Release shell (2026-12-27, branch `pzod/project-thread-k3lsnt`, needs the core's town-lost and faults PR)
 
