@@ -105,6 +105,12 @@ screens before it):
   gear terms (strings-3 lane, 2026-12-28). The map overlays and the chronicle's
   family marks hold no player words (shader names, log lines and the core's own
   category words, each marked `// not player text`).
+- The strike, research and quest terms, the save and load reports on the game
+  menu's report line (`harness.*`), the missing-data line and the register
+  window's close hover (strings-4 lane, 2026-12-28). A quest offer's line
+  labels are handles like the cell inspector's: `QuestTerms.From`, `Asks` and
+  the rest stay English for code and tests, and the letters page draws
+  `TermLine.ShownLabel` (`quest.label.<Label without spaces>`).
 
 A test (`StringsAndStoryTests.TheTableScreensCarryNoPlayerWordsOfTheirOwn`)
 fails if any of these files gains a hard-coded player string, and
@@ -114,19 +120,19 @@ fails if any of these files gains a hard-coded player string, and
 
 ### Host screens still to move
 
-These still carry English literals in code. Each joins
-`StringsAndStoryTests.TableFiles` when converted:
+None of the screens a player reaches still carries its own English (after
+the strings-4 lane, 2026-12-28). What the no-hard-coded-text matcher still
+finds outside `StringsAndStoryTests.TableFiles` is not player text:
 
-Counts are literals the no-hard-coded-text matcher finds today (2026-12-28,
-after the strings-3 lane):
-
-- `StrikeTerms` (27), `ResearchTerms` (15), `QuestTerms` (10): the term helpers
-  for the strike row, research rows and quest offers. `QuestTerms` keeps
-  English line labels ("Asks", "Risk") that the letters page matches, and a
-  `ClosedHead` ending in a space; both want the handle-plus-`label.` treatment
-  the cell inspector uses.
-- The save and load reports `SimHarness` writes ("Saved to ...", "Load failed:
-  ...", 25 literals), shown on the menu's report line.
+- Developer modes started from the command line: `FrameCostProbe`, the verify
+  runner and report (`Verify/*`), `SoakDriver`, `SoakPlay`.
+- Unity Inspector headings and tooltips (`TimeOfDay`, `IsoCamera`,
+  `MapRenderer`) and `MapRenderer`'s optional debug status readout.
+- Log lines, exception messages, object and font names, shader names
+  (`MapRenderer`, `DefColors`, `QuitCrashWorkaround`, `AudioDirector`,
+  `MusicDirector`, `UiTheme`, `UiLever`, `GraphicsQuality`).
+- `GameSounds` matches the core's English chronicle line ("Birth: ") to pick
+  a sound, like `ChronicleMarks` below.
 
 The matcher skips one-word literals that are not handed straight to a label,
 so a converted screen can still hold a single English word passed through a
@@ -140,15 +146,21 @@ with each language:
 - `EraPanel.EraName` and `EraPathPage.AgeText` test the core's label for a
   leading "The" and a trailing "age" or "era" before choosing
   `era.nameThe`, `era.nameTheNoun` or `era.nameNoun`.
-- `BuildFinishedNotice.Ordinal` makes "4th" from English suffixes
-  (`notice.ordinalN`); first to third are table lines.
+- `BuildFinishedNotice.Ordinal` picks one of four lines,
+  `notice.ordinalN.st`, `.nd`, `.rd`, `.th`, by English's rule (21st, 22nd,
+  11th); first to third are words. A language with one form (German "4.")
+  writes the same line four times; one with a rule English's choice cannot
+  express needs a per-language rule here.
 - `AgeTerms.RosterTip` picks `age.agedStageA` or `age.agedStageAn` by the
   first letter of the core's life-stage label; a language without articles
   words both lines alike.
-- Several helpers capitalise the first letter of a word from the core: the
-  decision card's trader kind, work priority words, the roster's worst thought,
-  a need's "running low" line. Harmless in scripts without case; wrong for none
-  of the five planned languages.
+- Helpers that start a line with a word from the core (the decision card's
+  trader kind, work priority words, the roster's worst thought, a need's
+  "running low" line, a quest term, a crop's name, a build heading, the
+  finished notice) capitalise it through `Strings.Capitalise`, which uses the
+  shown language's culture (Turkish dotted "İ"), and leaves a script without
+  case as it is. Whether a line should start with a capital at all is still
+  the host's English habit.
 - `ZoneLabels.CropWord` strips " crop", " plant" and " bush" from the core's
   English plant label to name a field; `NeedTerms.Word` lower-cases a need's
   defName for needs it has no line for; `TreatyTerms.Tip` looks for "declare
@@ -156,6 +168,12 @@ with each language:
   the core's text and move when the core has its own table.
 - `ChronicleMarks` maps the core's English category words to a family mark. A
   translated core would need the categories as handles, not words.
+
+Fixed by the strings-4 lane: capitalising goes through `Strings.Capitalise`;
+ordinal suffixes are table lines; strike, research and quest lines are whole
+sentences with slots (one/many forms where a count changes the words), not
+appended fragments; the quest standing words are `quest.standing.<Standing>`
+instead of a lower-cased enum name.
 
 Fixed by the strings-3 lane: goods groups inside a sentence ("some food",
 "Store: food") have their own lines (`build.goodsInLine.<Group>`) instead of
