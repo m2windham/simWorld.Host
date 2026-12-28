@@ -638,9 +638,9 @@ namespace SimWorldHost.UI
         public void ToggleMenu() => SetMenuOpen(!MenuOpen);
 
         /// <summary>What the clock says a pause the game made is for (<see cref="TimeControls.PauseReason"/>).</summary>
-        public const string PauseForRaid = "Raid";
-        public const string PauseForDecision = "Decision";
-        public const string PauseForMenu = "Menu";
+        public static string PauseForRaid => Strings.Get("pause.raid");
+        public static string PauseForDecision => Strings.Get("pause.decision");
+        public static string PauseForMenu => Strings.Get("pause.menu");
 
         public void SetMenuOpen(bool open)
         {
@@ -1331,10 +1331,10 @@ namespace SimWorldHost.UI
             // The edict mark the chronicle uses, with the word on hover; the word where there is no art.
             UiGlyph.Set(edictsButton, edictsButton.GetComponentInChildren<TextMeshProUGUI>(true),
                 UiArt.Icon(ChronicleMarks.Folder, ChronicleMarks.Edict), UiStyle.CardInk, 4f);
-            UiTip.Set(edictsButton, "Edicts: standing work orders");
+            UiTip.Set(edictsButton, Strings.Get("shell.edictsTip"));
             Button menuButton = TopButton(topButtons, "Menu", Lever.ShowGameMenu);
             menuButton.onClick.AddListener(ToggleMenu);
-            UiTip.Set(menuButton, "Menu: save [F5], load [F9], options [Esc]");
+            UiTip.Set(menuButton, Strings.Get("shell.menuTip"));
 
             // The build column, from under the top cards to the bottom margin, while Build is on: Edicts above,
             // Build below. Build takes its own height and Edicts takes what is left, scrolling its rows inside it,
@@ -1416,12 +1416,12 @@ namespace SimWorldHost.UI
             centre.sizeDelta = new Vector2(StockReadout.Width, 28f);
             UiStyle.Size(centre.gameObject, StockReadout.Width, 28f);
             _recenter = UiStyle.CreateButton("Button", centre, UiStyle.CardFill, UiStyle.CardInk, out TextMeshProUGUI centreLabel);
-            centreLabel.text = "Recenter";
+            centreLabel.text = Strings.Get("shell.recenter");
             centreLabel.fontSize = UiStyle.SmallSize;
             UiStyle.Stretch((RectTransform)_recenter.transform, 0f);
             UiLever.Tag(_recenter, Lever.RecenterView);
             _recenter.onClick.AddListener(Recenter);
-            UiTip.Set(_recenter, "Center on settlement [Home] [C]");
+            UiTip.Set(_recenter, Strings.Get("shell.recenterTip"));
 
             RectTransform stock = UiStyle.CreateRect("StockReadout", corner);
             stock.sizeDelta = new Vector2(StockReadout.Width, 0f);

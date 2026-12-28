@@ -151,7 +151,7 @@ namespace SimWorldHost.UI
         /// <summary>A condition's explanation: the core's description and how long it has left.</summary>
         public static string ConditionExplanation(ConditionLine c)
         {
-            string left = c.Permanent ? "Permanent" : c.TimeLeftLabel + " left";
+            string left = c.Permanent ? Strings.Get("alerts.permanent") : Strings.Format("alerts.timeLeft", c.TimeLeftLabel);
             return string.IsNullOrEmpty(c.Description) ? c.Label + ". " + left : c.Label + ": " + c.Description + "\n" + left;
         }
 
@@ -382,7 +382,7 @@ namespace SimWorldHost.UI
             int rest = total - shown;
             _morePanel.SetActive(rest > 0);
             _morePanel.transform.SetAsLastSibling();
-            if (rest > 0) _more.text = "+" + rest.ToString(CultureInfo.InvariantCulture) + " more";
+            if (rest > 0) _more.text = Strings.Format("alerts.more", rest.ToString(CultureInfo.InvariantCulture));
 
             // An alert that has cleared takes its explanation with it.
             if (!expandedStillUp) _expanded = null;
@@ -471,7 +471,7 @@ namespace SimWorldHost.UI
             string.IsNullOrEmpty(explanation) ? HoverClick : explanation + "\n" + HoverClick;
 
         /// <summary>What a click on a chip does, the last line of its hover.</summary>
-        public const string HoverClick = "Click: show who and where";
+        public static string HoverClick => Strings.Get("alerts.hoverClick");
 
         private Chip CreateChip()
         {

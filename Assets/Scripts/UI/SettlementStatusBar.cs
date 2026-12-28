@@ -75,11 +75,11 @@ namespace SimWorldHost.UI
         private const float WeatherMarkSize = 14f;
         private UiTip _badgeTip;
         private string _historyShown = string.Empty;
-        private const string BadgeTip = "Era progress. Click for what is left";
+        private static string BadgeTip => Strings.Get("status.badgeTip");
 
         /// <summary>The badge's tooltip as it stands: what the badge is, then the paths taken, when there are any.</summary>
         public string ShownBadgeTip => _badgeTip != null ? _badgeTip.Text : null;
-        private const string WeatherTip = "Season, weather, outdoor temperature";
+        private static string WeatherTip => Strings.Get("status.weatherTip");
         private TextMeshProUGUI _time;
         private readonly TextMeshProUGUI[] _stats = new TextMeshProUGUI[4];
         private string _eraFull, _eraShort;
@@ -116,12 +116,12 @@ namespace SimWorldHost.UI
 
         /// <summary>The four figures' tooltips, in <see cref="StatNames"/> order. Each opens with the figure's name,
         /// because the card may show its icon in place of the word.</summary>
-        public static readonly string[] StatTips =
+        public static string[] StatTips => new[]
         {
-            "People: population",
-            "Food: days of food in store. Red under 5 days",
-            "Mood: average. Red under 35%: breaks likely",
-            "Health: average. Red under 50%",
+            Strings.Get("status.tip.People"),
+            Strings.Get("status.tip.Food"),
+            Strings.Get("status.tip.Mood"),
+            Strings.Get("status.tip.Health"),
         };
 
         private readonly bool[] _statIconShown = new bool[4];
@@ -129,7 +129,7 @@ namespace SimWorldHost.UI
         /// <summary>For each figure, whether its icon stands in for its word.</summary>
         public IReadOnlyList<bool> ShownStatIcons => _statIconShown;
 
-        private const string DateTip = "Date and time";
+        private static string DateTip => Strings.Get("status.dateTip");
         private UiTip _dateTip;
 
         /// <summary>The date's tooltip as it stands: the long date with the year, then what the line is.</summary>
@@ -165,7 +165,7 @@ namespace SimWorldHost.UI
         /// <summary>The badge's path line: "Path: Palace economy". While the choice is open the decision card and the page
         /// carry the prompt and its time left; the badge has room for one short line.</summary>
         public static string PathText(EraPathView path) =>
-            path == null ? null : "Path: " + (path.CurrentPathLabel ?? "none yet");
+            path == null ? null : Strings.Format("status.path", path.CurrentPathLabel ?? Strings.Get("status.noPathYet"));
 
         /// <summary>What the path line does when clicked: the shell opens the path page.</summary>
         public void BindPath(System.Action openPath) => _openPath = openPath;
@@ -197,9 +197,9 @@ namespace SimWorldHost.UI
         /// (<see cref="EraOutlook.Progress"/>, 0-1).</summary>
         public static string EraText(string current, string next, float progress)
         {
-            if (current == null) return next == null ? "No era yet" : "Next: " + next + " " + EraPanel.Percent(progress);
-            if (next == null) return current + " (final era)";
-            return current + " → " + next + " " + EraPanel.Percent(progress);
+            if (current == null) return next == null ? Strings.Get("status.noEra") : Strings.Format("status.nextEra", next, EraPanel.Percent(progress));
+            if (next == null) return Strings.Format("status.finalEra", current);
+            return Strings.Format("status.eraToNext", current, next, EraPanel.Percent(progress));
         }
 
         /// <summary>The era readout when the slot is short of room: "Next: Bronze age 43%" (the badge's icon is the
@@ -207,7 +207,7 @@ namespace SimWorldHost.UI
         public static string ShortEraText(string current, string next, float progress)
         {
             if (current == null || next == null) return EraText(current, next, progress);
-            return "Next: " + next + " " + EraPanel.Percent(progress);
+            return Strings.Format("status.nextEra", next, EraPanel.Percent(progress));
         }
 
         /// <summary>
@@ -226,12 +226,12 @@ namespace SimWorldHost.UI
         public static string GateText(string label, bool isCurrent, bool canStartNow, float progress, IReadOnlyList<string> lockedBehind)
         {
             string pct = ResearchPanel.Percent(progress);
-            if (isCurrent) return label + ": Researching " + pct;
+            if (isCurrent) return Strings.Format("status.gateResearching", label, pct);
             string state;
-            if (canStartNow) state = "Ready";
-            else if (lockedBehind != null && lockedBehind.Count > 0) state = "Needs " + string.Join(", ", lockedBehind);
-            else state = "Locked";
-            return progress > 0f ? label + ": " + state + " (" + pct + ")" : label + ": " + state;
+            if (canStartNow) state = Strings.Get("status.gateReady");
+            else if (lockedBehind != null && lockedBehind.Count > 0) state = Strings.Format("status.gateNeeds", string.Join(", ", lockedBehind));
+            else state = Strings.Get("status.gateLocked");
+            return progress > 0f ? Strings.Format("status.gateWithShare", label, state, pct) : Strings.Format("status.gate", label, state);
         }
 
         /// <summary>The era line's slot: the badge less its ring and padding.</summary>
@@ -316,7 +316,7 @@ namespace SimWorldHost.UI
             UiStyle.Voice(pathButton);
             UiLever.Tag(pathButton, Lever.ShowEraPath);
             pathButton.onClick.AddListener(() => _openPath?.Invoke());
-            UiTip.Set(pathButton, "Era path. Click to view or choose");
+            UiTip.Set(pathButton, Strings.Get("status.pathTip"));
             _path.gameObject.SetActive(false);
 
             // ---- the stats, two by two ----
@@ -350,7 +350,7 @@ namespace SimWorldHost.UI
                 else
                 {
                     TextMeshProUGUI name = UiStyle.CreateText("Name", cell, UiStyle.SmallSize, UiStyle.CardMuted);
-                    name.text = StatNames[i];
+                    name.text = Strings.Get("status.stat." + StatNames[i]);
                     name.textWrappingMode = TextWrappingModes.NoWrap;
                 }
                 _stats[i] = UiStyle.CreateText("Value", cell, UiStyle.SmallSize, UiStyle.CardInk, FontStyles.Bold);
@@ -376,7 +376,7 @@ namespace SimWorldHost.UI
             _time.overflowMode = TextOverflowModes.Ellipsis;
             _time.alignment = TextAlignmentOptions.Right;
             _dateTip = UiTip.Set(_date, DateTip);
-            UiTip.Set(_time, "Game speed [Space] pause [1-5] speed");
+            UiTip.Set(_time, Strings.Get("status.speedTip"));
             _clockSlot = UiStyle.CreateRect("Controls", clock);
             _clockSlot.anchorMin = new Vector2(0f, 0f);
             _clockSlot.anchorMax = new Vector2(1f, 0f);
@@ -498,7 +498,7 @@ namespace SimWorldHost.UI
             if (!snapshot.ContentLoaded)
             {
                 // GodViewSnapshot.ContentLoaded's own doc: say so, rather than draw an empty civilization.
-                _place.text = "Core content not loaded.";
+                _place.text = Strings.Get("status.noContent");
                 _place.color = UiStyle.CardBad;
                 ShowStats(null, null, null, null);
                 _eraIcon.gameObject.SetActive(false);
@@ -538,7 +538,7 @@ namespace SimWorldHost.UI
             if (history != _historyShown)
             {
                 _historyShown = history;
-                _badgeTip.Text = history.Length == 0 ? BadgeTip : BadgeTip + "\nPaths taken: " + history;
+                _badgeTip.Text = history.Length == 0 ? BadgeTip : BadgeTip + "\n" + Strings.Format("status.pathsTaken", history);
             }
             AmbienceView ambience = snapshot.FocusedSettlementTile.HasValue ? GodViewSnapshot.AmbienceAt(snapshot.FocusedSettlementTile.Value) : null;
             Sprite weatherMark = ambience == null ? null : UiArt.Icon(UiArt.Weather, ambience.WeatherDefName);
@@ -560,7 +560,7 @@ namespace SimWorldHost.UI
         /// air, rounded: "Winter · Rain · -4 °C".</summary>
         public static string WeatherText(string season, string weather, float celsius)
         {
-            string text = Mathf.RoundToInt(celsius).ToString(CultureInfo.InvariantCulture) + " °C";
+            string text = Strings.Format("status.celsius", Mathf.RoundToInt(celsius).ToString(CultureInfo.InvariantCulture));
             if (!string.IsNullOrEmpty(weather)) text = weather + "  ·  " + text;
             if (!string.IsNullOrEmpty(season)) text = season + "  ·  " + text;
             return text;
@@ -573,7 +573,7 @@ namespace SimWorldHost.UI
         /// air: "-4 °C  ·  Rain  ·  Winter".</summary>
         public static string WeatherLine(string season, string weather, float celsius, bool marked)
         {
-            string text = Mathf.RoundToInt(celsius).ToString(CultureInfo.InvariantCulture) + " °C";
+            string text = Strings.Format("status.celsius", Mathf.RoundToInt(celsius).ToString(CultureInfo.InvariantCulture));
             if (!marked && !string.IsNullOrEmpty(weather)) text += "  ·  " + weather;
             if (!string.IsNullOrEmpty(season)) text += "  ·  " + season;
             return text;
@@ -632,15 +632,12 @@ namespace SimWorldHost.UI
         private string FormatPlace(GodViewSnapshot s)
         {
             CivilizationSummary civ = s.Civilization;
-            if (civ.SettlementCount == 0) return "No settlement founded";
+            if (civ.SettlementCount == 0) return Strings.Get("status.noSettlement");
 
             SettlementSummary focused = FindFocused(s);
             if (focused != null) return focused.Name;
-            _builder.Clear();
-            _builder.Append("Civilization  ·  ")
-                .Append(civ.SettlementCount.ToString(CultureInfo.InvariantCulture))
-                .Append(civ.SettlementCount == 1 ? " settlement" : " settlements");
-            return _builder.ToString();
+            return Strings.Format(civ.SettlementCount == 1 ? "status.civOne" : "status.civMany",
+                civ.SettlementCount.ToString(CultureInfo.InvariantCulture));
         }
 
         private void FormatStats(GodViewSnapshot s)
@@ -669,7 +666,8 @@ namespace SimWorldHost.UI
         {
             if (!days.HasValue) return Percent(meanFoodNeed);
             int whole = Mathf.FloorToInt(Mathf.Max(0f, days.Value));
-            return whole == 0 ? "under a day" : whole == 1 ? "1 day" : whole.ToString(CultureInfo.InvariantCulture) + " days";
+            return whole == 0 ? Strings.Get("status.foodUnderDay") : whole == 1 ? Strings.Get("status.foodOneDay")
+                : Strings.Format("status.foodDays", whole.ToString(CultureInfo.InvariantCulture));
         }
 
         private void ShowStats(string people, string food, string mood, string health)
@@ -687,7 +685,7 @@ namespace SimWorldHost.UI
             for (int i = 0; i < StatNames.Length; i++)
             {
                 if (i > 0) _builder.Append("   ");
-                _builder.Append(StatNames[i]).Append(' ').Append(_stats[i].text);
+                _builder.Append(Strings.Get("status.stat." + StatNames[i])).Append(' ').Append(_stats[i].text);
             }
             _shownNeeds = _builder.ToString();
         }
@@ -706,6 +704,6 @@ namespace SimWorldHost.UI
         }
 
         private static string Percent(float fraction) =>
-            Mathf.RoundToInt(Mathf.Clamp01(fraction) * 100f).ToString(CultureInfo.InvariantCulture) + "%";
+            Strings.Format("percent", Mathf.RoundToInt(Mathf.Clamp01(fraction) * 100f).ToString(CultureInfo.InvariantCulture));
     }
 }

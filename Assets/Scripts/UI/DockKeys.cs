@@ -40,18 +40,18 @@ namespace SimWorldHost.UI
         }
 
         /// <summary>Every control the game answers to from the keyboard, as the Menu's controls list shows them.</summary>
-        public static readonly (string keys, string does)[] Controls =
+        public static (string keys, string does)[] Controls => new[]
         {
-            ("W A S D / arrows", "Move the view"),
-            ("Middle mouse drag", "Move the view"),
-            ("Mouse wheel", "Zoom"),
-            ("C / Home", "Center on settlement"),
-            ("Space", "Pause / resume"),
-            ("1 to 5", "Game speed"),
-            ("R", "Rotate; with nothing placing, show / hide roofs"),
-            ("P, B, J, T, L, N, H", "People, Build, Work, Research, Letters, Realm, Chronicle"),
-            ("F5 / F9", "Save / load"),
-            ("Escape", "Close page / open menu"),
+            (Strings.Get("controls.move.keys"), Strings.Get("controls.move.does")),
+            (Strings.Get("controls.drag.keys"), Strings.Get("controls.drag.does")),
+            (Strings.Get("controls.zoom.keys"), Strings.Get("controls.zoom.does")),
+            (Strings.Get("controls.centre.keys"), Strings.Get("controls.centre.does")),
+            (Strings.Get("controls.pause.keys"), Strings.Get("controls.pause.does")),
+            (Strings.Get("controls.speed.keys"), Strings.Get("controls.speed.does")),
+            (Strings.Get("controls.rotate.keys"), Strings.Get("controls.rotate.does")),
+            (Strings.Get("controls.pages.keys"), Strings.Get("controls.pages.does")),
+            (Strings.Get("controls.save.keys"), Strings.Get("controls.save.does")),
+            (Strings.Get("controls.escape.keys"), Strings.Get("controls.escape.does")),
         };
     }
 }
