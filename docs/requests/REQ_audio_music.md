@@ -2,7 +2,9 @@
 
 > **From:** host audio lane (`host/audio`, 2026-12-06)
 > **To:** Doug
-> **Status:** open, needs a decision
+> **Status:** decided. Doug, Dec 7: the music stays generated (option 3, no licensed or downloaded music).
+> Dec 27: "add additional, atmospheric/situational". Done on `host-next`: six generated loops chosen by the
+> situation, see `docs/audio.md`, Music.
 
 ## Where it stands
 

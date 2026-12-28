@@ -30,7 +30,10 @@ against what its `.asmdef` lists). Not yet run in the Editor.
   while a page or card of the shell is up. Twelve new levers (appended, so saved scenes keep their values).
 - Peace offers arrive as an ordinary choice letter, which the letters panel and the decision card already show.
 - Recap glyphs: `Icons/Recap/*` (tools/art2d/glyphs.py).
-- Not done: more music (calm, tension, celebration loops).
+- **Music** (`Audio/MusicDirector.cs`, `MusicChoice.cs`, `MusicFacts.cs`; `docs/audio.md`, Music): six generated
+  loops (two day voices, night, winter and hard times, tension, celebration; the old pad is the title), chosen from
+  the god snapshot and the light's hour, crossfaded with holds so it never flaps. `tools/audio/generate_music.py`
+  (needs ffmpeg). Not yet heard: listen in the Editor.
 
 ## Release shell (2026-12-27, branch `pzod/project-thread-k3lsnt`, needs the core's town-lost and faults PR)
 
