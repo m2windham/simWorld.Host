@@ -112,8 +112,8 @@ namespace SimWorldHost.UI
 
             Button toggle = UiStyle.CreateButton("Header", inner, new Color(1f, 1f, 1f, 0f), UiStyle.CardInk, out TextMeshProUGUI title);
             UiStyle.Size(toggle.gameObject, -1f, 22f);
-            title.text = "Stock";
-            UiTip.Set(toggle, "Stores. Click to show all or fewer");
+            title.text = Strings.Get("stock.title");
+            UiTip.Set(toggle, Strings.Get("stock.tip"));
             title.alignment = TextAlignmentOptions.Left;
             title.fontStyle = FontStyles.Bold;
             title.fontSize = UiStyle.SmallSize;
@@ -184,13 +184,13 @@ namespace SimWorldHost.UI
         }
 
         /// <summary>The fold's words while folded, where the store has more kinds than the card lists.</summary>
-        public const string AllText = "show all";
+        public static string AllText => Strings.Get("stock.all");
 
         /// <summary>The fold's words while opened out.</summary>
-        public const string FewerText = "show fewer";
+        public static string FewerText => Strings.Get("stock.fewer");
 
         /// <summary>The line for the <paramref name="unlisted"/> kinds not listed: "+2 more".</summary>
-        public static string RestText(int unlisted) => "+" + unlisted.ToString(CultureInfo.InvariantCulture) + " more";
+        public static string RestText(int unlisted) => Strings.Format("notice.more", unlisted);
 
         /// <summary>The food line's figure: <see cref="DaysText"/> of <paramref name="days"/>, or the stored nutrition in
         /// whole units when the core gives no days (nobody to feed).</summary>
@@ -202,8 +202,7 @@ namespace SimWorldHost.UI
         public static string DaysText(float days)
         {
             int whole = Mathf.FloorToInt(Mathf.Max(0f, days));
-            if (whole == 0) return "under a day";
-            return whole == 1 ? "1 day" : whole.ToString(CultureInfo.InvariantCulture) + " days";
+            return whole == 0 ? Strings.Get("stock.underADay") : Strings.Count("stock.count.day", whole);
         }
 
         /// <summary>Stored nutrition as the readout shows it: whole units, rounded.</summary>

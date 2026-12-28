@@ -53,6 +53,11 @@ namespace SimWorldHost.Tests
             "Scripts/UI/CitizenCard.cs",
             "Scripts/UI/EraPanel.cs",
             "Scripts/UI/EraPathPage.cs",
+            "Scripts/UI/ObjectiveCard.cs",
+            "Scripts/UI/BuildFinishedNotice.cs",
+            "Scripts/UI/StockReadout.cs",
+            "Scripts/UI/StorytellerPanel.cs",
+            "Scripts/UI/MarkLegend.cs",
         };
 
         /// <summary>A comment that clears its line: the literal on it is a name, a log line or the core's own text that
@@ -198,6 +203,8 @@ namespace SimWorldHost.Tests
                 if (!Strings.Has("cit.label." + group.Replace(" ", string.Empty))) missing.Add("cit.label." + group);
             foreach (string label in new[] { CitizenPanel.SpiritsLabel, CitizenPanel.KnowHowHeading, CitizenPanel.OtherSkills })
                 if (!Strings.Has("cit.label." + label.Replace(" ", string.Empty))) missing.Add("cit.label." + label);
+            foreach ((PawnMark mark, string _) in MarkLegend.Entries)
+                if (!Strings.Has("legend." + mark)) missing.Add("legend." + mark);
             foreach (SimWorld.Pawns.Gender gender in Enum.GetValues(typeof(SimWorld.Pawns.Gender)))
                 if (!Strings.Has("insp.gender." + gender)) missing.Add("insp.gender." + gender);
             Assert.Greater(asked, 20, "Found almost no table calls: the scan is looking in the wrong place.");

@@ -18,7 +18,7 @@ namespace SimWorldHost.UI
         /// <summary>The marks explained, in the order shown, each with its word.</summary>
         public static readonly (PawnMark mark, string word)[] Entries =
         {
-            (PawnMark.Citizen, "Our people"),
+            (PawnMark.Citizen, "Our people"), // not player text: the handle; shown as legend.<mark>
             (PawnMark.Hostile, "Hostile"),
             (PawnMark.Downed, "Downed"),
             (PawnMark.Dead, "Dead"),
@@ -52,8 +52,8 @@ namespace SimWorldHost.UI
                 trim.effectDistance = new Vector2(2f, -2f);
                 UiStyle.Size(swatch.gameObject, 12f, 12f);
                 TextMeshProUGUI text = UiStyle.CreateText("Word_" + mark, inner, UiStyle.SmallSize, UiStyle.Ink);
-                text.text = word;
-                _words.Add(word);
+                text.text = Strings.Get("legend." + mark);
+                _words.Add(text.text);
             }
         }
     }

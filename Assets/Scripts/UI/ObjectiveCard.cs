@@ -42,10 +42,10 @@ namespace SimWorldHost.UI
         public const float RefusalSeconds = 4f;
 
         /// <summary>The card's hover after the era panel's line: what a click does.</summary>
-        public const string ClickHint = "Click for what is left";
+        public static string ClickHint => Strings.Get("objective.clickHint");
 
         /// <summary>The card's step line when nothing is left for the next era.</summary>
-        public const string DoneText = "All done";
+        public static string DoneText => Strings.Get("objective.done");
 
         /// <summary>A click on the card's body: the shell opens the era panel.</summary>
         public event System.Action Opened;
@@ -79,7 +79,7 @@ namespace SimWorldHost.UI
         public static string ObjectiveText(string nextEra, float progress, string next)
         {
             string text = EraPanel.NextEraText(nextEra, progress);
-            return string.IsNullOrEmpty(next) ? text : text + "  ·  Next: " + next;
+            return string.IsNullOrEmpty(next) ? text : Strings.Format("objective.withNext", text, next);
         }
 
         /// <summary>The card's hover for <paramref name="era"/>: the era panel's own progress line, research and goals
@@ -120,7 +120,7 @@ namespace SimWorldHost.UI
                 {
                     EraGateLine first = gates[0];
                     return first.LockedBehind != null && first.LockedBehind.Count > 0
-                        ? first.Label + " (needs " + first.LockedBehind[0] + ")"
+                        ? Strings.Format("objective.needs", first.Label, first.LockedBehind[0])
                         : first.Label;
                 }
             }
@@ -156,7 +156,7 @@ namespace SimWorldHost.UI
             _line.alignment = TextAlignmentOptions.MidlineLeft;
             UiStyle.SizeWithText(_line.gameObject, -1f, 24f).flexibleWidth = 1f;
             _study = UiStyle.CreateButton("Study", row, UiStyle.Accent, UiStyle.TimberDark, out TextMeshProUGUI label);
-            label.text = "Study";
+            label.text = Strings.Get("objective.study");
             label.fontSize = UiStyle.SmallSize;
             UiStyle.SizeWithText(_study.gameObject, StudyWidth, 24f);
             UiLever.Tag(_study, Lever.SetResearchProject);
@@ -188,7 +188,7 @@ namespace SimWorldHost.UI
             else
             {
                 _refusal = null;
-                _line.text = next == null ? DoneText : "Next: " + next;
+                _line.text = next == null ? DoneText : Strings.Format("objective.next", next);
                 _line.color = UiStyle.CardInk;
                 UiTip.Set(_line, tip);
             }

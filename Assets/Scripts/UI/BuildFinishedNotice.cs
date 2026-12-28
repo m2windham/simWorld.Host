@@ -53,17 +53,17 @@ namespace SimWorldHost.UI
         /// <summary>"Granary finished"</summary>
         public static string TitleText(string label)
         {
-            string what = string.IsNullOrEmpty(label) ? "building" : label;
-            return char.ToUpperInvariant(what[0]) + what.Substring(1) + " finished";
+            string what = string.IsNullOrEmpty(label) ? Strings.Get("notice.building") : label;
+            return Strings.Format("notice.finished", char.ToUpperInvariant(what[0]) + what.Substring(1));
         }
 
         /// <summary>Which of its kind it is: "Town's first granary", "Town's 3rd house"; the hall is one of a kind
         /// and says so.</summary>
         public static string LineText(BuildingRole role, string label, int ordinal)
         {
-            if (role == BuildingRole.Hall) return "Town hall complete";
-            string what = string.IsNullOrEmpty(label) ? "building" : label;
-            return "Town's " + Ordinal(ordinal) + " " + what;
+            if (role == BuildingRole.Hall) return Strings.Get("notice.hall");
+            string what = string.IsNullOrEmpty(label) ? Strings.Get("notice.building") : label;
+            return Strings.Format("notice.townsNth", Ordinal(ordinal), what);
         }
 
         /// <summary>first, second, third, then 4th, 5th…</summary>
@@ -71,14 +71,15 @@ namespace SimWorldHost.UI
         {
             switch (n)
             {
-                case 1: return "first";
-                case 2: return "second";
-                case 3: return "third";
+                case 1:
+                case 2:
+                case 3:
+                    return Strings.Get("notice.ordinal." + n);
             }
             string s = n.ToString(CultureInfo.InvariantCulture);
             int last2 = n % 100, last = n % 10;
             string suffix = last2 >= 11 && last2 <= 13 ? "th" : last == 1 ? "st" : last == 2 ? "nd" : last == 3 ? "rd" : "th";
-            return s + suffix;
+            return Strings.Format("notice.ordinalN", s, suffix);
         }
 
         /// <summary>
@@ -125,21 +126,21 @@ namespace SimWorldHost.UI
             run.childForceExpandHeight = true;
             UiStyle.Size(actions.gameObject, -1f, 28f);
             Button show = UiStyle.CreateButton("Show", actions, UiStyle.Accent, UiStyle.TimberDark, out TextMeshProUGUI showLabel);
-            showLabel.text = "Show";
+            showLabel.text = Strings.Get("card.show");
             showLabel.fontSize = UiStyle.SmallSize;
             // The locate mark and the cross, as on a letter, with the words on hover; the words where there is no art.
             Sprite locate = UiArt.Icon(UiArt.Actions, "JumpTo");
             UiGlyph.Set(show, showLabel, locate, UiStyle.TimberDark, 4f);
-            UiTip.Set(show, "Show on map");
+            UiTip.Set(show, Strings.Get("cit.showOnMap"));
             UiStyle.Size(show.gameObject, locate != null ? 28f : 96f, -1f);
             UiLever.Tag(show, Lever.JumpToEvent);
             show.onClick.AddListener(() => { _show?.Invoke(_cell); Close(); });
             Button close = UiStyle.CreateButton("Close", actions, UiStyle.Plank, UiStyle.Plaster, out TextMeshProUGUI closeLabel);
-            closeLabel.text = "Close";
+            closeLabel.text = Strings.Get("cit.close");
             closeLabel.fontSize = UiStyle.SmallSize;
             Sprite cross = UiArt.Icon(UiArt.Actions, "Close");
             UiGlyph.Set(close, closeLabel, cross, UiStyle.Plaster, 6f);
-            UiTip.Set(close, "Close");
+            UiTip.Set(close, Strings.Get("cit.close"));
             UiStyle.Size(close.gameObject, cross != null ? 28f : 96f, -1f);
             UiLever.Tag(close, Lever.DismissBuildNotice);
             close.onClick.AddListener(Close);
@@ -193,7 +194,7 @@ namespace SimWorldHost.UI
         }
 
         /// <summary>"+1 more" when others wait behind this one.</summary>
-        public static string MoreText(int waiting) => "+" + waiting.ToString(CultureInfo.InvariantCulture) + " more";
+        public static string MoreText(int waiting) => Strings.Format("notice.more", waiting);
 
         /// <summary>Closes the card; the next waiting one, if any, shows at the next tick.</summary>
         public void Close()

@@ -38,15 +38,18 @@ namespace SimWorldHost.UI
 
         public string ShownFeedback => _feedbackRow != null && _feedbackRow.activeSelf ? _feedback.text : null;
 
-        public const string InForce = "in force";
+        public static string InForce => Strings.Get("teller.inForce");
+
+        /// <summary>A row's button face where the option is not in force.</summary>
+        public static string ChooseText => Strings.Get("teller.choose");
 
         // ---- the view model ----
 
         /// <summary>"Storyteller: The Annalist  ·  Medium" in the core's labels.</summary>
         public static string CurrentText(StorytellerView view)
         {
-            string teller = view.Current != null ? "Storyteller: " + view.Current.Label : "No storyteller";
-            return view.CurrentDifficulty != null ? teller + "  ·  " + view.CurrentDifficulty.Label : teller;
+            string teller = view.Current != null ? Strings.Format("teller.current", view.Current.Label) : Strings.Get("teller.none");
+            return view.CurrentDifficulty != null ? Strings.Format("teller.withDifficulty", teller, view.CurrentDifficulty.Label) : teller;
         }
 
         // ---- the screen ----
@@ -117,7 +120,7 @@ namespace SimWorldHost.UI
                 row.Stripe.color = o.current ? UiStyle.Copper : UiStyle.Daub;
                 row.Choose.gameObject.SetActive(!o.current);
                 row.State.gameObject.SetActive(o.current);
-                _shown.Add(kind + " | " + o.label + " | " + (o.current ? InForce : "Choose"));
+                _shown.Add(kind + " | " + o.label + " | " + (o.current ? InForce : ChooseText));
             }
             return at;
         }
@@ -146,7 +149,7 @@ namespace SimWorldHost.UI
             UiStyle.Size(row.State.gameObject, ChooseWidth, ButtonHeight);
 
             row.Choose = UiStyle.CreateButton("Choose", top, UiStyle.Thatch, UiStyle.TimberDark, out TextMeshProUGUI choose);
-            choose.text = "Choose";
+            choose.text = ChooseText;
             choose.fontSize = UiStyle.SmallSize;
             UiStyle.Size(row.Choose.gameObject, ChooseWidth, ButtonHeight);
             UiLever.Tag(row.Choose, difficulty ? Lever.SetDifficulty : Lever.SetStoryteller);
