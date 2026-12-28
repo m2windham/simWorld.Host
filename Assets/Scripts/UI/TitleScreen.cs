@@ -74,18 +74,18 @@ namespace SimWorldHost.UI
             stack.spacing = UiStyle.Padding;
 
             TextMeshProUGUI name = UiStyle.CreateText("Name", card, 44, UiStyle.CardInk);
-            name.text = "simWorld";
+            name.text = Strings.Get("title.gameName");
             TextMeshProUGUI line = UiStyle.CreateText("Tagline", card, UiStyle.SmallSize, UiStyle.CardMuted, FontStyles.Italic);
-            line.text = "A people, from sticks and stones.";
+            line.text = Strings.Get("title.tagline");
             UiStyle.Size(UiStyle.CreateRect("Gap", card).gameObject, -1f, UiStyle.Padding);
 
-            _continue = AddButton(card, "Continue", true, Lever.LoadGame, () => _onContinue?.Invoke());
+            _continue = AddButton(card, "title.continue", true, Lever.LoadGame, () => _onContinue?.Invoke());
             _continueInfo = UiStyle.CreateText("ContinueInfo", card, UiStyle.SmallSize, UiStyle.CardMuted);
-            AddButton(card, "New world", false, Lever.SetupNewGame, () => _onNewWorld?.Invoke());
-            AddButton(card, "Load", false, Lever.ShowGameMenu, () => _onLoad?.Invoke());
-            AddButton(card, "Options", false, Lever.ShowGameMenu, () => _onOptions?.Invoke());
-            AddButton(card, "Credits", false, Lever.ShowCredits, () => _onCredits?.Invoke());
-            AddButton(card, "Quit", false, Lever.QuitGame, Quit);
+            AddButton(card, "title.newWorld", false, Lever.SetupNewGame, () => _onNewWorld?.Invoke());
+            AddButton(card, "title.load", false, Lever.ShowGameMenu, () => _onLoad?.Invoke());
+            AddButton(card, "title.options", false, Lever.ShowGameMenu, () => _onOptions?.Invoke());
+            AddButton(card, "title.credits", false, Lever.ShowCredits, () => _onCredits?.Invoke());
+            AddButton(card, "title.quit", false, Lever.QuitGame, Quit);
 
             // The build's version, small in the corner, as players quote it in a bug report.
             _version = UiStyle.CreateText("Version", transform, UiStyle.SmallSize, UiStyle.CardMuted);
@@ -99,8 +99,9 @@ namespace SimWorldHost.UI
             gameObject.SetActive(false);
         }
 
-        private static Button AddButton(Transform parent, string text, bool primary, Lever lever, UnityEngine.Events.UnityAction act)
+        private static Button AddButton(Transform parent, string key, bool primary, Lever lever, UnityEngine.Events.UnityAction act)
         {
+            string text = Strings.Get(key);
             Button button = UiStyle.CreateButton(text, parent,
                 primary ? UiStyle.Accent : new Color(1f, 1f, 1f, 0.10f),
                 primary ? UiStyle.TimberDark : UiStyle.CardInk, out TextMeshProUGUI label);
@@ -132,7 +133,7 @@ namespace SimWorldHost.UI
         {
             Build();
             _continue.interactable = info != null;
-            _continueInfo.text = info ?? "No saved world yet.";
+            _continueInfo.text = info ?? Strings.Get("title.noSave");
         }
 
         /// <summary>Shows the title and starts the camera's drift.</summary>

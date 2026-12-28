@@ -148,7 +148,7 @@ namespace SimWorldHost.UI
         }
 
         /// <summary>"Confirm: declare war".</summary>
-        public static string ConfirmText(string what) => "Confirm: " + what;
+        public static string ConfirmText(string what) => Strings.Format("confirm.prefix", what);
 
         /// <summary>Whether the first press has been made and the button shows its confirm face.</summary>
         public bool Armed => _state.Armed;

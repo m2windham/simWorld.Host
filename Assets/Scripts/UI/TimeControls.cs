@@ -29,7 +29,7 @@ namespace SimWorldHost.UI
         public static string SpeedTip(int speed)
         {
             string n = (speed + 1).ToString(CultureInfo.InvariantCulture);
-            return "Speed " + n + " (x" + Mathf.RoundToInt(SpeedMultipliers[speed]).ToString(CultureInfo.InvariantCulture) + ") [" + n + "]";
+            return Strings.Format("time.speedTip", n, Mathf.RoundToInt(SpeedMultipliers[speed]).ToString(CultureInfo.InvariantCulture));
         }
 
         /// <summary>Below this share of the asked rate the label shows what the game really runs at.</summary>
@@ -54,8 +54,8 @@ namespace SimWorldHost.UI
                 if (_pacer.Paused) return PausedText(PauseReason);
                 int speed = CurrentSpeed;
                 string label = speed >= 0
-                    ? "Speed " + (speed + 1).ToString(CultureInfo.InvariantCulture)
-                    : "Fast";
+                    ? Strings.Format("time.speed", (speed + 1).ToString(CultureInfo.InvariantCulture))
+                    : Strings.Get("time.fast");
                 return label + BehindText(_pacer.TicksPerSecond, (_pacer as SimHarness)?.AchievedTicksPerSecond);
             }
         }
@@ -85,7 +85,7 @@ namespace SimWorldHost.UI
             if (!achieved.HasValue || asked <= 0f || achieved.Value <= 0f) return string.Empty;
             float share = achieved.Value / asked;
             if (share >= BehindShare) return string.Empty;
-            return BehindMarker + "behind)";
+            return BehindMarker + Strings.Get("time.behind") + ")";
         }
 
         /// <summary>How <see cref="BehindText"/> begins, so the narrow panel can cut it back off.</summary>
@@ -148,7 +148,7 @@ namespace SimWorldHost.UI
         private Button _pause;
 
         /// <summary>The pause button's hover: what pressing it does now.</summary>
-        public static string PauseTip(bool paused) => paused ? "Resume [Space]" : "Pause [Space]";
+        public static string PauseTip(bool paused) => Strings.Get(paused ? "time.resumeTip" : "time.pauseTip");
 
         /// <summary>Attaches the pacer. Its current rate becomes speed 1.</summary>
         public void Bind(ITickPacer pacer)
@@ -186,7 +186,7 @@ namespace SimWorldHost.UI
         /// <summary>"Paused", or "Paused (a raid)". The bracket is the same marker the narrow slot cuts at
         /// (<see cref="BehindMarker"/>), so the time panel keeps "Paused" and the status bar carries the reason.</summary>
         public static string PausedText(string reason) =>
-            string.IsNullOrEmpty(reason) ? "Paused" : "Paused" + BehindMarker + reason + ")";
+            string.IsNullOrEmpty(reason) ? Strings.Get("time.paused") : Strings.Get("time.paused") + BehindMarker + reason + ")";
 
         /// <summary>Pauses a running game (a decision arrived); does nothing when already paused.
         /// <paramref name="reason"/> is what the clock says the pause is for.</summary>
@@ -232,7 +232,7 @@ namespace SimWorldHost.UI
         public void Render()
         {
             if (_pacer == null) return;
-            _pauseLabel.text = _pacer.Paused ? "Play" : "Pause";
+            _pauseLabel.text = Strings.Get(_pacer.Paused ? "time.play" : "time.pause");
             int current = _pacer.Paused ? -1 : CurrentSpeed;
             _pauseFill.color = _pacer.Paused ? UiStyle.Accent : Quiet;
             _pauseLabel.color = _pacer.Paused ? UiStyle.TimberDark : UiStyle.CardInk;

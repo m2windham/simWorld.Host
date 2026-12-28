@@ -60,7 +60,7 @@ namespace SimWorldHost.UI
 
         /// <summary>A card's button face after the first press: "Confirm: take Palace economy", or "Confirm: keep
         /// Palace economy" for the path in force.</summary>
-        public static string ConfirmText(EraPathOption o) => UiConfirm.ConfirmText((o.IsCurrent ? "keep " : "take ") + o.Label);
+        public static string ConfirmText(EraPathOption o) => UiConfirm.ConfirmText(Strings.Format(o.IsCurrent ? "confirm.keepPath" : "confirm.takePath", o.Label));
 
         public bool Open => gameObject.activeSelf;
 

@@ -100,30 +100,10 @@ namespace SimWorldHost.UI
         // ---- words ----
 
         /// <summary>The row's short name.</summary>
-        public static string Label(DisplaySetting setting) => setting switch
-        {
-            DisplaySetting.WindowMode => "Window",
-            DisplaySetting.Resolution => "Resolution",
-            DisplaySetting.VSync => "VSync",
-            DisplaySetting.FrameCap => "Frame cap",
-            DisplaySetting.Quality => "Graphics",
-            DisplaySetting.UiScale => "UI scale",
-            DisplaySetting.TextSize => "Text size",
-            _ => setting.ToString(),
-        };
+        public static string Label(DisplaySetting setting) => Strings.Get("display.label." + setting);
 
         /// <summary>The row's tooltip.</summary>
-        public static string Tip(DisplaySetting setting) => setting switch
-        {
-            DisplaySetting.WindowMode => "Fullscreen, borderless window or window",
-            DisplaySetting.Resolution => "Screen resolution, or the window's size",
-            DisplaySetting.VSync => "Match the screen's refresh rate. Stops tearing",
-            DisplaySetting.FrameCap => "Highest frame rate with VSync off. Lower runs cooler",
-            DisplaySetting.Quality => "Low: faster, softer image, no contact shadows. High: the full look",
-            DisplaySetting.UiScale => "Size of panels and buttons",
-            DisplaySetting.TextSize => "Size of text, on top of UI scale",
-            _ => string.Empty,
-        };
+        public static string Tip(DisplaySetting setting) => Strings.Get("display.tip." + setting);
 
         /// <summary>The value as its row shows it.</summary>
         public static string ValueText(DisplaySetting setting)
@@ -132,29 +112,24 @@ namespace SimWorldHost.UI
             {
                 case DisplaySetting.WindowMode: return WindowText(Window);
                 case DisplaySetting.Resolution: return ResolutionText(ResolutionSize);
-                case DisplaySetting.VSync: return VSync ? "On" : "Off";
-                case DisplaySetting.FrameCap: return VSync ? "VSync" : FrameCapText(FrameCap);
-                case DisplaySetting.Quality: return Quality.ToString();
+                case DisplaySetting.VSync: return Strings.Get(VSync ? "display.on" : "display.off");
+                case DisplaySetting.FrameCap: return VSync ? Strings.Get("display.capByVSync") : FrameCapText(FrameCap);
+                case DisplaySetting.Quality: return Strings.Get("display.quality." + Quality);
                 case DisplaySetting.UiScale: return Percent(UiScale);
                 case DisplaySetting.TextSize: return Percent(TextScale);
                 default: return string.Empty;
             }
         }
 
-        public static string WindowText(WindowChoice choice) => choice switch
-        {
-            WindowChoice.Fullscreen => "Fullscreen",
-            WindowChoice.Borderless => "Borderless",
-            _ => "Windowed",
-        };
+        public static string WindowText(WindowChoice choice) => Strings.Get("display.window." + choice);
 
         /// <summary>"1920 x 1080": an x the fonts carry, not a multiplication sign they may not.</summary>
         public static string ResolutionText(Vector2Int size) =>
-            size.x.ToString(CultureInfo.InvariantCulture) + " x " + size.y.ToString(CultureInfo.InvariantCulture);
+            Strings.Format("display.resolution", size.x.ToString(CultureInfo.InvariantCulture), size.y.ToString(CultureInfo.InvariantCulture));
 
-        public static string FrameCapText(int cap) => cap <= 0 ? "None" : cap.ToString(CultureInfo.InvariantCulture) + " fps";
+        public static string FrameCapText(int cap) => cap <= 0 ? Strings.Get("display.noCap") : Strings.Format("display.fps", cap.ToString(CultureInfo.InvariantCulture));
 
-        public static string Percent(float scale) => Mathf.RoundToInt(scale * 100f).ToString(CultureInfo.InvariantCulture) + "%";
+        public static string Percent(float scale) => Strings.Format("percent", Mathf.RoundToInt(scale * 100f).ToString(CultureInfo.InvariantCulture));
 
         // ---- pure helpers ----
 

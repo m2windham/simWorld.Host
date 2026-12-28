@@ -42,7 +42,7 @@ namespace SimWorldHost.UI
         public const float Width = 440f;
 
         /// <summary>What the clock says while the card is up.</summary>
-        public const string PauseForTownLost = "Town lost";
+        public static string PauseForTownLost => Strings.Get("townLost.title");
 
         private readonly TownLostWatch _watch = new TownLostWatch();
         private GameObject _card;
@@ -61,10 +61,10 @@ namespace SimWorldHost.UI
         public string ShownDay => Open ? _day.text : null;
 
         /// <summary>"Day 214".</summary>
-        public static string DayText(int day) => "Day " + day.ToString(CultureInfo.InvariantCulture);
+        public static string DayText(int day) => Strings.Format("recap.day", day.ToString(CultureInfo.InvariantCulture));
 
         /// <summary>The core's line, or a plain one if it gave none.</summary>
-        public static string LineText(string line) => string.IsNullOrWhiteSpace(line) ? "No one is left in the town." : line;
+        public static string LineText(string line) => string.IsNullOrWhiteSpace(line) ? Strings.Get("townLost.noOneLeft") : line;
 
         public void Build(Transform parent, TimeControls time, Action loadSave, Action exitToTitle)
         {
@@ -73,13 +73,13 @@ namespace SimWorldHost.UI
             _loadSave = loadSave;
             _exitToTitle = exitToTitle;
             _card = UiModal.Create("TownLost", parent, Width, out RectTransform inner, veilAlpha: 0.35f);
-            UiModal.Title(inner, "Town lost");
+            UiModal.Title(inner, Strings.Get("townLost.title"));
             _line = UiModal.Line(inner, "Line", UiStyle.Ink);
             _day = UiModal.Line(inner, "Day", UiStyle.MutedInk, UiStyle.SmallSize);
             RectTransform actions = UiModal.Actions(inner);
-            UiModal.TextButton(actions, "Keep watching", 124f, false, Lever.KeepWatching, KeepWatching, "Close this and watch the world go on [Esc]");
-            UiModal.TextButton(actions, "Load a save", 110f, false, Lever.ShowGameMenu, LoadSave, "Open the menu to load a save");
-            UiModal.TextButton(actions, "Exit to title", 116f, true, Lever.ExitToTitle, ExitToTitle);
+            UiModal.TextButton(actions, Strings.Get("recap.keepWatching"), 124f, false, Lever.KeepWatching, KeepWatching, Strings.Get("recap.keepWatchingTip"));
+            UiModal.TextButton(actions, Strings.Get("recap.loadSave"), 110f, false, Lever.ShowGameMenu, LoadSave, Strings.Get("recap.loadSaveTip"));
+            UiModal.TextButton(actions, Strings.Get("recap.exitToTitle"), 116f, true, Lever.ExitToTitle, ExitToTitle);
         }
 
         /// <summary>Reads this refresh's view; opens the card on a new loss, unless the title is up.</summary>

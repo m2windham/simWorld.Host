@@ -87,9 +87,9 @@ namespace SimWorldHost.UI
         public static string EverywhereText(bool clears) => clears ? ClearEverywhereLabel : EverywhereLabel;
 
         /// <summary>The faces after the first press.</summary>
-        public static string HereConfirm(int listed) => UiConfirm.ConfirmText("all " + listed.ToString(CultureInfo.InvariantCulture) + " here");
+        public static string HereConfirm(int listed) => UiConfirm.ConfirmText(Strings.Format("confirm.allHere", listed.ToString(CultureInfo.InvariantCulture)));
 
-        public static readonly string EverywhereConfirm = UiConfirm.ConfirmText("every settlement");
+        public static string EverywhereConfirm => UiConfirm.ConfirmText(Strings.Get("confirm.everySettlement"));
 
         /// <summary>The hovers on the two buttons: who it reaches and that it replaces what each had.</summary>
         public static string HereTip(string role, bool clears) =>

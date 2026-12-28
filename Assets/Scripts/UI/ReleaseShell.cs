@@ -18,7 +18,7 @@ namespace SimWorldHost.UI
         public const float PollSeconds = 0.5f;
 
         /// <summary>What the clock says after a tick threw and the game paused.</summary>
-        public const string PauseForError = "Error";
+        public static string PauseForError => Strings.Get("fault.pauseReason");
 
         private UiShell _shell;
         private CanvasScaler _scaler;

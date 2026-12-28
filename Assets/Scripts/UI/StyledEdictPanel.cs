@@ -62,7 +62,7 @@ namespace SimWorldHost.UI
         public const string RescindLabel = "Rescind";
 
         /// <summary>Rescind's face after the first press.</summary>
-        public static readonly string RescindConfirm = UiConfirm.ConfirmText("rescind");
+        public static string RescindConfirm => UiConfirm.ConfirmText(Strings.Get("confirm.rescind"));
         private const float ButtonHeight = 28f;
         private const float StripeWidth = 4f;
         private const float BarHeight = 4f;

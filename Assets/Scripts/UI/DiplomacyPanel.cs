@@ -62,7 +62,7 @@ namespace SimWorldHost.UI
         public const string MakePeaceLabel = "Make peace";
 
         /// <summary>Declare war's face after the first press.</summary>
-        public static readonly string DeclareWarConfirm = UiConfirm.ConfirmText("declare war");
+        public static string DeclareWarConfirm => UiConfirm.ConfirmText(Strings.Get("confirm.declareWar"));
 
         // ---- the view model ----
 
