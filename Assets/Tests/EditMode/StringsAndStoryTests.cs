@@ -1,0 +1,203 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using NUnit.Framework;
+using SimWorld.God.View;
+using SimWorldHost.UI;
+using UnityEngine;
+
+namespace SimWorldHost.Tests
+{
+    /// <summary>
+    /// The host string table (<see cref="Strings"/>) and the logic of the story screens built on it: every key the code
+    /// asks for exists, the screens built on the table carry no player words of their own, a translation falls back to
+    /// English, and the recap's pages, the ending notice and the great work's celebration step as they should.
+    /// </summary>
+    public sealed class StringsAndStoryTests
+    {
+        /// <summary>The files that take every player word from the table. A new screen built on it joins this list.</summary>
+        public static readonly string[] TableFiles =
+        {
+            "Scripts/UI/StoryRecapCard.cs",
+            "Scripts/UI/EndingOffer.cs",
+            "Scripts/UI/GreatWorkCard.cs",
+            "Scripts/UI/OutlawCard.cs",
+            "Scripts/UI/AffairsUi.cs",
+        };
+
+        // Application.dataPath inside Unity; SIMWORLD_HOST_ASSETS lets the same test run outside it.
+        private static string Assets =>
+            Environment.GetEnvironmentVariable("SIMWORLD_HOST_ASSETS") ?? Application.dataPath;
+
+        private static readonly Regex KeyCall = new Regex(@"Strings\.(?:Get|Format)\(\s*""([^""]+)""");
+        private static readonly Regex NameLike = new Regex(@"^[A-Za-z][A-Za-z0-9]*$");
+        // What hands a literal straight to the player: a label's text, a hover, a dialog button's or title's words.
+        private static readonly Regex PlayerSink = new Regex(@"(?:\.text\s*=|UiTip\.Set\([^,]+,|TextButton\([^,]+,|Title\([^,]+,)\s*$");
+
+        /// <summary>Why a literal on <paramref name="line"/> would be player text the table should hold, or null.</summary>
+        public static string HardCoded(string literal, string line)
+        {
+            if (Strings.Has(literal)) return null;
+            // A key's stem, completed in code from a value ("recap.cause." + cause).
+            if (literal.EndsWith(".", StringComparison.Ordinal) && Strings.Keys.Any(k => k.StartsWith(literal, StringComparison.Ordinal))) return null;
+            // Rich-text markup and format slots carry no words.
+            string bare = Regex.Replace(Regex.Replace(Regex.Replace(literal, "<[^>]*>", string.Empty), @"\{\d+\}", string.Empty),
+                @"\\.", string.Empty);
+            if (!bare.Any(char.IsLetter)) return null;
+            // A single word naming an object or an icon, where it is not handed to something the player reads.
+            int at = line.IndexOf("\"" + literal + "\"", StringComparison.Ordinal);
+            string before = at >= 0 ? line.Substring(0, at) : line;
+            if (NameLike.IsMatch(literal) && !PlayerSink.IsMatch(before)) return null;
+            return "\"" + literal + "\" is player text outside the table";
+        }
+
+        [Test]
+        public void TheHardCodedMatcherCatchesWordsAndPassesNamesKeysAndMarkup()
+        {
+            Assert.IsNotNull(HardCoded("Next", "label.text = \"Next\";"));
+            Assert.IsNotNull(HardCoded("Go on", "UiTip.Set(button, \"Go on\");"));
+            Assert.IsNotNull(HardCoded("Pay", "UiModal.TextButton(row, \"Pay\", 80f, false, Lever.PayOutlaws, Pay);"));
+            Assert.IsNotNull(HardCoded("The town is gone.", "x = \"The town is gone.\";"));
+            Assert.IsNull(HardCoded("StoryRecap", "UiModal.Create(\"StoryRecap\", parent, Width, out inner);"));
+            Assert.IsNull(HardCoded("recap.next", "Strings.Get(\"recap.next\")"));
+            Assert.IsNull(HardCoded("\\n", "a + \"\\n\" + b"));
+            Assert.IsNull(HardCoded("recap.cause.", "Strings.Get(\"recap.cause.\" + cause)"));
+            Assert.IsNull(HardCoded("Previous", "UiModal.GlyphButton(nav, \"Previous\", Strings.Get(\"recap.back\"), 30f, Lever.RecapStep, Back, tip);"));
+            Assert.IsNull(HardCoded("Quiet", "Text(_body, \"Quiet\", 18, ink).text = Strings.Get(\"recap.quietAge\");"));
+            Assert.IsNull(HardCoded("{0}  <color=#{1}><size=85%>{2}</size></color>", "const string NoteMarkup = ..."));
+        }
+
+        [Test]
+        public void TheTableScreensCarryNoPlayerWordsOfTheirOwn()
+        {
+            var problems = new List<string>();
+            foreach (string file in TableFiles)
+            {
+                string path = Path.Combine(Assets, file);
+                Assert.IsTrue(File.Exists(path), "Missing " + path);
+                string[] lines = File.ReadAllLines(path);
+                foreach ((int line, string text) in PlayerTextTests.StringLiterals(File.ReadAllText(path)))
+                {
+                    string why = HardCoded(text, lines[line - 1]);
+                    if (why != null) problems.Add(file + ":" + line + ": " + why);
+                }
+            }
+            Assert.IsEmpty(problems, string.Join("\n", problems));
+        }
+
+        [Test]
+        public void EveryKeyTheCodeAsksForIsInTheTable()
+        {
+            var missing = new List<string>();
+            int asked = 0;
+            foreach (string file in Directory.EnumerateFiles(Path.Combine(Assets, "Scripts"), "*.cs", SearchOption.AllDirectories))
+            {
+                foreach (Match m in KeyCall.Matches(File.ReadAllText(file)))
+                {
+                    asked++;
+                    // A stem ending in a dot is completed from a value; the enum checks below cover those.
+                    if (m.Groups[1].Value.EndsWith(".", StringComparison.Ordinal)) continue;
+                    if (!Strings.Has(m.Groups[1].Value)) missing.Add(Path.GetFileName(file) + ": " + m.Groups[1].Value);
+                }
+            }
+            // Keys built from a value: one per cause of a loss (bar Unknown) and per remembered role.
+            foreach (RecapCause cause in Enum.GetValues(typeof(RecapCause)))
+                if (cause != RecapCause.Unknown && !Strings.Has("recap.cause." + cause)) missing.Add("recap.cause." + cause);
+            foreach (RecapRole role in Enum.GetValues(typeof(RecapRole)))
+                if (!Strings.Has("recap.role." + role)) missing.Add("recap.role." + role);
+            Assert.Greater(asked, 20, "Found almost no table calls: the scan is looking in the wrong place.");
+            Assert.IsEmpty(missing, string.Join("\n", missing));
+        }
+
+        [Test]
+        public void EveryTableLineHasWordsAndItsSlotsAreWellFormed()
+        {
+            foreach (string key in Strings.Keys)
+            {
+                string text = Strings.Get(key);
+                Assert.IsFalse(string.IsNullOrWhiteSpace(text), key);
+                Assert.DoesNotThrow(() => string.Format(text, "a", "b", "c", "d"), key);
+            }
+        }
+
+        [Test]
+        public void ATranslationShowsOverEnglishAndFallsBackWhereItIsSilent()
+        {
+            try
+            {
+                Strings.UseTable("xx", "# a test table\nrecap.next = Weiter\n\nnot a line\nrecap.day = Tag {0}\\nzwei\n");
+                Assert.AreEqual("xx", Strings.Language);
+                Assert.AreEqual("Weiter", Strings.Get("recap.next"));
+                Assert.AreEqual("Tag 4\nzwei", Strings.Format("recap.day", 4));
+                Assert.AreEqual("Back", Strings.Get("recap.back"), "A key the translation leaves out shows in English.");
+                Assert.AreEqual("no.such.key", Strings.Get("no.such.key"));
+            }
+            finally
+            {
+                Strings.UseTable("en", string.Empty);
+                Assert.IsTrue(Strings.UseLanguage("en"));
+            }
+            Assert.AreEqual("en", Strings.Language);
+            Assert.AreEqual("Next", Strings.Get("recap.next"));
+        }
+
+        [Test]
+        public void TheRecapPagesAreTheStoryThenEachAgeThenThePeople()
+        {
+            Assert.AreEqual(5, RecapPages.Count(3, 2));
+            Assert.AreEqual(4, RecapPages.Count(3, 0));
+            Assert.AreEqual(RecapPageKind.Overview, RecapPages.Kind(0, 3, 2));
+            Assert.AreEqual(RecapPageKind.Chapter, RecapPages.Kind(1, 3, 2));
+            Assert.AreEqual(0, RecapPages.Chapter(1));
+            Assert.AreEqual(RecapPageKind.Chapter, RecapPages.Kind(3, 3, 2));
+            Assert.AreEqual(2, RecapPages.Chapter(3));
+            Assert.AreEqual(RecapPageKind.People, RecapPages.Kind(4, 3, 2));
+            Assert.AreEqual(0, RecapPages.Step(0, -1, 5), "Back on the first page stays there.");
+            Assert.AreEqual(4, RecapPages.Step(4, 1, 5), "Next on the last page stays there.");
+            Assert.AreEqual(2, RecapPages.Step(1, 1, 5));
+            Assert.AreEqual(0, RecapPages.Step(0, 1, 1), "A recap with one page cannot step.");
+        }
+
+        [Test]
+        public void TheEndingNoticeComesBackOnlyWhenTheOfferChanges()
+        {
+            var watch = new EndingOfferWatch();
+            Assert.IsFalse(watch.Shows(false, RecapEnding.None));
+            Assert.IsTrue(watch.Shows(true, RecapEnding.LastAge));
+            watch.Hide(RecapEnding.LastAge);
+            Assert.IsFalse(watch.Shows(true, RecapEnding.LastAge), "Later keeps it away.");
+            Assert.IsTrue(watch.Shows(true, RecapEnding.GreatWork), "Another ending is news.");
+            watch.Hide(RecapEnding.GreatWork);
+            Assert.IsFalse(watch.Shows(false, RecapEnding.None));
+            Assert.IsTrue(watch.Shows(true, RecapEnding.GreatWork), "An offer that went and came back shows again.");
+        }
+
+        [Test]
+        public void TheGreatWorkIsCelebratedOnceWhenSeenRaisedInThisGame()
+        {
+            var watch = new GreatWorkWatch();
+            Assert.IsFalse(watch.Read(true, 0, false), "Not begun.");
+            Assert.IsFalse(watch.Read(true, 300, false), "Begun.");
+            Assert.IsFalse(watch.Read(true, 300, false));
+            Assert.IsTrue(watch.Read(true, 300, true), "Raised while watched.");
+            Assert.IsFalse(watch.Read(true, 300, true), "Once.");
+
+            var loaded = new GreatWorkWatch();
+            Assert.IsFalse(loaded.Read(true, 120, true), "A save where it already stands is no news.");
+            Assert.IsFalse(loaded.Read(true, 120, true));
+            Assert.IsFalse(loaded.Read(false, 0, false));
+            Assert.IsFalse(loaded.Read(true, 500, true), "Another game where it stands is no news either.");
+        }
+
+        [Test]
+        public void ThePercentNeverReadsDoneBeforeItIs()
+        {
+            Assert.AreEqual(0, AffairsUi.Percent(0f));
+            Assert.AreEqual(99, AffairsUi.Percent(0.996f));
+            Assert.AreEqual(100, AffairsUi.Percent(1f));
+            Assert.AreEqual(0, AffairsUi.Percent(-0.5f));
+        }
+    }
+}
