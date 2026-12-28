@@ -24,6 +24,15 @@ translation does and does not reach today.
   `Strings.Format("leave.savesOver", slot, when)`.
 - Slots are numbered, `{0}`, `{1}`. A translation may put them in any order
   and may repeat one (`time.speedTip` uses `{0}` twice).
+- Counts use two lines, `<key>.one` and `<key>.many` (`build.count.cell.one =
+  {0} cell`), through `Strings.Count(key, n)`. A language with more plural
+  forms says what it can in the `.many` line.
+- Some screens keep an English *handle* for a line and show it through the
+  table: the cell inspector's line labels (`insp.label.<Label>`), the citizen
+  sheet's row labels (`cit.label.<Label>`), the build panel's goods groups
+  (`build.goods.<Group>`) and the mark legend (`legend.<Mark>`). The handle is
+  what code and tests match on; spaces are dropped from it in the key.
+- A text never starts or ends with a space: the file format trims both ends.
 - English is always underneath. A key a translation leaves out shows in
   English, so a half-done translation still shows every line.
 
@@ -81,6 +90,10 @@ screens before it):
   faces.
 - The story recap, ending offer, great work card, outlaw card and town-lost
   card.
+- The build panel (tabs, headings, costs, zones, areas, rules, marks, mode
+  lines), the cell inspector, the citizen sheet and card, the era panel and era
+  path page, the objective card, the build-finished notice, the stock readout,
+  the storyteller panel and the mark legend (strings-2 lane, 2026-12-28).
 
 A test (`StringsAndStoryTests.TheTableScreensCarryNoPlayerWordsOfTheirOwn`)
 fails if any of these files gains a hard-coded player string, and
@@ -93,19 +106,40 @@ fails if any of these files gains a hard-coded player string, and
 These still carry English literals in code. Each joins
 `StringsAndStoryTests.TableFiles` when converted:
 
-- Build panel, cell inspector, zone and area overlays, rectangle preview, zone
-  labels, bench bills, orders.
-- Citizen panel and card, roster, roles, work priorities, needs-you list,
-  first steps and first-days hints, objective card, build-finished and research
-  notices.
-- Era panel and era path page, era banner and ceremony, research panel, trade,
-  diplomacy, strikes, chronicle and its marks, stock readout, loss tally, mark
-  legend, storyteller panel, decision chip, edicts panel.
+Counts are literals the no-hard-coded-text matcher finds today (2026-12-28):
+
+- Chronicle marks (58), trade panel (30), roles (24), edicts panel (20),
+  diplomacy (15), needs-you list (13), bench bills (13), zone labels (12),
+  orders (12), first-days hints (12), decision chip (12), research panel (11),
+  work priorities (10), roster (10), first steps (10), strike panel (9),
+  chronicle panel (9), loss tally (7), research notice (5), era banner (5),
+  alert places (5), letter fold (4), settlement picker (3), zone, area and
+  designation overlays, rectangle preview, event markers (2 each).
 - The term helpers that turn core values into words: `AgeTerms`, `CreedTerms`,
   `EdictTerms`, `KinTerms`, `NeedTerms`, `QuestTerms`, `ResearchTerms`,
-  `StoryTerms`, `StrikeTerms`, `TradeTerms`, `TreatyTerms`, `GearText`.
+  `StoryTerms`, `StrikeTerms`, `TradeTerms`, `TreatyTerms`, `GearText`
+  (about 100 literals between them, `StrikeTerms` 27 and `ResearchTerms` 15
+  the most).
 - The save and load reports `SimHarness` writes ("Saved to ...", "Load failed:
-  ..."), shown on the menu's report line.
+  ...", 25 literals), shown on the menu's report line.
+
+The matcher skips one-word literals that are not handed straight to a label,
+so a converted screen can still hold a single English word passed through a
+helper (a line label, a tab name). Read each screen, not only the test.
+
+### English grammar still in code
+
+A few helpers shape English around a word from the core, and need a look
+with each language:
+
+- `EraPanel.EraName` and `EraPathPage.AgeText` test the core's label for a
+  leading "The" and a trailing "age" or "era" before choosing
+  `era.nameThe`, `era.nameTheNoun` or `era.nameNoun`.
+- `BuildFinishedNotice.Ordinal` makes "4th" from English suffixes
+  (`notice.ordinalN`); first to third are table lines.
+- The cell inspector lower-cases a goods group for "some food"
+  (`insp.keepsSome`), right for English, wrong for German nouns.
+- Lists are joined with ", " in code.
 
 ### Text that comes from the simulation core
 
