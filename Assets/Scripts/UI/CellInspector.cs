@@ -660,7 +660,7 @@ namespace SimWorldHost.UI
         public static string Degrees(float celsius) => Strings.Format("insp.degrees", Mathf.RoundToInt(celsius));
 
         private static string Capitalised(string s) =>
-            string.IsNullOrEmpty(s) ? s : char.ToUpperInvariant(s[0]) + s.Substring(1);
+            Strings.Capitalise(s);
 
         /// <summary>Each citizen standing on the cell's household, from the settlement roster
         /// (<see cref="CitizenLine.HouseholdName"/>).</summary>

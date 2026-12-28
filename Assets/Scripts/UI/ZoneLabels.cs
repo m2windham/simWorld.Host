@@ -105,7 +105,7 @@ namespace SimWorldHost.UI
             {
                 if (w.EndsWith(tail, StringComparison.OrdinalIgnoreCase)) w = w.Substring(0, w.Length - tail.Length);
             }
-            return char.ToUpper(w[0], CultureInfo.InvariantCulture) + w.Substring(1);
+            return Strings.Capitalise(w);
         }
 
         /// <summary>

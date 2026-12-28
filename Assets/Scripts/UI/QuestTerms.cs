@@ -169,6 +169,6 @@ namespace SimWorldHost.UI
 
         /// <summary>The core's phrase as the start of a line: its first letter capitalised, nothing else changed.</summary>
         public static string Sentence(string phrase) =>
-            string.IsNullOrEmpty(phrase) ? phrase : char.ToUpperInvariant(phrase[0]) + phrase.Substring(1);
+            Strings.Capitalise(phrase);
     }
 }

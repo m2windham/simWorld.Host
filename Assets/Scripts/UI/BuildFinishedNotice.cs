@@ -54,7 +54,7 @@ namespace SimWorldHost.UI
         public static string TitleText(string label)
         {
             string what = string.IsNullOrEmpty(label) ? Strings.Get("notice.building") : label;
-            return Strings.Format("notice.finished", char.ToUpperInvariant(what[0]) + what.Substring(1));
+            return Strings.Format("notice.finished", Strings.Capitalise(what));
         }
 
         /// <summary>Which of its kind it is: "Town's first granary", "Town's 3rd house"; the hall is one of a kind
@@ -77,9 +77,11 @@ namespace SimWorldHost.UI
                     return Strings.Get("notice.ordinal." + n);
             }
             string s = n.ToString(CultureInfo.InvariantCulture);
+            // Which of four lines an ordinal takes is English's rule (21st, 22nd, 23rd, 11th); the words are the table's,
+            // so a language with one form (German "4.") writes the same line four times.
             int last2 = n % 100, last = n % 10;
-            string suffix = last2 >= 11 && last2 <= 13 ? "th" : last == 1 ? "st" : last == 2 ? "nd" : last == 3 ? "rd" : "th";
-            return Strings.Format("notice.ordinalN", s, suffix);
+            string form = last2 >= 11 && last2 <= 13 ? "th" : last == 1 ? "st" : last == 2 ? "nd" : last == 3 ? "rd" : "th"; // not player text: a key's last part
+            return Strings.Format("notice.ordinalN." + form, s);
         }
 
         /// <summary>

@@ -108,7 +108,7 @@ namespace SimWorldHost.UI
         {
             if (priority <= 0) return "";
             string word = WorkPriorityTable.PriorityWord(priority);
-            return char.ToUpperInvariant(word[0]) + word.Substring(1);
+            return Strings.Capitalise(word);
         }
 
         /// <summary>"Name cannot do A, B: reason" — one line per citizen and reason, in column order.</summary>

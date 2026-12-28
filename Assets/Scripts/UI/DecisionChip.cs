@@ -188,7 +188,7 @@ namespace SimWorldHost.UI
         }
 
         public static string TraderLabel(string kind, string settlement) =>
-            Strings.Format("chip.traderAt", string.IsNullOrEmpty(kind) ? Strings.Get("chip.aTrader") : char.ToUpperInvariant(kind[0]) + kind.Substring(1),
+            Strings.Format("chip.traderAt", string.IsNullOrEmpty(kind) ? Strings.Get("chip.aTrader") : Strings.Capitalise(kind),
                 settlement);
 
         public static string TreatyLabel(string civilization) => Strings.Format("chip.treaty", civilization);

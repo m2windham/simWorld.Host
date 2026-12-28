@@ -61,6 +61,40 @@ namespace SimWorldHost.UI
             return joined ?? string.Empty;
         }
 
+        /// <summary>
+        /// <paramref name="text"/> with its first letter capitalised by the shown language's own rule (Turkish "i"
+        /// becomes "İ"), nothing else changed: for a word from the core that starts a line. A script without case
+        /// (Chinese) comes back as it was.
+        /// </summary>
+        public static string Capitalise(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return text;
+            return char.ToUpper(text[0], Culture) + text.Substring(1);
+        }
+
+        private static CultureInfo _culture;
+        private static string _cultureOf;
+
+        /// <summary>The culture of <see cref="Language"/>, for case; the invariant one where the runtime has none.</summary>
+        private static CultureInfo Culture
+        {
+            get
+            {
+                if (_culture != null && _cultureOf == Language) return _culture;
+                CultureInfo found;
+                try
+                {
+                    found = Language == "en" ? CultureInfo.InvariantCulture : CultureInfo.GetCultureInfo(Language);
+                }
+                catch (System.ArgumentException) // CultureNotFoundException, and what a runtime without the culture throws
+                {
+                    found = CultureInfo.InvariantCulture;
+                }
+                _cultureOf = Language;
+                return _culture = found;
+            }
+        }
+
         /// <summary>A whole number as the player reads it ("1,204").</summary>
         public static string Number(int value) => value.ToString("N0", CultureInfo.InvariantCulture);
 

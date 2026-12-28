@@ -258,6 +258,9 @@ namespace SimWorldHost.Tests
             string inspector = File.ReadAllText(Path.Combine(Assets, "Scripts/UI/CellInspector.cs"));
             foreach (Match m in new Regex(@"(?:new InspectorLine\(|AddIfAny\(into, |const string \w+Label = )""([^""]+)""").Matches(inspector))
                 if (!Strings.Has("insp.label." + m.Groups[1].Value.Replace(" ", string.Empty))) missing.Add("insp.label." + m.Groups[1].Value);
+            // An ordinal's four forms (BuildFinishedNotice.Ordinal), one per English suffix.
+            foreach (string form in new[] { "st", "nd", "rd", "th" })
+                if (!Strings.Has("notice.ordinalN." + form)) missing.Add("notice.ordinalN." + form);
             // The quest offer's line labels are handles too, shown through quest.label.<label without spaces>.
             foreach (string label in QuestTerms.LabelHandles)
                 if (!Strings.Has("quest.label." + label.Replace(" ", string.Empty))) missing.Add("quest.label." + label);
@@ -283,6 +286,34 @@ namespace SimWorldHost.Tests
                 string text = Strings.Get(key);
                 Assert.IsFalse(string.IsNullOrWhiteSpace(text), key);
                 Assert.DoesNotThrow(() => string.Format(text, "a", "b", "c", "d", "e", "f"), key);
+            }
+        }
+
+        [Test]
+        public void CapitalisingAndOrdinalsGoThroughTheLanguagesRules()
+        {
+            Assert.AreEqual("Food", Strings.Capitalise("food"));
+            Assert.AreEqual("Hauling to a site", Strings.Capitalise("hauling to a site"), "Only the first letter changes.");
+            Assert.AreEqual("粮食", Strings.Capitalise("粮食"), "A script without case comes back as it was.");
+            Assert.IsNull(Strings.Capitalise(null));
+            Assert.AreEqual(string.Empty, Strings.Capitalise(string.Empty));
+            Assert.AreEqual("first", BuildFinishedNotice.Ordinal(1));
+            Assert.AreEqual("4th", BuildFinishedNotice.Ordinal(4));
+            Assert.AreEqual("22nd", BuildFinishedNotice.Ordinal(22));
+            Assert.AreEqual("12th", BuildFinishedNotice.Ordinal(12));
+            try
+            {
+                // A language with one ordinal form writes the line four times; a code the runtime has no culture for
+                // still capitalises.
+                Strings.UseTable("xx", "notice.ordinalN.st = {0}.\nnotice.ordinalN.nd = {0}.\nnotice.ordinalN.rd = {0}.\nnotice.ordinalN.th = {0}.\n");
+                Assert.AreEqual("21.", BuildFinishedNotice.Ordinal(21));
+                Assert.AreEqual("4.", BuildFinishedNotice.Ordinal(4));
+                Assert.AreEqual("Food", Strings.Capitalise("food"));
+            }
+            finally
+            {
+                Strings.UseTable("en", string.Empty);
+                Assert.IsTrue(Strings.UseLanguage("en"));
             }
         }
 

@@ -98,7 +98,7 @@ namespace SimWorldHost.UI
                 case Joy: return Strings.Get("need.sentence.Joy");
                 default:
                     string word = Word(defName);
-                    return word == null ? null : Strings.Format("need.runningLow", char.ToUpperInvariant(word[0]) + word.Substring(1));
+                    return word == null ? null : Strings.Format("need.runningLow", Strings.Capitalise(word));
             }
         }
     }

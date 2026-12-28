@@ -174,7 +174,7 @@ namespace SimWorldHost.UI
         {
             if (HeadingWords.Contains(o.CategoryDefName)) return Strings.Get("build.heading." + o.CategoryDefName);
             string label = o.CategoryLabel;
-            return string.IsNullOrEmpty(label) ? o.CategoryDefName : char.ToUpperInvariant(label[0]) + label.Substring(1);
+            return string.IsNullOrEmpty(label) ? o.CategoryDefName : Strings.Capitalise(label);
         }
 
         /// <summary>The chosen option's name line: its label, its footprint when bigger than one cell, and its era.</summary>

@@ -188,7 +188,7 @@ namespace SimWorldHost.UI
         {
             if (string.IsNullOrEmpty(label)) return null;
             int points = Mathf.RoundToInt(offset);
-            string thought = char.ToUpperInvariant(label[0]) + label.Substring(1);
+            string thought = Strings.Capitalise(label);
             return points < 0
                 ? Strings.Format("roster.worstThoughtCost", thought, points.ToString(System.Globalization.CultureInfo.InvariantCulture))
                 : Strings.Format("roster.worstThought", thought);
@@ -213,7 +213,7 @@ namespace SimWorldHost.UI
         /// <summary>The Doing cell's hover: the whole activity when it is long enough that a narrow column may cut
         /// it ("hauling to a construction site"); null for a short one, which the cell always shows whole.</summary>
         public static string JobTip(string job) =>
-            job != null && job.Length > JobTipChars ? char.ToUpperInvariant(job[0]) + job.Substring(1) + "." : null;
+            job != null && job.Length > JobTipChars ? Strings.Format("roster.jobTip", Strings.Capitalise(job)) : null;
 
         /// <summary>Longer than this, an activity may not fit the Doing column at its narrowest.</summary>
         public const int JobTipChars = 18;

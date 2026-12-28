@@ -661,7 +661,10 @@ namespace SimWorldHost.UI
             ["notice.ordinal.1"] = "first",
             ["notice.ordinal.2"] = "second",
             ["notice.ordinal.3"] = "third",
-            ["notice.ordinalN"] = "{0}{1}",
+            ["notice.ordinalN.st"] = "{0}st",
+            ["notice.ordinalN.nd"] = "{0}nd",
+            ["notice.ordinalN.rd"] = "{0}rd",
+            ["notice.ordinalN.th"] = "{0}th",
             ["notice.more"] = "+{0} more",
             ["stock.title"] = "Stock",
             ["stock.tip"] = "Stores. Click to show all or fewer",
@@ -911,6 +914,7 @@ namespace SimWorldHost.UI
             ["roster.down"] = "{0}, down",
             ["roster.sick"] = "{0}, sick",
             ["roster.footer"] = "+{0} more, not tracked one by one",
+            ["roster.jobTip"] = "{0}.",
 
             // First steps guide (strings-3 lane)
             ["guide.step.Focus"] = "Click one of your people to see who they are and how they feel.",
