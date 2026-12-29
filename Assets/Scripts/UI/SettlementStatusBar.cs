@@ -446,7 +446,8 @@ namespace SimWorldHost.UI
             float line = half - 2f - UiStyle.Spacing;
             weather.sizeDelta = new Vector2(weather.sizeDelta.x, line);
             var mark = (RectTransform)_weatherMark.transform;
-            mark.anchoredPosition = new Vector2(mark.anchoredPosition.x, UiStyle.Spacing + line * 0.5f);
+            // Inside the card's left padding, where the weather line starts (PR 87 recheck: left at 0 it sat on the edge).
+            mark.anchoredPosition = new Vector2(UiStyle.Padding, UiStyle.Spacing + line * 0.5f);
             SizeBadge(_path.gameObject.activeSelf);
         }
 

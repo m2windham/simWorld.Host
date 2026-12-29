@@ -134,6 +134,25 @@ namespace SimWorldHost.Tests
         }
 
         [Test]
+        public void TheWeatherIconSitsInsideTheClockCardAtEveryTextSize()
+        {
+            UiShell shell = _world.StartedShell(out _);
+            WorldCanvas(shell, UiStyle.ReferenceResolution.x, UiStyle.ReferenceResolution.y);
+            var mark = (RectTransform)shell.StatusBar.transform.Find("Clock/WeatherMark");
+            Assert.IsNotNull(mark, "Precondition: the weather icon exists.");
+            var weather = (RectTransform)shell.StatusBar.transform.Find("Clock/Weather");
+            foreach (float scale in DisplayOptions.TextScales)
+            {
+                shell.Release.Text.SetScale(scale);
+                shell.Refresh();
+                Settle(shell.Release.Text);
+                Assert.AreEqual(UiStyle.Padding, mark.anchoredPosition.x, 1e-3f, scale + ": the icon starts inside the card's padding, not on its edge.");
+                if (weather != null && mark.gameObject.activeSelf)
+                    Assert.GreaterOrEqual(weather.anchoredPosition.x, mark.anchoredPosition.x + mark.sizeDelta.x, scale + ": the weather words start after the icon.");
+            }
+        }
+
+        [Test]
         public void TheMenuAndNeedsYouHoldTheirWordsAt120Percent()
         {
             UiShell shell = _world.StartedShell(out _);
