@@ -119,7 +119,7 @@ namespace SimWorldHost.Tests
             if (held == null) Assert.Inconclusive("The new settlement held nothing the caravan could pay for; Sell was not exercised.");
 
             Assert.IsTrue(panel.Click(tile, held.DefName, buy: false, step: 1));
-            StringAssert.StartsWith(trader.SettlementName + " sold 1 " + held.Label + " for ", panel.ShownFeedback, "The core's sentence.");
+            StringAssert.StartsWith(trader.SettlementName + " sold 1 " + DefDatabase<ThingDef>.GetNamed(held.DefName).LabelFor(1) + " for ", panel.ShownFeedback, "The core's sentence.");
 
             TradeLineView after = GodViewSnapshot.Capture().VisitingTraders[0].Goods.First(g => g.DefName == held.DefName);
             Assert.AreEqual(held.CountSettlementHas - 1, after.CountSettlementHas, "The click went through the core.");
@@ -157,7 +157,7 @@ namespace SimWorldHost.Tests
                 "The goodwill giving all of it would win, as the seam computed it.");
 
             Assert.IsTrue(panel.Click(tile, held.DefName, TradePanel.Move.Gift, 1));
-            StringAssert.StartsWith(trader.SettlementName + " gave 1 " + held.Label + " (worth ", panel.ShownFeedback, "The core's sentence.");
+            StringAssert.StartsWith(trader.SettlementName + " gave 1 " + DefDatabase<ThingDef>.GetNamed(held.DefName).LabelFor(1) + " (worth ", panel.ShownFeedback, "The core's sentence.");
             StringAssert.Contains(" to " + rival.name + ".", panel.ShownFeedback);
             TradeLineView after = GodViewSnapshot.Capture().VisitingTraders.Single().Goods.First(g => g.DefName == held.DefName);
             Assert.AreEqual(held.CountSettlementHas - 1, after.CountSettlementHas, "The gift went through the core.");
@@ -218,7 +218,7 @@ namespace SimWorldHost.Tests
             int step = TradePanel.SilverSteps[0];
             if (trader.SettlementSilver >= step)
             {
-                StringAssert.StartsWith(trader.SettlementName + " gave " + step + " Silver", panel.ShownFeedback, "The core's sentence.");
+                StringAssert.StartsWith(trader.SettlementName + " gave " + step + " " + DefDatabase<ThingDef>.GetNamed("Silver").LabelFor(step), panel.ShownFeedback, "The core's sentence.");
                 Assert.AreEqual(trader.SettlementSilver - step, GodViewSnapshot.Capture().VisitingTraders.Single().SettlementSilver);
             }
             else
