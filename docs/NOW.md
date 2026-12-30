@@ -4,7 +4,32 @@ This is the one file that changes as the work moves. `AGENTS.md` is the standing
 brief. It does not change often, and its §4 table is a snapshot from before lane
 zero, so do not plan from it. Plan from this file.
 
-_Updated 2026-12-28._
+_Updated 2026-12-30._
+
+## Cards that close, research page (2026-12-30, branch `lane/ui-dec30` on PR 88)
+
+The owner's playtest: "some menus won't clear, such as outlaws. Its card stays" and "research looks messy".
+Compile-checked outside Unity (Runtime, Editor, Tests, PlayMode: 0 errors, 0 warnings). Not yet run in the Editor.
+
+- **Every card over the map closes.** A small cross (glyph `Actions/Close`, hover from the table) on the outlaw card,
+  the great work card, the decision card, the research notice and the objective (`AffairsUi.CloseButton`,
+  `AffairsUi.CornerClose`). A closed card stays closed until something new about it happens (`UI/CardAside.cs`, per
+  session, not saved): the band's phase (on the roads, attacking the town, paid off or quiet, watch out); the great
+  work's phase or stage; the objective's era or next gate or goal; the next decision to arrive (the one put aside still
+  waits on its page); the next finished research. Escape over the map closes the research notice, then the celebration,
+  ending offer, great work and outlaw cards in that order, and only then opens the menu. The choice cards also stand
+  down while the game menu is open (same corner), and move up into the objective's place when it is closed. Five levers
+  appended: `HideOutlawCard`, `HideGreatWorkCard`, `PutDecisionAside`, `CloseResearchNotice`, `HideObjective`.
+- **Research page** (`UI/ResearchPanel.cs`, new `UI/UiPage.cs`). Studying (one block: age icon, name, mark, percent,
+  days left, bar, description), Next, Locked (N) folded under a chevron, Done (N) with the names on hover, each under a
+  small ruled heading. One line of fixed columns per project: age icon (`Icons/Eras/<EraDefName>`), name, mark
+  ("Era goal", "Next era") with its reason on hover, what it takes or needs, Study. The letters and build menu headings
+  take the same look (`UiPage.Heading`).
+- **Tests**: `CardCloseTests`, `ResearchLayoutTests`; `PanelsUsabilityTests` updated for "Locked (N)".
+- **Look at in the Editor**: the cross on each card (size, overlap with the outlaw and great work titles, the objective's
+  goal line and Study button now 24 px narrower, the decision card's kicker); the research page at 1280x720 and 1920x1080,
+  100% and 120% text (row alignment, the era icons on the light page, the tag column width, the bar's left inset under
+  the icon, the chevron); Escape order over the map.
 
 ## Story screens and town choices (2026-12-28, branch `host-next` on PR 87, core `d7332781`)
 
