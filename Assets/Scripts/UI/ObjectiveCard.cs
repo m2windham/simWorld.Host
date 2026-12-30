@@ -25,7 +25,16 @@ namespace SimWorldHost.UI
     public sealed class ObjectiveCard : MonoBehaviour
     {
         public const float Width = 250f;
-        public const float Height = 56f;
+
+        /// <summary>The card's height at 100% text.</summary>
+        public const float BaseHeight = 56f;
+
+        /// <summary>The card's height at the text size in force: its two lines grow with the text
+        /// (<see cref="UiStyle.TextScale"/>), and so does the card, or the head goes blank (DougPC, PR 87).</summary>
+        public static float Height => HeightAt(UiStyle.TextScale);
+
+        /// <summary>The card's height at text scale <paramref name="scale"/>, never below its 100% height.</summary>
+        public static float HeightAt(float scale) => Mathf.Round(BaseHeight * Mathf.Max(1f, scale));
         public const float StudyWidth = 64f;
 
         /// <summary>How long a refusal of Study stays on the card, in real seconds, unless the card is clicked first.
@@ -136,20 +145,20 @@ namespace SimWorldHost.UI
             _goal = UiStyle.CreateText("Goal", transform, UiStyle.SmallSize, UiStyle.AccentInk, FontStyles.Bold);
             _goal.textWrappingMode = TextWrappingModes.NoWrap;
             _goal.overflowMode = TextOverflowModes.Ellipsis;
-            UiStyle.Size(_goal.gameObject, -1f, 20f);
+            UiStyle.SizeWithText(_goal.gameObject, -1f, 20f);
             RectTransform row = UiStyle.CreateRect("Next", transform);
             HorizontalLayoutGroup run = UiStyle.AddHorizontalRun(row.gameObject, 0f, UiStyle.Spacing);
             run.childAlignment = TextAnchor.MiddleLeft;
-            UiStyle.Size(row.gameObject, -1f, Height - 20f - UiStyle.Padding);
+            UiStyle.SizeWithText(row.gameObject, -1f, BaseHeight - 20f - UiStyle.Padding);
             _line = UiStyle.CreateText("Line", row, UiStyle.SmallSize, UiStyle.CardInk);
             _line.textWrappingMode = TextWrappingModes.NoWrap;
             _line.overflowMode = TextOverflowModes.Ellipsis;
             _line.alignment = TextAlignmentOptions.MidlineLeft;
-            UiStyle.Size(_line.gameObject, -1f, 24f).flexibleWidth = 1f;
+            UiStyle.SizeWithText(_line.gameObject, -1f, 24f).flexibleWidth = 1f;
             _study = UiStyle.CreateButton("Study", row, UiStyle.Accent, UiStyle.TimberDark, out TextMeshProUGUI label);
             label.text = "Study";
             label.fontSize = UiStyle.SmallSize;
-            UiStyle.Size(_study.gameObject, StudyWidth, 24f);
+            UiStyle.SizeWithText(_study.gameObject, StudyWidth, 24f);
             UiLever.Tag(_study, Lever.SetResearchProject);
             _study.onClick.AddListener(Study);
             gameObject.SetActive(false);

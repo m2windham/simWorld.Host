@@ -64,7 +64,7 @@ namespace SimWorldHost.Tests
                 Assert.IsNotEmpty(type.GetMember(member, BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static),
                     tag.name + ": " + type.Name + "." + member);
             }
-            Assert.AreEqual(5, tags, "Continue, New world, Load, Options, Quit.");
+            Assert.AreEqual(6, tags, "Continue, New world, Load, Options, Credits, Quit.");
 
             UiSelection.SelectedCell = new Vector3Int(3, 0, 4);
             shell.ShowTitle();

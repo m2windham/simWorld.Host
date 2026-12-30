@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using SimWorld.Content;
 using SimWorld.Defs;
@@ -13,11 +14,20 @@ namespace SimWorldHost
     /// empty <see cref="DefDatabase"/>, which reads as "no edicts" indistinguishably from "content never
     /// loaded". Mirrors <c>tools/bench/SimWorld.Bench/Bootstrap.cs</c> on the core side.
     ///
-    /// <para/>Points <see cref="CoreContent.DataEnvironmentVariable"/>, unless it is already set, at the sibling repo explicitly
-    /// rather than relying on <c>CoreContent</c>'s own directory-walking discovery: that walk looks for
-    /// <c>src/SimWorld.Core/Data</c> under each ancestor of the running assembly's location, which finds
-    /// it when the core is a subdirectory of the host but not when the two are sibling repos under
-    /// <c>A:\dev\</c>, which is exactly this layout.
+    /// <para/><b>Where the content is</b> (<see cref="ResolveDataDirectory"/>), first match wins:
+    /// <list type="number">
+    /// <item><c>SIMWORLD_DATA</c>, when whoever launches the game sets it (the verify and soak scripts do).</item>
+    /// <item>In a built game, <c>StreamingAssets/SimWorldData</c>. The build carries the core's <c>Data</c> folder
+    /// there (<c>Editor/ShipCoreData.cs</c>, after every player build), so a copy on a player's PC finds its own
+    /// content with no repository beside it. Before 2026-12-27 nothing copied it, and a built game started empty.</item>
+    /// <item>The sibling core repository, <c>../../simWorld/src/SimWorld.Core/Data</c> from the project: the Editor's
+    /// path. The core's own walk up from its assembly finds the content when the core is a subdirectory of the host,
+    /// not when the two are siblings, which is this layout.</item>
+    /// <item>Nothing found: the core's own search (<see cref="CoreContent.DataDirectory"/>), which also reads the
+    /// package manifest.</item>
+    /// </list>
+    /// What was found is handed to <see cref="CoreContent.Load"/> directly and also put in <c>SIMWORLD_DATA</c> when
+    /// that was empty, so the core's other readers of its data folder agree.
     ///
     /// <para/><b>Called from each consumer's own <c>Awake</c> rather than
     /// <c>[RuntimeInitializeOnLoadMethod(BeforeSceneLoad)]</c>.</b> That attribute fired too early in
@@ -26,43 +36,103 @@ namespace SimWorldHost
     /// count. Calling this from <c>Awake</c> (which runs after Unity's own scene/subsystem init, not
     /// before it) is a timing this session verified working live rather than a guess. The def-count
     /// check below exists specifically so that failure mode cannot go quiet again.
+    ///
+    /// <para/>A load that fails no longer throws out of <c>Awake</c>: it is logged, and <see cref="LastError"/>
+    /// says so in the player's words for the error notice (<c>UI/FaultNotice.cs</c>).
     /// </summary>
     public static class CoreContentBootstrap
     {
+        /// <summary>The folder under <c>StreamingAssets</c> a build carries the core's <c>Data</c> folder in.</summary>
+        public const string ShippedFolder = "SimWorldData";
+
+        /// <summary>What the player is told when the game's data cannot be loaded.</summary>
+        public const string MissingDataLine = "Game data is missing or damaged. Reinstall the game.";
+
+        /// <summary>Null when the content loaded, else <see cref="MissingDataLine"/>.</summary>
+        public static string LastError { get; private set; }
+
+        /// <summary>The data folder the content was last loaded from, for the log and a bug report.</summary>
+        public static string LoadedFrom { get; private set; }
+
+        /// <summary>Whether <paramref name="dataDirectory"/> holds the core's content: a <c>Core/Defs</c> folder.</summary>
+        public static bool HasCoreDefs(string dataDirectory) =>
+            !string.IsNullOrEmpty(dataDirectory)
+            && Directory.Exists(Path.Combine(dataDirectory, CoreContent.PackName, "Defs"));
+
+        /// <summary>The sibling core repository's data folder, seen from <paramref name="dataPath"/> (the project's
+        /// <c>Assets</c> folder).</summary>
+        public static string SiblingDataDirectory(string dataPath) =>
+            Path.GetFullPath(Path.Combine(dataPath, "..", "..", "simWorld", "src", "SimWorld.Core", "Data"));
+
+        /// <summary>
+        /// Where the core's data folder is, by the order in the class summary, or null to leave it to the core's own
+        /// search. Pure: every input is a parameter, so a test can stand up each case with folders of its own.
+        /// </summary>
+        /// <param name="fromEnvironment"><c>SIMWORLD_DATA</c>'s value, null or empty when unset.</param>
+        /// <param name="isEditor">Whether this is the Editor: a built game looks at its own copy first.</param>
+        /// <param name="streamingAssetsPath"><see cref="Application.streamingAssetsPath"/>.</param>
+        /// <param name="dataPath"><see cref="Application.dataPath"/>.</param>
+        /// <param name="hasDefs">Whether a folder holds the content; <see cref="HasCoreDefs"/> unless a test gives its own.</param>
+        public static string ResolveDataDirectory(string fromEnvironment, bool isEditor, string streamingAssetsPath,
+            string dataPath, Func<string, bool> hasDefs = null)
+        {
+            if (!string.IsNullOrEmpty(fromEnvironment)) return fromEnvironment;
+            hasDefs ??= HasCoreDefs;
+            string shipped = string.IsNullOrEmpty(streamingAssetsPath) ? null : Path.Combine(streamingAssetsPath, ShippedFolder);
+            string sibling = string.IsNullOrEmpty(dataPath) ? null : SiblingDataDirectory(dataPath);
+            if (!isEditor && shipped != null && hasDefs(shipped)) return shipped;
+            if (sibling != null && hasDefs(sibling)) return sibling;
+            if (shipped != null && hasDefs(shipped)) return shipped;
+            return null;
+        }
+
         public static void EnsureLoaded()
         {
             if (DefDatabase.Global != null && DefDatabase<EdictDef>.DefCount > 0) return;
 
-            // Already set wins: a player built outside the repo has no sibling simWorld next to it, and
-            // is pointed at the core by whoever launches it.
-            string dataDir = Environment.GetEnvironmentVariable(CoreContent.DataEnvironmentVariable);
-            if (string.IsNullOrEmpty(dataDir))
-            {
-                dataDir = System.IO.Path.GetFullPath(
-                    System.IO.Path.Combine(Application.dataPath, "..", "..", "simWorld", "src", "SimWorld.Core", "Data"));
+            string fromEnvironment = Environment.GetEnvironmentVariable(CoreContent.DataEnvironmentVariable);
+            string dataDir = ResolveDataDirectory(fromEnvironment, Application.isEditor, Application.streamingAssetsPath,
+                Application.dataPath);
+            if (dataDir != null && string.IsNullOrEmpty(fromEnvironment))
                 Environment.SetEnvironmentVariable(CoreContent.DataEnvironmentVariable, dataDir);
-            }
 
             var database = new DefDatabase();
-            DefLoadResult result = CoreContent.Load(database, new DefTypeResolver(), new DefLoadOptions { BindDefOfs = true });
+            DefLoadResult result;
+            try
+            {
+                result = CoreContent.Load(database, new DefTypeResolver(), new DefLoadOptions { BindDefOfs = true }, dataDir);
+            }
+            catch (DirectoryNotFoundException e)
+            {
+                Fail($"[CoreContentBootstrap] Core content not found (tried '{dataDir ?? "the core's own search"}'): {e.Message}");
+                return;
+            }
+
             if (!result.Success)
             {
                 string details = string.Join("\n", result.Errors.Select(e => "  - " + e));
-                Debug.LogError($"[CoreContentBootstrap] Core content failed to load from '{dataDir}':\n{details}");
+                Fail($"[CoreContentBootstrap] Core content failed to load from '{dataDir}':\n{details}");
                 return;
             }
 
             int edictCount = database.For<EdictDef>().AllDefsListForReading.Count;
             if (edictCount == 0)
             {
-                Debug.LogError(
-                    $"[CoreContentBootstrap] Load reported success but found 0 EdictDefs from '{dataDir}'. " +
+                Fail($"[CoreContentBootstrap] Load reported success but found 0 EdictDefs from '{dataDir}'. " +
                     "Treating as a failure rather than an empty-but-fine content set.");
                 return;
             }
 
             DefDatabase.Global = database;
-            Debug.Log($"[CoreContentBootstrap] Loaded core content from '{dataDir}' ({edictCount} edicts).");
+            LastError = null;
+            LoadedFrom = dataDir ?? CoreContent.DataDirectory;
+            Debug.Log($"[CoreContentBootstrap] Loaded core content from '{LoadedFrom}' ({edictCount} edicts).");
+        }
+
+        private static void Fail(string log)
+        {
+            LastError = MissingDataLine;
+            Debug.LogError(log);
         }
     }
 }

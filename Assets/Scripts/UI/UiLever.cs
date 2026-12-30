@@ -289,6 +289,47 @@ namespace SimWorldHost.UI
 
         /// <summary><see cref="BuildFinishedNotice.Close"/>: closes the "is finished" card. Host layout.</summary>
         DismissBuildNotice,
+
+        /// <summary><see cref="SettingsPanel.Toggle"/>: the game menu's gear opens the Settings page. Host layout.</summary>
+        ShowSettings,
+
+        /// <summary><see cref="DisplayOptions.Cycle"/>: a Settings row's arrows. Display and interface settings, per
+        /// user, not simulation state.</summary>
+        SetDisplayOption,
+
+        /// <summary><see cref="DisplayOptions.ResetAll"/>: Settings' Reset puts the game's own defaults back. Host only.</summary>
+        ResetDisplay,
+
+        /// <summary><see cref="SettingsPanel.Close"/>: closes the Settings page. Host layout.</summary>
+        CloseSettings,
+
+        /// <summary><see cref="SessionFlow.ExitToTitle"/>: back to the title, asking to save first. Host only.</summary>
+        ExitToTitle,
+
+        /// <summary><see cref="SessionFlow.Quit"/>: the game menu's Quit, asking to save first. Host only.</summary>
+        AskQuit,
+
+        /// <summary><see cref="SessionFlow.SaveAndLeave"/>: the leave prompt's Save, through
+        /// <see cref="SimHarness.SaveGame"/>, then leaves.</summary>
+        SaveAndLeave,
+
+        /// <summary><see cref="SessionFlow.LeaveWithoutSaving"/>: the leave prompt's Don't save. Host only.</summary>
+        LeaveWithoutSaving,
+
+        /// <summary><see cref="SessionFlow.CancelLeave"/>: the leave prompt's Cancel. Host only.</summary>
+        CancelLeave,
+
+        /// <summary><see cref="TownLostCard.KeepWatching"/>: closes the town-lost card; the clock runs on. Host layout.</summary>
+        KeepWatching,
+
+        /// <summary><see cref="CreditsPanel.Show"/>: the title's Credits. Host layout.</summary>
+        ShowCredits,
+
+        /// <summary><see cref="CreditsPanel.Close"/>: closes the credits. Host layout.</summary>
+        CloseCredits,
+
+        /// <summary><see cref="FaultNotice.Dismiss"/>: closes the error notice. Host layout.</summary>
+        DismissFault,
     }
 
     /// <summary>
@@ -426,6 +467,19 @@ namespace SimWorldHost.UI
                 case Lever.ShowEraPath: return (typeof(UiShell), nameof(UiShell.OpenEraPath));
                 case Lever.CloseEraPath: return (typeof(EraPathPage), nameof(EraPathPage.Close));
                 case Lever.DismissBuildNotice: return (typeof(BuildFinishedNotice), nameof(BuildFinishedNotice.Close));
+                case Lever.ShowSettings: return (typeof(SettingsPanel), nameof(SettingsPanel.Toggle));
+                case Lever.SetDisplayOption: return (typeof(DisplayOptions), nameof(DisplayOptions.Cycle));
+                case Lever.ResetDisplay: return (typeof(DisplayOptions), nameof(DisplayOptions.ResetAll));
+                case Lever.CloseSettings: return (typeof(SettingsPanel), nameof(SettingsPanel.Close));
+                case Lever.ExitToTitle: return (typeof(SessionFlow), nameof(SessionFlow.ExitToTitle));
+                case Lever.AskQuit: return (typeof(SessionFlow), nameof(SessionFlow.Quit));
+                case Lever.SaveAndLeave: return (typeof(SessionFlow), nameof(SessionFlow.SaveAndLeave));
+                case Lever.LeaveWithoutSaving: return (typeof(SessionFlow), nameof(SessionFlow.LeaveWithoutSaving));
+                case Lever.CancelLeave: return (typeof(SessionFlow), nameof(SessionFlow.CancelLeave));
+                case Lever.KeepWatching: return (typeof(TownLostCard), nameof(TownLostCard.KeepWatching));
+                case Lever.ShowCredits: return (typeof(CreditsPanel), nameof(CreditsPanel.Show));
+                case Lever.CloseCredits: return (typeof(CreditsPanel), nameof(CreditsPanel.Close));
+                case Lever.DismissFault: return (typeof(FaultNotice), nameof(FaultNotice.Dismiss));
                 default: throw new ArgumentOutOfRangeException(nameof(lever), lever, "No seam call for this lever.");
             }
         }

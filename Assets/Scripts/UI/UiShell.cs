@@ -58,12 +58,13 @@ namespace SimWorldHost.UI
 
         private const float LeftColumnWidth = 300f;
 
-        /// <summary>From the top of the screen to under the top cards.</summary>
-        private const float TopBelow = 2f * Margin + SettlementStatusBar.Height;
+        /// <summary>From the top of the screen to under the top cards, which grow with the text size
+        /// (<see cref="SettlementStatusBar.Height"/>): everything hung under them moves with them (<see cref="LayTop"/>).</summary>
+        private static float TopBelow => 2f * Margin + SettlementStatusBar.Height;
 
         // The register window starts under the badge with its path line, which it covered ("Path: ...", polish
         // 2026-12-07). Only the window: the right-hand column and cards are clear of the badge.
-        private const float RegisterTop = TopBelow + SettlementStatusBar.PathLine;
+        private static float RegisterTop => TopBelow + SettlementStatusBar.PathLine;
 
         /// <summary>The dock's height, and from the bottom of the screen to over it.</summary>
         private const float DockHeight = RegisterTabs.ButtonHeight + 2f * UiStyle.Spacing;
@@ -232,6 +233,7 @@ namespace SimWorldHost.UI
             HandleDragRelease();
             Tick(Time.unscaledTime);
             ShowLegend(_iso != null ? _iso.ViewSize : 0f);
+            if (_hints != null && _hints.gameObject.activeSelf != _builtPlacedOverHint) PlaceBuilt();
         }
 
         /// <summary>Shows the marker legend while the markers are on the map and the map is in view (with the
@@ -255,6 +257,7 @@ namespace SimWorldHost.UI
 
         private void OnDestroy()
         {
+            UiStyle.TextScaleChanged -= OnTextScale;
             UiSelection.SelectedCell = null;
             UiSelection.Pending = null;
             UiSelection.PendingRect = null;
@@ -266,8 +269,65 @@ namespace SimWorldHost.UI
         /// <c>Awake</c> does not run, can build the same shell.</summary>
         public void Build()
         {
-            if (_canvas == null) BuildCanvas();
+            if (_canvas != null) return;
+            BuildCanvas();
+            LayTop();
+            UiStyle.TextScaleChanged += OnTextScale;
         }
+
+        // The text size changed: the top cards and the objective take their new heights and all that hangs under them
+        // follows. A shell destroyed without OnDestroy (an EditMode test) lets go of the event here.
+        private void OnTextScale()
+        {
+            if (this == null) { UiStyle.TextScaleChanged -= OnTextScale; return; }
+            LayTop();
+        }
+
+        /// <summary>
+        /// Lays out the top band for the text size in force: the top cards' height (<see cref="SettlementStatusBar.LayOut"/>),
+        /// the objective's, the game menu's width and Needs-you's, and every card, column and window hung under the
+        /// band (<see cref="TopBelow"/>, <see cref="RegisterTop"/>). Run at build and on every text-size change; at
+        /// 100% it lays out exactly what was built. Public for an EditMode test.
+        /// </summary>
+        public void LayTop()
+        {
+            float top = TopBelow;
+            var bar = (RectTransform)_statusBar.transform;
+            bar.offsetMin = new Vector2(Margin, -Margin - SettlementStatusBar.Height);
+            bar.offsetMax = new Vector2(-Margin, -Margin);
+            _statusBar.LayOut();
+            _topButtons.sizeDelta = new Vector2(TopButtonsWidth, SettlementStatusBar.Height);
+
+            var right = (RectTransform)_rightColumn.transform;
+            right.offsetMax = new Vector2(right.offsetMax.x, -top);
+            var column = (RectTransform)_picker.transform.parent;
+            column.anchoredPosition = new Vector2(Margin, -RegisterTop);
+            var register = (RectTransform)_register.transform;
+            register.offsetMax = new Vector2(register.offsetMax.x, -RegisterTop);
+            var waiting = (RectTransform)_decisionChip.transform;
+            waiting.anchoredPosition = new Vector2(0f, -top);
+            var citizen = (RectTransform)_citizen.transform;
+            citizen.offsetMax = new Vector2(citizen.offsetMax.x, -top);
+            var menu = (RectTransform)_menuWindow.transform;
+            menu.anchoredPosition = new Vector2(-Margin, -top);
+            menu.sizeDelta = new Vector2(UiStyle.WithText(LeftColumnWidth), menu.sizeDelta.y);
+            _menu.LayOut();
+            var objective = (RectTransform)_objective.transform;
+            objective.anchoredPosition = new Vector2(-Margin, -top);
+            objective.sizeDelta = new Vector2(ObjectiveCard.Width, ObjectiveCard.Height);
+            _needs.LayOut();
+
+            _placedAlertsTop = float.NaN;
+            PlaceAlerts();
+            _card.TopMargin = UnderDecision();
+            PlaceNotice(_register.Open != RegisterTab.None);
+            _placedColumn = null;
+            PlaceColumns();
+            if (_release != null) _release.PlaceNotice();
+        }
+
+        private RectTransform _topButtons;
+        private float _placedAlertsTop = float.NaN;
 
         /// <summary>Hands the pacer and the harness to the controls that need them. Null hides those controls:
         /// no harness, no path. The two are separate so a test can hand the time controls a fake pacer.</summary>
@@ -412,10 +472,12 @@ namespace SimWorldHost.UI
         private void PlaceAlerts()
         {
             bool shown = _objective.gameObject.activeSelf;
-            if (shown == _objectiveShown) return;
+            float top = TopBelow + (shown ? ObjectiveCard.Height + Margin : 0f);
+            if (shown == _objectiveShown && top == _placedAlertsTop) return;
             _objectiveShown = shown;
+            _placedAlertsTop = top;
             var alerts = (RectTransform)_alerts.transform;
-            alerts.offsetMax = new Vector2(alerts.offsetMax.x, -TopBelow - (shown ? ObjectiveCard.Height + Margin : 0f));
+            alerts.offsetMax = new Vector2(alerts.offsetMax.x, -top);
         }
 
         /// <summary>
@@ -608,9 +670,16 @@ namespace SimWorldHost.UI
             float width = ((RectTransform)corner.parent).rect.width;
             // On a narrow screen (1280) the shifted stock card would sit over the dock's right end: it rises above it.
             bool raised = StockOverDock(width, shift);
-            if (column == _placedColumn && raised == _placedRaised) return;
+            // And at the left: on a narrow canvas (125% UI scale) Needs-you and the inspector sat under the dock's
+            // left end and the dock covered "All people" (DougPC, PR 87): that corner rises above the dock too.
+            bool lifted = width > 0f && NeedsOverDock(width, ((RectTransform)_needs.transform).sizeDelta.x);
+            if (column == _placedColumn && raised == _placedRaised && lifted == _placedLifted) return;
             _placedColumn = column;
             _placedRaised = raised;
+            _placedLifted = lifted;
+            float foot = lifted ? DockAbove : Margin;
+            ((RectTransform)_needs.transform).anchoredPosition = new Vector2(Margin, foot);
+            ((RectTransform)_inspector.transform).anchoredPosition = new Vector2(Margin, foot);
             _rightColumn.SetActive(column);
             var alerts = (RectTransform)_alerts.transform;
             alerts.offsetMin = new Vector2(-Margin - shift - AlertsStrip.ChipWidth, alerts.offsetMin.y);
@@ -620,6 +689,15 @@ namespace SimWorldHost.UI
 
         private bool? _placedColumn;
         private bool _placedRaised;
+        private bool _placedLifted;
+
+        /// <summary>Whether the bottom-left corner's card, <paramref name="cardWidth"/> wide from the left margin of a
+        /// canvas <paramref name="width"/> wide, would reach under the dock (centred at the bottom).</summary>
+        public static bool NeedsOverDock(float width, float cardWidth) =>
+            Margin + cardWidth > (width - RegisterTabs.Width) * 0.5f - UiStyle.Spacing;
+
+        /// <summary>The bottom-left corner's lower edge above the screen's: raised over the dock, or at the margin.</summary>
+        public float NeedsCornerBottom => ((RectTransform)_needs.transform).anchoredPosition.y;
 
         /// <summary>Whether the stock card, <paramref name="shift"/> left of the right margin on a canvas
         /// <paramref name="width"/> wide, would reach over the dock (centred at the bottom).</summary>
@@ -887,6 +965,7 @@ namespace SimWorldHost.UI
         /// <summary>Escape: leaves build mode if it is on, otherwise clears the selection.</summary>
         public void Escape()
         {
+            if (_release != null && _release.Escape()) return;
             if (_build.Active) _build.Back();
             else if (_inspector.Orders.Targeting) _inspector.Orders.Disarm();
             else if (_menu.SetupOpen) _menu.CancelNewGame();
@@ -917,11 +996,16 @@ namespace SimWorldHost.UI
         private int _eraOrderSeen = -1;
         private bool _measured;
         private TitleScreen _title;
+        private ReleaseShell _release;
+        private CanvasScaler _scaler;
         private ObjectiveCard _objective;
         private CanvasGroup _hud;
         private bool _objectiveShown;
 
         public TitleScreen Title => _title;
+
+        /// <summary>Leaving, the town-lost card, the error notice, loading, Settings and Credits.</summary>
+        public ReleaseShell Release => _release;
         public ObjectiveCard Objective => _objective;
         public bool TitleOpen => _title != null && _title.Open;
 
@@ -946,11 +1030,30 @@ namespace SimWorldHost.UI
             if (_built == null) return;
             int tile = snapshot.ContentLoaded && snapshot.FocusedSettlementTile.HasValue && !TitleOpen ? snapshot.FocusedSettlementTile.Value : -1;
             _built.Tick(tile, Time.unscaledTime);
+            PlaceBuilt();
+        }
+
+        // The "is finished" card stands above the hint card while one shows. The hint's height is read after its layout
+        // is brought up to date: a hint opened or re-worded this refresh still had last frame's height (zero for a
+        // new one), so the finished card covered it until the next refresh (Dec 27 Editor run). Also run every frame
+        // the hint shows or hides between refreshes ("Got it").
+        private void PlaceBuilt()
+        {
+            if (_built == null || _hints == null) return;
             var rect = (RectTransform)_built.transform;
             var hint = (RectTransform)_hints.transform;
-            float y = DockAbove + (_hints.gameObject.activeSelf ? hint.rect.height + Margin : 0f);
+            bool hinted = _hints.gameObject.activeSelf;
+            if (hinted) LayoutRebuilder.ForceRebuildLayoutImmediate(hint);
+            _builtPlacedOverHint = hinted;
+            float y = BuiltCardY(DockAbove, hinted, hint.rect.height);
             if (!Mathf.Approximately(rect.anchoredPosition.y, y)) rect.anchoredPosition = new Vector2(0f, y);
         }
+
+        private bool _builtPlacedOverHint;
+
+        /// <summary>Where the "is finished" card's foot stands: over the dock, and over the hint card when it shows.</summary>
+        public static float BuiltCardY(float dockAbove, bool hintShown, float hintHeight) =>
+            dockAbove + (hintShown ? hintHeight + Margin : 0f);
 
         /// <summary>The first-days hint card above the dock.</summary>
         public FirstDaysHints Hints => _hints;
@@ -995,8 +1098,8 @@ namespace SimWorldHost.UI
         {
             var canvas = (RectTransform)_canvas.transform;
             if (canvas.rect.height <= 0f) return 0f;
-            // From the bottom margin up to under the top cards.
-            return Mathf.Max(0f, canvas.rect.height - Margin - TopBelow);
+            // From the corner's foot (the bottom margin, or over the dock on a narrow canvas) up to under the top cards.
+            return Mathf.Max(0f, canvas.rect.height - NeedsCornerBottom - TopBelow);
         }
 
         /// <summary>
@@ -1049,10 +1152,17 @@ namespace SimWorldHost.UI
             {
                 if (Input.GetKeyDown(KeyCode.Escape))
                 {
-                    if (_menu.SetupOpen) _menu.CancelNewGame();
+                    if (_release != null && _release.Escape()) { }
+                    else if (_menu.SetupOpen) _menu.CancelNewGame();
                     else if (_menu.Asking) _menu.CancelAsk();
                     else SetMenuOpen(false);
                 }
+                return;
+            }
+            // A card of the release shell (the leave prompt, Settings, the town-lost card) holds the keys but Escape.
+            if (_release != null && _release.ModalOpen)
+            {
+                if (Input.GetKeyDown(KeyCode.Escape)) Escape();
                 return;
             }
             // Typing a seed is not pausing the game or saving it, nor moving the view.
@@ -1174,6 +1284,7 @@ namespace SimWorldHost.UI
             _canvas.sortingOrder = 10;
 
             var scaler = canvasGo.AddComponent<CanvasScaler>();
+            _scaler = scaler;
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = UiStyle.ReferenceResolution;
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
@@ -1207,6 +1318,7 @@ namespace SimWorldHost.UI
 
             // Edicts and Menu, a small card left of the clock.
             RectTransform topButtons = UiStyle.CreateRect("TopButtons", bar);
+            _topButtons = topButtons;
             topButtons.anchorMin = topButtons.anchorMax = new Vector2(1f, 1f);
             topButtons.pivot = new Vector2(1f, 1f);
             topButtons.anchoredPosition = new Vector2(-SettlementStatusBar.ClockWidth - UiStyle.Padding, 0f);
@@ -1496,6 +1608,9 @@ namespace SimWorldHost.UI
             _title = title.gameObject.AddComponent<TitleScreen>();
             _title.Build();
             _title.Bind(TitleContinue, TitleNewWorld, () => SetMenuOpen(true), () => SetMenuOpen(true));
+            // Leaving with a save prompt, the town-lost card, the error notice, loading, Settings and Credits.
+            _release = canvasGo.AddComponent<ReleaseShell>();
+            _release.Build(this, canvasGo.transform, _scaler);
             // A name on an alert takes the view to that person and pins their card, as Needs-you's Go does: the
             // player wants to see who needs rescue, not read their sheet. Off the map, the sheet as before.
             _alerts.Bind(id => { if (!FocusCitizen(id)) ShowCitizen(id); });

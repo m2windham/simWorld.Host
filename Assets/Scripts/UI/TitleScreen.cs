@@ -6,11 +6,12 @@ using UnityEngine.UI;
 namespace SimWorldHost.UI
 {
     /// <summary>
-    /// The title: the game's name and five buttons in a card at the left (Continue, New world, Load, Options, Quit)
+    /// The title: the game's name and six buttons in a card at the left (Continue, New world, Load, Options, Credits, Quit)
     /// over the world the harness generated at start, which the camera circles slowly while it waits. Shown once, at
     /// the start of play; the shell hides its own furniture under it and pauses the world. Every button is one of the
     /// game menu's own levers (the menu's Load, its setup box, the menu window), so the title adds no path of its own
-    /// beyond Quit. The shell closes it when a world is started or loaded.
+    /// beyond Credits and Quit. The build's version shows in the lower left. The shell closes it when a world is started
+    /// or loaded.
     /// </summary>
     public sealed class TitleScreen : MonoBehaviour
     {
@@ -27,7 +28,8 @@ namespace SimWorldHost.UI
 
         private Button _continue;
         private TextMeshProUGUI _continueInfo;
-        private Action _onContinue, _onNewWorld, _onLoad, _onOptions;
+        private Action _onContinue, _onNewWorld, _onLoad, _onOptions, _onCredits;
+        private TextMeshProUGUI _version;
         private IsoCamera _camera;
         private float _orbitStart;
         private Vector3 _orbitLast;
@@ -82,7 +84,18 @@ namespace SimWorldHost.UI
             AddButton(card, "New world", false, Lever.SetupNewGame, () => _onNewWorld?.Invoke());
             AddButton(card, "Load", false, Lever.ShowGameMenu, () => _onLoad?.Invoke());
             AddButton(card, "Options", false, Lever.ShowGameMenu, () => _onOptions?.Invoke());
+            AddButton(card, "Credits", false, Lever.ShowCredits, () => _onCredits?.Invoke());
             AddButton(card, "Quit", false, Lever.QuitGame, Quit);
+
+            // The build's version, small in the corner, as players quote it in a bug report.
+            _version = UiStyle.CreateText("Version", transform, UiStyle.SmallSize, UiStyle.CardMuted);
+            var version = (RectTransform)_version.transform;
+            version.anchorMin = version.anchorMax = new Vector2(0f, 0f);
+            version.pivot = new Vector2(0f, 0f);
+            version.anchoredPosition = new Vector2(UiStyle.Padding * 2f, UiStyle.Padding * 2f);
+            version.sizeDelta = new Vector2(CardWidth, 24f);
+            _version.textWrappingMode = TextWrappingModes.NoWrap;
+            _version.text = CreditsPanel.VersionText(Application.version);
             gameObject.SetActive(false);
         }
 
@@ -107,6 +120,12 @@ namespace SimWorldHost.UI
             _onLoad = onLoad;
             _onOptions = onOptions;
         }
+
+        /// <summary>What Credits does: the shell's credits page.</summary>
+        public void BindCredits(Action onCredits) => _onCredits = onCredits;
+
+        /// <summary>The version line in the corner.</summary>
+        public string ShownVersion => _version != null ? _version.text : null;
 
         /// <summary>The newest save, named, or null for none: Continue is offered only with one.</summary>
         public void ShowContinue(string info)

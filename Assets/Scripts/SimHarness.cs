@@ -173,21 +173,50 @@ namespace SimWorldHost
                 return false;
             }
 
+            // The core writes the file aside and swaps it in whole (core safe saves, 2026-12-27), so a failed save leaves
+            // the slot's previous save as it was. Any exception is caught: a save that throws must not take the game
+            // down with it.
             try
             {
                 Scribe.SaveToFile(game, "game", path);
             }
-            catch (Exception e) when (e is ScribeException || e is IOException || e is UnauthorizedAccessException)
+            catch (Exception e)
             {
                 Status = "Save failed: " + e.Message;
-                Debug.LogWarning("[SimHarness] " + Status);
+                if (e is ScribeException || e is IOException || e is UnauthorizedAccessException) Debug.LogWarning("[SimHarness] " + Status);
+                else Debug.LogException(e);
                 return false;
             }
 
+            _savedAtTick = CurrentTick;
             Status = "Saved to " + path + ".";
             Debug.Log("[SimHarness] " + Status);
             return true;
         }
+
+        // ---- unsaved progress ----
+
+        private int _savedAtTick = int.MinValue;
+
+        private static int CurrentTick => Find.CurrentGame != null && Find.TickManager != null ? Find.TickManager.TicksGame : 0;
+
+        /// <summary>
+        /// Whether the running game has moved on since it was last saved, loaded or started: the clock has run since.
+        /// An autosave counts as a save. What the quit and exit-to-title prompt asks about (<c>UI/SessionFlow.cs</c>).
+        /// </summary>
+        public bool HasUnsavedProgress => Running && Find.CurrentGame != null && CurrentTick != _savedAtTick;
+
+        /// <summary>Marks the running game as saved at this tick, as a save does (for a test).</summary>
+        public void MarkSaved() => _savedAtTick = CurrentTick;
+
+        // ---- a tick that throws ----
+
+        /// <summary>
+        /// Raised when a tick throws out of the simulation, after it is logged and put in <see cref="HostFaults"/>. The
+        /// shell pauses the clock and shows the error notice. With nobody listening the harness pauses itself, so a
+        /// tick that throws every time cannot spin the frame on the same exception unseen.
+        /// </summary>
+        public event Action<Exception> TickFaulted;
 
         /// <summary>
         /// Replaces the running game with the one saved at <paramref name="path"/>, through
@@ -226,6 +255,7 @@ namespace SimWorldHost
             OpenTile = focus ?? -1;
             Running = true;
             _tickCredit = 0f;
+            _savedAtTick = CurrentTick;
 
             Status = errors.Count == 0
                 ? "Loaded " + path + "."
@@ -410,6 +440,7 @@ namespace SimWorldHost
             OpenTile = tile;
             Running = true;
             _tickCredit = 0f;
+            _savedAtTick = CurrentTick;
             HookAutosave();
             Status = $"{home.Name} is founded and open.";
             Debug.Log($"[SimHarness] {Status} Tile {tile}. World {worldMs} ms, interior {watch.ElapsedMilliseconds - worldMs} ms.");
@@ -440,7 +471,19 @@ namespace SimWorldHost
                     _tick = tm.DoSingleTick;
                 }
                 double start = _nowMs();
-                done = TickPacing.Run(ticks, TickPacing.BudgetFor(_ticksPerSecond, _frameBudgetMs), _nowMs, _tick);
+                try
+                {
+                    done = TickPacing.Run(ticks, TickPacing.BudgetFor(_ticksPerSecond, _frameBudgetMs), _nowMs, _tick);
+                }
+                catch (Exception e)
+                {
+                    // Before this the exception left Update every frame: the clock stopped and nothing said why.
+                    _tickCredit = 0f;
+                    HostFaults.Add(tm.TicksGame, "Simulation", e.GetType().Name + ": " + e.Message);
+                    Debug.LogException(e);
+                    if (TickFaulted != null) TickFaulted(e);
+                    else _paused = true;
+                }
                 LastFrameTicks = done;
                 LastFrameTickMs = (float)(_nowMs() - start);
             }
