@@ -58,7 +58,7 @@ namespace SimWorldHost.UI
 
             // Closing a card that comes back when something about it changes.
             ["card.closeTip"] = "Close. It comes back when something changes. [Esc]",
-            ["chip.asideTip"] = "Put aside. It still waits on its page.",
+            ["chip.asideTip"] = "Hide for now. Still waiting on its page.",
             ["objective.closeTip"] = "Hide until the next step changes",
 
             // The great work.

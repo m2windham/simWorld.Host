@@ -175,8 +175,15 @@ namespace SimWorldHost.UI
         {
             _pickMode = false;
             _names.Clear();
+            // The pick's line and its Keep button go with it, or the next finished research would show them stale and a
+            // press would switch the study to the old suggestion.
+            if (_window != null) _window.gameObject.SetActive(false);
+            if (_keep != null) _keep.gameObject.SetActive(false);
             gameObject.SetActive(false);
         }
+
+        /// <summary>Whether the pick's Keep button is switched on (for a test: it never outlives the pick).</summary>
+        public bool KeepButtonOn => _keep != null && _keep.gameObject.activeSelf;
 
         /// <summary>Forgets the finished set: the next read is a new game's baseline.</summary>
         public void Forget()

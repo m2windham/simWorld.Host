@@ -117,7 +117,7 @@ namespace SimWorldHost.Tests
         }
 
         [Test]
-        public void TheGreatWorksKeyMovesWithItsPhaseAndStageNotItsHoldUps()
+        public void TheGreatWorksKeyNamesItsWorkAndWhetherItCanStart()
         {
             UiShell shell = _world.StartedShell(out _);
             GreatWorkView work = GodViewSnapshot.Capture().GreatWork;
@@ -127,7 +127,6 @@ namespace SimWorldHost.Tests
             StringAssert.EndsWith(work.CanStart ? "ready" : "locked", key);
             Assert.IsNull(GreatWorkCard.StateKey(null));
             Assert.IsNull(OutlawCard.StateKey(null));
-            Assert.IsNotNull(shell);
         }
 
         [Test]

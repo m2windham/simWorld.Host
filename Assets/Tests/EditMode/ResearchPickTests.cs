@@ -87,6 +87,20 @@ namespace SimWorldHost.Tests
         }
 
         [Test]
+        public void ClosingThePickTakesItsKeepButtonWithIt()
+        {
+            // Review of the menu pass (2026-12-30): a closed pick left Keep switched on, so the next finished research
+            // reopened the notice with a stale Keep that switched the study to the old suggestion.
+            UiShell shell = _world.StartedShell(out int _);
+            OpenAPick();
+            Assert.IsTrue(shell.Notice.ShowPick(GodViewSnapshot.Capture(), 0f));
+            Assert.IsTrue(shell.Notice.KeepButtonOn, "Precondition: the pick offers Keep.");
+            shell.Notice.Close();
+            Assert.IsFalse(shell.Notice.PickOpen);
+            Assert.IsFalse(shell.Notice.KeepButtonOn, "Keep goes with the pick.");
+        }
+
+        [Test]
         public void AnAlternativeChangesCourse()
         {
             UiShell shell = _world.StartedShell(out int _);

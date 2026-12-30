@@ -149,7 +149,7 @@ namespace SimWorldHost.UI
         /// 59% done as "1%" while the era list said 59%. Both now format through here.</summary>
         public static string Percent(float fraction) => ResearchTerms.Percent(fraction);
 
-        /// <summary>The study block's line, as drawn: "Pottery  ·  40%", or "Nothing is being studied".</summary>
+        /// <summary>The study block's line, as drawn: "Pottery  ·  40%", or "Nothing being studied".</summary>
         public static string CurrentText(ResearchOverview research)
         {
             if (research.CurrentProjectDefName == null) return Strings.Get("research.none");
