@@ -62,7 +62,7 @@ namespace SimWorldHost.UI
                 : band.AttacksTown ? "attacks"
                 : band.Band > 0 ? "roads"
                 : "none";
-            return band.TownTile + ":" + phase + (band.WatchPosted ? "+watch" : string.Empty);
+            return band.TownTile + ":" + phase + (band.WatchPosted ? "+watch" : string.Empty); // not player text: a key
         }
 
         public void Build(Transform stack)
