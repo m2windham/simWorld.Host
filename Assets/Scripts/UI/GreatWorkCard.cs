@@ -45,6 +45,10 @@ namespace SimWorldHost.UI
     /// card with its name and a Start button (greyed with the core's reason until it may be begun), then the stage under
     /// way, a bar for the whole work and what holds it up. When it is raised, a celebration card. A wonder in a city
     /// builder, a cathedral raised over generations: a long project the town lives alongside, and an ending of its own.
+    ///
+    /// <para/><b>Closing it.</b> The cross on its header (or Escape over the map) puts it aside until the work moves on
+    /// (<see cref="StateKey"/>): it becomes possible to start, it starts, a new stage begins, it is raised. Being held up
+    /// and going on again within a stage is not news: that flips with every load of stone.
     /// </summary>
     public sealed class GreatWorkCard : MonoBehaviour
     {
@@ -62,6 +66,8 @@ namespace SimWorldHost.UI
         private GameObject _party;
         private TextMeshProUGUI _partyTitle;
         private TextMeshProUGUI _partyLine;
+        private readonly CardAside _aside = new CardAside();
+        private string _key;
 
         public bool Showing => _card != null && _card.activeSelf;
         public bool Celebrating => _party != null && _party.activeSelf;
@@ -70,6 +76,20 @@ namespace SimWorldHost.UI
         public string ShownStage => Showing && _stage.gameObject.activeSelf ? _stage.text : null;
         public string ShownWaiting => Showing && _waiting.gameObject.activeSelf ? _waiting.text : null;
         public string ShownCelebration => Celebrating ? _partyTitle.text : null;
+
+        /// <summary>The key the card was closed on, or null while it is not closed.</summary>
+        public string ClosedOn => _aside.Closed;
+
+        /// <summary>What about the work is news, as one key: which work, and whether it is locked, ready, at a stage or
+        /// raised.</summary>
+        public static string StateKey(GreatWorkView work)
+        {
+            if (work == null) return null;
+            string phase = work.Status == GreatWorkStatus.NotStarted ? (work.CanStart ? "ready" : "locked")
+                : work.Status == GreatWorkStatus.Finished ? "done"
+                : "stage" + work.Stage;
+            return work.DefName + ":" + phase;
+        }
 
         public void Build(Transform stack)
         {
@@ -85,6 +105,7 @@ namespace SimWorldHost.UI
 
             RectTransform inner = AffairsUi.Card(stack, "GreatWork", out _card);
             _title = AffairsUi.Header(inner, "GreatWork", out _);
+            AffairsUi.CloseButton(_title, Lever.HideGreatWorkCard, Close, UiStyle.Ink);
             _stage = AffairsUi.Line(inner, "Stage", UiStyle.Ink);
             RectTransform barRow = AffairsUi.Run(inner, "Progress", 14f);
             _barRoot = barRow;
@@ -106,13 +127,18 @@ namespace SimWorldHost.UI
         /// <summary>Reads this refresh's great work.</summary>
         public void Render(GodViewSnapshot snapshot, bool titleOpen)
         {
-            GreatWorkView work = snapshot != null && snapshot.ContentLoaded && !titleOpen ? snapshot.GreatWork : null;
+            GreatWorkView live = snapshot != null && snapshot.ContentLoaded ? snapshot.GreatWork : null;
+            GreatWorkView work = !titleOpen ? live : null;
             bool finished = work != null && work.Status == GreatWorkStatus.Finished;
             if (_watch.Read(work != null, work != null ? work.StartedDay : 0, finished)) Celebrate(work);
+            // A page open is not the work going away: the key is read either way, so a closed card stays closed.
+            _key = StateKey(live);
+            bool shows = _aside.Shows(_key);
+            if (!shows) work = null;
             AffairsUi.Show(_card, work != null);
             if (work == null)
             {
-                AffairsUi.Show(_party, false);
+                if (live == null || titleOpen) AffairsUi.Show(_party, false);
                 return;
             }
 
@@ -160,6 +186,17 @@ namespace SimWorldHost.UI
             AffairsUi.Show(_party, true);
             UiCues.Play(Audio.UiCue.Confirm);
         }
+
+        /// <summary>The cross: puts the card aside until the work moves on (<see cref="StateKey"/>).</summary>
+        public void Close()
+        {
+            if (_key == null) return;
+            _aside.Close(_key);
+            AffairsUi.Show(_card, false);
+        }
+
+        /// <summary>Another game: nothing is put aside.</summary>
+        public void Forget() => _aside.Forget();
 
         /// <summary>Closes the celebration card.</summary>
         public void DismissCelebration() => AffairsUi.Show(_party, false);

@@ -56,6 +56,11 @@ namespace SimWorldHost.UI
             ["ending.cancel"] = "Not yet",
             ["ending.cancelTip"] = "Go back to the game [Esc]",
 
+            // Closing a card that comes back when something about it changes.
+            ["card.closeTip"] = "Close. It comes back when something changes. [Esc]",
+            ["chip.asideTip"] = "Put aside. It still waits on its page.",
+            ["objective.closeTip"] = "Hide until the next step changes",
+
             // The great work.
             ["greatwork.start"] = "Start",
             ["greatwork.stage"] = "Stage {0} of {1}: {2}",
@@ -974,6 +979,8 @@ namespace SimWorldHost.UI
             ["rnotice.doneMore"] = "Research done: {0} +{1} more",
             ["rnotice.pick"] = "Pick the next research",
             ["rnotice.keep"] = "Keep {0}",
+            ["rnotice.nothing"] = "nothing",
+            ["rnotice.closeTip"] = "Close. The scholars' choice stands. [Esc]",
 
             // Era banner (strings-3 lane)
             ["banner.title"] = "A new era: {0}",

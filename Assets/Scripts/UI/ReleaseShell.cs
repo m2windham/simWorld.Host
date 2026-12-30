@@ -127,7 +127,9 @@ namespace SimWorldHost.UI
 
         // Left of the alert chips (210 wide at the 8 px margin), under the objective card.
         private const float AffairsRight = 8f + AlertsStrip.ChipWidth + 8f;
-        private static float AffairsTop => 2f * 8f + SettlementStatusBar.Height + ObjectiveCard.Height + 8f;
+        // With the objective closed (or hidden), the cards move up into its place.
+        private float AffairsTop => 2f * 8f + SettlementStatusBar.Height
+            + (_shell != null && _shell.Objective != null && _shell.Objective.gameObject.activeSelf ? ObjectiveCard.Height + 8f : 0f);
 
         /// <summary>Puts the town's choice cards under the objective card as it stands (it grows with the text size).</summary>
         public void PlaceAffairs()
@@ -178,6 +180,7 @@ namespace SimWorldHost.UI
             _ending.Render(snapshot, aside && !_ending.Asking);
             _greatWork.Render(snapshot, aside);
             _outlaws.Render(snapshot, aside);
+            PlaceAffairs();
             _faults.Render(loaded ? snapshot.Faults : null);
         }
 
@@ -203,6 +206,27 @@ namespace SimWorldHost.UI
         {
             if (_scaler != null) _scaler.referenceResolution = DisplayOptions.ReferenceFor(DisplayOptions.UiScale);
             if (_text != null) _text.SetScale(DisplayOptions.TextScale);
+        }
+
+        /// <summary>
+        /// Escape over the map, after everything else has had it: closes the top card of the town's choices (the great
+        /// work's celebration, the ending offer, the great work, the outlaws). True when it closed one; false leaves
+        /// Escape to open the menu, as before.
+        /// </summary>
+        public bool CloseCard()
+        {
+            if (_greatWork != null && _greatWork.Celebrating) { _greatWork.DismissCelebration(); return true; }
+            if (_ending != null && _ending.Showing) { _ending.Hide(); return true; }
+            if (_greatWork != null && _greatWork.Showing) { _greatWork.Close(); return true; }
+            if (_outlaws != null && _outlaws.Showing) { _outlaws.Close(); return true; }
+            return false;
+        }
+
+        /// <summary>Another game: no card of the town's choices is put aside.</summary>
+        public void Forget()
+        {
+            _greatWork?.Forget();
+            _outlaws?.Forget();
         }
 
         /// <summary>Escape for its cards, top first: true when it took the key.</summary>

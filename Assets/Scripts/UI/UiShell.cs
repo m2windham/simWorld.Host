@@ -529,6 +529,15 @@ namespace SimWorldHost.UI
             if (_decisions.Pending.Count > 0) OpenDecision(_decisions.Pending[0]);
         }
 
+        /// <summary>The decision card's cross: the decision it names stops waiting on the card (it still waits on its
+        /// page); the next to arrive shows.</summary>
+        public void PutDecisionAside()
+        {
+            if (_decisions.Pending.Count == 0) return;
+            _decisions.PutAside(_decisions.Pending[0].Key);
+            if (_decisionChip.Render(_decisions.Pending, _register.Open != RegisterTab.None || _eraPath.Open)) MakeRoomForDecisions();
+        }
+
         /// <summary>Where <paramref name="d"/> is answered: the research pick on the research notice, the rest on
         /// their register screens.</summary>
         public void OpenDecision(Decision d)
@@ -902,6 +911,8 @@ namespace SimWorldHost.UI
             _register.Chronicle.Reset();
             _notice.Forget();
             _decisions.Forget();
+            _objective.Forget();
+            if (_release != null) _release.Forget();
             _threats.Forget();
             _hints.Forget();
             _eraBanner.Forget();
@@ -985,6 +996,9 @@ namespace SimWorldHost.UI
             else if (_register.Open != RegisterTab.None) _tabs.Click(_register.Open);
             else if (_buildOpen) SetBuildOpen(false);
             else if (UiSelection.SelectedCell.HasValue) ClearSelection();
+            // Then the cards over the map, newest kind first: the research notice, then the town's choices.
+            else if (_notice.Showing) _notice.Close();
+            else if (_release != null && _release.CloseCard()) { }
             else SetMenuOpen(true);
         }
 
@@ -1497,6 +1511,7 @@ namespace SimWorldHost.UI
             _decisionChip = waiting.gameObject.AddComponent<DecisionChip>();
             _decisionChip.Build();
             _decisionChip.Bind(OpenDecision);
+            _decisionChip.Closed += PutDecisionAside;
 
             // The citizen's full sheet: down the right under the top cards, over the alerts and the register's right
             // edge. Built after them so it draws over both.

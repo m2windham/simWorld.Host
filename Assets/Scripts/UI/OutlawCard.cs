@@ -12,6 +12,11 @@ namespace SimWorldHost.UI
     /// (<see cref="GodCommands.PostRoadWatch"/>, <see cref="GodCommands.EndRoadWatch"/>). Each button is greyed with the
     /// core's reason when it may not be taken, and says on hover what it costs when it may. The core's answer shows
     /// under the buttons for a few seconds.
+    ///
+    /// <para/><b>Closing it.</b> The cross on its header (or Escape over the map) puts it aside until the band's state
+    /// changes (<see cref="StateKey"/>): a new band on the roads, the band grown big enough to attack the town, a paid
+    /// quiet beginning or running out, a watch posted or called in. The owner's playtest (2026-12-30): "some menus won't
+    /// clear, such as outlaws. Its card stays."
     /// </summary>
     public sealed class OutlawCard : MonoBehaviour
     {
@@ -29,6 +34,8 @@ namespace SimWorldHost.UI
         private float _answerAt = float.NegativeInfinity;
         private int _tile = -1;
         private bool _watchPosted;
+        private readonly CardAside _aside = new CardAside();
+        private string _key;
 
         public bool Showing => _card != null && _card.activeSelf;
         public string ShownBand => Showing ? _band.text : null;
@@ -40,12 +47,31 @@ namespace SimWorldHost.UI
         public string PardonTip => Showing ? UiTip.Of(_pardon) : null;
         public string WatchTip => Showing ? UiTip.Of(_watch) : null;
 
+        /// <summary>The key the card was closed on, or null while it is not closed.</summary>
+        public string ClosedOn => _aside.Closed;
+
+        /// <summary>
+        /// What about the band is news, as one key: the town and its phase. A band's size moving by one is not news (it
+        /// would bring the card back every few days); a band appearing, turning on the town, being paid off or broken
+        /// (quiet), the quiet running out, or a watch going out or coming in, is.
+        /// </summary>
+        public static string StateKey(OutlawBandView band)
+        {
+            if (band == null) return null;
+            string phase = band.QuietDaysLeft > 0 ? (band.QuietPaid ? "paid" : "quiet")
+                : band.AttacksTown ? "attacks"
+                : band.Band > 0 ? "roads"
+                : "none";
+            return band.TownTile + ":" + phase + (band.WatchPosted ? "+watch" : string.Empty);
+        }
+
         public void Build(Transform stack)
         {
             if (_card != null) return;
             RectTransform inner = AffairsUi.Card(stack, "Outlaws", out _card);
             _title = AffairsUi.Header(inner, "Outlaws", out _);
             _title.text = Strings.Get("outlaws.title");
+            AffairsUi.CloseButton(_title, Lever.HideOutlawCard, Close, UiStyle.Ink);
             _band = AffairsUi.Line(inner, "Band", UiStyle.Ink);
             _line = AffairsUi.Line(inner, "Line", UiStyle.MutedInk);
             RectTransform row = AffairsUi.Run(inner, "Choices", AffairsUi.ButtonHeight);
@@ -64,7 +90,11 @@ namespace SimWorldHost.UI
         /// <summary>Reads this refresh's outlaw row.</summary>
         public void Render(GodViewSnapshot snapshot, bool titleOpen)
         {
-            OutlawBandView band = snapshot != null && snapshot.ContentLoaded && !titleOpen ? snapshot.Outlaws : null;
+            OutlawBandView live = snapshot != null && snapshot.ContentLoaded ? snapshot.Outlaws : null;
+            // The key is read whether or not a page holds the screen: a page open is not the band going away.
+            _key = StateKey(live);
+            bool shows = _aside.Shows(_key);
+            OutlawBandView band = shows && !titleOpen ? live : null;
             AffairsUi.Show(_card, band != null);
             if (_answer.gameObject.activeSelf && UiAnswerLine.Expired(_answerAt, Time.unscaledTime)) _answer.gameObject.SetActive(false);
             if (band == null) return;
@@ -92,6 +122,17 @@ namespace SimWorldHost.UI
             if (_watchPosted) AffairsUi.Offer(_watch, band.CanEndWatch, band.EndWatchLabel, band.EndWatchReason);
             else AffairsUi.Offer(_watch, band.CanPostWatch, band.PostWatchLabel, band.PostWatchReason);
         }
+
+        /// <summary>The cross: puts the card aside until the band's state changes (<see cref="StateKey"/>).</summary>
+        public void Close()
+        {
+            if (_key == null) return;
+            _aside.Close(_key);
+            AffairsUi.Show(_card, false);
+        }
+
+        /// <summary>Another game: nothing is put aside.</summary>
+        public void Forget() => _aside.Forget();
 
         /// <summary>Pay (after its confirm): <see cref="GodCommands.PayOutlaws"/>.</summary>
         public void Pay() => Answer(GodCommands.PayOutlaws(_tile));

@@ -22,7 +22,9 @@ namespace SimWorldHost.UI
     /// once, and for a while the player may change it (<see cref="ResearchOverview.AwaitingResearchPick"/>). The core
     /// lists that as a decision; its card opens this notice in pick mode (<see cref="ShowPick"/>): the scholars'
     /// choice and the time left, Keep (which confirms it), and the alternatives under it. Both answer through
-    /// <see cref="GodCommands.SetResearchProject"/>. It stays up until the choice is made or the window closes.
+    /// <see cref="GodCommands.SetResearchProject"/>. It stays up until the choice is made, the window closes, or the
+    /// player closes it with its cross or Escape (<see cref="Close"/>): the scholars' choice then stands, as ignoring it
+    /// would, and the next finished research brings the notice back.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class ResearchNotice : MonoBehaviour
@@ -132,7 +134,10 @@ namespace SimWorldHost.UI
         {
             if (_text != null) return;
             RectTransform inner = UiStyle.DecoratePanel(gameObject, UiStyle.PanelFill, fitContent: true);
-            UiStyle.AddVerticalStack(inner.gameObject, UiStyle.Padding, UiStyle.Spacing);
+            VerticalLayoutGroup stack = UiStyle.AddVerticalStack(inner.gameObject, UiStyle.Padding, UiStyle.Spacing);
+            // Room either side for the close cross, so the centred line never runs under it.
+            stack.padding.left = stack.padding.right = Mathf.RoundToInt(UiStyle.Padding + AffairsUi.CloseSize);
+            UiTip.Set(AffairsUi.CornerClose(inner, Lever.CloseResearchNotice, Close, UiStyle.Ink), Strings.Get("rnotice.closeTip"));
             _text = UiStyle.CreateText("Text", inner, UiStyle.BodySize, UiStyle.GoodInk, FontStyles.Bold);
             _text.alignment = TextAlignmentOptions.Center;
             _window = UiStyle.CreateText("Window", inner, UiStyle.SmallSize, UiStyle.MutedInk);
@@ -158,6 +163,18 @@ namespace SimWorldHost.UI
             _answer = UiStyle.CreateText("Answer", inner, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Italic);
             _answer.alignment = TextAlignmentOptions.Center;
             _answer.gameObject.SetActive(false);
+            gameObject.SetActive(false);
+        }
+
+        /// <summary>Whether the notice is up (a finished research, or the pick).</summary>
+        public bool Showing => gameObject.activeSelf;
+
+        /// <summary>The cross (and Escape): closes the notice. In pick mode the scholars' choice stands; the next
+        /// finished research brings the notice back.</summary>
+        public void Close()
+        {
+            _pickMode = false;
+            _names.Clear();
             gameObject.SetActive(false);
         }
 
@@ -252,7 +269,7 @@ namespace SimWorldHost.UI
 
         private static string Label(ResearchOverview research, string defName)
         {
-            if (defName == null) return "nothing";
+            if (defName == null) return Strings.Get("rnotice.nothing");
             foreach (ResearchProjectOption o in research.Projects) if (o.DefName == defName) return o.Label;
             return defName;
         }

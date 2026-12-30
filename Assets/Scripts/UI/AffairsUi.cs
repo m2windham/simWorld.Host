@@ -1,5 +1,6 @@
 using TMPro;
 using UnityEngine;
+using UnityEngine.Events;
 using UnityEngine.UI;
 
 namespace SimWorldHost.UI
@@ -14,6 +15,12 @@ namespace SimWorldHost.UI
         public const float Width = 250f;
         public const float IconSize = 24f;
         public const float ButtonHeight = 26f;
+
+        /// <summary>The close cross on a card: small, but a fair target for a mouse.</summary>
+        public const float CloseSize = 22f;
+
+        /// <summary>The close cross's hover on every card that comes back when something changes.</summary>
+        public static string CloseTip => Strings.Get("card.closeTip");
 
         /// <summary>A framed card under <paramref name="stack"/>, hidden; returns its inner vertical stack.</summary>
         public static RectTransform Card(Transform stack, string name, out GameObject root)
@@ -41,6 +48,42 @@ namespace SimWorldHost.UI
             title.textWrappingMode = TextWrappingModes.Normal;
             title.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
             return title;
+        }
+
+        /// <summary>
+        /// A close cross at the end of a card's header row (the row <paramref name="title"/> sits in), tagged with
+        /// <paramref name="lever"/>, with <see cref="CloseTip"/> on hover. Every card of the town's choices closes the
+        /// same way, so the player learns it once.
+        /// </summary>
+        public static Button CloseButton(TextMeshProUGUI title, Lever lever, UnityAction act, Color ink) =>
+            Cross(title.transform.parent, lever, act, ink);
+
+        /// <summary>
+        /// The same cross in the top right corner of <paramref name="card"/>, outside its layout, for a card with no
+        /// header row (the decision card, the research notice, the objective).
+        /// </summary>
+        public static Button CornerClose(Transform card, Lever lever, UnityAction act, Color ink, float inset = 4f)
+        {
+            Button close = Cross(card, lever, act, ink);
+            var rect = (RectTransform)close.transform;
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(1f, 1f);
+            rect.anchoredPosition = new Vector2(-inset, -inset);
+            rect.sizeDelta = new Vector2(CloseSize, CloseSize);
+            close.GetComponent<LayoutElement>().ignoreLayout = true;
+            return close;
+        }
+
+        private static Button Cross(Transform parent, Lever lever, UnityAction act, Color ink)
+        {
+            Button close = UiStyle.CreateButton("Close", parent, new Color(1f, 1f, 1f, 0.10f), ink, out TextMeshProUGUI label);
+            label.text = "x";
+            label.fontSize = UiStyle.SmallSize;
+            UiGlyph.Set(close, label, UiArt.Icon(UiArt.Actions, "Close"), ink, 5f);
+            UiStyle.Size(close.gameObject, CloseSize, CloseSize);
+            UiLever.Tag(close, lever);
+            UiTip.Set(close, CloseTip);
+            close.onClick.AddListener(act);
+            return close;
         }
 
         /// <summary>A small wrapped line.</summary>

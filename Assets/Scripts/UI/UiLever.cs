@@ -366,6 +366,23 @@ namespace SimWorldHost.UI
 
         /// <summary><see cref="GodCommands.EndRoadWatch"/>.</summary>
         EndRoadWatch,
+
+        /// <summary><see cref="OutlawCard.Close"/>: puts the outlaw card aside until the band's state changes. Host layout.</summary>
+        HideOutlawCard,
+
+        /// <summary><see cref="GreatWorkCard.Close"/>: puts the great work card aside until the work moves on. Host layout.</summary>
+        HideGreatWorkCard,
+
+        /// <summary><see cref="UiShell.PutDecisionAside"/>: the decision card stops naming this decision (it waits on
+        /// its page). Host layout.</summary>
+        PutDecisionAside,
+
+        /// <summary><see cref="ResearchNotice.Close"/>: closes the research notice; the scholars' choice stands. Host
+        /// layout.</summary>
+        CloseResearchNotice,
+
+        /// <summary><see cref="ObjectiveCard.Close"/>: puts the objective aside until the next step changes. Host layout.</summary>
+        HideObjective,
     }
 
     /// <summary>
@@ -528,6 +545,11 @@ namespace SimWorldHost.UI
                 case Lever.PardonOutlaws: return (typeof(GodCommands), nameof(GodCommands.PardonOutlaws));
                 case Lever.PostRoadWatch: return (typeof(GodCommands), nameof(GodCommands.PostRoadWatch));
                 case Lever.EndRoadWatch: return (typeof(GodCommands), nameof(GodCommands.EndRoadWatch));
+                case Lever.HideOutlawCard: return (typeof(OutlawCard), nameof(OutlawCard.Close));
+                case Lever.HideGreatWorkCard: return (typeof(GreatWorkCard), nameof(GreatWorkCard.Close));
+                case Lever.PutDecisionAside: return (typeof(UiShell), nameof(UiShell.PutDecisionAside));
+                case Lever.CloseResearchNotice: return (typeof(ResearchNotice), nameof(ResearchNotice.Close));
+                case Lever.HideObjective: return (typeof(ObjectiveCard), nameof(ObjectiveCard.Close));
                 default: throw new ArgumentOutOfRangeException(nameof(lever), lever, "No seam call for this lever.");
             }
         }
