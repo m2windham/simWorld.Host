@@ -433,8 +433,8 @@ namespace SimWorldHost.UI
             row.Tag.text = tag ?? "";
             UiTip.Set(row.Tag, tag != null ? ResearchTerms.MarkTip(p) : null);
             row.State.text = StateColumn(p);
-            // The whole state on hover, where a long list of prerequisites is cut.
-            UiTip.Set(row.State, row.State.text);
+            // A long list of prerequisites may be cut: the whole of it on hover.
+            UiTip.Set(row.State, group == Group.Locked ? row.State.text : null);
             // Locked is a state, not a refusal: muted like the rest, red kept for the core's answer to a refused Study.
             row.State.color = UiStyle.MutedInk;
             row.Study.gameObject.SetActive(study);

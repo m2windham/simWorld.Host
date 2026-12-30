@@ -31,13 +31,23 @@ namespace SimWorldHost.UI
             RectTransform head = UiStyle.CreateRect(name, parent);
             VerticalLayoutGroup stack = UiStyle.AddVerticalStack(head.gameObject, 0f, 2f);
             stack.padding.top = Mathf.RoundToInt(SectionGap);
-            TextMeshProUGUI label = UiStyle.CreateText("Label", head, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Bold | FontStyles.UpperCase);
-            label.characterSpacing = 2f;
+            TextMeshProUGUI label = Heading(UiStyle.CreateText("Label", head, UiStyle.SmallSize, UiStyle.MutedInk));
             label.textWrappingMode = TextWrappingModes.NoWrap;
             label.overflowMode = TextOverflowModes.Ellipsis;
             UiStyle.SizeWithText(label.gameObject, -1f, 20f);
             Rule(head);
             root = head.gameObject;
+            return label;
+        }
+
+        /// <summary>Gives <paramref name="label"/> the look of every heading on a page: small bold capitals, spaced, in
+        /// the muted ink. For a page that builds its own heading row (a heading with a button beside it).</summary>
+        public static TextMeshProUGUI Heading(TextMeshProUGUI label)
+        {
+            label.fontSize = UiStyle.SmallSize;
+            label.fontStyle = FontStyles.Bold | FontStyles.UpperCase;
+            label.color = UiStyle.MutedInk;
+            label.characterSpacing = 2f;
             return label;
         }
 
@@ -120,8 +130,7 @@ namespace SimWorldHost.UI
             UiLever.Tag(button, lever);
             button.onClick.AddListener(act);
             chevron = Icon(row, "Chevron", 16f);
-            label = UiStyle.CreateText("Label", row, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Bold | FontStyles.UpperCase);
-            label.characterSpacing = 2f;
+            label = Heading(UiStyle.CreateText("Label", row, UiStyle.SmallSize, UiStyle.MutedInk));
             label.textWrappingMode = TextWrappingModes.NoWrap;
             UiStyle.Size(label.gameObject, -1f, -1f).flexibleWidth = 1f;
             Rule(head);

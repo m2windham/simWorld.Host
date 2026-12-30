@@ -763,7 +763,7 @@ namespace SimWorldHost.UI
 
             foreach ((string group, List<BuildableOption> options) in Grouped(_catalogue))
             {
-                TextMeshProUGUI header = UiStyle.CreateText(group + "Header", _optionList, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Bold);
+                TextMeshProUGUI header = UiPage.Heading(UiStyle.CreateText(group + "Header", _optionList, UiStyle.SmallSize, UiStyle.MutedInk));
                 header.text = group;
                 UiStyle.Size(header.gameObject, -1f, 20f);
                 _shownOptions.Add("[" + group + "]");

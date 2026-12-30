@@ -484,7 +484,8 @@ namespace SimWorldHost.UI
 
         private static TextMeshProUGUI Heading(string name, Transform parent, string text)
         {
-            TextMeshProUGUI heading = UiStyle.CreateText(name, parent, UiStyle.BodySize, UiStyle.MutedInk, FontStyles.Bold);
+            // The same heading as every page (UiPage): small ruled-ledger capitals.
+            TextMeshProUGUI heading = UiPage.Heading(UiStyle.CreateText(name, parent, UiStyle.SmallSize, UiStyle.MutedInk));
             heading.text = text;
             return heading;
         }
