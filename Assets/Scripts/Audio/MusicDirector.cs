@@ -115,7 +115,8 @@ namespace SimWorldHost.Audio
             GodViewSnapshot snapshot = _lastSnapshot;
             var situation = new MusicSituation
             {
-                Loaded = _after.Loaded,
+                // The title is the menu's music even with a game loaded behind it (docs/audio.md).
+                Loaded = _after.Loaded && !UiShell.TitleShowing,
                 TownLost = _after.TownLost,
                 Night = AmbienceMix.NightAmount(snapshot != null && _after.Loaded
                     ? TimeOfDay.TargetHour(HostOptions.DayNight, snapshot)

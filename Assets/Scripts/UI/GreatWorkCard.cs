@@ -52,6 +52,7 @@ namespace SimWorldHost.UI
         private GameObject _card;
         private TextMeshProUGUI _title;
         private Button _start;
+        private GameObject _startRow;
         private TextMeshProUGUI _startLabel;
         private TextMeshProUGUI _stage;
         private RectTransform _barRoot;
@@ -96,6 +97,7 @@ namespace SimWorldHost.UI
             UiStyle.Size(_percent.gameObject, 40f, -1f);
             _waiting = AffairsUi.Line(inner, "Waiting", UiStyle.MutedInk);
             RectTransform row = AffairsUi.Run(inner, "Actions", AffairsUi.ButtonHeight);
+            _startRow = row.gameObject;
             _start = AffairsUi.Button(row, "Start", true, Lever.StartGreatWork, out _startLabel);
             _startLabel.text = Strings.Get("greatwork.start");
             _start.onClick.AddListener(Begin);
@@ -117,6 +119,8 @@ namespace SimWorldHost.UI
             _title.text = work.Label;
             bool before = work.Status == GreatWorkStatus.NotStarted;
             _start.gameObject.SetActive(before);
+            // The whole row goes once the work has begun, so no empty strip is left where Start stood.
+            _startRow.SetActive(before);
             if (before) AffairsUi.Offer(_start, work.CanStart, work.StartReason, work.StartReason);
             _stage.gameObject.SetActive(!before);
             _barRoot.gameObject.SetActive(!before);

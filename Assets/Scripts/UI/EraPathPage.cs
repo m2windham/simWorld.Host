@@ -149,7 +149,7 @@ namespace SimWorldHost.UI
                 int side = sides != null && i < sides.Count ? sides[i] : 0;
                 Color colour = side > 0 ? good : side < 0 ? bad : ink;
                 // The core's words inside <noparse>, so nothing in them is read as a tag.
-                text.Append("<color=#") // not player text: markup.Append(ColorUtility.ToHtmlStringRGB(colour)).Append('>').Append(EffectMark(side))
+                text.Append("<color=#").Append(ColorUtility.ToHtmlStringRGB(colour)).Append('>').Append(EffectMark(side)) // not player text: markup
                     .Append("  <noparse>")
                     .Append(lines[i]).Append("</noparse></color>");
             }

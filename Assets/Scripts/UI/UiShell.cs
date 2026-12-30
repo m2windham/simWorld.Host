@@ -153,6 +153,7 @@ namespace SimWorldHost.UI
 
         private void Awake()
         {
+            s_live = this;
             CoreContentBootstrap.EnsureLoaded();
             RetireSceneUi();
             // Before any screen is built, so each takes its words in the chosen language (English unless chosen).
@@ -260,6 +261,7 @@ namespace SimWorldHost.UI
 
         private void OnDestroy()
         {
+            if (ReferenceEquals(s_live, this)) s_live = null;
             UiStyle.TextScaleChanged -= OnTextScale;
             UiSelection.SelectedCell = null;
             UiSelection.Pending = null;
@@ -1011,6 +1013,18 @@ namespace SimWorldHost.UI
         public ReleaseShell Release => _release;
         public ObjectiveCard Objective => _objective;
         public bool TitleOpen => _title != null && _title.Open;
+
+        private static UiShell s_live;
+
+        /// <summary>Whether the title screen is up, for a component on its own clock (the music: the title pad plays on
+        /// the title even with a game loaded behind it, DougPC check of PR 88).</summary>
+        public static bool TitleShowing => s_live != null && s_live.TitleOpen;
+
+        /// <summary>Whether a page holds the middle of the screen (a register tab, the age path, a citizen's sheet, the
+        /// build menu), so the choice cards stand down rather than cover it (DougPC check of PR 88, 2026-12-30).</summary>
+        public bool PageOpen =>
+            _buildOpen || (_register != null && _register.Open != RegisterTab.None) || (_eraPath != null && _eraPath.Open)
+            || (_citizen != null && _citizen.CitizenId.HasValue && _citizen.gameObject.activeSelf);
 
         public EraBanner EraBanner => _eraBanner;
         public EraPathPage EraPath => _eraPath;

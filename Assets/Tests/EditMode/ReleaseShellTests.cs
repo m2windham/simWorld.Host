@@ -135,6 +135,21 @@ namespace SimWorldHost.Tests
         }
 
         [Test]
+        public void APageOpenSendsTheChoiceCardsAside()
+        {
+            // DougPC check of PR 88: the great work and outlaw cards stood over the People page and the citizen sheet.
+            UiShell shell = _world.StartedShell(out _);
+            Assert.IsFalse(shell.PageOpen, "Precondition: nothing open.");
+            shell.OpenTab(RegisterTab.Citizens);
+            Assert.IsTrue(shell.PageOpen, "A register page holds the screen.");
+            shell.Release.Poll(UiShell.LatestSnapshot);
+            Assert.IsFalse(shell.Release.GreatWork.Showing, "The great work card stands down.");
+            Assert.IsFalse(shell.Release.Outlaws.Showing, "The outlaw card stands down.");
+            shell.Register.Close();
+            Assert.IsFalse(shell.PageOpen, "Closed again.");
+        }
+
+        [Test]
         public void ATickThatThrewShowsTheNoticeWithTheDetailOnHover()
         {
             UiShell shell = _world.NewShell();

@@ -70,8 +70,11 @@ namespace SimWorldHost.UI
             if (band == null) return;
 
             _tile = band.TownTile;
-            _band.text = band.Band > 0 ? Strings.Format("outlaws.band", band.Band)
-                : band.QuietDaysLeft > 0 ? Strings.Format("outlaws.quiet", band.QuietDaysLeft)
+            // Paid off, the roads are quiet whatever the band's size: the core's own line already says for how long,
+            // so the head line says nothing rather than "About 5 on the roads" above it (DougPC check of PR 88).
+            bool quiet = band.QuietDaysLeft > 0;
+            _band.text = quiet ? (string.IsNullOrEmpty(band.Line) ? Strings.Format("outlaws.quiet", band.QuietDaysLeft) : string.Empty)
+                : band.Band > 0 ? Strings.Format("outlaws.band", band.Band)
                 : band.WatchPosted ? Strings.Format("outlaws.watchOut", band.Watchmen)
                 : string.Empty;
             _band.gameObject.SetActive(_band.text.Length > 0);

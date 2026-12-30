@@ -174,7 +174,7 @@ namespace SimWorldHost.UI
             bool loaded = snapshot != null && snapshot.ContentLoaded;
             _townLost.Render(snapshot, _shell.TitleOpen);
             // The choice cards stand down while a page or card of the shell holds the screen.
-            bool aside = _shell.TitleOpen || ModalOpen;
+            bool aside = _shell.TitleOpen || ModalOpen || _shell.PageOpen;
             _ending.Render(snapshot, aside && !_ending.Asking);
             _greatWork.Render(snapshot, aside);
             _outlaws.Render(snapshot, aside);
