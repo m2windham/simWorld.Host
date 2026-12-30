@@ -104,6 +104,9 @@ namespace SimWorldHost.Tests
             "Scripts/SimHarness.cs",
             "Scripts/CoreContentBootstrap.cs",
             "Scripts/UI/RegisterWindow.cs",
+            // The UI polish lane (2026-12-30).
+            "Scripts/UI/CardAside.cs",
+            "Scripts/UI/UiPage.cs",
         };
 
         /// <summary>A comment that clears its line: the literal on it is a name, a log line or the core's own text that

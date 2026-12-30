@@ -159,8 +159,9 @@ namespace SimWorldHost.Tests
             Assert.AreEqual(6, ResearchPanel.Rows(projects, lockedOpen: true).Count);
 
             Assert.AreEqual(2, ResearchPanel.LockedCount(projects));
-            Assert.AreEqual("Locked (2): show", ResearchPanel.LockedHeading(2, open: false));
-            Assert.AreEqual("Locked (2): hide", ResearchPanel.LockedHeading(2, open: true));
+            Assert.AreEqual("Locked (2)", ResearchPanel.LockedHeading(2, open: false));
+            Assert.AreEqual("Locked (2)", ResearchPanel.LockedHeading(2, open: true), "The chevron says open or folded; the words stay put.");
+            Assert.AreNotEqual(ResearchPanel.LockedTip(false), ResearchPanel.LockedTip(true), "Its hover says what a click does now.");
         }
 
         // ---- work ----

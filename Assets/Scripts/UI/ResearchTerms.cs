@@ -57,18 +57,30 @@ namespace SimWorldHost.UI
             return string.Join("\n", lines);
         }
 
-        /// <summary>The state column, by the core's own flags: "studying, 40%, 2 days left", "locked behind X",
+        /// <summary>The state column, by the core's own flags: "studying, 40%, 2 days left", "needs X",
         /// "finished", or for one that can start, what it takes; with the age's mark after it.</summary>
-        public static string StateText(ResearchProjectOption p)
+        public static string StateText(ResearchProjectOption p) => p.IsFinished ? StateCore(p) : Marked(StateCore(p), p);
+
+        /// <summary><see cref="StateText"/> without the age's mark, for a page that shows the mark in a column of its own.</summary>
+        public static string StateCore(ResearchProjectOption p)
         {
             if (p.IsCurrent)
-                return Marked(p.DaysLeftText != null
+                return p.DaysLeftText != null
                     ? Strings.Format("research.state.studyingLeft", Percent(p.ProgressPercent), p.DaysLeftText)
-                    : Strings.Format("research.state.studying", Percent(p.ProgressPercent)), p);
+                    : Strings.Format("research.state.studying", Percent(p.ProgressPercent));
             if (p.IsFinished) return Strings.Get("research.state.finished");
             if (!p.CanStartNow)
-                return Marked(p.LockedBehind.Count > 0 ? Strings.Format("research.state.needs", Strings.List(p.LockedBehind)) : Strings.Get("research.state.locked"), p);
-            return Marked(p.ProgressPercent > 0f ? Strings.Format("research.state.partDone", Percent(p.ProgressPercent), TakesText(p)) : TakesText(p), p);
+                return p.LockedBehind.Count > 0 ? Strings.Format("research.state.needs", Strings.List(p.LockedBehind)) : Strings.Get("research.state.locked");
+            return p.ProgressPercent > 0f ? Strings.Format("research.state.partDone", Percent(p.ProgressPercent), TakesText(p)) : TakesText(p);
+        }
+
+        /// <summary>The hover on the age's mark: why the project is marked; null when it is not.</summary>
+        public static string MarkTip(ResearchProjectOption p)
+        {
+            if (p.IsFinished) return null;
+            if (p.AgeWaitsOn) return Strings.Get("research.tip.eraGoal");
+            if (p.OnWayToNextAge) return Strings.Get("research.tip.nextEra");
+            return null;
         }
 
         /// <summary>

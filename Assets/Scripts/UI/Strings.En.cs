@@ -874,17 +874,19 @@ namespace SimWorldHost.UI
             ["chip.button.Other"] = "Open",
 
             // Research panel (strings-3 lane)
-            ["research.current"] = "Researching",
-            ["research.available"] = "Can start",
-            ["research.lockedShow"] = "Locked ({0}): show",
-            ["research.lockedHide"] = "Locked ({0}): hide",
+            ["research.current"] = "Studying",
+            ["research.available"] = "Next",
+            ["research.locked"] = "Locked ({0})",
+            ["research.lockedShowTip"] = "Show research that needs other research first",
+            ["research.lockedHideTip"] = "Hide locked research",
             ["research.cost"] = "cost {0}",
-            ["research.none"] = "No research set",
-            ["research.researching"] = "Researching {0} {1}",
-            ["research.finished"] = "{0} finished",
+            ["research.none"] = "Nothing being studied",
+            ["research.noneHint"] = "Pick a project under Next.",
+            ["research.daysLeft"] = "{0} left",
+            ["research.researching"] = "{0}  ·  {1}",
+            ["research.finished"] = "Done ({0})",
             ["research.finishedTip"] = "{0}.",
             ["research.finishedTipMore"] = "{0}, and {1} more.",
-            ["research.lockedTip"] = "Needs other research first",
             ["research.study"] = "Study",
 
             // Work priorities (strings-3 lane)

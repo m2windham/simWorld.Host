@@ -15,54 +15,60 @@ namespace SimWorldHost.UI
     /// verbatim. A locked project has no control and names what it is locked behind, in the core's labels
     /// (<see cref="ResearchProjectOption.LockedBehind"/>). Finished projects are one line, counted.
     ///
-    /// <para/>Groups, each under its heading: the project being studied ("Researching"), then what can start now
-    /// ("Can start"), then what is locked ("Locked (N)"). The player's question is "what do we learn next", so the
-    /// choices come first, and inside them the research the town's age waits on
+    /// <para/><b>Layout</b> (the owner's playtest, 2026-12-30: "research looks messy"). Four groups, each under a
+    /// small ruled heading (<see cref="UiPage"/>): <b>Studying</b>, one block with the project's age icon, its name, its
+    /// mark, the percent and days left, a bar and what it is; <b>Next</b>, what can start now; <b>Locked (N)</b>, folded
+    /// under a chevron until clicked; <b>Done (N)</b>, one line with the names on its hover. Every row is one line of
+    /// fixed columns that line up down the page: the age icon, the name, the mark ("Era goal", "Next era"), what it
+    /// takes or needs, and Study. Long words go on hover: the description and the points on the name, why it is
+    /// marked on the mark, a long list of prerequisites on the state. Before, the current project showed twice (a
+    /// line at the top and a row), each row wrapped to its own height, and the marks ran on inside the state text.
+    ///
+    /// <para/>Inside Next, the research the town's age waits on comes first
     /// (<see cref="ResearchProjectOption.AgeWaitsOn"/>), then the way into the next age
-    /// (<see cref="ResearchProjectOption.OnWayToNextAge"/>), then the rest in the seam's order. The locked group is
-    /// folded to its heading until clicked, as a tech tree greys out what is far off: by the Bronze age it was most
-    /// of the page, every line in refusal red, burying the few that could start (UX review, 2026-12-22). A locked
-    /// line is muted, not red: red is kept for a real refusal, the core's answer to a Study it would not take.
+    /// (<see cref="ResearchProjectOption.OnWayToNextAge"/>), then the rest in the seam's order. A locked line is muted,
+    /// not red: red is kept for a real refusal, the core's answer to a Study it would not take.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class ResearchPanel : MonoBehaviour
     {
         private const float ButtonHeight = 26f;
         private const float StudyWidth = 92f;
-        private const float StripeWidth = 4f;
 
         private readonly List<Row> _rows = new List<Row>();
         private readonly List<string> _shown = new List<string>();
         private RectTransform _list;
-        private TextMeshProUGUI _current;
         private GameObject _feedbackRow;
         private TextMeshProUGUI _feedback;
         private TextMeshProUGUI _finished;
 
-        /// <summary>Rows as drawn: "label | state | control", control "Study" or empty.</summary>
+        /// <summary>Rows as read: "label | state | control", control "Study" or empty, the study block first.</summary>
         public IReadOnlyList<string> ShownRows => _shown;
 
-        public string ShownCurrent => _current != null ? _current.text : null;
+        /// <summary>The study block's line as drawn (<see cref="CurrentText"/>).</summary>
+        public string ShownCurrent
+        {
+            get
+            {
+                if (_currentName == null || !_currentBlock.activeSelf) return null;
+                return _currentPercent.gameObject.activeSelf
+                    ? Strings.Format("research.researching", _currentName.text, _currentPercent.text)
+                    : _currentName.text;
+            }
+        }
 
         /// <summary>The finished projects' names on the finished line's hover.</summary>
         public string ShownFinishedTip => ShownFinished != null ? UiTip.Of(_finished) : null;
 
-        /// <summary>How many rows show a description under them.</summary>
-        public int ShownDescriptions
-        {
-            get
-            {
-                int n = 0;
-                foreach (Row row in _rows) if (row.Root.activeSelf && row.Description.gameObject.activeSelf) n++;
-                return n;
-            }
-        }
+        /// <summary>How many projects show a description on the page: only the one being studied.</summary>
+        public int ShownDescriptions => _currentDef != null && _currentAbout.gameObject.activeSelf ? 1 : 0;
 
-        public string ShownFinished => _finished != null && _finished.gameObject.activeSelf ? _finished.text : null;
+        public string ShownFinished => _finishedRoot != null && _finishedRoot.activeSelf ? _finished.text : null;
 
         /// <summary>The hover on <paramref name="defName"/>'s name as drawn, or null with no such row or no tip.</summary>
         public string ShownTip(string defName)
         {
+            if (_currentDef == defName && _currentName != null) return UiTip.Of(_currentName);
             foreach (Row row in _rows)
                 if (row.Root.activeSelf && row.DefName == defName) return UiTip.Of(row.Label);
             return null;
@@ -122,10 +128,13 @@ namespace SimWorldHost.UI
         /// <summary>The heading over the projects that can start now.</summary>
         public static string AvailableHeading => Strings.Get("research.available");
 
-        /// <summary>The locked group's heading, a button that folds it: "Locked (12): show" while folded,
-        /// "Locked (12): hide" while open.</summary>
+        /// <summary>The locked group's heading, a fold with its chevron: "Locked (12)". Whether it is open shows in the
+        /// chevron, and its hover says what a click does (<see cref="LockedTip"/>).</summary>
         public static string LockedHeading(int count, bool open) =>
-            Strings.Format(open ? "research.lockedHide" : "research.lockedShow", count.ToString(CultureInfo.InvariantCulture));
+            Strings.Format("research.locked", count.ToString(CultureInfo.InvariantCulture));
+
+        /// <summary>The locked fold's hover: what a click does now.</summary>
+        public static string LockedTip(bool open) => Strings.Get(open ? "research.lockedHideTip" : "research.lockedShowTip");
 
         /// <summary>How many projects are locked.</summary>
         public static int LockedCount(IReadOnlyList<ResearchProjectOption> projects)
@@ -140,32 +149,29 @@ namespace SimWorldHost.UI
         /// 59% done as "1%" while the era list said 59%. Both now format through here.</summary>
         public static string Percent(float fraction) => ResearchTerms.Percent(fraction);
 
-        public static string CostText(float cost) => Strings.Format("research.cost", Mathf.RoundToInt(cost).ToString(CultureInfo.InvariantCulture));
-
-        /// <summary>See <see cref="ResearchTerms.TakesText"/>.</summary>
-        public static string TakesText(ResearchProjectOption p) => ResearchTerms.TakesText(p);
-
-        /// <summary>See <see cref="ResearchTerms.NeedMark"/>.</summary>
-        public static string NeedMark(ResearchProjectOption p) => ResearchTerms.NeedMark(p);
-
-        /// <summary>See <see cref="ResearchTerms.NeedTip"/>.</summary>
-        public static string NeedTip(ResearchProjectOption p) => ResearchTerms.NeedTip(p);
-
-        /// <summary>The line under the header: what is being studied and how far along, by the seam's numbers.</summary>
+        /// <summary>The study block's line, as drawn: "Pottery  ·  40%", or "Nothing is being studied".</summary>
         public static string CurrentText(ResearchOverview research)
         {
             if (research.CurrentProjectDefName == null) return Strings.Get("research.none");
-            foreach (ResearchProjectOption p in research.Projects)
-            {
-                if (p.DefName == research.CurrentProjectDefName)
-                    return Strings.Format("research.researching", p.Label, Percent(research.CurrentProjectProgressPercent));
-            }
-            return Strings.Format("research.researching", SimWorld.Map.View.DefLabels.LabelOf(research.CurrentProjectDefName),
-                Percent(research.CurrentProjectProgressPercent));
+            return Strings.Format("research.researching", CurrentLabel(research), Percent(research.CurrentProjectProgressPercent));
         }
 
-        /// <summary>The state column: progress and the days left for one being studied, what it will take for
-        /// one that can start (<see cref="ResearchTerms.StateText"/>), the core's prerequisites for a locked one.</summary>
+        private static string CurrentLabel(ResearchOverview research)
+        {
+            ResearchProjectOption p = FindProject(research, research.CurrentProjectDefName);
+            return p != null ? p.Label : SimWorld.Map.View.DefLabels.LabelOf(research.CurrentProjectDefName);
+        }
+
+        private static ResearchProjectOption FindProject(ResearchOverview research, string defName)
+        {
+            if (defName == null) return null;
+            foreach (ResearchProjectOption p in research.Projects) if (p.DefName == defName) return p;
+            return null;
+        }
+
+        /// <summary>The state of a row read across its columns: progress and the days left for one being studied, what
+        /// it will take for one that can start, the core's prerequisites for a locked one, then the age's mark
+        /// (<see cref="ResearchTerms.StateText"/>).</summary>
         public static string StateText(ResearchProjectOption p) => ResearchTerms.StateText(p);
 
         /// <summary>"12 finished", or null with none. The names are on its hover (<see cref="FinishedTip"/>): by the
@@ -207,6 +213,17 @@ namespace SimWorldHost.UI
 
         // ---- the screen ----
 
+        private const float NameWidth = 240f;
+        private const float TagWidth = 84f;
+        private const float StudyIcon = 24f;
+
+        /// <summary>The age's mark as a tag: "Era goal", "Next era", or null.</summary>
+        public static string TagText(ResearchProjectOption p) => Strings.Capitalise(ResearchTerms.NeedMark(p));
+
+        /// <summary>The state column, as drawn: <see cref="ResearchTerms.StateCore"/> with a capital, the mark in its own
+        /// column.</summary>
+        public static string StateColumn(ResearchProjectOption p) => Strings.Capitalise(ResearchTerms.StateCore(p));
+
         public void Build()
         {
             if (_list != null) return;
@@ -215,41 +232,62 @@ namespace SimWorldHost.UI
 
             RectTransform top = UiStyle.CreateRect("Notes", transform);
             UiStyle.AddVerticalStack(top.gameObject, UiStyle.Padding, 2f);
-            _current = UiStyle.CreateText("Current", top, UiStyle.BodySize, UiStyle.Ink, FontStyles.Bold);
             _feedbackRow = UiStyle.CreateText("Feedback", top, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Italic).gameObject;
             _feedback = _feedbackRow.GetComponent<TextMeshProUGUI>();
             _feedbackRow.SetActive(false);
 
-            _list = UiScroll.Create(transform, horizontal: false, padding: UiStyle.Padding, spacing: UiStyle.Spacing);
-            _finished = UiStyle.CreateText("Finished", _list, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Italic);
-            _currentHeading = Heading("CurrentHeading", CurrentHeading);
-            _availableHeading = Heading("AvailableHeading", AvailableHeading);
+            _list = UiScroll.Create(transform, horizontal: false, padding: UiStyle.Padding, spacing: 2f);
 
-            _lockedHeading = UiStyle.CreateButton("LockedHeading", _list, UiStyle.Daub, UiStyle.TimberDark, out _lockedLabel);
-            _lockedLabel.fontSize = UiStyle.SmallSize;
-            _lockedLabel.alignment = TextAlignmentOptions.MidlineLeft;
-            ((RectTransform)_lockedLabel.transform).offsetMin = new Vector2(UiStyle.Padding, 2f);
-            UiStyle.Size(_lockedHeading.gameObject, 220f, ButtonHeight);
-            UiTip.Set(_lockedHeading, Strings.Get("research.lockedTip"));
-            UiLever.Tag(_lockedHeading, Lever.ViewResearch);
-            _lockedHeading.onClick.AddListener(() =>
+            // Studying: one block, the project, how far along, a bar, what it is.
+            UiPage.Section(_list, "CurrentHeading", out _currentHead).text = CurrentHeading;
+            RectTransform block = UiStyle.CreateRect("Studying", _list);
+            UiStyle.AddVerticalStack(block.gameObject, 0f, 4f).padding.left = Mathf.RoundToInt(UiStyle.Padding * 0.5f);
+            _currentBlock = block.gameObject;
+            RectTransform head = UiPage.Row(block, "Head", 30f);
+            _currentIcon = UiPage.Icon(head, "Era", StudyIcon);
+            _currentName = UiPage.Column(head, "Name", -1f, UiStyle.TitleSize, UiStyle.Ink, FontStyles.Bold);
+            _currentName.raycastTarget = true;
+            _currentTag = UiPage.Column(head, "Tag", TagWidth, UiStyle.SmallSize, UiStyle.AccentInk, FontStyles.Bold, TextAlignmentOptions.MidlineRight);
+            _currentTag.raycastTarget = true;
+            _currentPercent = UiPage.Column(head, "Percent", 56f, UiStyle.BodySize, UiStyle.Ink, FontStyles.Bold, TextAlignmentOptions.MidlineRight);
+            _currentDays = UiPage.Column(head, "Days", 120f, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Normal, TextAlignmentOptions.MidlineRight);
+            RectTransform barRow = UiStyle.CreateRect("Progress", block);
+            UiStyle.AddVerticalStack(barRow.gameObject, 0f, 0f).padding.left = Mathf.RoundToInt(StudyIcon + UiStyle.Padding);
+            UiStyle.Size(barRow.gameObject, -1f, 8f);
+            _currentBar = AffairsUi.Bar(barRow, "Bar");
+            _currentAbout = UiStyle.CreateText("Description", block, UiStyle.SmallSize, UiStyle.MutedInk);
+            _currentAbout.margin = new Vector4(StudyIcon + UiStyle.Padding, 0f, 0f, 0f);
+
+            // Next: what can start now, each a row of fixed columns.
+            UiPage.Section(_list, "AvailableHeading", out _availableHead).text = AvailableHeading;
+
+            // Locked: folded under its heading until clicked.
+            _lockedHeading = UiPage.Fold(_list, "LockedHeading", Lever.ViewResearch, () =>
             {
                 LockedOpen = !LockedOpen;
                 if (_last != null) Render(_last);
-            });
+            }, out _lockedLabel, out _lockedChevron);
+
+            // Done: one line, the names on its hover.
+            _finished = UiPage.Section(_list, "Finished", out _finishedRoot);
+            _finished.raycastTarget = true;
         }
 
-        private TextMeshProUGUI Heading(string name, string text)
-        {
-            TextMeshProUGUI heading = UiStyle.CreateText(name, _list, UiStyle.BodySize, UiStyle.MutedInk, FontStyles.Bold);
-            heading.text = text;
-            return heading;
-        }
-
-        private TextMeshProUGUI _currentHeading;
-        private TextMeshProUGUI _availableHeading;
+        private GameObject _currentHead;
+        private GameObject _currentBlock;
+        private Image _currentIcon;
+        private TextMeshProUGUI _currentName;
+        private TextMeshProUGUI _currentTag;
+        private TextMeshProUGUI _currentPercent;
+        private TextMeshProUGUI _currentDays;
+        private RectTransform _currentBar;
+        private TextMeshProUGUI _currentAbout;
+        private string _currentDef;
+        private GameObject _availableHead;
         private Button _lockedHeading;
         private TextMeshProUGUI _lockedLabel;
+        private Image _lockedChevron;
+        private GameObject _finishedRoot;
         private ResearchOverview _last;
         private float _answerAt;
         private readonly List<string> _shownHeadings = new List<string>();
@@ -258,13 +296,27 @@ namespace SimWorldHost.UI
         /// while the game runs.</summary>
         public bool LockedOpen { get; set; }
 
-        /// <summary>The headings as drawn, top to bottom, the locked one with its count and fold word.</summary>
+        /// <summary>The headings as drawn, top to bottom, the locked one with its count.</summary>
         public IReadOnlyList<string> ShownHeadings => _shownHeadings;
+
+        /// <summary>The locked fold's hover as it stands.</summary>
+        public string ShownLockedTip => _lockedHeading != null ? UiTip.Of(_lockedHeading) : null;
+
+        /// <summary>How many rows (the study block among them) show an icon.</summary>
+        public int ShownIcons
+        {
+            get
+            {
+                int n = _currentBlock != null && _currentBlock.activeSelf && _currentIcon.sprite != null ? 1 : 0;
+                foreach (Row row in _rows) if (row.Root.activeSelf && row.Icon.sprite != null) n++;
+                return n;
+            }
+        }
 
         /// <summary>Clicks the locked group's heading, as a player would. False when it is not on screen.</summary>
         public bool ClickLockedHeading()
         {
-            if (_lockedHeading == null || !_lockedHeading.gameObject.activeSelf) return false;
+            if (_lockedHeading == null || !_lockedHeading.gameObject.activeInHierarchy) return false;
             _lockedHeading.onClick.Invoke();
             return true;
         }
@@ -284,47 +336,88 @@ namespace SimWorldHost.UI
             if (_feedbackRow.activeSelf && _answerProject != research.CurrentProjectDefName) _feedbackRow.SetActive(false);
 
             _last = research;
-            _current.text = CurrentText(research);
             List<ResearchProjectOption> ordered = Rows(research.Projects, LockedOpen);
-            while (_rows.Count < ordered.Count) _rows.Add(CreateRow());
+            ResearchProjectOption current = ordered.Count > 0 && GroupOf(ordered[0]) == Group.Current ? ordered[0] : null;
+            RenderCurrent(research, current);
+
+            int first = current != null ? 1 : 0;
+            int count = ordered.Count - first;
+            while (_rows.Count < count) _rows.Add(CreateRow());
+            int available = 0;
             for (int i = 0; i < _rows.Count; i++)
             {
                 Row row = _rows[i];
-                row.Root.SetActive(i < ordered.Count);
-                if (i < ordered.Count) Apply(row, ordered[i]);
+                bool on = i < count;
+                row.Root.SetActive(on);
+                if (!on) continue;
+                ResearchProjectOption p = ordered[first + i];
+                if (GroupOf(p) == Group.Available) available++;
+                Apply(row, p);
             }
 
-            // Each group under its heading; a heading shows only over rows, the locked one whenever any is locked.
-            int current = 0, available = 0;
-            foreach (ResearchProjectOption p in ordered)
-            {
-                if (GroupOf(p) == Group.Current) current++;
-                else if (GroupOf(p) == Group.Available) available++;
-            }
             int locked = LockedCount(research.Projects);
             _shownHeadings.Clear();
-            _currentHeading.gameObject.SetActive(current > 0);
-            _availableHeading.gameObject.SetActive(available > 0);
-            _lockedHeading.gameObject.SetActive(locked > 0);
+            _currentHead.SetActive(true);
+            _shownHeadings.Add(CurrentHeading);
+            _availableHead.SetActive(available > 0);
+            if (available > 0) _shownHeadings.Add(AvailableHeading);
+            Transform lockedRoot = _lockedHeading.transform.parent;
+            lockedRoot.gameObject.SetActive(locked > 0);
             string lockedText = LockedHeading(locked, LockedOpen);
             if (_lockedLabel.text != lockedText) _lockedLabel.text = lockedText;
-            if (current > 0) _shownHeadings.Add(CurrentHeading);
-            if (available > 0) _shownHeadings.Add(AvailableHeading);
+            UiPage.SetFold(_lockedChevron, LockedOpen);
+            UiTip.Set(_lockedHeading, LockedTip(LockedOpen));
             if (locked > 0) _shownHeadings.Add(lockedText);
+
             int at = 0;
-            Place(_currentHeading.transform, ref at);
-            for (int i = 0; i < current; i++) Place(_rows[i].Root.transform, ref at);
-            Place(_availableHeading.transform, ref at);
-            for (int i = current; i < current + available; i++) Place(_rows[i].Root.transform, ref at);
-            Place(_lockedHeading.transform, ref at);
-            for (int i = current + available; i < ordered.Count; i++) Place(_rows[i].Root.transform, ref at);
+            Place(_currentHead.transform, ref at);
+            Place(_currentBlock.transform, ref at);
+            Place(_availableHead.transform, ref at);
+            for (int i = 0; i < available; i++) Place(_rows[i].Root.transform, ref at);
+            Place(lockedRoot, ref at);
+            for (int i = available; i < count; i++) Place(_rows[i].Root.transform, ref at);
 
             // Last in the list, under every row.
             string finished = FinishedText(research.Projects);
-            _finished.gameObject.SetActive(finished != null);
+            _finishedRoot.SetActive(finished != null);
             _finished.text = finished ?? "";
             UiTip.Set(_finished, FinishedTip(research.Projects));
-            _finished.transform.SetAsLastSibling();
+            _finishedRoot.transform.SetAsLastSibling();
+        }
+
+        // The study block: the project being studied, or a line saying nothing is and where to pick one.
+        private void RenderCurrent(ResearchOverview research, ResearchProjectOption p)
+        {
+            _currentBlock.SetActive(true);
+            bool studying = research.CurrentProjectDefName != null;
+            _currentDef = studying ? research.CurrentProjectDefName : null;
+            _currentName.text = studying ? CurrentLabel(research) : Strings.Get("research.none");
+            _currentName.color = studying ? UiStyle.Ink : UiStyle.MutedInk;
+            _currentPercent.gameObject.SetActive(studying);
+            _currentDays.gameObject.SetActive(studying && p != null && p.DaysLeftText != null);
+            _currentBar.parent.gameObject.SetActive(studying);
+            string tag = p != null ? TagText(p) : null;
+            _currentTag.gameObject.SetActive(tag != null);
+            if (tag != null)
+            {
+                _currentTag.text = tag;
+                UiTip.Set(_currentTag, ResearchTerms.MarkTip(p));
+            }
+            UiPage.SetIcon(_currentIcon, p != null ? UiArt.Icon(UiArt.Eras, p.EraDefName) : null, Color.white);
+            if (studying)
+            {
+                float done = p != null ? p.ProgressPercent : research.CurrentProjectProgressPercent;
+                _currentPercent.text = Percent(done);
+                AffairsUi.SetBar(_currentBar, done);
+                if (p != null && p.DaysLeftText != null) _currentDays.text = Strings.Format("research.daysLeft", p.DaysLeftText);
+            }
+            UiTip.Set(_currentName, p != null ? RowTip(p) : null);
+
+            // What it is, under it, as a tech tree shows the one picked; with nothing studied, where to pick one.
+            string about = p != null && DescribesInRow(p) ? p.Description : studying ? null : Strings.Get("research.noneHint");
+            _currentAbout.gameObject.SetActive(!string.IsNullOrEmpty(about));
+            _currentAbout.text = about ?? "";
+            if (p != null) _shown.Add(p.Label + " | " + StateText(p) + " | ");
         }
 
         private void Apply(Row row, ResearchProjectOption p)
@@ -335,49 +428,41 @@ namespace SimWorldHost.UI
             row.Label.text = p.Label;
             row.Label.color = group == Group.Locked ? UiStyle.MutedInk : UiStyle.Ink;
             UiTip.Set(row.Label, RowTip(p));
-            row.State.text = StateText(p);
+            UiPage.SetIcon(row.Icon, UiArt.Icon(UiArt.Eras, p.EraDefName), group == Group.Locked ? new Color(1f, 1f, 1f, 0.45f) : Color.white);
+            string tag = TagText(p);
+            row.Tag.text = tag ?? "";
+            UiTip.Set(row.Tag, tag != null ? ResearchTerms.MarkTip(p) : null);
+            row.State.text = StateColumn(p);
+            // The whole state on hover, where a long list of prerequisites is cut.
+            UiTip.Set(row.State, row.State.text);
             // Locked is a state, not a refusal: muted like the rest, red kept for the core's answer to a refused Study.
             row.State.color = UiStyle.MutedInk;
-            row.Stripe.color = group == Group.Current ? UiStyle.Copper : group == Group.Available ? UiStyle.Thatch : UiStyle.Daub;
             row.Study.gameObject.SetActive(study);
+            if (study) UiTip.Set(row.Study, ResearchTerms.StudyTip(null, p));
 
-            // A locked project's description is noise beside what it waits on; the one being studied keeps its
-            // text in the row, and the rest carry it on their name's hover (UI round 2, batch 4).
-            bool describe = DescribesInRow(p);
-            row.Description.gameObject.SetActive(describe);
-            if (describe) row.Description.text = p.Description;
-
-            _shown.Add(p.Label + " | " + row.State.text + " | " + (study ? "Study" : ""));
+            _shown.Add(p.Label + " | " + StateText(p) + " | " + (study ? "Study" : "")); // not player text: a test readout
         }
 
         private Row CreateRow()
         {
             var row = new Row();
-            RectTransform root = UiStyle.CreateRect("Project", _list);
-            UiStyle.AddVerticalStack(root.gameObject, 0f, 0f);
+            RectTransform root = UiPage.Row(_list, "Project");
             row.Root = root.gameObject;
+            root.GetComponent<HorizontalLayoutGroup>().padding.left = Mathf.RoundToInt(UiStyle.Padding * 0.5f);
+            row.Icon = UiPage.Icon(root, "Era");
+            row.Label = UiPage.Column(root, "Label", NameWidth, UiStyle.BodySize, UiStyle.Ink, FontStyles.Bold);
+            row.Label.raycastTarget = true;
+            row.Tag = UiPage.Column(root, "Tag", TagWidth, UiStyle.SmallSize, UiStyle.AccentInk, FontStyles.Bold);
+            row.Tag.raycastTarget = true;
+            row.State = UiPage.Column(root, "State", -1f, UiStyle.SmallSize, UiStyle.MutedInk);
+            row.State.raycastTarget = true;
 
-            RectTransform top = UiStyle.CreateRect("Top", root);
-            UiStyle.AddHorizontalRun(top.gameObject, 0f, UiStyle.Padding);
-
-            RectTransform stripe = UiStyle.CreateRect("Stripe", top);
-            row.Stripe = UiStyle.AddFill(stripe.gameObject, UiStyle.Thatch);
-            row.Stripe.raycastTarget = false;
-            UiStyle.Size(stripe.gameObject, StripeWidth, ButtonHeight);
-
-            row.Label = UiStyle.CreateText("Label", top, UiStyle.BodySize, UiStyle.Ink, FontStyles.Bold);
-            UiStyle.Size(row.Label.gameObject, 260f, -1f);
-            row.State = UiStyle.CreateText("State", top, UiStyle.SmallSize, UiStyle.MutedInk);
-            UiStyle.Size(row.State.gameObject, -1f, -1f).flexibleWidth = 1f;
-
-            row.Study = UiStyle.CreateButton("Study", top, UiStyle.Thatch, UiStyle.TimberDark, out TextMeshProUGUI study);
+            row.Study = UiStyle.CreateButton("Study", root, UiStyle.Thatch, UiStyle.TimberDark, out TextMeshProUGUI study);
             study.text = Strings.Get("research.study");
             study.fontSize = UiStyle.SmallSize;
-            UiStyle.Size(row.Study.gameObject, StudyWidth, ButtonHeight);
+            UiStyle.SizeWithText(row.Study.gameObject, StudyWidth, ButtonHeight);
             UiLever.Tag(row.Study, Lever.SetResearchProject);
             row.Study.onClick.AddListener(() => Show(GodCommands.SetResearchProject(row.DefName)));
-
-            row.Description = UiStyle.CreateText("Description", root, UiStyle.SmallSize, UiStyle.MutedInk);
             return row;
         }
 
@@ -429,10 +514,10 @@ namespace SimWorldHost.UI
         private sealed class Row
         {
             public GameObject Root;
-            public Image Stripe;
+            public Image Icon;
             public TextMeshProUGUI Label;
+            public TextMeshProUGUI Tag;
             public TextMeshProUGUI State;
-            public TextMeshProUGUI Description;
             public Button Study;
             public string DefName;
         }
