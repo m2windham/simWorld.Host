@@ -51,7 +51,7 @@ namespace SimWorldHost.Tests
             Assert.AreEqual("<noparse>Ada</noparse>", StoryRecapCard.TitleText("Ada", null, muted), "No note: the name alone.");
 
             // Drawn by a rich-text label: the note's tags are read, the core's words are not.
-            var go = new GameObject("TitleProbe", typeof(RectTransform));
+            var go = new GameObject("TitleProbe", typeof(RectTransform), typeof(Canvas)); // TextMeshPro builds no text without a Canvas above it
             try
             {
                 TextMeshProUGUI label = UiStyle.CreateText("Title", go.transform, UiStyle.BodySize, UiStyle.Ink);
@@ -70,6 +70,7 @@ namespace SimWorldHost.Tests
         public void TheRecapsTitlesDrawWithNoVisibleTags()
         {
             UiShell shell = _world.StartedShell(out _);
+            ObserveStory(); // the story begins on its first read; lines written after it are what the recap tells
             RectTransform space = WorldCanvas(shell, Wide);
             Find.Storyteller.RecordChronicle("Feast <i>x</i>: the first feast with a tag in its name.");
             for (int i = 0; i < 4; i++) Find.Storyteller.RecordChronicle(Category(i) + ": something happened in the town.");
@@ -100,6 +101,7 @@ namespace SimWorldHost.Tests
         public void ALongAgeScrollsAndTheRecapsButtonsStayOnScreen(bool small)
         {
             UiShell shell = _world.StartedShell(out _);
+            ObserveStory(); // the story begins on its first read; lines written after it are what the recap tells
             RectTransform space = WorldCanvas(shell, small ? Small : Wide);
             if (small) shell.Release.Text.SetScale(Big);
             for (int i = 0; i < 18; i++)
@@ -225,9 +227,16 @@ namespace SimWorldHost.Tests
         // A category the recap reads as a first of its kind, distinct for each i.
         private static string Category(int i) => "Omen " + (char)('a' + i % 26) + (i >= 26 ? (i / 26).ToString() : string.Empty);
 
+        // The game reads its run story every RunStory.CheckIntervalTicks on its own tick step; a test steps that far.
+        private static void ObserveStory()
+        {
+            for (int i = 0; i < RunStory.CheckIntervalTicks; i++) Find.TickManager.DoSingleTick();
+        }
+
         // The recap of the run so far, opened on its age with the most moments.
         private static StoryRecapCard ShowLongestAge(UiShell shell)
         {
+            ObserveStory();
             RunRecap run = GodViewSnapshot.Capture().Recap;
             Assume.That(run, Is.Not.Null, "The story has begun.");
             Assume.That(run.Chapters.Count, Is.GreaterThan(0));
