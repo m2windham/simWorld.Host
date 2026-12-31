@@ -51,7 +51,9 @@ namespace SimWorldHost.UI
             return content;
         }
 
-        private static Scrollbar CreateBar(RectTransform view, bool vertical)
+        /// <summary>The thin bar at <paramref name="view"/>'s right (or bottom) edge, for a ScrollRect built elsewhere
+        /// (<see cref="AffairsStack"/>).</summary>
+        public static Scrollbar CreateBar(RectTransform view, bool vertical)
         {
             RectTransform track = UiStyle.CreateRect(vertical ? "Scrollbar" : "HScrollbar", view);
             track.anchorMin = vertical ? new Vector2(1f, 0f) : Vector2.zero;

@@ -119,6 +119,32 @@ namespace SimWorldHost.UI
         }
 
         /// <summary>
+        /// Makes <paramref name="button"/> (one of <see cref="Button(Transform, string, bool, Lever, out TextMeshProUGUI)"/>'s)
+        /// as tall as <paramref name="label"/> needs at the width the button is given, never under
+        /// <see cref="ButtonHeight"/>: the label wraps inside the button's face rather than running past its ends, at
+        /// any text size.
+        /// </summary>
+        public static void FitToLabel(Button button, TextMeshProUGUI label)
+        {
+            label.textWrappingMode = TextWrappingModes.Normal;
+            Stack(button.gameObject, 0, 0);
+            Stack(label.transform.parent.gameObject, 6, 3);
+            button.GetComponent<LayoutElement>().minHeight = ButtonHeight;
+        }
+
+        // A one-child vertical layout that sizes its parent to the child plus padding.
+        private static void Stack(GameObject go, int across, int down)
+        {
+            var layout = go.AddComponent<VerticalLayoutGroup>();
+            layout.padding = new RectOffset(across, across, down, down);
+            layout.childAlignment = TextAnchor.MiddleCenter;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = true;
+            layout.childForceExpandHeight = true;
+        }
+
+        /// <summary>
         /// Sets a choice's face: enabled or not, and on hover the core's words for it: what it does when it may be
         /// taken, or why not when it may not (shown verbatim, as every refusal is).
         /// </summary>

@@ -215,6 +215,17 @@ namespace SimWorldHost.UI
 
         private const float NameWidth = 240f;
         private const float TagWidth = 84f;
+
+        /// <summary>
+        /// How the page's columns sit in their rows: centred on the line's own height (TMP's middle), which is the same
+        /// for every name in a face and size. The midline the columns used centres the glyphs drawn, so a name with a
+        /// "g" or a capital sat a pixel or two off its neighbours (DougPC check of PR 88).
+        /// </summary>
+        public const TextAlignmentOptions LineAlign = TextAlignmentOptions.Left;
+
+        /// <summary>The mark's ink ("Era goal", "Next era"): the deep accent, which reads on the light page. The accent
+        /// ink is made for the dark map cards and was hard to read here (DougPC check of PR 88).</summary>
+        public static Color TagInk => UiStyle.Copper;
         private const float StudyIcon = 24f;
 
         /// <summary>The age's mark as a tag: "Era goal", "Next era", or null.</summary>
@@ -245,12 +256,12 @@ namespace SimWorldHost.UI
             _currentBlock = block.gameObject;
             RectTransform head = UiPage.Row(block, "Head", 30f);
             _currentIcon = UiPage.Icon(head, "Era", StudyIcon);
-            _currentName = UiPage.Column(head, "Name", -1f, UiStyle.TitleSize, UiStyle.Ink, FontStyles.Bold);
+            _currentName = UiPage.Column(head, "Name", -1f, UiStyle.TitleSize, UiStyle.Ink, FontStyles.Bold, LineAlign);
             _currentName.raycastTarget = true;
-            _currentTag = UiPage.Column(head, "Tag", TagWidth, UiStyle.SmallSize, UiStyle.AccentInk, FontStyles.Bold, TextAlignmentOptions.MidlineRight);
+            _currentTag = UiPage.Column(head, "Tag", TagWidth, UiStyle.SmallSize, TagInk, FontStyles.Bold, TextAlignmentOptions.Right);
             _currentTag.raycastTarget = true;
-            _currentPercent = UiPage.Column(head, "Percent", 56f, UiStyle.BodySize, UiStyle.Ink, FontStyles.Bold, TextAlignmentOptions.MidlineRight);
-            _currentDays = UiPage.Column(head, "Days", 120f, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Normal, TextAlignmentOptions.MidlineRight);
+            _currentPercent = UiPage.Column(head, "Percent", 56f, UiStyle.BodySize, UiStyle.Ink, FontStyles.Bold, TextAlignmentOptions.Right);
+            _currentDays = UiPage.Column(head, "Days", 120f, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Normal, TextAlignmentOptions.Right);
             RectTransform barRow = UiStyle.CreateRect("Progress", block);
             UiStyle.AddVerticalStack(barRow.gameObject, 0f, 0f).padding.left = Mathf.RoundToInt(StudyIcon + UiStyle.Padding);
             UiStyle.Size(barRow.gameObject, -1f, 8f);
@@ -450,11 +461,11 @@ namespace SimWorldHost.UI
             row.Root = root.gameObject;
             root.GetComponent<HorizontalLayoutGroup>().padding.left = Mathf.RoundToInt(UiStyle.Padding * 0.5f);
             row.Icon = UiPage.Icon(root, "Era");
-            row.Label = UiPage.Column(root, "Label", NameWidth, UiStyle.BodySize, UiStyle.Ink, FontStyles.Bold);
+            row.Label = UiPage.Column(root, "Label", NameWidth, UiStyle.BodySize, UiStyle.Ink, FontStyles.Bold, LineAlign);
             row.Label.raycastTarget = true;
-            row.Tag = UiPage.Column(root, "Tag", TagWidth, UiStyle.SmallSize, UiStyle.AccentInk, FontStyles.Bold);
+            row.Tag = UiPage.Column(root, "Tag", TagWidth, UiStyle.SmallSize, TagInk, FontStyles.Bold, LineAlign);
             row.Tag.raycastTarget = true;
-            row.State = UiPage.Column(root, "State", -1f, UiStyle.SmallSize, UiStyle.MutedInk);
+            row.State = UiPage.Column(root, "State", -1f, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Normal, LineAlign);
             row.State.raycastTarget = true;
 
             row.Study = UiStyle.CreateButton("Study", root, UiStyle.Thatch, UiStyle.TimberDark, out TextMeshProUGUI study);

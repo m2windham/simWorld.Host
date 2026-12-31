@@ -49,23 +49,33 @@ namespace SimWorldHost.UI
         public string ShownLabel => Showing ? _askLabel.text : null;
         public string ShownLine => Showing ? _line.text : null;
 
+        /// <summary>The end-story button, for a test to measure against its label.</summary>
+        public Button AskButton => _ask;
+
         public void Build(Transform stack, Transform modalParent, Func<RunRecap, bool> showRecap)
         {
             if (_card != null) return;
             _showRecap = showRecap;
             RectTransform inner = AffairsUi.Card(stack, "EndingOffer", out _card);
-            RectTransform row = AffairsUi.Run(inner, "Choice", AffairsUi.ButtonHeight);
-            RectTransform slot = UiStyle.CreateRect("Icon", row);
+            // The head: the mark, the core's line beside it, and Later at its end, where every card's close stands.
+            RectTransform head = AffairsUi.Run(inner, "Head", 0f);
+            head.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.UpperLeft;
+            RectTransform slot = UiStyle.CreateRect("Icon", head);
             Image mark = slot.gameObject.AddComponent<Image>();
             mark.preserveAspect = true;
             mark.raycastTarget = false;
             AffairsUi.SetIcon(mark, "End", UiStyle.Ink);
             UiStyle.Size(slot.gameObject, AffairsUi.IconSize, AffairsUi.IconSize);
-            _ask = AffairsUi.Button(row, "EndStory", true, Lever.AskEndStory, out _askLabel);
-            _ask.onClick.AddListener(Ask);
-            UiModal.GlyphButton(row, "Dismiss", Strings.Get("ending.later"), AffairsUi.ButtonHeight,
+            _line = AffairsUi.Line(head, "Line", UiStyle.MutedInk);
+            _line.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+            UiModal.GlyphButton(head, "Dismiss", Strings.Get("ending.later"), AffairsUi.CloseSize,
                 Lever.HideEndingOffer, Hide, Strings.Get("ending.laterTip"));
-            _line = AffairsUi.Line(inner, "Line", UiStyle.MutedInk);
+            // The choice on a row of its own, the card's whole width, as tall as its words need: beside the mark and
+            // Later, "End this town's story" ran past both ends of its button (DougPC check of PR 88).
+            RectTransform row = AffairsUi.Run(inner, "Choice", 0f);
+            _ask = AffairsUi.Button(row, "EndStory", true, Lever.AskEndStory, out _askLabel);
+            AffairsUi.FitToLabel(_ask, _askLabel);
+            _ask.onClick.AddListener(Ask);
 
             _confirm = UiModal.Create("EndStoryConfirm", modalParent, 440f, out RectTransform box);
             UiModal.Title(box, Strings.Get("ending.confirmTitle"));

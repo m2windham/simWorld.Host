@@ -55,6 +55,12 @@ namespace SimWorldHost.UI
         public const float Width = 640f;
         public const float IconSize = 28f;
 
+        /// <summary>The page's body is never shorter than this, so a quiet age does not shrink the card.</summary>
+        public const float BodyMinHeight = 220f;
+
+        /// <summary>The gap kept between the card and the screen's top and bottom edges.</summary>
+        public const float ScreenMargin = 16f;
+
         // A title with a smaller, muted note after it (rich text; no words of its own).
         private const string NoteMarkup = "{0}  <color=#{1}><size=85%>{2}</size></color>";
 
@@ -68,6 +74,13 @@ namespace SimWorldHost.UI
         private TextMeshProUGUI _span;
         private TextMeshProUGUI _pageTitle;
         private RectTransform _body;
+        private LayoutElement _bodySize;
+        private ScrollRect _bodyScroll;
+        private float _fitRoom = -1f;
+        private float _fitContent = -1f;
+        private float _fitScreen = -1f;
+        private float _fitScale = -1f;
+        private int _fitFrames;
         private TextMeshProUGUI _count;
         private Button _back;
         private Button _next;
@@ -86,6 +99,32 @@ namespace SimWorldHost.UI
         public string ShownHeadline => Open ? _headline.text : null;
         public string ShownPageTitle => Open ? _pageTitle.text : null;
         public bool ShowsLoss => Open && _loss.gameObject.activeSelf;
+
+        /// <summary>The height the page's body is given now: its moments' height, capped to what the screen leaves; the
+        /// rest scrolls.</summary>
+        public float ShownBodyHeight => _bodySize != null ? _bodySize.preferredHeight : 0f;
+
+        /// <summary>
+        /// The body's height for <paramref name="content"/> of moments when the screen leaves <paramref name="room"/>
+        /// for it: all of it, never under <see cref="BodyMinHeight"/>, never over the room (which wins over the
+        /// minimum on a screen too short for both). Pure.
+        /// </summary>
+        public static float BodyHeight(float content, float room)
+        {
+            float wanted = Mathf.Max(content, BodyMinHeight);
+            return room > 0f ? Mathf.Min(wanted, room) : wanted;
+        }
+
+        /// <summary>
+        /// A title with a muted note after it, as rich text for a label with <c>richText</c> on: the core's words inside
+        /// <c>&lt;noparse&gt;</c>, so nothing in them is read as a tag, and only the note's own colour and size are.
+        /// </summary>
+        public static string TitleText(string title, string note, Color muted) => string.IsNullOrEmpty(note)
+            ? NoParse(title)
+            : string.Format(NoteMarkup, NoParse(title), ColorUtility.ToHtmlStringRGB(muted), NoParse(note));
+
+        // Words shown as they are, as EraPathPage shows the core's effect lines.
+        private static string NoParse(string words) => "<noparse>" + words + "</noparse>";
 
         /// <summary>The icon handle for a highlight kind, under <c>Icons/Recap</c>.</summary>
         public static string KindIcon(RecapHighlightKind kind) => kind.ToString();
@@ -115,9 +154,17 @@ namespace SimWorldHost.UI
             _span = UiStyle.CreateText("Span", words, UiStyle.SmallSize, UiStyle.MutedInk);
 
             _pageTitle = UiStyle.CreateText("PageTitle", inner, UiStyle.BodySize, UiStyle.Ink, FontStyles.Bold);
-            _body = UiStyle.CreateRect("Body", inner);
-            UiStyle.AddVerticalStack(_body.gameObject, 0f, UiStyle.Spacing * 2f);
-            _body.gameObject.AddComponent<LayoutElement>().minHeight = 220f;
+            // The moments in a view that scrolls once an age has more than the screen holds, so the card never runs
+            // off the screen and its buttons stay in reach (DougPC check of PR 88: a full age ran 265 px under the
+            // bottom at 1920x1080, every button with it).
+            _body = UiScroll.Create(inner, false, 0f, UiStyle.Spacing * 2f);
+            _body.name = "Body";
+            GameObject view = _body.parent.gameObject;
+            view.name = "BodyView";
+            _bodySize = view.GetComponent<LayoutElement>();
+            _bodySize.flexibleHeight = 0f;
+            _bodySize.minHeight = _bodySize.preferredHeight = BodyMinHeight;
+            _bodyScroll = view.GetComponent<ScrollRect>();
 
             RectTransform nav = UiModal.Actions(inner);
             ((HorizontalLayoutGroup)nav.GetComponent<HorizontalLayoutGroup>()).childAlignment = TextAnchor.MiddleLeft;
@@ -137,6 +184,14 @@ namespace SimWorldHost.UI
         private void Update()
         {
             if (!Open) return;
+            // Refit when the window or the text size changes, and for the frames after a page is drawn, while the
+            // text-size setting is still bringing its new labels to size (it runs in LateUpdate).
+            float screen = ((RectTransform)_card.transform).rect.height;
+            if (_fitFrames > 0 || !Mathf.Approximately(screen, _fitScreen) || !Mathf.Approximately(UiStyle.TextScale, _fitScale))
+            {
+                if (_fitFrames > 0) _fitFrames--;
+                Fit();
+            }
             if (Input.GetKeyDown(KeyCode.RightArrow)) Step(1);
             else if (Input.GetKeyDown(KeyCode.LeftArrow)) Step(-1);
         }
@@ -160,6 +215,8 @@ namespace SimWorldHost.UI
             _load.gameObject.SetActive(loss);
             RenderPage();
             _card.SetActive(true);
+            _fitRoom = _fitContent = -1f;
+            Fit(); // laid out now it is active (a layout under an inactive card computes nothing)
             UiCues.Play(Audio.UiCue.Open);
             if (_time != null) _time.Pause(PauseForStory);
             return true;
@@ -210,7 +267,37 @@ namespace SimWorldHost.UI
                 case RecapPageKind.Chapter: RenderChapter(_recap.Chapters[Mathf.Clamp(RecapPages.Chapter(_page), 0, chapters - 1)], chapters); break;
                 case RecapPageKind.People: RenderPeople(); break;
             }
-            LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)_card.transform);
+            _fitRoom = _fitContent = -1f;
+            _fitFrames = 3;
+            Fit();
+            if (_bodyScroll != null) _bodyScroll.verticalNormalizedPosition = 1f; // each page starts at its top
+        }
+
+        /// <summary>
+        /// Sizes the page's body to its moments, capped to what the screen leaves under the head and over the buttons
+        /// (<see cref="BodyHeight"/>). Runs on every page and each frame the card is up, so a text-size or window change
+        /// refits it; does nothing while neither the room nor the moments' height has moved. Public so an EditMode test,
+        /// where <c>Update</c> does not run, can step it.
+        /// </summary>
+        public void Fit()
+        {
+            if (_card == null || _bodySize == null) return;
+            var root = (RectTransform)_card.transform;
+            var card = (RectTransform)root.Find("Card");
+            LayoutRebuilder.ForceRebuildLayoutImmediate(card != null ? card : root);
+            float content = LayoutUtility.GetPreferredHeight(_body);
+            float screen = root.rect.height;
+            _fitScreen = screen;
+            _fitScale = UiStyle.TextScale;
+            // Everything on the card but the body: its height with the body taken out.
+            float rest = card != null ? LayoutUtility.GetPreferredHeight(card) - _bodySize.preferredHeight : 0f;
+            float room = screen > 0f ? screen - 2f * ScreenMargin - rest : -1f;
+            if (Mathf.Approximately(room, _fitRoom) && Mathf.Approximately(content, _fitContent)) return;
+            _fitRoom = room;
+            _fitContent = content;
+            float height = BodyHeight(content, room);
+            _bodySize.minHeight = _bodySize.preferredHeight = height;
+            LayoutRebuilder.ForceRebuildLayoutImmediate(card != null ? card : root);
         }
 
         private void RenderOverview()
@@ -303,8 +390,10 @@ namespace SimWorldHost.UI
             UiStyle.AddVerticalStack(words.gameObject, 0f, 0f);
             words.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
             TextMeshProUGUI head = Text(words, "Title", UiStyle.BodySize, UiStyle.Ink, FontStyles.Bold);
-            head.text = string.IsNullOrEmpty(note) ? title
-                : string.Format(NoteMarkup, title, ColorUtility.ToHtmlStringRGB(UiStyle.MutedInk), note);
+            // Rich text for the note's own colour and size only; the words are the core's, inside noparse
+            // (DougPC check of PR 88: with rich text off the tags showed, "First divorce  <color=#6B5538>...").
+            head.richText = true;
+            head.text = TitleText(title, note, UiStyle.MutedInk);
             if (!string.IsNullOrEmpty(line)) Text(words, "Line", UiStyle.SmallSize, UiStyle.MutedInk).text = line;
             if (!string.IsNullOrEmpty(tip))
             {
