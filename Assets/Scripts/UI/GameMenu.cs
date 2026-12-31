@@ -36,7 +36,11 @@ namespace SimWorldHost.UI
         private const float ButtonHeight = 28f;
         private const float RowHeight = 22f;
         public const int SlotCount = 3;
-        public const float SetupWidth = 300f;
+        public const float SetupWidth = 316f;
+
+        /// <summary>Width of the new-world box's row labels (Seed, Storyteller, Difficulty): wide enough for "Storyteller"
+        /// in bold on one line; it broke mid-word at 70.</summary>
+        public const float SetupLabelWidth = 86f;
 
         private SimHarness _harness;
         private TextMeshProUGUI _feedback;
@@ -325,7 +329,8 @@ namespace SimWorldHost.UI
             UiStyle.AddHorizontalRun(seedRow.gameObject, 0f, UiStyle.Spacing);
             TextMeshProUGUI seedLabel = UiStyle.CreateText("Label", seedRow, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Bold);
             seedLabel.text = Strings.Get("menu.seed");
-            UiStyle.SizeWithText(seedLabel.gameObject, 70f, RowHeight);
+            seedLabel.textWrappingMode = TextWrappingModes.NoWrap;
+            UiStyle.SizeWithText(seedLabel.gameObject, SetupLabelWidth, RowHeight);
             _seed = CreateField(seedRow, 140f);
             AddButton(seedRow, Strings.Get("menu.newSeed"), 50f, UiStyle.Daub, UiStyle.TimberDark, Lever.SetNewGameSeed, RollSeed, RowHeight);
 
@@ -348,7 +353,8 @@ namespace SimWorldHost.UI
             UiStyle.AddHorizontalRun(row.gameObject, 0f, UiStyle.Spacing);
             TextMeshProUGUI label = UiStyle.CreateText("Label", row, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Bold);
             label.text = shownName;
-            UiStyle.SizeWithText(label.gameObject, 70f, RowHeight);
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            UiStyle.SizeWithText(label.gameObject, SetupLabelWidth, RowHeight);
             Button button = AddButton(row, "", 196f, UiStyle.Daub, UiStyle.TimberDark, lever, next, RowHeight);
             TextMeshProUGUI shown = button.GetComponentInChildren<TextMeshProUGUI>();
             shown.fontSize = UiStyle.SmallSize;
@@ -571,9 +577,15 @@ namespace SimWorldHost.UI
             ? Strings.Format("menu.overwriteAskWhen", slotName, when)
             : Strings.Format("menu.overwriteAsk", slotName);
 
-        /// <summary>What the box asks before a load replaces the running world.</summary>
-        public static string LoadQuestion(string slotName) =>
-            Strings.Format("menu.loadAsk", slotName);
+        /// <summary>What the box asks before a load replaces the running world. The warning about lost progress is
+        /// there only when some would be lost (<paramref name="losesProgress"/>): not from the title, whose world is the
+        /// backdrop, and not straight after a save.</summary>
+        public static string LoadQuestion(string slotName, bool losesProgress = true) =>
+            Strings.Format(losesProgress ? "menu.loadAsk" : "menu.loadAskSaved", slotName);
+
+        /// <summary>Whether a load now would lose play since the last save (<see cref="SimHarness.HasUnsavedProgress"/>);
+        /// never on the title (<see cref="UiShell.TitleShowing"/>).</summary>
+        public bool LoadLosesProgress => _harness != null && !UiShell.TitleShowing && _harness.HasUnsavedProgress;
 
         /// <summary>Save (the button, F5): straight in to an empty slot, else asks first. A second F5 while it
         /// asks is the yes.</summary>
@@ -598,7 +610,7 @@ namespace SimWorldHost.UI
             if (Asking && _askingLoad) { Load(); return; }
             CancelNewGame();
             _askingLoad = true;
-            _confirmText.text = LoadQuestion(SlotName(_slot));
+            _confirmText.text = LoadQuestion(SlotName(_slot), LoadLosesProgress);
             _confirmSave.gameObject.SetActive(false);
             _confirmLoad.gameObject.SetActive(true);
             _confirm.SetActive(true);

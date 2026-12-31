@@ -151,10 +151,16 @@ namespace SimWorldHost.UI
 
         /// <summary>Reads the open settlement's buildings when <see cref="ReadSeconds"/> have passed (unscaled
         /// <paramref name="now"/>) and opens the card on anything newly finished. <paramref name="tile"/> is the open
-        /// settlement, or -1 for none.</summary>
-        public void Tick(int tile, float now)
+        /// settlement, or -1 for none.
+        /// <paramref name="held"/> is true while a page holds the middle of the screen (<see cref="UiShell.PageOpen"/>):
+        /// the card stands down with its clock stopped, and comes back for the rest of its time when the page closes. It
+        /// sat over the Research page's lower rows (DougPC release candidate run, 2026-12-31).</summary>
+        public void Tick(int tile, float now, bool held = false)
         {
-            if (gameObject.activeSelf && now >= _until) Next(now);
+            if (held) Hold(now);
+            else if (_held) Resume(now);
+            if (!_held && gameObject.activeSelf && now >= _until) Next(now);
+            if (!_held && !gameObject.activeSelf && _queue.Count > 0) Next(now);
             if (now < _readAt) return;
             _readAt = now + ReadSeconds;
             if (tile < 0) { _tile = -1; return; }
@@ -180,8 +186,36 @@ namespace SimWorldHost.UI
             _complete.UnionWith(_next);
             _tile = tile;
             _tick = buildings.TicksGame;
-            if (!gameObject.activeSelf) Next(now);
+            if (!_held && !gameObject.activeSelf) Next(now);
         }
+
+        private bool _held;
+        private float _left;
+
+        /// <summary>Whether the card is standing down for an open page.</summary>
+        public bool Held => _held;
+
+        private void Hold(float now)
+        {
+            if (_held) return;
+            _held = true;
+            _left = gameObject.activeSelf ? Mathf.Max(0f, _until - now) : 0f;
+            if (gameObject.activeSelf) gameObject.SetActive(false);
+        }
+
+        private void Resume(float now)
+        {
+            _held = false;
+            if (_left > 0f && _title != null)
+            {
+                _until = now + _left;
+                gameObject.SetActive(true);
+            }
+            _left = 0f;
+        }
+
+        /// <summary>Puts a card in the queue as a finished building would, shown at the next tick (for a test).</summary>
+        public void Announce(string title, string line, Vector2Int cell) => _queue.Enqueue((title, line, cell));
 
         private void Next(float now)
         {
