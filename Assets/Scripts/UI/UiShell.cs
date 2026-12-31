@@ -153,8 +153,12 @@ namespace SimWorldHost.UI
 
         private void Awake()
         {
+            s_live = this;
             CoreContentBootstrap.EnsureLoaded();
             RetireSceneUi();
+            // Before any screen is built, so each takes its words in the chosen language (English unless chosen).
+            Strings.UseLanguage(Strings.ChosenLanguage(System.Environment.GetCommandLineArgs(),
+                PlayerPrefs.GetString(Strings.LanguageKey, "en")));
             Build();
             Bind(FindAnyObjectByType<SimHarness>());
 
@@ -257,6 +261,7 @@ namespace SimWorldHost.UI
 
         private void OnDestroy()
         {
+            if (ReferenceEquals(s_live, this)) s_live = null;
             UiStyle.TextScaleChanged -= OnTextScale;
             UiSelection.SelectedCell = null;
             UiSelection.Pending = null;
@@ -524,6 +529,15 @@ namespace SimWorldHost.UI
             if (_decisions.Pending.Count > 0) OpenDecision(_decisions.Pending[0]);
         }
 
+        /// <summary>The decision card's cross: the decision it names stops waiting on the card (it still waits on its
+        /// page); the next to arrive shows.</summary>
+        public void PutDecisionAside()
+        {
+            if (_decisions.Pending.Count == 0) return;
+            _decisions.PutAside(_decisions.Pending[0].Key);
+            if (_decisionChip.Render(_decisions.Pending, _register.Open != RegisterTab.None || _eraPath.Open)) MakeRoomForDecisions();
+        }
+
         /// <summary>Where <paramref name="d"/> is answered: the research pick on the research notice, the rest on
         /// their register screens.</summary>
         public void OpenDecision(Decision d)
@@ -638,9 +652,9 @@ namespace SimWorldHost.UI
         public void ToggleMenu() => SetMenuOpen(!MenuOpen);
 
         /// <summary>What the clock says a pause the game made is for (<see cref="TimeControls.PauseReason"/>).</summary>
-        public const string PauseForRaid = "Raid";
-        public const string PauseForDecision = "Decision";
-        public const string PauseForMenu = "Menu";
+        public static string PauseForRaid => Strings.Get("pause.raid");
+        public static string PauseForDecision => Strings.Get("pause.decision");
+        public static string PauseForMenu => Strings.Get("pause.menu");
 
         public void SetMenuOpen(bool open)
         {
@@ -897,6 +911,8 @@ namespace SimWorldHost.UI
             _register.Chronicle.Reset();
             _notice.Forget();
             _decisions.Forget();
+            _objective.Forget();
+            if (_release != null) _release.Forget();
             _threats.Forget();
             _hints.Forget();
             _eraBanner.Forget();
@@ -980,6 +996,9 @@ namespace SimWorldHost.UI
             else if (_register.Open != RegisterTab.None) _tabs.Click(_register.Open);
             else if (_buildOpen) SetBuildOpen(false);
             else if (UiSelection.SelectedCell.HasValue) ClearSelection();
+            // Then the cards over the map, newest kind first: the research notice, then the town's choices.
+            else if (_notice.Showing) _notice.Close();
+            else if (_release != null && _release.CloseCard()) { }
             else SetMenuOpen(true);
         }
 
@@ -1008,6 +1027,18 @@ namespace SimWorldHost.UI
         public ReleaseShell Release => _release;
         public ObjectiveCard Objective => _objective;
         public bool TitleOpen => _title != null && _title.Open;
+
+        private static UiShell s_live;
+
+        /// <summary>Whether the title screen is up, for a component on its own clock (the music: the title pad plays on
+        /// the title even with a game loaded behind it, DougPC check of PR 88).</summary>
+        public static bool TitleShowing => s_live != null && s_live.TitleOpen;
+
+        /// <summary>Whether a page holds the middle of the screen (a register tab, the age path, a citizen's sheet, the
+        /// build menu), so the choice cards stand down rather than cover it (DougPC check of PR 88, 2026-12-30).</summary>
+        public bool PageOpen =>
+            _buildOpen || (_register != null && _register.Open != RegisterTab.None) || (_eraPath != null && _eraPath.Open)
+            || (_citizen != null && _citizen.CitizenId.HasValue && _citizen.gameObject.activeSelf);
 
         public EraBanner EraBanner => _eraBanner;
         public EraPathPage EraPath => _eraPath;
@@ -1331,10 +1362,10 @@ namespace SimWorldHost.UI
             // The edict mark the chronicle uses, with the word on hover; the word where there is no art.
             UiGlyph.Set(edictsButton, edictsButton.GetComponentInChildren<TextMeshProUGUI>(true),
                 UiArt.Icon(ChronicleMarks.Folder, ChronicleMarks.Edict), UiStyle.CardInk, 4f);
-            UiTip.Set(edictsButton, "Edicts: standing work orders");
+            UiTip.Set(edictsButton, Strings.Get("shell.edictsTip"));
             Button menuButton = TopButton(topButtons, "Menu", Lever.ShowGameMenu);
             menuButton.onClick.AddListener(ToggleMenu);
-            UiTip.Set(menuButton, "Menu: save [F5], load [F9], options [Esc]");
+            UiTip.Set(menuButton, Strings.Get("shell.menuTip"));
 
             // The build column, from under the top cards to the bottom margin, while Build is on: Edicts above,
             // Build below. Build takes its own height and Edicts takes what is left, scrolling its rows inside it,
@@ -1416,12 +1447,12 @@ namespace SimWorldHost.UI
             centre.sizeDelta = new Vector2(StockReadout.Width, 28f);
             UiStyle.Size(centre.gameObject, StockReadout.Width, 28f);
             _recenter = UiStyle.CreateButton("Button", centre, UiStyle.CardFill, UiStyle.CardInk, out TextMeshProUGUI centreLabel);
-            centreLabel.text = "Recenter";
+            centreLabel.text = Strings.Get("shell.recenter");
             centreLabel.fontSize = UiStyle.SmallSize;
             UiStyle.Stretch((RectTransform)_recenter.transform, 0f);
             UiLever.Tag(_recenter, Lever.RecenterView);
             _recenter.onClick.AddListener(Recenter);
-            UiTip.Set(_recenter, "Center on settlement [Home] [C]");
+            UiTip.Set(_recenter, Strings.Get("shell.recenterTip"));
 
             RectTransform stock = UiStyle.CreateRect("StockReadout", corner);
             stock.sizeDelta = new Vector2(StockReadout.Width, 0f);
@@ -1480,6 +1511,7 @@ namespace SimWorldHost.UI
             _decisionChip = waiting.gameObject.AddComponent<DecisionChip>();
             _decisionChip.Build();
             _decisionChip.Bind(OpenDecision);
+            _decisionChip.Closed += PutDecisionAside;
 
             // The citizen's full sheet: down the right under the top cards, over the alerts and the register's right
             // edge. Built after them so it draws over both.

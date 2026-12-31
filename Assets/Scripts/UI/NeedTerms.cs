@@ -24,9 +24,9 @@ namespace SimWorldHost.UI
         {
             switch (defName)
             {
-                case Food: return "hungry";
-                case Rest: return "exhausted";
-                case Joy: return "no leisure";
+                case Food: return Strings.Get("need.word.Food");
+                case Rest: return Strings.Get("need.word.Rest");
+                case Joy: return Strings.Get("need.word.Joy");
                 default: return string.IsNullOrEmpty(defName) ? null : defName.ToLowerInvariant();
             }
         }
@@ -93,12 +93,12 @@ namespace SimWorldHost.UI
         {
             switch (defName)
             {
-                case Food: return "Hungry: needs a meal soon or will weaken";
-                case Rest: return "Exhausted: needs a bed and a night's sleep";
-                case Joy: return "No leisure: no break for too long, mood suffers";
+                case Food: return Strings.Get("need.sentence.Food");
+                case Rest: return Strings.Get("need.sentence.Rest");
+                case Joy: return Strings.Get("need.sentence.Joy");
                 default:
                     string word = Word(defName);
-                    return word == null ? null : char.ToUpperInvariant(word[0]) + word.Substring(1) + ": running low";
+                    return word == null ? null : Strings.Format("need.runningLow", Strings.Capitalise(word));
             }
         }
     }

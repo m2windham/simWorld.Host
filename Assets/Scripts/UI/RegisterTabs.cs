@@ -47,17 +47,10 @@ namespace SimWorldHost.UI
         };
 
         /// <summary>What a dock button's tooltip says it opens.</summary>
-        public static string TipFor(string label) => label switch
-        {
-            "People" => "People: who they are, mood, roles",
-            "Build" => "Build: buildings, zones, orders",
-            "Work" => "Work: priorities per person",
-            "Research" => "Research: projects and what they open",
-            "Letters" => "Letters: news and requests",
-            "Realm" => "Realm: treaties, tribute, trade, strikes",
-            "Chronicle" => "Chronicle: history",
-            _ => null,
-        };
+        public static string TipFor(string label) => Strings.Has("dock.tip." + label) ? Strings.Get("dock.tip." + label) : null;
+
+        /// <summary>A dock button's word as drawn, from its handle ("People").</summary>
+        public static string LabelFor(string label) => Strings.Has("dock." + label) ? Strings.Get("dock." + label) : label;
 
         /// <summary>The screens a dock button's page holds, its first the one the button opens.</summary>
         public static RegisterTab[] GroupOf(RegisterTab tab)
@@ -166,7 +159,7 @@ namespace SimWorldHost.UI
             // name an icon rather than carry information of their own, and seven of them must fit 480 px.
             TextMeshProUGUI label = UiStyle.CreateText("Label", face, UiStyle.SmallSize, UiStyle.CardInk);
             label.fontSize = LabelSize;
-            label.text = text;
+            label.text = LabelFor(text);
             label.alignment = TextAlignmentOptions.Bottom;
             label.textWrappingMode = TextWrappingModes.NoWrap;
             // Never cut: "Chronicle" and "Research" take nearly the whole 66 px, so the label may run to the button's
@@ -215,7 +208,7 @@ namespace SimWorldHost.UI
             UiLever.Tag(button, lever);
             if (tab == RegisterTab.None) button.onClick.AddListener(() => _build?.Invoke());
             else button.onClick.AddListener(() => ClickDockTab(tab));
-            _tabs.Add(new Tab { Which = tab, Fill = fill, Label = label, Glyph = glyph, Icon = art != null ? icon : null, Button = button, Badge = badge, BadgeText = badgeText });
+            _tabs.Add(new Tab { Handle = text, Which = tab, Fill = fill, Label = label, Glyph = glyph, Icon = art != null ? icon : null, Button = button, Badge = badge, BadgeText = badgeText });
         }
 
         /// <summary>An unselected dock button: a faint lift of the card.</summary>
@@ -257,7 +250,7 @@ namespace SimWorldHost.UI
         {
             foreach (Tab tab in _tabs)
             {
-                if (tab.Label.text != label) continue;
+                if (tab.Handle != label && tab.Label.text != label) continue;
                 tab.Button.onClick.Invoke();
                 return true;
             }
@@ -293,6 +286,7 @@ namespace SimWorldHost.UI
 
         private sealed class Tab
         {
+            public string Handle;
             public RegisterTab Which;
             public Image Fill;
             public TextMeshProUGUI Label;

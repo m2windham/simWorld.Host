@@ -123,10 +123,10 @@ namespace SimWorldHost.UI
 
         /// <summary>The mark beside the date of news that reached the player late: it happened at a settlement they
         /// were not watching (<see cref="LetterView.ReportedLate"/>), as a paper marks a delayed dispatch.</summary>
-        public const string LateMark = "late";
+        public static string LateMark => Strings.Get("letters.late");
 
         /// <summary>What the late mark's hover says.</summary>
-        public const string LateTip = "Late news: from a settlement you were not watching";
+        public static string LateTip => Strings.Get("letters.lateTip");
 
         /// <summary>A card's date: the short date, and <see cref="LateMark"/> for late news.</summary>
         public static string WhenText(LetterView letter) =>
@@ -161,7 +161,7 @@ namespace SimWorldHost.UI
             if (tick < 0) tick = 0;
             int day = tick / GenDate.TicksPerDay + 1;
             int hour = tick % GenDate.TicksPerDay / GenDate.TicksPerHour;
-            return "Day " + day.ToString(CultureInfo.InvariantCulture) + ", " + hour.ToString(CultureInfo.InvariantCulture) + "h";
+            return Strings.Format("letters.dayHour", day.ToString(CultureInfo.InvariantCulture), hour.ToString(CultureInfo.InvariantCulture));
         }
 
         /// <summary>The letters newest first: the feed is oldest first, and the newest is what the player came for.</summary>
@@ -179,7 +179,7 @@ namespace SimWorldHost.UI
         /// "Research finished: ".</summary>
         public static string ResearchName(LetterView letter)
         {
-            const string prefix = "Research finished: ";
+            const string prefix = "Research finished: "; // not player text: the core's own label, matched
             return letter.Label != null && letter.Label.StartsWith(prefix, System.StringComparison.Ordinal)
                 ? letter.Label.Substring(prefix.Length)
                 : letter.Label;
@@ -216,10 +216,10 @@ namespace SimWorldHost.UI
         }
 
         /// <summary>The heading over the letters that wait on an answer.</summary>
-        public const string AnswerHeading = "Awaiting answer";
+        public static string AnswerHeading => Strings.Get("letters.awaitingAnswer");
 
         /// <summary>The heading over the rest.</summary>
-        public const string NewsHeading = "News";
+        public static string NewsHeading => Strings.Get("letters.news");
 
         /// <summary>The ids "Dismiss all news" puts away: every letter that is only news, on every page, and never a
         /// question, which the core refuses to drop unanswered (<see cref="GodCommands.DismissLetter"/>).</summary>
@@ -235,12 +235,12 @@ namespace SimWorldHost.UI
         public static string DismissAllText(int dismissed, string refusal)
         {
             if (refusal != null) return dismissed > 0 ? DismissAllText(dismissed, null) + " " + refusal : refusal;
-            if (dismissed == 0) return "No news to clear";
-            return dismissed == 1 ? "Cleared 1 letter" : "Cleared " + dismissed.ToString(CultureInfo.InvariantCulture) + " letters";
+            if (dismissed == 0) return Strings.Get("letters.noNewsToClear");
+            return dismissed == 1 ? Strings.Get("letters.clearedOne") : Strings.Format("letters.clearedMany", dismissed.ToString(CultureInfo.InvariantCulture));
         }
 
         /// <summary>The "Dismiss all news" button's hover.</summary>
-        public const string DismissAllTip = "Clear all news. Letters awaiting an answer stay";
+        public static string DismissAllTip => Strings.Get("letters.clearNewsTip");
 
         /// <summary>The cards newest first, questions and news together, as the fold makes them.</summary>
         private static List<List<LetterView>> CardsByDate(IReadOnlyList<LetterView> letters)
@@ -353,7 +353,7 @@ namespace SimWorldHost.UI
                 case "ThreatSmall":
                 case "NeutralEvent":
                 case "PositiveEvent":
-                    return "(where they arrived)";
+                    return Strings.Get("letters.whereArrived");
                 default:
                     return null;
             }
@@ -363,10 +363,10 @@ namespace SimWorldHost.UI
         public static string JumpTip(string note) => note == null ? JumpTipText : JumpTipText + " " + note;
 
         /// <summary>The "Jump to" button's hover where it needs no note.</summary>
-        public const string JumpTipText = "Show on map";
+        public static string JumpTipText => Strings.Get("letters.jumpTip");
 
         /// <summary>The "Dismiss" button's hover.</summary>
-        public const string DismissTip = "Dismiss";
+        public static string DismissTip => Strings.Get("letters.dismiss");
 
         /// <summary>Where "Jump to" goes for <paramref name="letter"/>: see
         /// <see cref="JumpSpotFor(IReadOnlyList{JumpSpot}, EventLocationView)"/>. Null when it has nowhere.</summary>
@@ -442,7 +442,7 @@ namespace SimWorldHost.UI
 
             _list = UiScroll.Create(transform, horizontal: false, padding: UiStyle.Padding, spacing: UiStyle.Spacing * 3f);
             _empty = UiStyle.CreateText("Empty", _list, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Italic);
-            _empty.text = "No letters.";
+            _empty.text = Strings.Get("letters.none");
 
             _answerHeading = Heading("AnswerHeading", _list, AnswerHeading);
             RectTransform news = UiStyle.CreateRect("NewsHeading", _list);
@@ -451,7 +451,7 @@ namespace SimWorldHost.UI
             TextMeshProUGUI newsText = Heading("Text", news, NewsHeading);
             UiStyle.Size(newsText.gameObject, -1f, -1f).flexibleWidth = 1f;
             _dismissAll = UiStyle.CreateButton("DismissAll", news, UiStyle.Plank, UiStyle.Plaster, out TextMeshProUGUI all);
-            all.text = "Clear news";
+            all.text = Strings.Get("letters.clearNews");
             all.fontSize = UiStyle.SmallSize;
             all.textWrappingMode = TextWrappingModes.NoWrap;
             UiStyle.Size(_dismissAll.gameObject, 150f, ButtonHeight);
@@ -465,7 +465,7 @@ namespace SimWorldHost.UI
             _olderLabel.fontSize = UiStyle.SmallSize;
             UiStyle.Size(_older.gameObject, 240f, 26f);
             UiLever.Tag(_older, Lever.ShowOlderLetters);
-            UiTip.Set(_older, "Show the next page of older letters");
+            UiTip.Set(_older, Strings.Get("letters.olderTip"));
             _older.onClick.AddListener(ShowOlder);
             _older.gameObject.SetActive(false);
         }
@@ -484,7 +484,8 @@ namespace SimWorldHost.UI
 
         private static TextMeshProUGUI Heading(string name, Transform parent, string text)
         {
-            TextMeshProUGUI heading = UiStyle.CreateText(name, parent, UiStyle.BodySize, UiStyle.MutedInk, FontStyles.Bold);
+            // The same heading as every page (UiPage): small ruled-ledger capitals.
+            TextMeshProUGUI heading = UiPage.Heading(UiStyle.CreateText(name, parent, UiStyle.SmallSize, UiStyle.MutedInk));
             heading.text = text;
             return heading;
         }
@@ -508,7 +509,7 @@ namespace SimWorldHost.UI
         public string ShownOlder => _older != null && _older.gameObject.activeSelf ? _olderLabel.text : null;
 
         /// <summary>The button's face: "Older letters (12 more)".</summary>
-        public static string OlderText(int more) => "Older letters (" + more.ToString(System.Globalization.CultureInfo.InvariantCulture) + " more)";
+        public static string OlderText(int more) => Strings.Format("letters.older", more.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
         /// <summary>Draws the next page of older letters at the next render, as the button under the cards does.</summary>
         public void ShowOlder()
@@ -641,8 +642,8 @@ namespace SimWorldHost.UI
             row.Jump.gameObject.SetActive(jump);
             if (jump) UiTip.Set(row.Jump, JumpTip(note));
             row.Dismiss.gameObject.SetActive(!letter.IsChoice);
-            string controls = jump ? "Jump to" : "";
-            if (!letter.IsChoice) controls += (controls.Length > 0 ? ", " : "") + "Dismiss";
+            string controls = jump ? Strings.Get("letters.jumpTo") : "";
+            if (!letter.IsChoice) controls += (controls.Length > 0 ? ", " : "") + Strings.Get("letters.dismiss");
 
             int count = letter.IsChoice ? choices.Count : 0;
             while (row.Choices.Count < count) row.Choices.Add(CreateChoice(row));
@@ -660,7 +661,7 @@ namespace SimWorldHost.UI
                 choice.Button.interactable = open;
                 choice.Label.color = open ? UiStyle.TimberDark : UiStyle.MutedInk;
                 UiTip.Set(choice.Button, QuestTerms.ClosedTip(choices[c].Refusal));
-                controls += (controls.Length > 0 ? ", " : "") + choices[c].Label + (open ? "" : " (closed)");
+                controls += (controls.Length > 0 ? ", " : "") + (open ? choices[c].Label : Strings.Format("letters.closedChoice", choices[c].Label));
             }
             row.ChoiceRun.SetActive(count > 0);
             _shown.Add(label + " | " + row.When.text + " | " + controls);
@@ -677,7 +678,7 @@ namespace SimWorldHost.UI
                 term.Root.SetActive(t < lines.Count);
                 if (t >= lines.Count) continue;
                 TermLine line = lines[t];
-                term.Label.text = line.Label;
+                term.Label.text = line.ShownLabel;
                 term.Value.text = line.Value;
                 term.Value.color = line.Tone == TermTone.Bad ? UiStyle.RefusalInk : line.Tone == TermTone.Good ? UiStyle.GoodInk : UiStyle.Ink;
                 _shownTerms.Add(line.ToString());
@@ -754,7 +755,7 @@ namespace SimWorldHost.UI
             UiStyle.Size(row.When.gameObject, -1f, -1f);
 
             row.Dismiss = UiStyle.CreateButton("Dismiss", top, UiStyle.Plank, UiStyle.Plaster, out TextMeshProUGUI dismiss);
-            dismiss.text = "Dismiss";
+            dismiss.text = Strings.Get("letters.dismiss");
             dismiss.fontSize = UiStyle.SmallSize;
             // A cross, as on any notification you can clear, with the word on hover; the word where there is no art.
             Sprite cross = UiArt.Icon(UiArt.Actions, "Dismiss");
@@ -770,7 +771,7 @@ namespace SimWorldHost.UI
             });
 
             row.Jump = UiStyle.CreateButton("JumpTo", top, UiStyle.Thatch, UiStyle.TimberDark, out TextMeshProUGUI jump);
-            jump.text = "Jump to";
+            jump.text = Strings.Get("letters.jumpTo");
             jump.fontSize = UiStyle.SmallSize;
             // A locate mark, as a map app's "show me" button, with what it shows on hover.
             Sprite locate = UiArt.Icon(UiArt.Actions, "JumpTo");

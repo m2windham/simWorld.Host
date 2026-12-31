@@ -12,16 +12,16 @@ namespace SimWorldHost.UI
     /// </summary>
     public static class CreedTerms
     {
-        public const string NoneFormed = "Our creed: none has formed.";
+        public static string NoneFormed => Strings.Get("creed.none");
 
         /// <summary>"Our creed: the Hearthway. Tenets: communal, ancestor reverence." or <see cref="NoneFormed"/>
         /// with no name.</summary>
         public static string Line(string name, IReadOnlyList<string> tenets)
         {
             if (string.IsNullOrWhiteSpace(name)) return NoneFormed;
-            string text = "Our creed: " + name.Trim() + ".";
-            if (tenets != null && tenets.Count > 0) text += " Tenets: " + string.Join(", ", tenets) + ".";
-            return text;
+            return tenets != null && tenets.Count > 0
+                ? Strings.Format("creed.lineTenets", name.Trim(), Strings.List(tenets))
+                : Strings.Format("creed.line", name.Trim());
         }
 
         /// <summary>"Customs: kindness celebrated, modesty required." for the line's hover, without any custom
@@ -38,7 +38,7 @@ namespace SimWorldHost.UI
                 seen.Add(c.Trim());
                 kept.Add(c.Trim());
             }
-            return kept.Count == 0 ? null : "Customs: " + string.Join(", ", kept) + ".";
+            return kept.Count == 0 ? null : Strings.Format("creed.customs", Strings.List(kept));
         }
     }
 }

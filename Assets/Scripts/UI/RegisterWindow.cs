@@ -183,7 +183,7 @@ namespace SimWorldHost.UI
         private Button _close;
 
         /// <summary>The close cross's hover.</summary>
-        public const string CloseTip = "Close (Escape)";
+        public static string CloseTip => Strings.Get("register.closeTip");
 
         /// <summary>
         /// Closes the window as Escape does: through the shell's tab switch (<see cref="BindLedger"/>), clicking the

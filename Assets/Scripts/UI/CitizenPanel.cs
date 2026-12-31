@@ -42,6 +42,18 @@ namespace SimWorldHost.UI
         /// <summary>What the row says on hover: the long form of a short value, or what a row stands in for. Null for none.</summary>
         public string Tip { get; }
 
+        /// <summary>The label as the player reads it. <see cref="Label"/> is an English handle code and tests match on
+        /// (or a name from the core), shown through <c>cit.label.&lt;Label without spaces&gt;</c> where the table has it.</summary>
+        public string ShownLabel
+        {
+            get
+            {
+                if (string.IsNullOrEmpty(Label)) return Label;
+                string key = "cit.label." + Label.Replace(" ", string.Empty);
+                return Strings.Has(key) ? Strings.Get(key) : Label;
+            }
+        }
+
         public override string ToString() => string.IsNullOrEmpty(Value) ? Label : Label + " | " + Value;
     }
 
@@ -109,7 +121,7 @@ namespace SimWorldHost.UI
         /// <summary>A mood reason as listed: "ate without table", "slept outside x2".</summary>
         public static string ThoughtText(string label, int count)
         {
-            return count > 1 ? label + " x" + count.ToString(CultureInfo.InvariantCulture) : label;
+            return count > 1 ? Strings.Format("cit.thoughtTimes", label, count) : label;
         }
 
         /// <summary>
@@ -132,10 +144,10 @@ namespace SimWorldHost.UI
             if (margin < 0.10f)
             {
                 tone = DetailTone.Neutral;
-                return "close to low spirits";
+                return Strings.Get("cit.closeToLow");
             }
             tone = DetailTone.Good;
-            return margin < 0.25f ? "steady" : "comfortable";
+            return Strings.Get(margin < 0.25f ? "cit.steady" : "cit.comfortable");
         }
 
         /// <summary>The Spirits row's hover: what the band <see cref="BreakRiskText"/> names could lead to, in the
@@ -145,13 +157,13 @@ namespace SimWorldHost.UI
             if (!mood.HasValue || !minor.HasValue || !major.HasValue || !extreme.HasValue) return null;
             float m = mood.Value;
             string why;
-            if (m < extreme.Value) why = "Anything could set them off";
-            else if (m < major.Value) why = "A bad breakdown could come";
-            else if (m < minor.Value) why = "An outburst could come";
-            else if (m - minor.Value < 0.10f) why = "Holding; a little more weight brings an outburst near";
-            else if (m - minor.Value < 0.25f) why = "A fair way above breaking";
-            else why = "Well above breaking";
-            return "Spirits: margin before a break. " + why;
+            if (m < extreme.Value) why = "cit.risk.extreme";
+            else if (m < major.Value) why = "cit.risk.major";
+            else if (m < minor.Value) why = "cit.risk.minor";
+            else if (m - minor.Value < 0.10f) why = "cit.risk.close";
+            else if (m - minor.Value < 0.25f) why = "cit.risk.fair";
+            else why = "cit.risk.well";
+            return Strings.Format("cit.riskTip", Strings.Get(why));
         }
 
         /// <summary>
@@ -213,21 +225,21 @@ namespace SimWorldHost.UI
             {
                 float toward = Mathf.Clamp01(severity / lethalSeverity.Value);
                 bool winning = immunity.Value >= toward;
-                parts.Add("immunity " + Pct(immunity.Value) + " vs severity " + Pct(toward) + (winning ? ", recovering" : ", losing"));
+                parts.Add(Strings.Format(winning ? "cit.immunityWinning" : "cit.immunityLosing", Pct(immunity.Value), Pct(toward)));
                 tone = winning ? DetailTone.Neutral : DetailTone.Bad;
             }
             else if (immunity.HasValue)
             {
-                parts.Add("immunity " + Pct(immunity.Value));
+                parts.Add(Strings.Format("cit.immunity", Pct(immunity.Value)));
             }
             else if (lethalSeverity.HasValue && lethalSeverity.Value > 0f)
             {
-                parts.Add(Pct(Mathf.Clamp01(severity / lethalSeverity.Value)) + " of the way to fatal");
+                parts.Add(Strings.Format("cit.towardFatal", Pct(Mathf.Clamp01(severity / lethalSeverity.Value))));
             }
 
-            if (bleedRate > 0f) parts.Add("bleeding");
-            if (needsTendingNow) parts.Add("needs tending");
-            else if (tended) parts.Add("tended");
+            if (bleedRate > 0f) parts.Add(Strings.Get("cit.bleeding"));
+            if (needsTendingNow) parts.Add(Strings.Get("cit.needsTending"));
+            else if (tended) parts.Add(Strings.Get("cit.tended"));
 
             return new DetailLine(name, string.Join(", ", parts), tone);
         }
@@ -252,12 +264,12 @@ namespace SimWorldHost.UI
         /// <summary>A skill's level and how drawn to it they are: "7", "7, keen", "7, devoted", or "unable".</summary>
         public static string SkillText(int level, Passion passion, bool disabled)
         {
-            if (disabled) return "unable";
+            if (disabled) return Strings.Get("cit.unable");
             string text = level.ToString(CultureInfo.InvariantCulture);
             switch (passion)
             {
-                case Passion.Minor: return text + ", keen";
-                case Passion.Major: return text + ", devoted";
+                case Passion.Minor: return Strings.Format("cit.keen", text);
+                case Passion.Major: return Strings.Format("cit.devoted", text);
                 default: return text;
             }
         }
@@ -270,16 +282,16 @@ namespace SimWorldHost.UI
         public static readonly (string Group, string[] Skills)[] SkillGroups =
         {
             ("Arms", new[] { "Shooting", "Melee" }),
-            ("Land and beasts", new[] { "Mining", "Plants", "Animals" }),
+            ("Land and beasts", new[] { "Mining", "Plants", "Animals" }), // not player text: a group's handle (cit.label.*)
             ("Handiwork", new[] { "Construction", "Cooking", "Crafting", "Artistic" }),
-            ("Care and wits", new[] { "Medicine", "Social", "Intellectual" }),
+            ("Care and wits", new[] { "Medicine", "Social", "Intellectual" }), // not player text: a group's handle (cit.label.*)
         };
 
         public const string OtherSkills = "Other";
 
         /// <summary>One skill inside its group's line: "close fighting 7, keen", or "artistry (unable)".</summary>
         public static string SkillEntry(string label, int level, Passion passion, bool disabled) =>
-            disabled ? label + " (unable)" : label + " " + SkillText(level, passion, false);
+            disabled ? Strings.Format("cit.skillUnable", label) : Strings.Format("cit.skill", label, SkillText(level, passion, false));
 
         /// <summary>The know-how lines: one per group that holds a skill, in <see cref="SkillGroups"/> order, each
         /// skill on its own line of the value. Muted when every skill in the group is barred.</summary>
@@ -337,7 +349,7 @@ namespace SimWorldHost.UI
         }
 
         /// <summary>Blood lost per day (a fraction of all their blood) in words.</summary>
-        public static string BleedText(float perDay) => Pct(perDay) + " of blood per day";
+        public static string BleedText(float perDay) => Strings.Format("cit.bleedPerDay", Pct(perDay));
 
         private static string Pct(float fraction)
         {
@@ -351,17 +363,17 @@ namespace SimWorldHost.UI
 
             // Who and what they are doing.
             if (c.Dead) lines.Add(new DetailLine("Dead", null, DetailTone.Bad));
-            else if (c.Downed) lines.Add(new DetailLine("Down", "cannot walk", DetailTone.Bad));
+            else if (c.Downed) lines.Add(new DetailLine("Down", Strings.Get("cit.cannotWalk"), DetailTone.Bad));
             string age = AgeTerms.Panel(c.AgeBiologicalYears, c.AgeChronologicalYears);
             if (age != null) lines.Add(new DetailLine(AgeTerms.Label, age, DetailTone.Neutral));
-            if (!string.IsNullOrEmpty(c.MentalStateLabel)) lines.Add(new DetailLine("State of mind", c.MentalStateLabel, DetailTone.Bad));
+            if (!string.IsNullOrEmpty(c.MentalStateLabel)) lines.Add(new DetailLine("State of mind", c.MentalStateLabel, DetailTone.Bad)); // not player text: a row's handle (cit.label.*)
             // Doing says it; the job's own name, a second row that only ever repeated it ("researching." over
             // "research"), moves to Doing's hover.
             string doing = DoingText(!string.IsNullOrEmpty(c.ActivityLabel) ? c.ActivityLabel : c.CurrentJobLabel);
             if (!string.IsNullOrEmpty(doing))
             {
                 string jobTip = !string.IsNullOrEmpty(c.CurrentJobLabel) && DoingText(c.CurrentJobLabel) != doing
-                    ? "Job: " + c.CurrentJobLabel
+                    ? Strings.Format("cit.jobTip", c.CurrentJobLabel)
                     : null;
                 lines.Add(new DetailLine("Doing", doing, DetailTone.Neutral, jobTip));
             }
@@ -371,7 +383,7 @@ namespace SimWorldHost.UI
             // Mood, its figure on the heading (it was a heading, a row and a need, three times), the break line,
             // then why.
             lines.Add(new DetailLine("Mood", RosterPanel.MoodText(c.MoodLevel, null, c.MoodFidelity), DetailTone.Heading,
-                "Mood: the sum of the reasons below"));
+                Strings.Get("cit.moodTip")));
             string risk = BreakRiskText(c.MoodLevel, c.BreakThresholdMinor, c.BreakThresholdMajor, c.BreakThresholdExtreme, out DetailTone riskTone);
             if (risk != null)
             {
@@ -380,11 +392,11 @@ namespace SimWorldHost.UI
             }
             if (c.ThoughtsFidelity == CitizenFidelity.NotTracked)
             {
-                lines.Add(new DetailLine("Thoughts not tracked", null, DetailTone.Muted));
+                lines.Add(new DetailLine(Strings.Get("cit.thoughtsNotTracked"), null, DetailTone.Muted));
             }
             else if (c.Thoughts.Count == 0)
             {
-                lines.Add(new DetailLine("Nothing on their mind", null, DetailTone.Muted));
+                lines.Add(new DetailLine(Strings.Get("cit.nothingOnMind"), null, DetailTone.Muted));
             }
             else
             {
@@ -399,7 +411,7 @@ namespace SimWorldHost.UI
             lines.Add(new DetailLine("Needs", null, DetailTone.Heading));
             if (c.NeedsFidelity == CitizenFidelity.NotTracked || c.Needs.Count == 0)
             {
-                lines.Add(new DetailLine("Needs not tracked", null, DetailTone.Muted));
+                lines.Add(new DetailLine(Strings.Get("cit.needsNotTracked"), null, DetailTone.Muted));
             }
             else
             {
@@ -418,10 +430,11 @@ namespace SimWorldHost.UI
                     : "—",
                 DetailTone.Heading));
             if (c.BleedRateTotal > 0f) lines.Add(new DetailLine("Bleeding", BleedText(c.BleedRateTotal), DetailTone.Bad));
-            if (c.NeedsTending) lines.Add(new DetailLine("Needs tending", "doctor needed", DetailTone.Bad));
+            if (c.NeedsTending) lines.Add(new DetailLine("Needs tending", Strings.Get("cit.doctorNeeded"), DetailTone.Bad) // not player text: a row's handle (cit.label.*)
+);
             if (c.HediffFidelity == CitizenFidelity.NotTracked)
             {
-                lines.Add(new DetailLine("Health not tracked", null, DetailTone.Muted));
+                lines.Add(new DetailLine(Strings.Get("cit.healthNotTracked"), null, DetailTone.Muted));
             }
             else
             {
@@ -448,7 +461,7 @@ namespace SimWorldHost.UI
             lines.Add(new DetailLine(KnowHowHeading, null, DetailTone.Heading));
             if (c.SkillsFidelity == CitizenFidelity.NotTracked || c.Skills.Count == 0)
             {
-                lines.Add(new DetailLine("Skills not tracked", null, DetailTone.Muted));
+                lines.Add(new DetailLine(Strings.Get("cit.skillsNotTracked"), null, DetailTone.Muted));
             }
             else
             {
@@ -503,7 +516,7 @@ namespace SimWorldHost.UI
             Button close = UiStyle.CreateButton("Close", header, UiStyle.Plank, UiStyle.Plaster, out TextMeshProUGUI x);
             x.text = "x";
             UiGlyph.Set(close, x, UiArt.Icon(UiArt.Actions, "Close"), UiStyle.Plaster, 6f);
-            UiTip.Set(close, "Close");
+            UiTip.Set(close, Strings.Get("cit.close"));
             UiStyle.Size(close.gameObject, 26f, 24f);
             UiLever.Tag(close, Lever.CloseCitizen);
             close.onClick.AddListener(Close);
@@ -513,7 +526,7 @@ namespace SimWorldHost.UI
         }
 
         /// <summary>The header button that takes the view to the person.</summary>
-        public const string ShowOnMapLabel = "Show on map";
+        public static string ShowOnMapLabel => Strings.Get("cit.showOnMap");
 
         /// <summary>What Show on map does with the open citizen's thing id; the shell binds it.</summary>
         public System.Action<int> ShowOnMap;
@@ -547,8 +560,8 @@ namespace SimWorldHost.UI
             _lines.Clear();
             if (citizen == null)
             {
-                _title.text = "Citizen";
-                _lines.Add(new DetailLine("No longer in the world", null, DetailTone.Muted));
+                _title.text = Strings.Get("cit.citizen");
+                _lines.Add(new DetailLine(Strings.Get("cit.gone"), null, DetailTone.Muted));
             }
             else
             {
@@ -567,7 +580,7 @@ namespace SimWorldHost.UI
                 DetailLine line = _lines[i];
                 bool heading = line.Tone == DetailTone.Heading;
                 row.Fill.enabled = heading;
-                row.Label.text = line.Label;
+                row.Label.text = line.ShownLabel;
                 row.Label.fontStyle = heading ? FontStyles.Bold : FontStyles.Normal;
                 row.Value.text = line.Value ?? "";
                 row.Value.gameObject.SetActive(!string.IsNullOrEmpty(line.Value));

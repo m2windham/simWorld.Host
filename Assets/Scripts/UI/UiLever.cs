@@ -330,6 +330,59 @@ namespace SimWorldHost.UI
 
         /// <summary><see cref="FaultNotice.Dismiss"/>: closes the error notice. Host layout.</summary>
         DismissFault,
+
+        /// <summary><see cref="StoryRecapCard.Step"/>: the recap's Back and Next. Host layout.</summary>
+        RecapStep,
+
+        /// <summary><see cref="StoryRecapCard.Close"/>: closes the recap; the clock runs on. Host layout.</summary>
+        CloseRecap,
+
+        /// <summary><see cref="EndingOffer.Ask"/>: opens the prompt before ending the story. Host only.</summary>
+        AskEndStory,
+
+        /// <summary><see cref="EndingOffer.Cancel"/>: the prompt's Not yet. Host only.</summary>
+        CancelEndStory,
+
+        /// <summary><see cref="EndingOffer.Hide"/>: puts the ending notice aside until the offer changes. Host only.</summary>
+        HideEndingOffer,
+
+        /// <summary><see cref="GodCommands.EndStory"/>.</summary>
+        EndStory,
+
+        /// <summary><see cref="GodCommands.StartGreatWork"/>.</summary>
+        StartGreatWork,
+
+        /// <summary><see cref="GreatWorkCard.DismissCelebration"/>: closes the great work's celebration card. Host layout.</summary>
+        DismissGreatWorkNotice,
+
+        /// <summary><see cref="GodCommands.PayOutlaws"/>.</summary>
+        PayOutlaws,
+
+        /// <summary><see cref="GodCommands.PardonOutlaws"/>.</summary>
+        PardonOutlaws,
+
+        /// <summary><see cref="GodCommands.PostRoadWatch"/>.</summary>
+        PostRoadWatch,
+
+        /// <summary><see cref="GodCommands.EndRoadWatch"/>.</summary>
+        EndRoadWatch,
+
+        /// <summary><see cref="OutlawCard.Close"/>: puts the outlaw card aside until the band's state changes. Host layout.</summary>
+        HideOutlawCard,
+
+        /// <summary><see cref="GreatWorkCard.Close"/>: puts the great work card aside until the work moves on. Host layout.</summary>
+        HideGreatWorkCard,
+
+        /// <summary><see cref="UiShell.PutDecisionAside"/>: the decision card stops naming this decision (it waits on
+        /// its page). Host layout.</summary>
+        PutDecisionAside,
+
+        /// <summary><see cref="ResearchNotice.Close"/>: closes the research notice; the scholars' choice stands. Host
+        /// layout.</summary>
+        CloseResearchNotice,
+
+        /// <summary><see cref="ObjectiveCard.Close"/>: puts the objective aside until the next step changes. Host layout.</summary>
+        HideObjective,
     }
 
     /// <summary>
@@ -480,6 +533,23 @@ namespace SimWorldHost.UI
                 case Lever.ShowCredits: return (typeof(CreditsPanel), nameof(CreditsPanel.Show));
                 case Lever.CloseCredits: return (typeof(CreditsPanel), nameof(CreditsPanel.Close));
                 case Lever.DismissFault: return (typeof(FaultNotice), nameof(FaultNotice.Dismiss));
+                case Lever.RecapStep: return (typeof(StoryRecapCard), nameof(StoryRecapCard.Step));
+                case Lever.CloseRecap: return (typeof(StoryRecapCard), nameof(StoryRecapCard.Close));
+                case Lever.AskEndStory: return (typeof(EndingOffer), nameof(EndingOffer.Ask));
+                case Lever.CancelEndStory: return (typeof(EndingOffer), nameof(EndingOffer.Cancel));
+                case Lever.HideEndingOffer: return (typeof(EndingOffer), nameof(EndingOffer.Hide));
+                case Lever.EndStory: return (typeof(GodCommands), nameof(GodCommands.EndStory));
+                case Lever.StartGreatWork: return (typeof(GodCommands), nameof(GodCommands.StartGreatWork));
+                case Lever.DismissGreatWorkNotice: return (typeof(GreatWorkCard), nameof(GreatWorkCard.DismissCelebration));
+                case Lever.PayOutlaws: return (typeof(GodCommands), nameof(GodCommands.PayOutlaws));
+                case Lever.PardonOutlaws: return (typeof(GodCommands), nameof(GodCommands.PardonOutlaws));
+                case Lever.PostRoadWatch: return (typeof(GodCommands), nameof(GodCommands.PostRoadWatch));
+                case Lever.EndRoadWatch: return (typeof(GodCommands), nameof(GodCommands.EndRoadWatch));
+                case Lever.HideOutlawCard: return (typeof(OutlawCard), nameof(OutlawCard.Close));
+                case Lever.HideGreatWorkCard: return (typeof(GreatWorkCard), nameof(GreatWorkCard.Close));
+                case Lever.PutDecisionAside: return (typeof(UiShell), nameof(UiShell.PutDecisionAside));
+                case Lever.CloseResearchNotice: return (typeof(ResearchNotice), nameof(ResearchNotice.Close));
+                case Lever.HideObjective: return (typeof(ObjectiveCard), nameof(ObjectiveCard.Close));
                 default: throw new ArgumentOutOfRangeException(nameof(lever), lever, "No seam call for this lever.");
             }
         }

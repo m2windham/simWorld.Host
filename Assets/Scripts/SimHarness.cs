@@ -9,6 +9,7 @@ using SimWorld.God.View;
 using SimWorld.Scenario;
 using SimWorld.Sim;
 
+using SimWorldHost.UI;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -46,7 +47,7 @@ namespace SimWorldHost
     [DisallowMultipleComponent]
     public sealed class SimHarness : MonoBehaviour, ITickPacer
     {
-        [Header("New game")]
+        [Header("New game")] // not player text: an Inspector heading
         [SerializeField] private string _seed = "simworld-host";
         [SerializeField] private int _bandSize = 20;
         [SerializeField] private int _worldSubdivisions = 3;
@@ -56,7 +57,7 @@ namespace SimWorldHost
         [SerializeField] private bool _soloStart = true;
         [SerializeField] private bool _startOnAwake = true;
 
-        [Header("Tick pacing")]
+        [Header("Tick pacing")] // not player text: an Inspector heading
         [SerializeField] private bool _paused;
         [SerializeField] private float _ticksPerSecond = 30f;
 
@@ -76,7 +77,7 @@ namespace SimWorldHost
         /// </summary>
         [SerializeField] private float _frameBudgetMs = 12f;
 
-        [Header("Optional status readout")]
+        [Header("Optional status readout")] // not player text: an Inspector heading
         [SerializeField] private Text _status;
 
         private float _tickCredit;
@@ -92,7 +93,13 @@ namespace SimWorldHost
         public int OpenTile { get; private set; } = -1;
 
         /// <summary>Plain words for what the harness did or could not do.</summary>
-        public string Status { get; private set; } = "Not started.";
+        public string Status
+        {
+            get => _statusText ?? Strings.Get("harness.notStarted");
+            private set => _statusText = value;
+        }
+
+        private string _statusText;
 
         /// <summary>Pause or resume the tick loop without tearing the world down.</summary>
         public bool Paused
@@ -169,7 +176,7 @@ namespace SimWorldHost
             Game game = Find.CurrentGame;
             if (game == null)
             {
-                Status = "No game is running, so there is nothing to save.";
+                Status = Strings.Get("harness.nothingToSave");
                 return false;
             }
 
@@ -182,15 +189,15 @@ namespace SimWorldHost
             }
             catch (Exception e)
             {
-                Status = "Save failed: " + e.Message;
-                if (e is ScribeException || e is IOException || e is UnauthorizedAccessException) Debug.LogWarning("[SimHarness] " + Status);
+                Status = Strings.Format("harness.saveFailed", e.Message);
+                if (e is ScribeException || e is IOException || e is UnauthorizedAccessException) Debug.LogWarning("[SimHarness] " + Status); // not player text: a log line
                 else Debug.LogException(e);
                 return false;
             }
 
             _savedAtTick = CurrentTick;
-            Status = "Saved to " + path + ".";
-            Debug.Log("[SimHarness] " + Status);
+            Status = Strings.Format("harness.saved", path);
+            Debug.Log("[SimHarness] " + Status); // not player text: a log line
             return true;
         }
 
@@ -233,7 +240,7 @@ namespace SimWorldHost
         {
             if (!File.Exists(path))
             {
-                Status = "No save at " + path + ".";
+                Status = Strings.Format("harness.noSave", path);
                 return false;
             }
 
@@ -246,8 +253,8 @@ namespace SimWorldHost
             catch (Exception e)
             {
                 Find.CurrentGame = previous;
-                Status = "Load failed: " + e.Message;
-                Debug.LogWarning("[SimHarness] " + Status);
+                Status = Strings.Format("harness.loadFailed", e.Message);
+                Debug.LogWarning("[SimHarness] " + Status); // not player text: a log line
                 return false;
             }
 
@@ -258,9 +265,9 @@ namespace SimWorldHost
             _savedAtTick = CurrentTick;
 
             Status = errors.Count == 0
-                ? "Loaded " + path + "."
-                : "Loaded " + path + " with " + errors.Count + " problem(s); first: " + errors[0];
-            Debug.Log("[SimHarness] " + Status);
+                ? Strings.Format("harness.loaded", path)
+                : Strings.Format(errors.Count == 1 ? "harness.loadedProblems.one" : "harness.loadedProblems.many", path, errors.Count, errors[0]);
+            Debug.Log("[SimHarness] " + Status); // not player text: a log line
             HookAutosave();
             return true;
         }
@@ -390,7 +397,7 @@ namespace SimWorldHost
             Find.Reset();
         }
 
-        [ContextMenu("Start game")]
+        [ContextMenu("Start game")] // not player text: an Editor menu item
         public void StartGame()
         {
             var watch = Stopwatch.StartNew();
@@ -398,7 +405,7 @@ namespace SimWorldHost
             // World generation and founding are seconds of main-thread work on a 200x200 interior. Say so
             // in the log rather than let a one-off freeze read as the crash this project has already spent
             // an evening chasing.
-            Debug.Log("[SimHarness] Generating world and founding a settlement — this blocks for a few seconds.");
+            Debug.Log("[SimHarness] Generating world and founding a settlement — this blocks for a few seconds."); // not player text: a log line
 
             // Map ids come from a process-wide counter that neither Game.NewGame nor Find.Reset rewinds, and a
             // map's id seeds its wild plant and animal spawners. Without this a second new game in one process
@@ -418,8 +425,8 @@ namespace SimWorldHost
             if (god.Settlements.Count == 0)
             {
                 Running = false;
-                Status = "A world generated but founded no settlement.";
-                Debug.LogWarning("[SimHarness] " + Status);
+                Status = Strings.Get("harness.noSettlement");
+                Debug.LogWarning("[SimHarness] " + Status); // not player text: a log line
                 return;
             }
 
@@ -432,8 +439,8 @@ namespace SimWorldHost
             {
                 Running = false;
                 // Status is shown to the player (the game menu's report): plain words, no world-tile number.
-                Status = $"Could not open {home.Name}: {opened.Reason}";
-                Debug.LogWarning($"[SimHarness] {Status} (tile {tile})");
+                Status = Strings.Format("harness.couldNotOpen", home.Name, opened.Reason);
+                Debug.LogWarning($"[SimHarness] {Status} (tile {tile})"); // not player text: a log line
                 return;
             }
 
@@ -442,8 +449,8 @@ namespace SimWorldHost
             _tickCredit = 0f;
             _savedAtTick = CurrentTick;
             HookAutosave();
-            Status = $"{home.Name} is founded and open.";
-            Debug.Log($"[SimHarness] {Status} Tile {tile}. World {worldMs} ms, interior {watch.ElapsedMilliseconds - worldMs} ms.");
+            Status = Strings.Format("harness.founded", home.Name);
+            Debug.Log($"[SimHarness] {Status} Tile {tile}. World {worldMs} ms, interior {watch.ElapsedMilliseconds - worldMs} ms."); // not player text: a log line
         }
 
         private void Update()

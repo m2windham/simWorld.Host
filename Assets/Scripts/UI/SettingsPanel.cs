@@ -43,12 +43,12 @@ namespace SimWorldHost.UI
         {
             if (_card != null) return;
             _card = UiModal.Create("Settings", parent, Width, out RectTransform inner);
-            UiModal.Title(inner, "Settings");
+            UiModal.Title(inner, Strings.Get("settings.title"));
             foreach (DisplaySetting setting in Rows) BuildRow(inner, setting);
 
             RectTransform actions = UiModal.Actions(inner);
-            UiModal.TextButton(actions, "Reset", 90f, false, Lever.ResetDisplay, ResetAll, "Back to the game's defaults");
-            UiModal.TextButton(actions, "Close", 96f, true, Lever.CloseSettings, Close, "Close [Esc]");
+            UiModal.TextButton(actions, Strings.Get("settings.reset"), 90f, false, Lever.ResetDisplay, ResetAll, Strings.Get("settings.resetTip"));
+            UiModal.TextButton(actions, Strings.Get("settings.close"), 96f, true, Lever.CloseSettings, Close, Strings.Get("settings.closeTip"));
             DisplayOptions.Changed += Render;
         }
 
@@ -78,7 +78,7 @@ namespace SimWorldHost.UI
             UiTip.Set(name, DisplayOptions.Tip(setting));
 
             UiModal.GlyphButton(row, "Previous", "<", 24f, Lever.SetDisplayOption, () => DisplayOptions.Cycle(setting, -1),
-                DisplayOptions.Label(setting) + ": previous");
+                Strings.Format("settings.previousTip", DisplayOptions.Label(setting)));
             TextMeshProUGUI value = UiStyle.CreateText("Value", row, UiStyle.SmallSize, UiStyle.Ink);
             value.alignment = TextAlignmentOptions.Center;
             value.textWrappingMode = TextWrappingModes.NoWrap;
@@ -87,7 +87,7 @@ namespace SimWorldHost.UI
             UiTip.Set(value, DisplayOptions.Tip(setting));
             _values[(int)setting] = value;
             UiModal.GlyphButton(row, "Expand", ">", 24f, Lever.SetDisplayOption, () => DisplayOptions.Cycle(setting, 1),
-                DisplayOptions.Label(setting) + ": next");
+                Strings.Format("settings.nextTip", DisplayOptions.Label(setting)));
         }
 
         /// <summary>Redraws every row's value from the saved settings.</summary>

@@ -129,6 +129,6 @@ namespace SimWorldHost.UI
         }
 
         /// <summary>What a two-state option's button says: "Pause on decisions: on".</summary>
-        public static string ToggleText(string name, bool on) => name + ": " + (on ? "on" : "off");
+        public static string ToggleText(string name, bool on) => Strings.Format(on ? "option.on" : "option.off", name);
     }
 }

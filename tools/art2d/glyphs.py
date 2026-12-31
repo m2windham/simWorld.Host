@@ -20,6 +20,10 @@ Edict, Nature), chosen by ChronicleMarks.cs.
 Release shell (2026-12-27): Actions/Settings, Title, Quit (the game menu's second row), Warning (the error notice),
 Previous (a Settings row's back arrow; Expand is its next), Window, Display, VSync, FrameCap, Quality, UiScale,
 TextSize (the Settings rows' marks).
+
+Story recap (2026-12-28): Recap/<stat key> for the totals row (peak, born, died, raids, built, research, ages, days)
+and Recap/<highlight kind> for the chapter moments (Founding, First, CloseCall, Comeback, GreatLoss, Death, Renown,
+End, GreatWork), chosen by StoryRecapCard.cs; Recap/Outlaws for the outlaw row.
 """
 
 from __future__ import annotations
@@ -421,6 +425,171 @@ def _text_size(g: Glyph) -> None:
     g.line([(5.4, 14.5), (12.6, 14.5)])
     g.line([(15, 20), (18, 12), (21, 20)])
     g.line([(16.2, 17), (19.8, 17)])
+
+
+# ---- Story recap (2026-12-28). ----
+
+
+def _head(g: Glyph, x: float, y: float, r: float) -> None:
+    g.ring(x, y, r)
+
+
+@glyph("Recap/peak")
+def _r_peak(g: Glyph) -> None:
+    # Three people, the middle one taller: the most the town held.
+    _head(g, 12, 6.5, 2.6)
+    g.line(_arc(12, 17.5, 5, 180, 360, 24))
+    _head(g, 5.5, 10, 2.1)
+    g.line(_arc(5.5, 19, 3.6, 180, 360, 20))
+    _head(g, 18.5, 10, 2.1)
+    g.line(_arc(18.5, 19, 3.6, 180, 360, 20))
+
+
+@glyph("Recap/born")
+def _r_born(g: Glyph) -> None:
+    # A sprout: two leaves on a stem.
+    g.line([(12, 21), (12, 10)])
+    g.line(_leaf((12, 13), (5, 7), 2.2), closed=True)
+    g.line(_leaf((12, 11), (19, 5), 2.2), closed=True)
+
+
+@glyph("Recap/died")
+def _r_died(g: Glyph) -> None:
+    # A headstone.
+    g.line([(6.5, 20), (6.5, 10)] + _arc(12, 10, 5.5, 180, 360, 30) + [(17.5, 20)])
+    g.line([(4, 20.5), (20, 20.5)])
+    g.line([(12, 9), (12, 16)])
+    g.line([(9.5, 11.5), (14.5, 11.5)])
+
+
+@glyph("Recap/raids")
+def _r_raids(g: Glyph) -> None:
+    # A shield.
+    g.line([(12, 3.5), (19.5, 6), (19, 13), (12, 20.5), (5, 13), (4.5, 6)], closed=True)
+    g.line([(12, 7), (12, 16.5)])
+
+
+@glyph("Recap/built")
+def _r_built(g: Glyph) -> None:
+    # A hut with a door.
+    g.line([(3.5, 12), (12, 4.5), (20.5, 12)])
+    g.line([(6, 10.5), (6, 20), (18, 20), (18, 10.5)])
+    g.line([(10.5, 20), (10.5, 14.5), (13.5, 14.5), (13.5, 20)])
+
+
+@glyph("Recap/research")
+def _r_research(g: Glyph) -> None:
+    # An open book.
+    g.line([(12, 6.5), (12, 19.5)])
+    g.line([(12, 6.5), (7, 5), (3, 6), (3, 18.5), (7, 17.5), (12, 19.5)])
+    g.line([(12, 6.5), (17, 5), (21, 6), (21, 18.5), (17, 17.5), (12, 19.5)])
+
+
+@glyph("Recap/ages")
+def _r_ages(g: Glyph) -> None:
+    # Steps rising: one per age.
+    g.line([(3, 20), (3, 16), (8, 16), (8, 11.5), (13, 11.5), (13, 7), (18, 7), (18, 3.5), (21, 3.5)])
+    g.line([(3, 20), (21, 20), (21, 3.5)])
+
+
+@glyph("Recap/days")
+def _r_days(g: Glyph) -> None:
+    # A calendar page.
+    g.line([(4, 6), (20, 6), (20, 20), (4, 20)], closed=True)
+    g.line([(4, 10), (20, 10)])
+    g.line([(8, 3.5), (8, 7.5)])
+    g.line([(16, 3.5), (16, 7.5)])
+    g.dot(9, 14, 1.2)
+    g.dot(15, 14, 1.2)
+    g.dot(9, 17.2, 1.2)
+
+
+@glyph("Recap/Founding")
+def _r_founding(g: Glyph) -> None:
+    # A flag planted.
+    g.line([(6, 21), (6, 3.5)])
+    g.line([(6, 4.5), (18.5, 7.5), (6, 11.5)])
+    g.line([(3, 21), (10, 21)])
+
+
+@glyph("Recap/First")
+def _r_first(g: Glyph) -> None:
+    # A star.
+    pts = []
+    for i in range(10):
+        a = math.radians(-90 + 36 * i)
+        r = 9 if i % 2 == 0 else 4
+        pts.append((12 + r * math.cos(a), 12.5 + r * math.sin(a)))
+    g.line(pts, closed=True)
+
+
+@glyph("Recap/CloseCall")
+def _r_close_call(g: Glyph) -> None:
+    # A shield with a crack.
+    g.line([(12, 3.5), (19.5, 6), (19, 13), (12, 20.5), (5, 13), (4.5, 6)], closed=True)
+    g.line([(11, 4), (13, 9), (10.5, 12), (13, 16)])
+
+
+@glyph("Recap/Comeback")
+def _r_comeback(g: Glyph) -> None:
+    # A line that dips and climbs back higher.
+    g.line([(3, 7), (8, 16), (12, 13), (16, 9), (20.5, 4.5)])
+    _arrowhead(g, (20.5, 4.5), (0.7, -0.7))
+    g.line([(3, 20.5), (21, 20.5)])
+
+
+@glyph("Recap/GreatLoss")
+def _r_great_loss(g: Glyph) -> None:
+    # A falling line.
+    g.line([(3.5, 5), (8, 9), (12, 8), (20, 18.5)])
+    _arrowhead(g, (20, 18.5), (0.6, 0.8))
+    g.line([(3, 20.5), (21, 20.5)])
+
+
+@glyph("Recap/Death")
+def _r_death(g: Glyph) -> None:
+    _r_died(g)
+
+
+@glyph("Recap/Renown")
+def _r_renown(g: Glyph) -> None:
+    # A laurel: two curved sprays.
+    left = _arc(12, 11, 8, 100, 250, 24)
+    right = _arc(12, 11, 8, -70, 80, 24)
+    g.line(left)
+    g.line(right)
+    for a in (130, 165, 200, 235):
+        r = math.radians(a)
+        x, y = 12 + 8 * math.cos(r), 11 + 8 * math.sin(r)
+        g.line([(x, y), (x - 2.2 * math.sin(r) + 1.2 * math.cos(r), y + 2.2 * math.cos(r) * 0 - 1.6)])
+    for a in (50, 15, -20, -55):
+        r = math.radians(a)
+        x, y = 12 + 8 * math.cos(r), 11 + 8 * math.sin(r)
+        g.line([(x, y), (x - 1.2 * math.cos(r) + 0.6, y - 1.6)])
+
+
+@glyph("Recap/End")
+def _r_end(g: Glyph) -> None:
+    # A closed book with a ribbon.
+    g.line([(5, 4), (18, 4), (18, 20), (5, 20)], closed=True)
+    g.line([(8, 4), (8, 20)])
+    g.line([(13, 4), (13, 11), (14.75, 9.5), (16.5, 11), (16.5, 4)])
+
+
+@glyph("Recap/GreatWork")
+def _r_great_work(g: Glyph) -> None:
+    # A stepped monument.
+    g.line([(3, 20.5), (21, 20.5)])
+    g.line([(5, 20.5), (5, 16), (19, 16), (19, 20.5)])
+    g.line([(7.5, 16), (7.5, 11), (16.5, 11), (16.5, 16)])
+    g.line([(10, 11), (12, 3.5), (14, 11)])
+
+
+@glyph("Recap/Outlaws")
+def _r_outlaws(g: Glyph) -> None:
+    # A masked face.
+    g.ring(12, 12, 8.5)
+    g.line([(4.5, 10), (19.5, 10), (19.5, 13), (4.5, 13)], closed=True)
 
 
 def render(path: str) -> Image.Image:

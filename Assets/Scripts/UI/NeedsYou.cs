@@ -37,10 +37,10 @@ namespace SimWorldHost.UI
         private UiTip _headTip;
 
         /// <summary>The header's tooltip with people listed.</summary>
-        public const string HeadTip = "Most urgent first";
+        public static string HeadTip => Strings.Get("needs.headTip");
 
         /// <summary>The header's tooltip with nobody listed: the card folds to its header, and this says why.</summary>
-        public const string CalmTip = "All fine";
+        public static string CalmTip => Strings.Get("needs.calmTip");
 
         /// <summary>The header's tooltip as it stands.</summary>
         public string ShownHeadTip => _headTip != null ? _headTip.Text : null;
@@ -75,7 +75,7 @@ namespace SimWorldHost.UI
             UiStyle.SizeWithText(head.gameObject, -1f, 24f);
             _headTip = UiTip.Set(head, HeadTip);
             TextMeshProUGUI title = UiStyle.CreateText("Title", head, UiStyle.SmallSize, UiStyle.AccentInk, FontStyles.Bold | FontStyles.UpperCase);
-            title.text = "Needs you";
+            title.text = Strings.Get("needs.title");
             title.characterSpacing = 3f;
             title.textWrappingMode = TextWrappingModes.NoWrap;
             _count = UiStyle.CreateText("Count", head, UiStyle.SmallSize, UiStyle.CardMuted);
@@ -83,13 +83,13 @@ namespace SimWorldHost.UI
             UiStyle.Size(_count.gameObject, -1f, -1f).flexibleWidth = 1f;
             _count.alignment = TextAlignmentOptions.Right;
             Button all = UiStyle.CreateButton("AllPeople", head, new Color(1f, 1f, 1f, 0f), UiStyle.AccentInk, out TextMeshProUGUI allLabel);
-            allLabel.text = "All people";
+            allLabel.text = Strings.Get("needs.allPeople");
             allLabel.fontSize = UiStyle.SmallSize;
             allLabel.fontStyle = FontStyles.Underline;
             allLabel.textWrappingMode = TextWrappingModes.NoWrap;
             UiStyle.SizeWithText(all.gameObject, 92f, 22f);
             UiLever.Tag(all, Lever.ViewRoster);
-            UiTip.Set(all, "Open People [P]");
+            UiTip.Set(all, Strings.Get("needs.allPeopleTip"));
             all.onClick.AddListener(() => _roster?.Invoke());
 
             _list = UiStyle.CreateRect("Lines", transform);
@@ -114,13 +114,13 @@ namespace SimWorldHost.UI
         {
             switch (reason)
             {
-                case AttentionReason.Downed: return "Downed";
-                case AttentionReason.MentalBreak: return "Breakdown";
-                case AttentionReason.Starving: return "Starving";
-                case AttentionReason.BreakRisk: return "Near breaking";
-                case AttentionReason.Sick: return "Sick";
-                case AttentionReason.Hungry: return "Very hungry";
-                case AttentionReason.NoWorkAllowed: return "All work off";
+                case AttentionReason.Downed: return Strings.Get("needs.reason.Downed");
+                case AttentionReason.MentalBreak: return Strings.Get("needs.reason.MentalBreak");
+                case AttentionReason.Starving: return Strings.Get("needs.reason.Starving");
+                case AttentionReason.BreakRisk: return Strings.Get("needs.reason.BreakRisk");
+                case AttentionReason.Sick: return Strings.Get("needs.reason.Sick");
+                case AttentionReason.Hungry: return Strings.Get("needs.reason.Hungry");
+                case AttentionReason.NoWorkAllowed: return Strings.Get("needs.reason.NoWorkAllowed");
                 default: return reason.ToString();
             }
         }
@@ -132,13 +132,10 @@ namespace SimWorldHost.UI
         {
             string tip = text ?? string.Empty;
             if (reasons == null || reasons.Count < 2) return tip;
-            var more = new System.Text.StringBuilder();
+            string more = null;
             for (int i = 1; i < reasons.Count; i++)
-            {
-                if (more.Length > 0) more.Append("  ·  ");
-                more.Append(ReasonText(reasons[i]));
-            }
-            string also = "Also: " + more;
+                more = more == null ? ReasonText(reasons[i]) : Strings.Format("needs.alsoPair", more, ReasonText(reasons[i]));
+            string also = Strings.Format("needs.also", more);
             return tip.Length == 0 ? also : tip + "\n" + also;
         }
 
@@ -148,7 +145,7 @@ namespace SimWorldHost.UI
 
         /// <summary>The header's count: how many need the player of how many there are.</summary>
         public static string CountText(int needing, int all) =>
-            needing.ToString(CultureInfo.InvariantCulture) + " of " + all.ToString(CultureInfo.InvariantCulture) + " people";
+            Strings.Format("needs.count", needing.ToString(CultureInfo.InvariantCulture), all.ToString(CultureInfo.InvariantCulture));
 
         /// <summary>Draws the card for <paramref name="lines"/> (the core's, most severe first) of <paramref name="people"/>
         /// living citizens; hides it when <paramref name="lines"/> is null (no settlement open).</summary>
@@ -230,12 +227,12 @@ namespace SimWorldHost.UI
             reasonSize.flexibleWidth = 1f;
 
             row.Go = UiStyle.CreateButton("Go", root, new Color(1f, 1f, 1f, 0.12f), UiStyle.AccentInk, out TextMeshProUGUI go);
-            go.text = "Go";
+            go.text = Strings.Get("needs.go");
             go.fontSize = UiStyle.SmallSize;
             // The same locate mark as a letter's "Jump to": show them on the map.
             Sprite locate = UiArt.Icon(UiArt.Actions, "JumpTo");
             UiGlyph.Set(row.Go, go, locate, UiStyle.AccentInk, 4f);
-            UiTip.Set(row.Go, "Show on map");
+            UiTip.Set(row.Go, Strings.Get("needs.goTip"));
             UiStyle.Size(row.Go.gameObject, locate != null ? 22f : 40f, 22f);
             UiLever.Tag(row.Go, Lever.FocusCitizen);
             row.Go.onClick.AddListener(() => _go?.Invoke(row.Id));

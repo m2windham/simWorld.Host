@@ -124,10 +124,10 @@ namespace SimWorldHost.UI
 
         private bool CreateMaterials()
         {
-            Shader unlit = Shader.Find("Universal Render Pipeline/Unlit");
+            Shader unlit = Shader.Find("Universal Render Pipeline/Unlit"); // not player text: a shader name or log line
             if (unlit == null)
             {
-                Debug.LogWarning("RectPreview: no 'Universal Render Pipeline/Unlit' shader in this build; the zone rectangle is not drawn.");
+                Debug.LogWarning("RectPreview: no 'Universal Render Pipeline/Unlit' shader in this build; the zone rectangle is not drawn."); // not player text: a shader name or log line
                 enabled = false;
                 return false;
             }

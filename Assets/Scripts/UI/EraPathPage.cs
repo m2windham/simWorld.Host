@@ -46,10 +46,10 @@ namespace SimWorldHost.UI
         private readonly List<Button> _choose = new List<Button>();
         private readonly List<UiConfirm> _confirms = new List<UiConfirm>();
 
-        public const string DecideLaterLabel = "Decide later";
-        public const string CloseLabel = "Close";
-        public const string DecideLaterTip = "Close. The current path stands if time runs out";
-        public const string CloseTip = "Close. The path is final for this era";
+        public static string DecideLaterLabel => Strings.Get("path.decideLater");
+        public static string CloseLabel => Strings.Get("path.close");
+        public static string DecideLaterTip => Strings.Get("path.decideLaterTip");
+        public static string CloseTip => Strings.Get("path.closeTip");
 
         /// <summary>The close button's face: "Decide later" while the era's choice is open, "Close" once it is
         /// settled (closing then decides nothing).</summary>
@@ -60,7 +60,7 @@ namespace SimWorldHost.UI
 
         /// <summary>A card's button face after the first press: "Confirm: take Palace economy", or "Confirm: keep
         /// Palace economy" for the path in force.</summary>
-        public static string ConfirmText(EraPathOption o) => UiConfirm.ConfirmText((o.IsCurrent ? "keep " : "take ") + o.Label);
+        public static string ConfirmText(EraPathOption o) => UiConfirm.ConfirmText(Strings.Format(o.IsCurrent ? "confirm.keepPath" : "confirm.takePath", o.Label));
 
         public bool Open => gameObject.activeSelf;
 
@@ -81,29 +81,31 @@ namespace SimWorldHost.UI
 
         /// <summary>"Bronze Age" as "The Bronze Age": the page's heading.</summary>
         public static string AgeText(string eraLabel) =>
-            string.IsNullOrEmpty(eraLabel) ? "A new era" : eraLabel.StartsWith("The ") ? eraLabel : "The " + eraLabel;
+            string.IsNullOrEmpty(eraLabel) ? Strings.Get("path.newEra")
+                : eraLabel.StartsWith("The ") ? eraLabel : Strings.Format("era.nameThe", eraLabel); // not player text: the core's word
 
         /// <summary>The window line: "Path: Palace economy (town's pick)  ·  2 days to change" / "Path: ... (final)".</summary>
         public static string WindowText(EraPathView path)
         {
             if (path == null) return string.Empty;
-            string current = path.CurrentPathLabel ?? "no path yet";
+            string current = path.CurrentPathLabel ?? Strings.Get("path.noPath");
             if (path.AwaitingChoice)
-                return "Path: " + current + " (town's pick)" +
-                       (string.IsNullOrEmpty(path.ChoiceTimeLeftText) ? "" : "  ·  " + path.ChoiceTimeLeftText + " to change, then final");
-            return "Path: " + current + (path.ChosenByPlayer ? " (your pick, final)" : " (town's pick, final)");
+                return string.IsNullOrEmpty(path.ChoiceTimeLeftText)
+                    ? Strings.Format("path.townsPick", current)
+                    : Strings.Format("path.townsPickTime", current, path.ChoiceTimeLeftText);
+            return Strings.Format(path.ChosenByPlayer ? "path.yourPickFinal" : "path.townsPickFinal", current);
         }
 
         /// <summary>A card's tag line: whether it is the path in force and whether it is the town's own.</summary>
         public static string TagText(EraPathOption o)
         {
-            if (o.IsCurrent && o.IsDefault) return "In force  ·  the town's own choice";
-            if (o.IsCurrent) return "In force";
-            return o.IsDefault ? "The town's own choice" : string.Empty;
+            if (o.IsCurrent && o.IsDefault) return Strings.Get("path.tag.inForceDefault");
+            if (o.IsCurrent) return Strings.Get("path.tag.inForce");
+            return o.IsDefault ? Strings.Get("path.tag.default") : string.Empty;
         }
 
         /// <summary>The button's face: Keep for the path in force, Choose otherwise.</summary>
-        public static string ButtonText(EraPathOption o) => o.IsCurrent ? "Keep this path" : "Choose";
+        public static string ButtonText(EraPathOption o) => Strings.Get(o.IsCurrent ? "path.keep" : "path.choose");
 
         /// <summary>Which way each of <paramref name="o"/>'s effect lines cuts, parallel to
         /// <see cref="EraPathOption.Effects"/>: +1 a gain, -1 a cost, 0 neutral, as the core judges it
@@ -128,8 +130,7 @@ namespace SimWorldHost.UI
             {
                 if (i > 0) text.Append(";  ");
                 EraPathTaken t = history[i];
-                text.Append(t.EraLabel).Append(" \u00B7 ").Append(t.PathLabel);
-                if (!t.ChosenByPlayer) text.Append(" (default)");
+                text.Append(Strings.Format(t.ChosenByPlayer ? "path.taken" : "path.takenDefault", t.EraLabel, t.PathLabel));
             }
             return text.ToString();
         }
@@ -148,7 +149,7 @@ namespace SimWorldHost.UI
                 int side = sides != null && i < sides.Count ? sides[i] : 0;
                 Color colour = side > 0 ? good : side < 0 ? bad : ink;
                 // The core's words inside <noparse>, so nothing in them is read as a tag.
-                text.Append("<color=#").Append(ColorUtility.ToHtmlStringRGB(colour)).Append('>').Append(EffectMark(side))
+                text.Append("<color=#").Append(ColorUtility.ToHtmlStringRGB(colour)).Append('>').Append(EffectMark(side)) // not player text: markup
                     .Append("  <noparse>")
                     .Append(lines[i]).Append("</noparse></color>");
             }
@@ -164,7 +165,7 @@ namespace SimWorldHost.UI
 
             _kicker = UiStyle.CreateText("Kicker", inner, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.SmallCaps);
             _kicker.alignment = TextAlignmentOptions.Center;
-            _kicker.text = "A new era  ·  choose its path";
+            _kicker.text = Strings.Get("path.kickerChoose");
             _age = UiStyle.CreateText("Age", inner, UiStyle.TitleSize + 10, UiStyle.Ink);
             _age.alignment = TextAlignmentOptions.Center;
             _window = UiStyle.CreateText("Window", inner, UiStyle.BodySize, UiStyle.Ink);
@@ -231,14 +232,14 @@ namespace SimWorldHost.UI
             EraPathView path = era.Path;
             _age.text = AgeText(era.CurrentEraLabel);
             _window.text = WindowText(path);
-            _kicker.text = path.AwaitingChoice ? "A new era  ·  choose its path" : "The path of the era";
+            _kicker.text = Strings.Get(path.AwaitingChoice ? "path.kickerChoose" : "path.kicker");
             _closeLabel.text = CloseText(path);
             UiTip.Set(_close, path.AwaitingChoice ? DecideLaterTip : CloseTip);
             string opens = EraBanner.OpensText(era.NewInThisEra);
-            _opens.text = opens.Length == 0 ? string.Empty : "This era opens: " + opens.Replace("\n", "  ·  ");
+            _opens.text = opens.Length == 0 ? string.Empty : Strings.Format("path.opens", opens.Replace("\n", "  ·  "));
             _opens.gameObject.SetActive(opens.Length > 0);
             string history = HistoryText(era.PathHistory);
-            _history.text = history.Length == 0 ? string.Empty : "Paths taken: " + history;
+            _history.text = history.Length == 0 ? string.Empty : Strings.Format("path.history", history);
             _history.gameObject.SetActive(history.Length > 0);
 
             string key = path.CurrentPathDefName + "|" + path.AwaitingChoice;
@@ -284,7 +285,7 @@ namespace SimWorldHost.UI
             if (o.Effects.Count > 0)
             {
                 TextMeshProUGUI head = UiStyle.CreateText("ChangesHead", card, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.SmallCaps);
-                head.text = "What it changes";
+                head.text = Strings.Get("path.changes");
                 TextMeshProUGUI lines = UiStyle.CreateText("Changes", card, UiStyle.SmallSize, UiStyle.Ink);
                 lines.richText = true;
                 lines.text = EffectText(o.Effects, EffectSides(o), UiStyle.MutedInk, UiStyle.GoodInk, UiStyle.RefusalInk);
@@ -307,9 +308,7 @@ namespace SimWorldHost.UI
             string handle = o.DefName;
             UiConfirm confirm = UiConfirm.Attach(choose, face, () => Choose(handle));
             confirm.Describe(handle, ButtonText(o), ConfirmText(o));
-            UiTip.Set(choose, o.IsCurrent
-                ? "Keep the town's pick. One choice per era"
-                : "Take this path for the era. One choice per era");
+            UiTip.Set(choose, Strings.Get(o.IsCurrent ? "path.keepTip" : "path.chooseTip"));
             _shownPaths.Add(o.Label);
             _choose.Add(choose);
             _confirms.Add(confirm);

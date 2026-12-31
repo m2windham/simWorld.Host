@@ -29,7 +29,7 @@ namespace SimWorldHost.UI
         }
 
         /// <summary>What the clock says while the question is up.</summary>
-        public const string PauseForLeave = "Leaving";
+        public static string PauseForLeave => Strings.Get("leave.pauseReason");
 
         public const float Width = 420f;
 
@@ -55,11 +55,11 @@ namespace SimWorldHost.UI
         // ---- words ----
 
         public static string Question(Destination to) =>
-            to == Destination.Title ? "Save before exiting to title?" : "Save before quitting?";
+            Strings.Get(to == Destination.Title ? "leave.askTitle" : "leave.askQuit");
 
         /// <summary>Where Save writes: "Saves to Slot 2." or, over a save, "Saves to Slot 2 (replaces today 14:32).".</summary>
         public static string SaveLine(string slotName, string savedWhen) =>
-            string.IsNullOrEmpty(savedWhen) ? "Saves to " + slotName + "." : "Saves to " + slotName + " (replaces " + savedWhen + ").";
+            string.IsNullOrEmpty(savedWhen) ? Strings.Format("leave.savesTo", slotName) : Strings.Format("leave.savesOver", slotName, savedWhen);
 
         /// <summary>
         /// Whether a quit in this process may stop to ask: never in batch mode, a measured run (<c>-verify</c>,
@@ -84,10 +84,10 @@ namespace SimWorldHost.UI
             _error = UiModal.Line(inner, "Error", UiStyle.RefusalInk, UiStyle.SmallSize);
             _error.gameObject.SetActive(false);
             RectTransform actions = UiModal.Actions(inner);
-            UiModal.TextButton(actions, "Save", 96f, true, Lever.SaveAndLeave, SaveAndLeave);
-            UiModal.TextButton(actions, "Don't save", 110f, false, Lever.LeaveWithoutSaving, LeaveWithoutSaving,
-                "Leave now. Progress since the last save is lost");
-            UiModal.TextButton(actions, "Cancel", 90f, false, Lever.CancelLeave, CancelLeave, "Back to the game [Esc]");
+            UiModal.TextButton(actions, Strings.Get("menu.save"), 96f, true, Lever.SaveAndLeave, SaveAndLeave);
+            UiModal.TextButton(actions, Strings.Get("leave.dontSave"), 110f, false, Lever.LeaveWithoutSaving, LeaveWithoutSaving,
+                Strings.Get("leave.dontSaveTip"));
+            UiModal.TextButton(actions, Strings.Get("menu.cancel"), 90f, false, Lever.CancelLeave, CancelLeave, Strings.Get("leave.cancelTip"));
         }
 
         private void Start()
@@ -161,7 +161,7 @@ namespace SimWorldHost.UI
             menu.Save();
             if (harness == null || harness.HasUnsavedProgress)
             {
-                _error.text = harness != null ? harness.Status : "Save failed.";
+                _error.text = harness != null ? harness.Status : Strings.Get("leave.saveFailed");
                 _error.gameObject.SetActive(true);
                 return;
             }

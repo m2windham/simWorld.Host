@@ -113,15 +113,14 @@ namespace SimWorldHost.UI
         public const int PageSize = 100;
 
         /// <summary>The empty line with "Moments only" on and no moment yet.</summary>
-        public const string NoMoments = "No key moments yet";
+        public static string NoMoments => Strings.Get("chron.noMoments");
 
         /// <summary>The filter button's face, off and on.</summary>
-        public const string MomentsOffText = "Key moments";
-        public const string MomentsOnText = "All entries";
+        public static string MomentsOffText => Strings.Get("chron.momentsOff");
+        public static string MomentsOnText => Strings.Get("chron.momentsOn");
 
         /// <summary>The filter button's hover.</summary>
-        public const string MomentsTip =
-            "Key moments only: era reached, comeback, close call, last founder";
+        public static string MomentsTip => Strings.Get("chron.momentsTip");
 
         private int _limit = PageSize;
         private bool _momentsOnly;
@@ -151,7 +150,7 @@ namespace SimWorldHost.UI
         public string ShownOlder => _older != null && _older.gameObject.activeSelf ? _olderLabel.text : null;
 
         /// <summary>The button's face: "Earlier entries (40 more)".</summary>
-        public static string OlderText(int more) => "Earlier entries (" + more.ToString(System.Globalization.CultureInfo.InvariantCulture) + " more)";
+        public static string OlderText(int more) => Strings.Format("chron.older", more.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
         /// <summary>Draws the next page of earlier entries.</summary>
         public void ShowOlder()
@@ -206,13 +205,13 @@ namespace SimWorldHost.UI
 
             _list = UiScroll.Create(transform, horizontal: false, padding: UiStyle.Padding, spacing: UiStyle.Spacing);
             _empty = UiStyle.CreateText("Empty", _list, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Italic);
-            _empty.text = "Nothing has been recorded yet.";
+            _empty.text = Strings.Get("chron.empty");
 
             _older = UiStyle.CreateButton("Older", _list, UiStyle.Daub, UiStyle.TimberDark, out _olderLabel);
             _olderLabel.fontSize = UiStyle.SmallSize;
             UiStyle.Size(_older.gameObject, 240f, 26f);
             UiLever.Tag(_older, Lever.ViewChronicle);
-            UiTip.Set(_older, "Show the next page of older entries");
+            UiTip.Set(_older, Strings.Get("chron.olderTip"));
             _older.onClick.AddListener(ShowOlder);
             _older.gameObject.SetActive(false);
         }
@@ -256,7 +255,7 @@ namespace SimWorldHost.UI
             List<ChronicleEntryText> entries = Visible(_feed.Entries, _momentsOnly);
             int shown = Mathf.Min(entries.Count, _limit);
             _empty.gameObject.SetActive(entries.Count == 0);
-            string empty = _momentsOnly && _feed.Entries.Count > 0 ? NoMoments : "Nothing has been recorded yet.";
+            string empty = _momentsOnly && _feed.Entries.Count > 0 ? NoMoments : Strings.Get("chron.empty");
             if (_empty.text != empty) _empty.text = empty;
             while (_rows.Count < shown) _rows.Add(CreateRow());
 

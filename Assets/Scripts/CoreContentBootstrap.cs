@@ -46,7 +46,7 @@ namespace SimWorldHost
         public const string ShippedFolder = "SimWorldData";
 
         /// <summary>What the player is told when the game's data cannot be loaded.</summary>
-        public const string MissingDataLine = "Game data is missing or damaged. Reinstall the game.";
+        public static string MissingDataLine => UI.Strings.Get("fault.missingData");
 
         /// <summary>Null when the content loaded, else <see cref="MissingDataLine"/>.</summary>
         public static string LastError { get; private set; }
@@ -104,29 +104,29 @@ namespace SimWorldHost
             }
             catch (DirectoryNotFoundException e)
             {
-                Fail($"[CoreContentBootstrap] Core content not found (tried '{dataDir ?? "the core's own search"}'): {e.Message}");
+                Fail($"[CoreContentBootstrap] Core content not found (tried '{dataDir ?? "the core's own search"}'): {e.Message}"); // not player text: a log line
                 return;
             }
 
             if (!result.Success)
             {
                 string details = string.Join("\n", result.Errors.Select(e => "  - " + e));
-                Fail($"[CoreContentBootstrap] Core content failed to load from '{dataDir}':\n{details}");
+                Fail($"[CoreContentBootstrap] Core content failed to load from '{dataDir}':\n{details}"); // not player text: a log line
                 return;
             }
 
             int edictCount = database.For<EdictDef>().AllDefsListForReading.Count;
             if (edictCount == 0)
             {
-                Fail($"[CoreContentBootstrap] Load reported success but found 0 EdictDefs from '{dataDir}'. " +
-                    "Treating as a failure rather than an empty-but-fine content set.");
+                Fail($"[CoreContentBootstrap] Load reported success but found 0 EdictDefs from '{dataDir}'. " + // not player text: a log line
+                    "Treating as a failure rather than an empty-but-fine content set."); // not player text: a log line
                 return;
             }
 
             DefDatabase.Global = database;
             LastError = null;
             LoadedFrom = dataDir ?? CoreContent.DataDirectory;
-            Debug.Log($"[CoreContentBootstrap] Loaded core content from '{LoadedFrom}' ({edictCount} edicts).");
+            Debug.Log($"[CoreContentBootstrap] Loaded core content from '{LoadedFrom}' ({edictCount} edicts)."); // not player text: a log line
         }
 
         private static void Fail(string log)

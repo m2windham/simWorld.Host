@@ -25,10 +25,10 @@ namespace SimWorldHost.UI
         public bool Showing => _card != null && _card.activeSelf;
         public string ShownLine => Showing ? _line.text : null;
 
-        public const string NewWorldLine = "Making a new world...";
+        public static string NewWorldLine => Strings.Get("loading.newWorld");
 
         /// <summary>"Loading Slot 2...".</summary>
-        public static string LoadingLine(string slotName) => "Loading " + slotName + "...";
+        public static string LoadingLine(string slotName) => Strings.Format("loading.slot", slotName);
 
         public void Build(Transform parent)
         {

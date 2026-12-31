@@ -49,8 +49,8 @@ namespace SimWorldHost.UI
         public const float Width = 360f;
         public const float Height = 32f;
 
-        public const string KeptRunningLine = "Something went wrong. The game kept running.";
-        public const string PausedLine = "Something went wrong. The game paused.";
+        public static string KeptRunningLine => Strings.Get("fault.keptRunning");
+        public static string PausedLine => Strings.Get("fault.paused");
 
         private readonly FaultWatch _core = new FaultWatch();
         private int _hostSeen;
@@ -66,12 +66,12 @@ namespace SimWorldHost.UI
         public static string DetailText(string source, string message, string logPath)
         {
             string what = string.IsNullOrEmpty(source) ? message : source + ": " + message;
-            return string.IsNullOrEmpty(logPath) ? what : what + "\nDetails: " + logPath;
+            return string.IsNullOrEmpty(logPath) ? what : what + "\n" + Strings.Format("fault.details", logPath);
         }
 
         /// <summary>The log line for one core fault.</summary>
         public static string LogLine(int tick, string source, string message) =>
-            "[Fault] tick " + tick.ToString(CultureInfo.InvariantCulture) + " " + source + ": " + message;
+            "[Fault] tick " + tick.ToString(CultureInfo.InvariantCulture) + " " + source + ": " + message; // not player text: the log
 
         public void Build()
         {
@@ -104,7 +104,7 @@ namespace SimWorldHost.UI
             UiGlyph.Set(close, closeLabel, UiArt.Icon(UiArt.Actions, "Close"), UiStyle.CardInk, 5f);
             UiStyle.Size(close.gameObject, 22f, 22f);
             UiLever.Tag(close, Lever.DismissFault);
-            UiTip.Set(close, "Close");
+            UiTip.Set(close, Strings.Get("settings.close"));
             close.onClick.AddListener(Dismiss);
             gameObject.SetActive(false);
         }

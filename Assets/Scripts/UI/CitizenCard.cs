@@ -138,37 +138,37 @@ namespace SimWorldHost.UI
             run.childForceExpandHeight = true; // the buttons have no height of their own: the row's 28 is theirs
             UiStyle.Size(actions.gameObject, -1f, 28f);
             Button order = UiStyle.CreateButton("Order", actions, UiStyle.Accent, UiStyle.TimberDark, out TextMeshProUGUI orderLabel);
-            orderLabel.text = "Order";
+            orderLabel.text = Strings.Get("card.order");
             orderLabel.fontSize = UiStyle.SmallSize;
             UiStyle.Size(order.gameObject, -1f, -1f).flexibleWidth = 1f;
-            UiTip.Set(order, "Give orders");
+            UiTip.Set(order, Strings.Get("card.orderTip"));
             UiLever.Tag(order, Lever.ShowOrders);
             order.onClick.AddListener(() => _order?.Invoke());
             Button sheet = UiStyle.CreateButton("FullSheet", actions, new Color(1f, 1f, 1f, 0.12f), UiStyle.CardInk, out TextMeshProUGUI sheetLabel);
-            sheetLabel.text = "Full sheet";
+            sheetLabel.text = Strings.Get("card.sheet");
             sheetLabel.fontSize = UiStyle.SmallSize;
             UiStyle.Size(sheet.gameObject, -1f, -1f).flexibleWidth = 1f;
-            UiTip.Set(sheet, "Open full sheet");
+            UiTip.Set(sheet, Strings.Get("card.sheetTip"));
             UiLever.Tag(sheet, Lever.ViewCitizen);
             sheet.onClick.AddListener(() => { if (_id.HasValue) _fullSheet?.Invoke(_id.Value); });
             // Show: the view goes back to them (a pinned card keeps its person after the player has panned away).
             Button show = UiStyle.CreateButton("Show", actions, new Color(1f, 1f, 1f, 0.12f), UiStyle.CardInk, out TextMeshProUGUI showLabel);
-            showLabel.text = "Show";
+            showLabel.text = Strings.Get("card.show");
             showLabel.fontSize = UiStyle.SmallSize;
             // The locate mark, as on a letter, with the words on hover; the word where there is no art.
             Sprite locate = UiArt.Icon(UiArt.Actions, "JumpTo");
             UiGlyph.Set(show, showLabel, locate, UiStyle.CardInk, 6f);
-            UiTip.Set(show, "Show on map");
+            UiTip.Set(show, Strings.Get("cit.showOnMap"));
             LayoutElement showSize = UiStyle.Size(show.gameObject, locate != null ? 28f : -1f, -1f);
             showSize.flexibleWidth = locate != null ? 0f : 1f;
             UiLever.Tag(show, Lever.FocusCitizen);
             show.onClick.AddListener(() => { if (_id.HasValue) ShowOnMap?.Invoke(_id.Value); });
             Button close = UiStyle.CreateButton("Close", actions, new Color(1f, 1f, 1f, 0.12f), UiStyle.CardInk, out TextMeshProUGUI closeLabel);
-            closeLabel.text = "Close";
+            closeLabel.text = Strings.Get("cit.close");
             closeLabel.fontSize = UiStyle.SmallSize;
             Sprite cross = UiArt.Icon(UiArt.Actions, "Close");
             UiGlyph.Set(close, closeLabel, cross, UiStyle.CardInk, 7f);
-            UiTip.Set(close, "Close");
+            UiTip.Set(close, Strings.Get("cit.close"));
             LayoutElement closeSize = UiStyle.Size(close.gameObject, cross != null ? 28f : -1f, -1f);
             closeSize.flexibleWidth = cross != null ? 0f : 1f;
             UiLever.Tag(close, Lever.CloseCitizen);

@@ -153,15 +153,15 @@ namespace SimWorldHost.UI
         public static string ListOf(IReadOnlyList<string> names)
         {
             if (names == null || names.Count == 0) return "";
-            if (names.Count <= NamesShown) return string.Join(", ", names);
+            if (names.Count <= NamesShown) return Strings.List(names);
             var shown = new List<string>(NamesShown);
             for (int i = 0; i < NamesShown; i++) shown.Add(names[i]);
-            return string.Join(", ", shown) + " and " + (names.Count - NamesShown).ToString(CultureInfo.InvariantCulture) + " more";
+            return Strings.Format("fold.more", Strings.List(shown), (names.Count - NamesShown).ToString(CultureInfo.InvariantCulture));
         }
 
         /// <summary>"Maddened beasts ×6"; a count of one is the text alone.</summary>
         public static string Times(string text, int count) =>
-            count > 1 ? text + " ×" + count.ToString(CultureInfo.InvariantCulture) : text;
+            count > 1 ? Strings.Format("fold.times", text, count.ToString(CultureInfo.InvariantCulture)) : text;
 
         /// <summary>
         /// A folded card's tooltip: each letter's title and date, newest first, the first <see cref="TipLines"/>
@@ -176,7 +176,7 @@ namespace SimWorldHost.UI
             {
                 if (lines == TipLines)
                 {
-                    tip.Append('\n').Append("and ").Append((i + 1).ToString(CultureInfo.InvariantCulture)).Append(" earlier");
+                    tip.Append('\n').Append(Strings.Format("fold.earlier", (i + 1).ToString(CultureInfo.InvariantCulture)));
                     break;
                 }
                 if (lines > 0) tip.Append('\n');

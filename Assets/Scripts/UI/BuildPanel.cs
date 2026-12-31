@@ -160,48 +160,35 @@ namespace SimWorldHost.UI
         /// <summary>How often the catalogue is read again while the Build list is on screen.</summary>
         public const float CatalogueSeconds = 5f;
 
-        /// <summary>The host's words for the core's build headings, by <see cref="BuildableOption.CategoryDefName"/>.
-        /// A heading not named here shows the core's own <see cref="BuildableOption.CategoryLabel"/>.</summary>
-        public static readonly Dictionary<string, string> HeadingWords = new Dictionary<string, string>
+        /// <summary>The core's build headings the host has its own words for (<c>build.heading.&lt;defName&gt;</c>), by
+        /// <see cref="BuildableOption.CategoryDefName"/>. A heading not named here shows the core's own
+        /// <see cref="BuildableOption.CategoryLabel"/>.</summary>
+        public static readonly HashSet<string> HeadingWords = new HashSet<string>
         {
-            { "Structure", "Walls and doors" },
-            { "Furniture", "Beds and furniture" },
-            { "Storage", "Storage" },
-            { "Production", "Workshops" },
-            { "Temperature", "Heat and cold" },
-            { "Power", "Power" },
-            { "Art", "Art" },
-            { "Misc", "Other" },
+            "Structure", "Furniture", "Storage", "Production", "Temperature", "Power", "Art", "Misc",
         };
 
         /// <summary>The heading an option is drawn under: the host's words for its core heading, else the core's label
         /// with a capital.</summary>
         public static string HeadingOf(BuildableOption o)
         {
-            if (HeadingWords.TryGetValue(o.CategoryDefName, out string words)) return words;
+            if (HeadingWords.Contains(o.CategoryDefName)) return Strings.Get("build.heading." + o.CategoryDefName);
             string label = o.CategoryLabel;
-            return string.IsNullOrEmpty(label) ? o.CategoryDefName : char.ToUpperInvariant(label[0]) + label.Substring(1);
+            return string.IsNullOrEmpty(label) ? o.CategoryDefName : Strings.Capitalise(label);
         }
 
         /// <summary>The chosen option's name line: its label, its footprint when bigger than one cell, and its era.</summary>
         public static string TitleText(BuildableOption o)
         {
-            string text = o.Label;
-            if (o.Size.x * o.Size.z > 1)
-            {
-                text += ", " + o.Size.x.ToString(System.Globalization.CultureInfo.InvariantCulture) + " x "
-                    + o.Size.z.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            }
-            return string.IsNullOrEmpty(o.EraLabel) ? text : text + "  ·  " + o.EraLabel;
+            string text = o.Size.x * o.Size.z > 1 ? Strings.Format("build.titleSized", o.Label, o.Size.x, o.Size.z) : o.Label;
+            return string.IsNullOrEmpty(o.EraLabel) ? text : Strings.Format("build.titleEra", text, o.EraLabel);
         }
 
         /// <summary>One material against what the town holds: "Wood 25 (have 377)", or "Granite blocks 5 (only 3)"
         /// when it is short.</summary>
         public static string MaterialText(string label, int count, int held)
         {
-            string need = label + " " + count.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            string have = held.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            return held >= count ? need + " (have " + have + ")" : need + " (only " + have + ")";
+            return Strings.Format(held >= count ? "build.materialHave" : "build.materialShort", label, count, held);
         }
 
         /// <summary>What <paramref name="o"/> costs built of <paramref name="stuffDefName"/>: its fixed materials and
@@ -218,7 +205,7 @@ namespace SimWorldHost.UI
                     if (s.DefName == stuffDefName) parts.Add(MaterialText(s.Label, o.StuffCount, s.Held));
                 }
             }
-            return "Cost: " + (parts.Count > 0 ? string.Join(", ", parts) : "free");
+            return Strings.Format("build.cost", parts.Count > 0 ? string.Join(", ", parts) : Strings.Get("build.free"));
         }
 
         /// <summary>True when the town holds less than <paramref name="o"/> takes of anything, with
@@ -232,7 +219,7 @@ namespace SimWorldHost.UI
 
         /// <summary>The research a greyed option waits on, "Needs research: Granaries", or null when none.</summary>
         public static string NeedsText(BuildableOption o) =>
-            o.ResearchNeeded.Count > 0 ? "Needs research: " + string.Join(", ", o.ResearchNeeded) : null;
+            o.ResearchNeeded.Count > 0 ? Strings.Format("build.needsResearch", string.Join(", ", o.ResearchNeeded)) : null;
 
         /// <summary>The stuff an option starts with: the core's default when it is on offer, else the first on
         /// offer, else null for a thing not made of stuff.</summary>
@@ -276,7 +263,7 @@ namespace SimWorldHost.UI
                 "BlocksLimestone", "Plasteel", "Silver", "Gold", "Copper", "Tin", "Jade", "Uranium", "Coal", "Flint", "Salt",
                 "Bronze", "Iron", "CopperOre", "IronOre",
             }),
-            ("Stone chunks", new[] { "ChunkSandstone", "ChunkGranite", "ChunkLimestone" }),
+            ("Stone chunks", new[] { "ChunkSandstone", "ChunkGranite", "ChunkLimestone" }), // not player text: a group's handle (GoodsName)
             ("Medicine", new[] { "MedicineHerbal", "MedicineIndustrial", "Flake" }),
             ("Gear", new[]
             {
@@ -315,9 +302,9 @@ namespace SimWorldHost.UI
         public void BeginUndesignate() => Begin(BuildMode.Undesignate, null);
 
         /// <summary>The <see cref="DefName"/> an area entry carries: whether its cells are added or removed.</summary>
-        public const string AreaAdd = "add";
+        public const string AreaAdd = "add"; // not player text: an entry's handle
 
-        public const string AreaRemove = "remove";
+        public const string AreaRemove = "remove"; // not player text: an entry's handle
 
         /// <summary>Every medical care setting, least care first, as the core orders them.</summary>
         public static readonly MedicalCareCategory[] MedicalCareOptions =
@@ -328,11 +315,12 @@ namespace SimWorldHost.UI
         {
             switch (category)
             {
-                case MedicalCareCategory.NoCare: return "No care";
-                case MedicalCareCategory.NoMeds: return "No medicine";
-                case MedicalCareCategory.HerbalOrWorse: return "Herbal only";
-                case MedicalCareCategory.NormalOrWorse: return "Normal or less";
-                case MedicalCareCategory.Best: return "Best medicine";
+                case MedicalCareCategory.NoCare:
+                case MedicalCareCategory.NoMeds:
+                case MedicalCareCategory.HerbalOrWorse:
+                case MedicalCareCategory.NormalOrWorse:
+                case MedicalCareCategory.Best:
+                    return Strings.Get("build.care." + category);
                 default: return System.Text.RegularExpressions.Regex.Replace(category.ToString(), "(?<=[a-z])(?=[A-Z])", " ");
             }
         }
@@ -340,8 +328,16 @@ namespace SimWorldHost.UI
         /// <summary><see cref="MapCommands.SetMedicalCare"/>, its reason verbatim. Leaves any mode as it was.</summary>
         public MapCommandResult SetMedicalCare(MedicalCareCategory category) => Show(MapCommands.SetMedicalCare(category));
 
-        /// <summary>The name of the entry that is every goods group together.</summary>
-        public const string AllGoods = "All goods";
+        /// <summary>The handle of the entry that is every goods group together (shown as <see cref="GoodsName"/>).</summary>
+        public const string AllGoods = "All goods"; // not player text: the entry's handle
+
+        /// <summary>A goods group's words on screen, from its handle in <see cref="GoodsGroups"/> or <see cref="AllGoods"/>:
+        /// <c>build.goods.&lt;handle without spaces&gt;</c>.</summary>
+        public static string GoodsName(string group) => Strings.Get("build.goods." + group.Replace(" ", string.Empty));
+
+        /// <summary>A goods group's name inside a sentence ("some food", "Store: food"): its own table line, since a
+        /// language that capitalises nouns (German) must not have it lower-cased in code.</summary>
+        public static string GoodsNameInLine(string group) => Strings.Get("build.goodsInLine." + group.Replace(" ", string.Empty));
 
         /// <summary>The defNames a goods entry sends: one group's, or every group's for <see cref="AllGoods"/>.</summary>
         public static List<string> GoodsFor(string group)
@@ -561,11 +557,11 @@ namespace SimWorldHost.UI
             run.childForceExpandWidth = true;
             run.padding = new RectOffset(run.padding.left, run.padding.right, 3, 3);
             UiStyle.Size(tabs.gameObject, -1f, 30f);
-            RectTransform buildSection = AddSection(inner, BuildSection.Build, tabs, "Build");
-            RectTransform zonesSection = AddSection(inner, BuildSection.Zones, tabs, "Zones");
-            RectTransform areasSection = AddSection(inner, BuildSection.Areas, tabs, "Areas");
-            RectTransform careSection = AddSection(inner, BuildSection.Care, tabs, "Rules");
-            RectTransform markSection = AddSection(inner, BuildSection.Mark, tabs, "Mark");
+            RectTransform buildSection = AddSection(inner, BuildSection.Build, tabs, "build.tab.Build");
+            RectTransform zonesSection = AddSection(inner, BuildSection.Zones, tabs, "build.tab.Zones");
+            RectTransform areasSection = AddSection(inner, BuildSection.Areas, tabs, "build.tab.Areas");
+            RectTransform careSection = AddSection(inner, BuildSection.Care, tabs, "build.tab.Rules");
+            RectTransform markSection = AddSection(inner, BuildSection.Mark, tabs, "build.tab.Mark");
 
             // The catalogue: a capped, scrolling view of grouped options, then the chosen option's detail.
             _optionList = UiScroll.Create(buildSection, horizontal: false, padding: 0f, spacing: 0f);
@@ -588,47 +584,48 @@ namespace SimWorldHost.UI
 
             RectTransform zones = UiStyle.CreateRect("Zones", zonesSection);
             AddTwoPerRow(zones.gameObject);
-            AddEntry(zones, "Stockpile", BuildMode.Stockpile, null, Lever.MarkStockpile, () => Toggle(BuildMode.Stockpile, null));
+            AddEntry(zones, "build.stockpile", BuildMode.Stockpile, null, Lever.MarkStockpile, () => Toggle(BuildMode.Stockpile, null));
             foreach (string crop in Crops)
             {
                 string captured = crop;
-                AddEntry(zones, "Field: " + LabelFor(crop), BuildMode.GrowingZone, crop, Lever.MarkGrowingZone,
-                    () => Toggle(BuildMode.GrowingZone, captured), "Field: " + crop);
+                AddEntry(zones, Strings.Format("build.field", LabelFor(crop)), BuildMode.GrowingZone, crop, Lever.MarkGrowingZone,
+                    () => Toggle(BuildMode.GrowingZone, captured), "Field: " + crop, keyed: false); // not player text: object name
                 _cropButtons.Add((crop, zones.GetChild(zones.childCount - 1).GetComponent<Button>()));
             }
-            AddEntry(zones, "Unmark zone", BuildMode.UnmarkZone, null, Lever.UnmarkZone, () => Toggle(BuildMode.UnmarkZone, null));
+            AddEntry(zones, "build.unmarkZone", BuildMode.UnmarkZone, null, Lever.UnmarkZone, () => Toggle(BuildMode.UnmarkZone, null));
 
-            Header(zonesSection, "Stockpile keeps");
+            Header(zonesSection, "build.header.keeps");
             RectTransform goods = UiStyle.CreateRect("Goods", zonesSection);
             AddTwoPerRow(goods.gameObject);
             foreach ((string name, string[] _) in GoodsGroups)
             {
                 string captured = name;
-                AddEntry(goods, name, BuildMode.StockpileGoods, name, Lever.SetStockpileFilter,
-                    () => Toggle(BuildMode.StockpileGoods, captured));
+                AddEntry(goods, GoodsName(name), BuildMode.StockpileGoods, name, Lever.SetStockpileFilter,
+                    () => Toggle(BuildMode.StockpileGoods, captured), name, keyed: false);
             }
-            AddEntry(goods, AllGoods, BuildMode.StockpileGoods, AllGoods, Lever.SetStockpileFilter,
-                () => Toggle(BuildMode.StockpileGoods, AllGoods));
+            AddEntry(goods, GoodsName(AllGoods), BuildMode.StockpileGoods, AllGoods, Lever.SetStockpileFilter,
+                () => Toggle(BuildMode.StockpileGoods, AllGoods), AllGoods, keyed: false);
 
-            Header(areasSection, "Town bounds and snow clearing");
+            Header(areasSection, "build.header.areas");
             RectTransform areas = UiStyle.CreateRect("Areas", areasSection);
             AddTwoPerRow(areas.gameObject);
-            AddEntry(areas, "Town bounds: add", BuildMode.HomeArea, AreaAdd, Lever.SetHomeArea,
+            AddEntry(areas, "build.area.homeAdd", BuildMode.HomeArea, AreaAdd, Lever.SetHomeArea,
                 () => Toggle(BuildMode.HomeArea, AreaAdd));
-            AddEntry(areas, "Town bounds: remove", BuildMode.HomeArea, AreaRemove, Lever.SetHomeArea,
+            AddEntry(areas, "build.area.homeRemove", BuildMode.HomeArea, AreaRemove, Lever.SetHomeArea,
                 () => Toggle(BuildMode.HomeArea, AreaRemove));
-            AddEntry(areas, "Snow clearing: add", BuildMode.SnowClearArea, AreaAdd, Lever.SetSnowClearArea,
+            AddEntry(areas, "build.area.snowAdd", BuildMode.SnowClearArea, AreaAdd, Lever.SetSnowClearArea,
                 () => Toggle(BuildMode.SnowClearArea, AreaAdd));
-            AddEntry(areas, "Snow clearing: remove", BuildMode.SnowClearArea, AreaRemove, Lever.SetSnowClearArea,
+            AddEntry(areas, "build.area.snowRemove", BuildMode.SnowClearArea, AreaRemove, Lever.SetSnowClearArea,
                 () => Toggle(BuildMode.SnowClearArea, AreaRemove));
 
-            Header(careSection, "Medical care");
+            Header(careSection, "build.header.care");
             RectTransform care = UiStyle.CreateRect("MedicalCare", careSection);
             AddTwoPerRow(care.gameObject);
             foreach (MedicalCareCategory category in MedicalCareOptions)
             {
                 MedicalCareCategory captured = category;
-                Button button = UiStyle.CreateButton("Care " + category, care, UiStyle.Thatch, UiStyle.TimberDark, out TextMeshProUGUI label);
+                Button button = UiStyle.CreateButton("Care " + category, care, // not player text: object name
+                    UiStyle.Thatch, UiStyle.TimberDark, out TextMeshProUGUI label);
                 label.text = CareLabel(category);
                 label.fontSize = UiStyle.SmallSize;
                 UiLever.Tag(button, Lever.SetMedicalCare);
@@ -636,13 +633,14 @@ namespace SimWorldHost.UI
                 _care.Add((category, (Image)button.targetGraphic, label));
             }
 
-            Header(careSection, "Town's own marks");
+            Header(careSection, "build.header.initiatives");
             RectTransform initiatives = UiStyle.CreateRect("Initiatives", careSection);
             AddTwoPerRow(initiatives.gameObject);
             foreach (string def in Initiatives)
             {
                 string captured = def;
-                Button button = UiStyle.CreateButton("Initiative " + def, initiatives, UiStyle.Thatch, UiStyle.TimberDark, out TextMeshProUGUI label);
+                Button button = UiStyle.CreateButton("Initiative " + def, initiatives, // not player text: object name
+                    UiStyle.Thatch, UiStyle.TimberDark, out TextMeshProUGUI label);
                 label.text = MarkLabel(def);
                 label.fontSize = UiStyle.SmallSize;
                 UiLever.Tag(button, Lever.SetSettlementInitiative);
@@ -650,16 +648,16 @@ namespace SimWorldHost.UI
                 _initiatives.Add((def, (Image)button.targetGraphic, label));
             }
 
-            Header(markSection, "Mark for work");
+            Header(markSection, "build.header.marks");
             RectTransform marks = UiStyle.CreateRect("Marks", markSection);
             AddTwoPerRow(marks.gameObject);
             foreach (string def in Designations)
             {
                 string captured = def;
                 AddEntry(marks, MarkLabel(def), BuildMode.Designate, def, Lever.Designate,
-                    () => Toggle(BuildMode.Designate, captured), "Mark " + def);
+                    () => Toggle(BuildMode.Designate, captured), "Mark " + def, keyed: false); // not player text: object name
             }
-            AddEntry(marks, "Cancel marks", BuildMode.Undesignate, null, Lever.RemoveDesignations,
+            AddEntry(marks, "build.cancelMarks", BuildMode.Undesignate, null, Lever.RemoveDesignations,
                 () => Toggle(BuildMode.Undesignate, null));
 
             RectTransform foot = UiStyle.CreateRect("Status", inner);
@@ -765,7 +763,7 @@ namespace SimWorldHost.UI
 
             foreach ((string group, List<BuildableOption> options) in Grouped(_catalogue))
             {
-                TextMeshProUGUI header = UiStyle.CreateText(group + "Header", _optionList, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Bold);
+                TextMeshProUGUI header = UiPage.Heading(UiStyle.CreateText(group + "Header", _optionList, UiStyle.SmallSize, UiStyle.MutedInk));
                 header.text = group;
                 UiStyle.Size(header.gameObject, -1f, 20f);
                 _shownOptions.Add("[" + group + "]");
@@ -781,7 +779,7 @@ namespace SimWorldHost.UI
                     UiLever.Tag(button, Lever.PlaceBlueprint);
                     button.onClick.AddListener(() => ChooseOption(captured));
                     _options.Add(new Entry(BuildMode.Place, o.DefName, (Image)button.targetGraphic, label, !o.CanPlace));
-                    _shownOptions.Add(o.Label + (o.CanPlace ? "" : " (greyed)"));
+                    _shownOptions.Add(o.Label + (o.CanPlace ? "" : " (greyed)")); // not player text: a test's reading of the list
                 }
             }
 
@@ -1083,26 +1081,25 @@ namespace SimWorldHost.UI
         {
             string what = ModeLabel(mode, defName);
             // The hint a drawing tool gives: the two gestures and the way out, no more (UI round 2, batch 5).
-            if (!drag.InProgress) return what + ": drag or click two corners  ·  " + CancelHint;
+            if (!drag.InProgress) return Strings.Format("build.rect.start", what, CancelHint);
             (Vector3Int from, Vector3Int to) = RectDrag.ClampedToMap(drag.Anchor.Value, drag.Current, mapSize);
             Vector2Int size = RectDrag.SizeOf(from, to);
-            string dims = size.x + " x " + size.y + " (" + (size.x * size.y) + " cell" + (size.x * size.y == 1 ? "" : "s") + ")";
+            string dims = Strings.Format("build.rect.dims", size.x, size.y, Strings.Count("build.count.cell", size.x * size.y));
             if (drag.OneGesture && drag.Current == drag.Anchor.Value)
-                return what + ": drag to the opposite corner, or release and click it  ·  " + CancelHint;
+                return Strings.Format("build.rect.anchored", what, CancelHint);
             return drag.Held
-                ? what + ": " + dims + "  ·  Release to finish  ·  " + CancelHint
-                : what + ": " + dims + " from " + from.x + ", " + from.z
-                  + "  ·  Click the opposite corner  ·  " + CancelHint;
+                ? Strings.Format("build.rect.held", what, dims, CancelHint)
+                : Strings.Format("build.rect.clicked", what, dims, from.x, from.z, CancelHint);
         }
 
         /// <summary>The way out of any map tool, at the end of its line.</summary>
-        public const string CancelHint = "Right click: cancel";
+        public static string CancelHint => Strings.Get("build.cancelHint");
 
         /// <summary>The mode line while a goods group waits for a stockpile: "Keep Food: click a stockpile".</summary>
         public static string KeepText(string group)
         {
-            string goods = group == AllGoods ? "all goods" : GoodsGroupNames.Contains(group) ? group : LabelFor(group);
-            return "Keep " + goods + ": click a stockpile  ·  " + CancelHint;
+            string goods = group == AllGoods ? Strings.Get("build.keepAll") : GoodsGroupNames.Contains(group) ? GoodsName(group) : LabelFor(group);
+            return Strings.Format("build.keep", goods, CancelHint);
         }
 
         private static readonly HashSet<string> GoodsGroupNames = GoodsGroupNameSet();
@@ -1116,7 +1113,7 @@ namespace SimWorldHost.UI
 
         /// <summary>The mode line while placing: "Wall (Granite) · North", then the keys.</summary>
         public static string PlacingText(string thing, string stuff, string facing) =>
-            thing + (stuff != null ? " (" + stuff + ")" : "") + "  ·  " + facing + "  ·  R: rotate  ·  " + CancelHint;
+            Strings.Format("build.placing", stuff != null ? Strings.Format("build.thingOf", thing, stuff) : thing, facing, CancelHint);
 
         /// <summary>Every cell from one corner to the other, both inclusive, in either order.</summary>
         public static List<IntVec3> CellsBetween(Vector3Int a, Vector3Int b)
@@ -1280,7 +1277,7 @@ namespace SimWorldHost.UI
                 bool on = InitiativeOn(marks, def);
                 fill.color = on ? UiStyle.Plank : UiStyle.Thatch;
                 label.color = on ? UiStyle.Plaster : UiStyle.TimberDark;
-                label.text = MarkLabel(def) + (marks.HasMap ? (on ? ": on" : ": off") : "");
+                label.text = marks.HasMap ? Strings.Format(on ? "build.initiativeOn" : "build.initiativeOff", MarkLabel(def)) : MarkLabel(def);
             }
             foreach ((MedicalCareCategory category, Image fill, TextMeshProUGUI label) in _care)
             {
@@ -1320,10 +1317,11 @@ namespace SimWorldHost.UI
         }
 
         /// <summary>A tab in <paramref name="tabs"/> and the section root it shows, under <paramref name="inner"/>.</summary>
-        private RectTransform AddSection(RectTransform inner, BuildSection section, RectTransform tabs, string title)
+        private RectTransform AddSection(RectTransform inner, BuildSection section, RectTransform tabs, string key)
         {
+            string title = Strings.EnglishOf(key);
             Button tab = UiStyle.CreateButton(title + "Tab", tabs, UiStyle.Thatch, UiStyle.TimberDark, out TextMeshProUGUI label);
-            label.text = title;
+            label.text = Strings.Get(key);
             label.fontSize = UiStyle.BodySize;
             UiStyle.Size(tab.gameObject, -1f, 24f).flexibleWidth = 1f;
             UiLever.Tag(tab, Lever.ShowBuildSection);
@@ -1336,7 +1334,7 @@ namespace SimWorldHost.UI
         }
 
         /// <summary>The Rules tab's status line opens with this, then the care in force: "Care: Herbal only".</summary>
-        public const string CareInForce = "Care: ";
+        public static string CareInForce => Strings.Format("build.careInForce", string.Empty);
 
         /// <summary>The status line with no mode on: what the list shown is for, and what the settlement has
         /// now, read from <paramref name="levers"/>.</summary>
@@ -1345,23 +1343,23 @@ namespace SimWorldHost.UI
             switch (section)
             {
                 case BuildSection.Zones:
-                    if (!levers.HasMap) return "Zones and what stockpiles keep";
+                    if (!levers.HasMap) return Strings.Get("build.idle.zones");
                     int stockpiles = 0, fields = 0;
                     foreach (ZoneView z in levers.Zones)
                     {
                         if (z.Kind == ZoneKind.Stockpile) stockpiles++;
                         else fields++;
                     }
-                    return Count(stockpiles, "stockpile") + "  ·  " + Count(fields, "field")
-                        + "  ·  Click a zone to inspect";
+                    return Strings.Format("build.idle.zonesCount", Strings.Count("build.count.stockpile", stockpiles),
+                        Strings.Count("build.count.field", fields));
                 case BuildSection.Areas:
-                    if (!levers.HasMap) return "Paint areas by two corners";
-                    return "Town bounds: " + Count(levers.Home.TrueCount, "cell") + "  ·  Snow clearing: "
-                        + Count(levers.SnowClear.TrueCount, "cell");
+                    if (!levers.HasMap) return Strings.Get("build.idle.areas");
+                    return Strings.Format("build.idle.areasCount", Strings.Count("build.count.cell", levers.Home.TrueCount),
+                        Strings.Count("build.count.cell", levers.SnowClear.TrueCount));
                 case BuildSection.Care:
-                    if (!levers.HasMap) return "Medical care and the town's own marks";
+                    if (!levers.HasMap) return Strings.Get("build.idle.care");
                     return CareInForce + CareLabel(levers.MedicalCare);
-                default: return "Pick something to build";
+                default: return Strings.Get("build.idle.build");
             }
         }
 
@@ -1369,15 +1367,13 @@ namespace SimWorldHost.UI
         /// settlement's, from <paramref name="marks"/>.</summary>
         public static string MarkIdleText(DesignationsView marks)
         {
-            if (!marks.HasMap) return "Mark work by two corners. Yours go first";
+            if (!marks.HasMap) return Strings.Get("build.idle.marks");
             int yours = 0;
             foreach (DesignationView d in marks.Designations)
             {
                 if (d.ByPlayer) yours++;
             }
-            return "Yours: " + yours.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                + "  ·  Town's: " + (marks.Designations.Count - yours).ToString(System.Globalization.CultureInfo.InvariantCulture)
-                + "  ·  Yours go first";
+            return Strings.Format("build.idle.marksCount", yours, marks.Designations.Count - yours);
         }
 
         /// <summary>Whether the settlement's own initiative for <paramref name="def"/> is on, as last read; true
@@ -1393,27 +1389,25 @@ namespace SimWorldHost.UI
 
         private static bool InitiativeOn(string def) => InitiativeOn(MapViewSnapshot.DesignationsOf(), def);
 
-        private static string Count(int n, string noun) =>
-            n.ToString(System.Globalization.CultureInfo.InvariantCulture) + " " + noun + (n == 1 ? "" : "s");
-
         /// <summary>What a two-corner mode is called in the status line.</summary>
         private static string ModeLabel(BuildMode mode, string defName)
         {
             switch (mode)
             {
-                case BuildMode.Stockpile: return "Stockpile";
-                case BuildMode.UnmarkZone: return "Unmark zone";
-                case BuildMode.HomeArea: return defName == AreaAdd ? "Add to town bounds" : "Remove from town bounds";
-                case BuildMode.SnowClearArea: return defName == AreaAdd ? "Add to snow clearing" : "Remove from snow clearing";
-                case BuildMode.Designate: return "Mark: " + MarkLabel(defName);
-                case BuildMode.Undesignate: return "Cancel marks";
-                default: return "Field of " + LabelFor(defName);
+                case BuildMode.Stockpile: return Strings.Get("build.stockpile");
+                case BuildMode.UnmarkZone: return Strings.Get("build.unmarkZone");
+                case BuildMode.HomeArea: return Strings.Get(defName == AreaAdd ? "build.mode.homeAdd" : "build.mode.homeRemove");
+                case BuildMode.SnowClearArea: return Strings.Get(defName == AreaAdd ? "build.mode.snowAdd" : "build.mode.snowRemove");
+                case BuildMode.Designate: return Strings.Format("build.mode.mark", MarkLabel(defName));
+                case BuildMode.Undesignate: return Strings.Get("build.cancelMarks");
+                default: return Strings.Format("build.mode.field", LabelFor(defName));
             }
         }
 
-        private static void Header(RectTransform parent, string title)
+        private static void Header(RectTransform parent, string key)
         {
-            RectTransform header = UiStyle.CreateRect(title + "Header", parent);
+            string title = Strings.Get(key);
+            RectTransform header = UiStyle.CreateRect(Strings.EnglishOf(key) + "Header", parent);
             UiStyle.AddFill(header.gameObject, UiStyle.Trim);
             UiStyle.AddHorizontalRun(header.gameObject, UiStyle.Padding, 0f);
             UiStyle.Size(header.gameObject, -1f, 26f);
@@ -1434,11 +1428,15 @@ namespace SimWorldHost.UI
             grid.constraintCount = 2;
         }
 
+        /// <summary>One entry. <paramref name="text"/> is a table key, its English the object's name, unless
+        /// <paramref name="keyed"/> is false: then it is the words already looked up and <paramref name="objectName"/>
+        /// names the object.</summary>
         private void AddEntry(RectTransform parent, string text, BuildMode mode, string defName, Lever lever,
-            UnityEngine.Events.UnityAction action, string objectName = null)
+            UnityEngine.Events.UnityAction action, string objectName = null, bool keyed = true)
         {
-            Button button = UiStyle.CreateButton(objectName ?? text, parent, UiStyle.Thatch, UiStyle.TimberDark, out TextMeshProUGUI label);
-            label.text = text;
+            Button button = UiStyle.CreateButton(objectName ?? (keyed ? Strings.EnglishOf(text) : text), parent, UiStyle.Thatch,
+                UiStyle.TimberDark, out TextMeshProUGUI label);
+            label.text = keyed ? Strings.Get(text) : text;
             label.fontSize = UiStyle.SmallSize;
             UiLever.Tag(button, lever);
             button.onClick.AddListener(action);

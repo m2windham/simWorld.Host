@@ -225,10 +225,10 @@ namespace SimWorldHost.UI
 
         private bool Create()
         {
-            _unlit = Shader.Find("Universal Render Pipeline/Unlit");
+            _unlit = Shader.Find("Universal Render Pipeline/Unlit"); // not player text: a shader name or log line
             if (_unlit == null)
             {
-                Debug.LogWarning("EventMarkers: no 'Universal Render Pipeline/Unlit' shader in this build; events are not marked.");
+                Debug.LogWarning("EventMarkers: no 'Universal Render Pipeline/Unlit' shader in this build; events are not marked."); // not player text: a shader name or log line
                 enabled = false;
                 return false;
             }

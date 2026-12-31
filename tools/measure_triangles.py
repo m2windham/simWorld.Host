@@ -73,6 +73,7 @@ BUDGETS = {
     "Warehouse": (3000, MEASURED),
     "DistributionCentre": (3000, MEASURED),
     "AutomatedDepot": (3000, MEASURED),
+    "Monument": (3000, PROPOSED),
     "Wall": (1200, MEASURED),
     "Door": (1200, MEASURED),
     "Bed": (1500, MEASURED),

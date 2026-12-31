@@ -21,6 +21,9 @@ namespace SimWorldHost.UI
     ///
     /// <para/><b>Click it for the whole list.</b> A click on the card (not on Study) raises <see cref="Opened"/>,
     /// which the shell answers by opening the era panel, the same one the badge at the top left opens.
+    ///
+    /// <para/><b>Closing it.</b> Its cross puts it aside until the next step changes (<see cref="StepKey"/>): another
+    /// era worked toward, another gate or goal named. A gate's percent going up is not a new step.
     /// </summary>
     public sealed class ObjectiveCard : MonoBehaviour
     {
@@ -42,10 +45,10 @@ namespace SimWorldHost.UI
         public const float RefusalSeconds = 4f;
 
         /// <summary>The card's hover after the era panel's line: what a click does.</summary>
-        public const string ClickHint = "Click for what is left";
+        public static string ClickHint => Strings.Get("objective.clickHint");
 
         /// <summary>The card's step line when nothing is left for the next era.</summary>
-        public const string DoneText = "All done";
+        public static string DoneText => Strings.Get("objective.done");
 
         /// <summary>A click on the card's body: the shell opens the era panel.</summary>
         public event System.Action Opened;
@@ -56,6 +59,12 @@ namespace SimWorldHost.UI
         private string _refusal;
         private float _refusedAt = float.NegativeInfinity;
         private UiTip _cardTip;
+
+        private readonly CardAside _aside = new CardAside();
+        private string _key;
+
+        /// <summary>The key the card was closed on, or null while it is not closed.</summary>
+        public string ClosedOn => _aside.Closed;
 
         private TextMeshProUGUI _goal;
         private TextMeshProUGUI _line;
@@ -79,7 +88,7 @@ namespace SimWorldHost.UI
         public static string ObjectiveText(string nextEra, float progress, string next)
         {
             string text = EraPanel.NextEraText(nextEra, progress);
-            return string.IsNullOrEmpty(next) ? text : text + "  ·  Next: " + next;
+            return string.IsNullOrEmpty(next) ? text : Strings.Format("objective.withNext", text, next);
         }
 
         /// <summary>The card's hover for <paramref name="era"/>: the era panel's own progress line, research and goals
@@ -120,7 +129,7 @@ namespace SimWorldHost.UI
                 {
                     EraGateLine first = gates[0];
                     return first.LockedBehind != null && first.LockedBehind.Count > 0
-                        ? first.Label + " (needs " + first.LockedBehind[0] + ")"
+                        ? Strings.Format("objective.needs", first.Label, first.LockedBehind[0])
                         : first.Label;
                 }
             }
@@ -129,6 +138,34 @@ namespace SimWorldHost.UI
                     if (!c.IsMet) return ObjectiveStep.Condition(c.Label, c.Text, out tip);
             return null;
         }
+
+        /// <summary>What the card names, as one key: the era worked toward and the gate or goal of its next step.</summary>
+        public static string StepKey(EraOutlook era)
+        {
+            if (era == null || era.NextEraLabel == null) return null;
+            string step = string.Empty;
+            IReadOnlyList<EraGateLine> gates = era.MissingGates;
+            if (gates != null)
+            {
+                foreach (EraGateLine g in gates) if (g.IsCurrent) { step = "study:" + g.DefName; break; }
+                if (step.Length == 0) foreach (EraGateLine g in gates) if (g.CanStartNow) { step = "ready:" + g.DefName; break; }
+                if (step.Length == 0 && gates.Count > 0) step = "gate:" + gates[0].DefName;
+            }
+            if (step.Length == 0 && era.Conditions != null)
+                foreach (EraConditionLine c in era.Conditions) if (!c.IsMet) { step = "goal:" + c.Label; break; }
+            return era.NextEraLabel + "|" + step;
+        }
+
+        /// <summary>The cross: puts the card aside until the next step changes.</summary>
+        public void Close()
+        {
+            if (_key == null) return;
+            _aside.Close(_key);
+            gameObject.SetActive(false);
+        }
+
+        /// <summary>Another game: nothing is put aside.</summary>
+        public void Forget() => _aside.Forget();
 
         public void Build()
         {
@@ -141,7 +178,11 @@ namespace SimWorldHost.UI
             UiLever.Tag(body, Lever.ViewEra);
             body.onClick.AddListener(Open);
             _cardTip = UiTip.Set(this, null);
-            UiStyle.AddVerticalStack(gameObject, UiStyle.Padding * 0.5f, 0f).padding.left = Mathf.RoundToInt(UiStyle.Padding);
+            VerticalLayoutGroup stack = UiStyle.AddVerticalStack(gameObject, UiStyle.Padding * 0.5f, 0f);
+            stack.padding.left = Mathf.RoundToInt(UiStyle.Padding);
+            // The cross sits in the top right corner, beside the goal line, which stops short of it.
+            stack.padding.right = Mathf.RoundToInt(UiStyle.Padding * 0.5f + AffairsUi.CloseSize);
+            UiTip.Set(AffairsUi.CornerClose(transform, Lever.HideObjective, Close, UiStyle.CardInk, 2f), Strings.Get("objective.closeTip"));
             _goal = UiStyle.CreateText("Goal", transform, UiStyle.SmallSize, UiStyle.AccentInk, FontStyles.Bold);
             _goal.textWrappingMode = TextWrappingModes.NoWrap;
             _goal.overflowMode = TextOverflowModes.Ellipsis;
@@ -156,7 +197,7 @@ namespace SimWorldHost.UI
             _line.alignment = TextAlignmentOptions.MidlineLeft;
             UiStyle.SizeWithText(_line.gameObject, -1f, 24f).flexibleWidth = 1f;
             _study = UiStyle.CreateButton("Study", row, UiStyle.Accent, UiStyle.TimberDark, out TextMeshProUGUI label);
-            label.text = "Study";
+            label.text = Strings.Get("objective.study");
             label.fontSize = UiStyle.SmallSize;
             UiStyle.SizeWithText(_study.gameObject, StudyWidth, 24f);
             UiLever.Tag(_study, Lever.SetResearchProject);
@@ -171,6 +212,13 @@ namespace SimWorldHost.UI
             Build();
             bool was = gameObject.activeSelf;
             bool show = era != null && era.NextEraLabel != null;
+            // Read only with an era in hand: a page over the map hides the card with a null era, and that is not the
+            // step going away.
+            if (show)
+            {
+                _key = StepKey(era);
+                show = _aside.Shows(_key);
+            }
             gameObject.SetActive(show);
             if (!show) return was;
 
@@ -188,7 +236,7 @@ namespace SimWorldHost.UI
             else
             {
                 _refusal = null;
-                _line.text = next == null ? DoneText : "Next: " + next;
+                _line.text = next == null ? DoneText : Strings.Format("objective.next", next);
                 _line.color = UiStyle.CardInk;
                 UiTip.Set(_line, tip);
             }

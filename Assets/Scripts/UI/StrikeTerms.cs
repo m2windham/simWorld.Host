@@ -12,38 +12,36 @@ namespace SimWorldHost.UI
     /// </summary>
     public static class StrikeTerms
     {
-        public const string NoCamp = "No enemy camp within marching range";
-        public const string NoneAway = "No war party away";
-        public const string Explainer =
-            "A war party sets out from one of our towns with its best fighters and food from its granary, fights the band "
-            + "at its camp, and the survivors march home. What happened there is told in a letter when they return.";
+        public static string NoCamp => Strings.Get("strike.noCamp");
+        public static string NoneAway => Strings.Get("strike.noneAway");
+        public static string Explainer => Strings.Get("strike.explainer");
         /// <summary>The explainer as the panel's line shows it; <see cref="Explainer"/> is on its hover.</summary>
-        public const string ExplainerShort = "A war party marches to the camp, fights, and comes home.";
-        public const string AwayHeading = "War parties away";
+        public static string ExplainerShort => Strings.Get("strike.explainerShort");
+        public static string AwayHeading => Strings.Get("strike.awayHeading");
         public const string FewerLabel = "-";
         public const string MoreLabel = "+";
-        public const string AllLabel = "All";
+        public static string AllLabel => Strings.Get("strike.all");
 
         /// <summary>"From Oakmere: Ashen Band at Cinder Hollow".</summary>
-        public static string Title(StrikeOptionView o) => "From " + o.FromName + ": " + o.BandName + " at " + o.CampName;
+        public static string Title(StrikeOptionView o) => Strings.Format("strike.title", o.FromName, o.BandName, o.CampName);
 
         /// <summary>"2.5 days' march each way. The camp holds 12 people, 7 of them fighting. Oakmere has 5 fit to fight."</summary>
         public static string Details(StrikeOptionView o) =>
-            MarchText(o.MarchDays) + ". " + CampText(o.CampPeople, o.FightingMen) + " " + AbleText(o.FromName, o.AbleFighters);
+            Strings.Format("strike.details", MarchText(o.MarchDays), CampText(o.CampPeople, o.FightingMen), AbleText(o.FromName, o.AbleFighters));
 
         /// <summary>"2.5 days' march each way", "1 day's march each way"; the core's own rounding.</summary>
         public static string MarchText(float days)
         {
             string n = days.ToString(days < 10f ? "0.#" : "0", CultureInfo.InvariantCulture);
-            return n == "1" ? "1 day's march each way" : n + " days' march each way";
+            return Strings.Format(n == "1" ? "strike.march.one" : "strike.march.many", n);
         }
 
         /// <summary>"The camp holds 12 people, 7 of them fighting."</summary>
         public static string CampText(int people, int fighting) =>
-            "The camp holds " + Count(people) + (people == 1 ? " person" : " people") + ", " + Count(fighting) + " of them fighting.";
+            Strings.Format(people == 1 ? "strike.camp.one" : "strike.camp.many", Count(people), Count(fighting));
 
         /// <summary>"Oakmere has 5 fit to fight."</summary>
-        public static string AbleText(string town, int able) => town + " has " + Count(able) + " fit to fight.";
+        public static string AbleText(string town, int able) => Strings.Format("strike.able", town, Count(able));
 
         /// <summary>The party size a row may send: between one and <paramref name="able"/>, the most the option
         /// says the town can send; zero when it can send none.</summary>
@@ -55,15 +53,16 @@ namespace SimWorldHost.UI
         }
 
         /// <summary>"Send 1 fighter", "Send 4 fighters".</summary>
-        public static string SendLabel(int fighters) => "Send " + Count(fighters) + (fighters == 1 ? " fighter" : " fighters");
+        public static string SendLabel(int fighters) => Strings.Count("strike.send", fighters);
 
         /// <summary>"From Oakmere against Ashen Band at Cinder Hollow: 5 set out, 4 alive."</summary>
         public static string PartyTitle(StrikeUnderwayView p) => PartyTitle(p.FromName, p.BandName, p.CampName, p.Sent, p.Living);
 
         public static string PartyTitle(string from, string band, string camp, int sent, int living)
         {
-            string against = string.IsNullOrEmpty(band) ? "" : " against " + band;
-            return "From " + from + against + " at " + camp + ": " + Count(sent) + " set out, " + Count(living) + " alive.";
+            return string.IsNullOrEmpty(band)
+                ? Strings.Format("strike.partyNoBand", from, camp, Count(sent), Count(living))
+                : Strings.Format("strike.party", from, band, camp, Count(sent), Count(living));
         }
 
         /// <summary>"Reaches the camp in 1 d 6 h, home in 4 d 2 h." on the way out; "Marching home, back in 2 d 3 h."
@@ -73,8 +72,8 @@ namespace SimWorldHost.UI
 
         public static string PartyWhen(bool marchingHome, int ticksToCamp, int ticksToHome) =>
             marchingHome
-                ? "Marching home, back in " + Duration(ticksToHome) + "."
-                : "Reaches the camp in " + Duration(ticksToCamp) + ", home in " + Duration(ticksToHome) + ".";
+                ? Strings.Format("strike.marchingHome", Duration(ticksToHome))
+                : Strings.Format("strike.reaching", Duration(ticksToCamp), Duration(ticksToHome));
 
         /// <summary>"2 days 5 hours", "5 hours", "1 day": the Trade screen's form, spelled out as every player-facing
         /// span is (<see cref="TradePanel.Duration"/>).</summary>

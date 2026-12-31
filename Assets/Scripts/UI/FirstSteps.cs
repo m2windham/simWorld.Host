@@ -30,13 +30,13 @@ namespace SimWorldHost.UI
         }
 
         /// <summary>The steps, in order: what to do, the button that does it, and its lever.</summary>
-        public static readonly (string text, string button, Lever lever)[] Steps =
+        public static (string text, string button, Lever lever)[] Steps => new[]
         {
-            ("Click one of your people to see who they are and how they feel.", "Show me", Lever.FocusCitizen),
-            ("Open Build [B]: buildings, zones, orders. Edicts sit above it.", "Build", Lever.ShowBuild),
-            ("Mark a stockpile: pick Stockpile, then drag on open ground.", "Stockpile", Lever.MarkStockpile),
-            ("Pick the next research [T]. The card under the clock shows what the next era needs.", "Research", Lever.ViewResearch),
-            ("Set the speed: Play or [1-5]. [Space] pauses.", "Play", Lever.TickRate),
+            (Strings.Get("guide.step.Focus"), Strings.Get("guide.button.Focus"), Lever.FocusCitizen),
+            (Strings.Get("guide.step.Build"), Strings.Get("guide.button.Build"), Lever.ShowBuild),
+            (Strings.Get("guide.step.Stockpile"), Strings.Get("guide.button.Stockpile"), Lever.MarkStockpile),
+            (Strings.Get("guide.step.Research"), Strings.Get("guide.button.Research"), Lever.ViewResearch),
+            (Strings.Get("guide.step.Speed"), Strings.Get("guide.button.Speed"), Lever.TickRate),
         };
 
         private TextMeshProUGUI _kicker;
@@ -55,7 +55,7 @@ namespace SimWorldHost.UI
         public string ShownLine => _text != null ? _text.text : null;
 
         /// <summary>The small-capitals line: "First steps · 2 of 5".</summary>
-        public static string KickerText(int step) => "First steps  ·  " + (step + 1) + " of " + Steps.Length;
+        public static string KickerText(int step) => Strings.Format("guide.kicker", step + 1, Steps.Length);
 
         /// <summary>Whether the card belongs on screen: the open settlement's map in view (no register screen over
         /// it), the player not <paramref name="reading"/> the inspector or a citizen's panel (it sat over them), and
@@ -99,13 +99,13 @@ namespace SimWorldHost.UI
             _act.onClick.AddListener(() => Click(Step));
             UiStyle.Size(UiStyle.CreateRect("Gap", row).gameObject, -1f, -1f).flexibleWidth = 1f;
             Button next = UiStyle.CreateButton("Next", row, new Color(1f, 1f, 1f, 0.10f), UiStyle.CardInk, out TextMeshProUGUI nextLabel);
-            nextLabel.text = "Skip step";
+            nextLabel.text = Strings.Get("guide.skipStep");
             nextLabel.fontSize = UiStyle.SmallSize;
             UiStyle.Size(next.gameObject, 84f, ButtonHeight);
             UiLever.Tag(next, Lever.CloseFirstSteps);
             next.onClick.AddListener(SkipStep);
             Button close = UiStyle.CreateButton("Close", row, new Color(1f, 1f, 1f, 0.10f), UiStyle.CardInk, out TextMeshProUGUI closeLabel);
-            closeLabel.text = "Skip guide";
+            closeLabel.text = Strings.Get("guide.skipGuide");
             closeLabel.fontSize = UiStyle.SmallSize;
             UiStyle.Size(close.gameObject, 88f, ButtonHeight);
             UiLever.Tag(close, Lever.CloseFirstSteps);

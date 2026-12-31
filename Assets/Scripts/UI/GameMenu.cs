@@ -79,15 +79,15 @@ namespace SimWorldHost.UI
         /// one-slot menu wrote, so an old save still loads from it.</summary>
         public static string SlotPath(int slot)
         {
-            string name = slot == 0 ? "simworld-save.xml" : $"simworld-save-{slot + 1}.xml";
+            string name = slot == 0 ? "simworld-save.xml" : $"simworld-save-{slot + 1}.xml"; // not player text: a file name
             return Path.Combine(Application.persistentDataPath, name);
         }
 
         /// <summary>What the player calls slot <paramref name="slot"/>: "Slot 2", or past the menu's own
         /// slots, the autosaves, "Autosave 1".</summary>
         public static string SlotName(int slot) => slot < SlotCount
-            ? "Slot " + (slot + 1).ToString(CultureInfo.InvariantCulture)
-            : "Autosave " + (slot - SlotCount + 1).ToString(CultureInfo.InvariantCulture);
+            ? Strings.Format("menu.slotName", slot + 1)
+            : Strings.Format("menu.autosaveName", slot - SlotCount + 1);
 
         /// <summary>The chosen slot's file: a menu slot's, or an autosave's (the harness keeps those).</summary>
         public string SavePath => !OnAutosave ? SlotPath(_slot)
@@ -100,11 +100,11 @@ namespace SimWorldHost.UI
         public bool OnAutosave => _slot >= SlotCount;
 
         /// <summary>What Save says with an autosave chosen.</summary>
-        public const string AutosaveIsLoadOnly = "Autosaves are load only. Save to slot 1, 2 or 3";
+        public static string AutosaveIsLoadOnly => Strings.Get("menu.autosaveLoadOnly");
 
         /// <summary>The Save and Load buttons' hovers, with their keys.</summary>
-        public const string SaveTip = "Save [F5]";
-        public const string LoadTip = "Load [F9]";
+        public static string SaveTip => Strings.Get("menu.saveTip");
+        public static string LoadTip => Strings.Get("menu.loadTip");
 
         /// <summary>The report as the line shows it: the slot's name where the harness wrote the path.</summary>
         public string ShownFeedback => _feedback != null ? _feedback.text : null;
@@ -146,14 +146,14 @@ namespace SimWorldHost.UI
         /// <summary>What the slot row says about a slot: empty, or when it was last written.</summary>
         public static string SlotInfoText(string slotName, DateTime? savedAt, DateTime now)
         {
-            if (!savedAt.HasValue) return slotName + "  ·  empty";
-            return slotName + "  ·  saved " + WhenText(savedAt.Value, now);
+            if (!savedAt.HasValue) return Strings.Format("menu.slotEmpty", slotName);
+            return Strings.Format("menu.slotSaved", slotName, WhenText(savedAt.Value, now));
         }
 
         /// <summary>When a save was written, as the slot row says it: "today 14:32", or "3 Dec 09:05".</summary>
         public static string WhenText(DateTime at, DateTime now) => at.Date == now.Date
-            ? "today " + at.ToString("HH:mm", CultureInfo.InvariantCulture)
-            : at.ToString("d MMM HH:mm", CultureInfo.InvariantCulture);
+            ? Strings.Format("menu.today", at.ToString(Strings.Get("menu.timeFormat"), CultureInfo.InvariantCulture))
+            : at.ToString(Strings.Get("menu.dateFormat"), CultureInfo.InvariantCulture);
 
         /// <summary>
         /// The slot the leave prompt's Save writes to (<see cref="SessionFlow"/>): the chosen slot when it is one of the
@@ -197,21 +197,21 @@ namespace SimWorldHost.UI
 
             RectTransform buttons = UiStyle.CreateRect("Buttons", inner);
             UiStyle.AddHorizontalRun(buttons.gameObject, UiStyle.Padding * 0.5f, UiStyle.Spacing);
-            AddButton(buttons, "New game", 96f, UiStyle.Plank, UiStyle.Plaster, Lever.SetupNewGame, OpenSetup);
+            AddButton(buttons, Strings.Get("menu.newGame"), 96f, UiStyle.Plank, UiStyle.Plaster, Lever.SetupNewGame, OpenSetup);
             // The keys on the hover, not the face; the objects keep their old names.
-            Button save = AddButton(buttons, "Save  F5", 86f, UiStyle.Thatch, UiStyle.TimberDark, Lever.AskSaveGame, AskSave);
-            save.GetComponentInChildren<TextMeshProUGUI>(true).text = "Save";
+            Button save = AddButton(buttons, "Save  F5", 86f, UiStyle.Thatch, UiStyle.TimberDark, Lever.AskSaveGame, AskSave); // not player text: the name, relabelled below
+            save.GetComponentInChildren<TextMeshProUGUI>(true).text = Strings.Get("menu.save");
             UiTip.Set(save, SaveTip);
-            Button load = AddButton(buttons, "Load  F9", 86f, UiStyle.Thatch, UiStyle.TimberDark, Lever.AskLoadGame, AskLoad);
-            load.GetComponentInChildren<TextMeshProUGUI>(true).text = "Load";
+            Button load = AddButton(buttons, "Load  F9", 86f, UiStyle.Thatch, UiStyle.TimberDark, Lever.AskLoadGame, AskLoad); // not player text: the name, relabelled below
+            load.GetComponentInChildren<TextMeshProUGUI>(true).text = Strings.Get("menu.load");
             UiTip.Set(load, LoadTip);
 
             // Settings, Exit to title and Quit: marks with their words on hover, as the top buttons are.
             RectTransform leave = UiStyle.CreateRect("Leave", inner);
             UiStyle.AddHorizontalRun(leave.gameObject, UiStyle.Padding * 0.5f, UiStyle.Spacing);
-            _settingsButton = AddMarkButton(leave, "Settings", "Settings", Lever.ShowSettings, () => OpenSettings?.Invoke(), SettingsTip);
-            _titleButton = AddMarkButton(leave, "Title", "Title", Lever.ExitToTitle, () => ExitToTitle?.Invoke(), ExitToTitleTip);
-            _quitButton = AddMarkButton(leave, "Quit", "Quit", Lever.AskQuit, () => QuitGame?.Invoke(), QuitTip);
+            _settingsButton = AddMarkButton(leave, "Settings", Strings.Get("menu.settings"), Lever.ShowSettings, () => OpenSettings?.Invoke(), SettingsTip);
+            _titleButton = AddMarkButton(leave, "Title", Strings.Get("menu.title"), Lever.ExitToTitle, () => ExitToTitle?.Invoke(), ExitToTitleTip);
+            _quitButton = AddMarkButton(leave, "Quit", Strings.Get("menu.quit"), Lever.AskQuit, () => QuitGame?.Invoke(), QuitTip);
 
             RectTransform slots = UiStyle.CreateRect("Slots", inner);
             UiStyle.AddHorizontalRun(slots.gameObject, UiStyle.Padding * 0.5f, UiStyle.Spacing);
@@ -225,7 +225,7 @@ namespace SimWorldHost.UI
             for (int i = 0; i < SimHarness.AutosaveCount; i++)
             {
                 int index = i;
-                _slotButtons[SlotCount + i] = AddButton(slots, "Auto " + (i + 1).ToString(CultureInfo.InvariantCulture), 56f,
+                _slotButtons[SlotCount + i] = AddButton(slots, Strings.Format("menu.autoSlot", i + 1), 56f,
                     UiStyle.Daub, UiStyle.TimberDark, Lever.ChooseAutosave, () => ChooseAutosave(index), RowHeight);
                 _slotButtons[SlotCount + i].GetComponentInChildren<TextMeshProUGUI>(true).fontSize = UiStyle.SmallSize;
             }
@@ -242,7 +242,7 @@ namespace SimWorldHost.UI
             UiStyle.AddVerticalStack(options.gameObject, UiStyle.Padding * 0.5f, UiStyle.Spacing);
             // What pauses the game, kind by kind, two to a row.
             TextMeshProUGUI pauseHead = UiStyle.CreateText("PauseHead", options, UiStyle.SmallSize, UiStyle.MutedInk);
-            pauseHead.text = "Pause the game for";
+            pauseHead.text = Strings.Get("menu.pauseFor");
             RectTransform pauses = UiStyle.CreateRect("PauseKinds", options);
             GridLayoutGroup grid = pauses.gameObject.AddComponent<GridLayoutGroup>();
             _pauseGrid = grid;
@@ -265,7 +265,7 @@ namespace SimWorldHost.UI
             _dayNight.GetComponentInChildren<TextMeshProUGUI>(true).fontSize = UiStyle.SmallSize;
             _hints = AddButton(options, "", 160f, UiStyle.Daub, UiStyle.TimberDark, Lever.SetHints, ToggleHints, RowHeight);
             _hints.GetComponentInChildren<TextMeshProUGUI>(true).fontSize = UiStyle.SmallSize;
-            UiTip.Set(_hints, "First-days tips: stockpile, field, building, research, letter, caravan. Once each, no pause");
+            UiTip.Set(_hints, Strings.Get("menu.hintsTip"));
             ShowOptions();
             BuildVolumes(inner);
 
@@ -316,38 +316,38 @@ namespace SimWorldHost.UI
             UiStyle.AddVerticalStack(inner.gameObject, UiStyle.Padding, UiStyle.Spacing);
 
             TextMeshProUGUI title = UiStyle.CreateText("Title", inner, UiStyle.BodySize, UiStyle.Ink, FontStyles.Bold);
-            title.text = "Start a new world?";
+            title.text = Strings.Get("menu.newWorldTitle");
             TextMeshProUGUI warn = UiStyle.CreateText("Warning", inner, UiStyle.SmallSize, UiStyle.RefusalInk);
             _setupWarning = warn.gameObject;
-            warn.text = "The running world ends. Save it first if you want it back.";
+            warn.text = Strings.Get("menu.newWorldWarn");
 
             RectTransform seedRow = UiStyle.CreateRect("SeedRow", inner);
             UiStyle.AddHorizontalRun(seedRow.gameObject, 0f, UiStyle.Spacing);
             TextMeshProUGUI seedLabel = UiStyle.CreateText("Label", seedRow, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Bold);
-            seedLabel.text = "Seed";
+            seedLabel.text = Strings.Get("menu.seed");
             UiStyle.SizeWithText(seedLabel.gameObject, 70f, RowHeight);
             _seed = CreateField(seedRow, 140f);
-            AddButton(seedRow, "New", 50f, UiStyle.Daub, UiStyle.TimberDark, Lever.SetNewGameSeed, RollSeed, RowHeight);
+            AddButton(seedRow, Strings.Get("menu.newSeed"), 50f, UiStyle.Daub, UiStyle.TimberDark, Lever.SetNewGameSeed, RollSeed, RowHeight);
 
-            _tellerLabel = AddChoiceRow(inner, "Storyteller", Lever.ChooseNewGameStoryteller, NextTeller);
-            _levelLabel = AddChoiceRow(inner, "Difficulty", Lever.ChooseNewGameDifficulty, NextDifficulty);
+            _tellerLabel = AddChoiceRow(inner, "Storyteller", Strings.Get("menu.storyteller"), Lever.ChooseNewGameStoryteller, NextTeller);
+            _levelLabel = AddChoiceRow(inner, "Difficulty", Strings.Get("menu.difficulty"), Lever.ChooseNewGameDifficulty, NextDifficulty);
             _setupNote = UiStyle.CreateText("About", inner, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Italic);
 
             RectTransform actions = UiStyle.CreateRect("Actions", inner);
             UiStyle.AddHorizontalRun(actions.gameObject, 0f, UiStyle.Spacing);
-            AddButton(actions, "Start", 96f, UiStyle.Plank, UiStyle.Plaster, Lever.NewGame, NewGame);
-            AddButton(actions, "Cancel", 80f, UiStyle.Thatch, UiStyle.TimberDark, Lever.CancelNewGame, CancelNewGame);
+            AddButton(actions, Strings.Get("menu.start"), 96f, UiStyle.Plank, UiStyle.Plaster, Lever.NewGame, NewGame);
+            AddButton(actions, Strings.Get("menu.cancel"), 80f, UiStyle.Thatch, UiStyle.TimberDark, Lever.CancelNewGame, CancelNewGame);
 
             _setup = box.gameObject;
             _setup.SetActive(false);
         }
 
-        private TextMeshProUGUI AddChoiceRow(Transform parent, string name, Lever lever, UnityEngine.Events.UnityAction next)
+        private TextMeshProUGUI AddChoiceRow(Transform parent, string name, string shownName, Lever lever, UnityEngine.Events.UnityAction next)
         {
             RectTransform row = UiStyle.CreateRect(name + "Row", parent);
             UiStyle.AddHorizontalRun(row.gameObject, 0f, UiStyle.Spacing);
             TextMeshProUGUI label = UiStyle.CreateText("Label", row, UiStyle.SmallSize, UiStyle.Ink, FontStyles.Bold);
-            label.text = name;
+            label.text = shownName;
             UiStyle.SizeWithText(label.gameObject, 70f, RowHeight);
             Button button = AddButton(row, "", 196f, UiStyle.Daub, UiStyle.TimberDark, lever, next, RowHeight);
             TextMeshProUGUI shown = button.GetComponentInChildren<TextMeshProUGUI>();
@@ -406,7 +406,7 @@ namespace SimWorldHost.UI
                 UiStyle.AddHorizontalRun(row.gameObject, 0f, UiStyle.Spacing);
                 UiStyle.SizeWithText(row.gameObject, -1f, RowHeight - 4f);
                 TextMeshProUGUI name = UiStyle.CreateText("Name", row, UiStyle.SmallSize, UiStyle.Ink);
-                name.text = VolumeNames[i];
+                name.text = Strings.Get("menu.volume." + VolumeNames[i]);
                 UiStyle.SizeWithText(name.gameObject, 76f, -1f);
                 Slider slider = UiStyle.CreateSlider("Slider", row, 140f, RowHeight - 8f);
                 UiLever.Tag(slider, Lever.SetVolume);
@@ -421,7 +421,7 @@ namespace SimWorldHost.UI
 
         /// <summary>"80%".</summary>
         public static string VolumeText(float value) =>
-            Mathf.RoundToInt(Mathf.Clamp01(value) * 100f).ToString(CultureInfo.InvariantCulture) + "%";
+            Strings.Format("percent", Mathf.RoundToInt(Mathf.Clamp01(value) * 100f).ToString(CultureInfo.InvariantCulture));
 
         /// <summary>Sets <paramref name="bus"/>'s volume, as its slider does.</summary>
         public void SetVolume(AudioBus bus, float value)
@@ -436,7 +436,7 @@ namespace SimWorldHost.UI
         /// <summary>The value shown beside <paramref name="bus"/>'s slider.</summary>
         public string ShownVolume(AudioBus bus) => _volumeTexts[(int)bus] != null ? _volumeTexts[(int)bus].text : null;
 
-        public const string PauseOnDecisionsName = "Pause on decisions";
+        public static string PauseOnDecisionsName => Strings.Get("menu.pauseOnDecisions");
         private const float PauseCellWidth = 128f;
 
         /// <summary>The kinds in the menu's order.</summary>
@@ -448,23 +448,15 @@ namespace SimWorldHost.UI
         /// <summary>A kind's short name on its toggle: "Raids: on".</summary>
         public static string PauseName(PauseKind kind) => kind switch
         {
-            PauseKind.Raid => "Raids",
-            PauseKind.Letter => "Letters",
-            PauseKind.Trader => "Traders",
-            PauseKind.Treaty => "Treaties",
-            PauseKind.Research => "Research",
-            PauseKind.EraPath => "Era path",
+            PauseKind.Raid or PauseKind.Letter or PauseKind.Trader or PauseKind.Treaty or PauseKind.Research
+                or PauseKind.EraPath => Strings.Get("menu.pause." + kind),
             _ => kind.ToString(),
         };
 
         public static string PauseTip(PauseKind kind) => kind switch
         {
-            PauseKind.Raid => "Raiders or another threat arrive",
-            PauseKind.Letter => "A letter needs an answer: quest, tribute demand, other choice",
-            PauseKind.Trader => "A caravan arrives",
-            PauseKind.Treaty => "A treaty can be signed, or is about to lapse",
-            PauseKind.Research => "The next research is yours to pick. Off by default: it is picked for you within a day",
-            PauseKind.EraPath => "A new era's path is yours to choose",
+            PauseKind.Raid or PauseKind.Letter or PauseKind.Trader or PauseKind.Treaty or PauseKind.Research
+                or PauseKind.EraPath => Strings.Get("menu.pauseTip." + kind),
             _ => string.Empty,
         };
 
@@ -478,8 +470,8 @@ namespace SimWorldHost.UI
             HostOptions.SetPauseOn(kind, !HostOptions.PauseOn(kind));
             ShowOptions();
         }
-        public const string DayNightName = "Day and night";
-        public const string HintsName = "Hints";
+        public static string DayNightName => Strings.Get("menu.dayNight");
+        public static string HintsName => Strings.Get("menu.hints");
 
         private Button _hints;
 
@@ -566,21 +558,22 @@ namespace SimWorldHost.UI
             _confirmText = UiStyle.CreateText("Question", inner, UiStyle.SmallSize, UiStyle.Ink);
             RectTransform actions = UiStyle.CreateRect("Actions", inner);
             UiStyle.AddHorizontalRun(actions.gameObject, 0f, UiStyle.Spacing);
-            _confirmSave = AddButton(actions, "Overwrite", 96f, UiStyle.Plank, UiStyle.Plaster, Lever.SaveGame, Save);
-            _confirmLoad = AddButton(actions, "Load", 96f, UiStyle.Plank, UiStyle.Plaster, Lever.LoadGame, Load);
-            AddButton(actions, "Cancel", 80f, UiStyle.Thatch, UiStyle.TimberDark, Lever.CancelSaveOrLoad, CancelAsk);
+            _confirmSave = AddButton(actions, Strings.Get("menu.overwrite"), 96f, UiStyle.Plank, UiStyle.Plaster, Lever.SaveGame, Save);
+            _confirmLoad = AddButton(actions, Strings.Get("menu.load"), 96f, UiStyle.Plank, UiStyle.Plaster, Lever.LoadGame, Load);
+            AddButton(actions, Strings.Get("menu.cancel"), 80f, UiStyle.Thatch, UiStyle.TimberDark, Lever.CancelSaveOrLoad, CancelAsk);
             _confirm = box.gameObject;
             _confirm.SetActive(false);
         }
 
-        /// <summary>What the box asks before a save writes over <paramref name="slotName"/>.</summary>
-        public static string SaveQuestion(string slotName, string savedInfo) =>
-            "Overwrite " + slotName + (savedInfo != null && savedInfo.StartsWith("saved ", StringComparison.Ordinal) ? " (" + savedInfo + ")" : "")
-            + "? Press F5 again to confirm";
+        /// <summary>What the box asks before a save writes over <paramref name="slotName"/>, last written
+        /// <paramref name="when"/> (<see cref="WhenText"/>; null leaves it out).</summary>
+        public static string SaveQuestion(string slotName, string when) => when != null
+            ? Strings.Format("menu.overwriteAskWhen", slotName, when)
+            : Strings.Format("menu.overwriteAsk", slotName);
 
         /// <summary>What the box asks before a load replaces the running world.</summary>
         public static string LoadQuestion(string slotName) =>
-            "Load " + slotName + "? Unsaved progress is lost. Press F9 again to confirm";
+            Strings.Format("menu.loadAsk", slotName);
 
         /// <summary>Save (the button, F5): straight in to an empty slot, else asks first. A second F5 while it
         /// asks is the yes.</summary>
@@ -592,9 +585,7 @@ namespace SimWorldHost.UI
             if (!File.Exists(SavePath)) { Save(); return; }
             CancelNewGame();
             _askingLoad = false;
-            string saved = SlotInfoText(SlotName(_slot), File.GetLastWriteTime(SavePath), DateTime.Now);
-            int dot = saved.IndexOf("saved ", StringComparison.Ordinal);
-            _confirmText.text = SaveQuestion(SlotName(_slot), dot >= 0 ? saved.Substring(dot) : "already");
+            _confirmText.text = SaveQuestion(SlotName(_slot), WhenText(File.GetLastWriteTime(SavePath), DateTime.Now));
             _confirmSave.gameObject.SetActive(true);
             _confirmLoad.gameObject.SetActive(false);
             _confirm.SetActive(true);
@@ -701,8 +692,8 @@ namespace SimWorldHost.UI
             foreach (StorytellerOption o in story.Storytellers) if (o.DefName == _teller) teller = o;
             DifficultyOption level = null;
             foreach (DifficultyOption o in story.Difficulties) if (o.DefName == _level) level = o;
-            _tellerLabel.text = teller != null ? teller.Label : "(as now)";
-            _levelLabel.text = level != null ? level.Label : "(as now)";
+            _tellerLabel.text = teller != null ? teller.Label : Strings.Get("menu.asNow");
+            _levelLabel.text = level != null ? level.Label : Strings.Get("menu.asNow");
             string about = teller != null ? teller.Description : "";
             if (level != null && !string.IsNullOrEmpty(level.Description)) about += (about.Length > 0 ? " " : "") + level.Description;
             _setupNote.text = about;
@@ -822,9 +813,9 @@ namespace SimWorldHost.UI
             _feedbackHover.HasContent = status.Length > 0;
         }
 
-        public const string SettingsTip = "Settings: display, graphics, interface";
-        public const string ExitToTitleTip = "Exit to title";
-        public const string QuitTip = "Quit to desktop";
+        public static string SettingsTip => Strings.Get("menu.settingsTip");
+        public static string ExitToTitleTip => Strings.Get("menu.exitToTitleTip");
+        public static string QuitTip => Strings.Get("menu.quitTip");
 
         private Button _settingsButton;
         private Button _titleButton;

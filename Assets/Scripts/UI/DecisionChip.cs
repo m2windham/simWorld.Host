@@ -176,7 +176,7 @@ namespace SimWorldHost.UI
             return null;
         }
 
-        public static string StakesText(string ifRefused) => "If refused: " + ifRefused;
+        public static string StakesText(string ifRefused) => Strings.Format("chip.ifRefused", ifRefused);
 
         // A caravan's key is its settlement and arrival tick, so the next caravan at the same place is news again.
         private static string TraderKey(GodViewSnapshot snapshot, PendingDecisionView d)
@@ -188,13 +188,14 @@ namespace SimWorldHost.UI
         }
 
         public static string TraderLabel(string kind, string settlement) =>
-            (string.IsNullOrEmpty(kind) ? "A trader" : char.ToUpperInvariant(kind[0]) + kind.Substring(1)) + " at " + settlement;
+            Strings.Format("chip.traderAt", string.IsNullOrEmpty(kind) ? Strings.Get("chip.aTrader") : Strings.Capitalise(kind),
+                settlement);
 
-        public static string TreatyLabel(string civilization) => "Treaty: " + civilization;
+        public static string TreatyLabel(string civilization) => Strings.Format("chip.treaty", civilization);
 
         /// <summary>The chip's text, or null with nothing waiting.</summary>
         public static string ChipText(int count) =>
-            count <= 0 ? null : "Decisions (" + count.ToString(CultureInfo.InvariantCulture) + ")";
+            count <= 0 ? null : Strings.Format("chip.text", count.ToString(CultureInfo.InvariantCulture));
 
         /// <summary>The pause rule: an arrival pauses a running game when the player has the option on.</summary>
         public static bool ShouldPause(bool option, bool paused, int arrivals) => option && !paused && arrivals > 0;
@@ -266,6 +267,18 @@ namespace SimWorldHost.UI
             }
         }
 
+        /// <summary>The player closed the decision card on <paramref name="key"/>: it stops naming that one (it still
+        /// waits on its page, and the Letters badge still counts it). The next decision to arrive shows.</summary>
+        public void PutAside(string key)
+        {
+            for (int i = _pending.Count - 1; i >= 0; i--)
+            {
+                if (_pending[i].Key != key) continue;
+                _seen.Add(key);
+                _pending.RemoveAt(i);
+            }
+        }
+
         /// <summary>The player is looking at <paramref name="open"/>: a treaty offer shown there has been seen.</summary>
         public void Acknowledge(RegisterTab open)
         {
@@ -293,6 +306,8 @@ namespace SimWorldHost.UI
     /// names the first of them: a small-capitals line with what it is and how long it stands ("Decision · 4.5 days
     /// left", the core's own <c>QuestOfferView.TimeLeftText</c>), its title, and one button that opens the screen where
     /// it is answered. "Pause on decisions" (the game menu) still pauses when one arrives. Hidden with nothing waiting.
+    /// Its cross puts the decision it names aside (<see cref="Closed"/>, <see cref="DecisionWatch.PutAside"/>): the
+    /// card goes until another decision arrives, and the one put aside still waits on its page.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class DecisionChip : MonoBehaviour
@@ -323,29 +338,38 @@ namespace SimWorldHost.UI
 
         public void Bind(System.Action<Decision> open) => _open = open;
 
+        /// <summary>The cross: the shell puts the decision shown aside.</summary>
+        public event System.Action Closed;
+
+        /// <summary>The key of the decision shown, or null when hidden.</summary>
+        public string ShownKey => gameObject.activeSelf && _button != null ? _first.Key : null;
+
+        /// <summary>The cross, as a player would press it.</summary>
+        public void Close() => Closed?.Invoke();
+
         /// <summary>The small-capitals line: what kind of decision, how long it stands, and how many wait.</summary>
         public static string KickerText(Decision first, int count)
         {
             string kind = first.Kind switch
             {
-                DecisionKind.Trader => "Trader",
-                DecisionKind.Treaty => "Treaty offer",
-                DecisionKind.Research => "Research",
-                DecisionKind.EraPath => "A new era",
-                _ => "Decision",
+                DecisionKind.Trader => Strings.Get("chip.kind.Trader"),
+                DecisionKind.Treaty => Strings.Get("chip.kind.Treaty"),
+                DecisionKind.Research => Strings.Get("chip.kind.Research"),
+                DecisionKind.EraPath => Strings.Get("chip.kind.EraPath"),
+                _ => Strings.Get("chip.kind.Other"),
             };
-            string text = string.IsNullOrEmpty(first.TimeLeft) ? kind : kind + "  ·  " + first.TimeLeft + " left";
-            return count > 1 ? text + "  ·  1 of " + count.ToString(CultureInfo.InvariantCulture) : text;
+            string text = string.IsNullOrEmpty(first.TimeLeft) ? kind : Strings.Format("chip.timeLeft", kind, first.TimeLeft);
+            return count > 1 ? Strings.Format("chip.oneOf", text, count.ToString(CultureInfo.InvariantCulture)) : text;
         }
 
         /// <summary>The card's one button for a decision of <paramref name="kind"/>.</summary>
         public static string ButtonText(DecisionKind kind) => kind switch
         {
-            DecisionKind.Trader => "Trade",
-            DecisionKind.Treaty => "View offer",
-            DecisionKind.Research => "Pick research",
-            DecisionKind.EraPath => "Pick path",
-            _ => "Open",
+            DecisionKind.Trader => Strings.Get("chip.button.Trader"),
+            DecisionKind.Treaty => Strings.Get("chip.button.Treaty"),
+            DecisionKind.Research => Strings.Get("chip.button.Research"),
+            DecisionKind.EraPath => Strings.Get("chip.button.EraPath"),
+            _ => Strings.Get("chip.button.Other"),
         };
 
         public void Build()
@@ -356,6 +380,7 @@ namespace SimWorldHost.UI
             int pad = Mathf.RoundToInt(UiStyle.Padding * 1.5f);
             stack.padding = new RectOffset(pad, pad, Mathf.RoundToInt(UiStyle.Padding), Mathf.RoundToInt(UiStyle.Padding));
             stack.childAlignment = TextAnchor.UpperCenter;
+            UiTip.Set(AffairsUi.CornerClose(transform, Lever.PutDecisionAside, Close, UiStyle.CardInk), Strings.Get("chip.asideTip"));
 
             _kicker = UiStyle.CreateText("Kicker", transform, UiStyle.SmallSize, UiStyle.AccentInk, FontStyles.Bold | FontStyles.UpperCase);
             _kicker.alignment = TextAlignmentOptions.Center;

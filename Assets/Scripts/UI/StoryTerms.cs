@@ -17,8 +17,8 @@ namespace SimWorldHost.UI
     /// </summary>
     public static class StoryTerms
     {
-        public const string Heading = "Their story";
-        public const string NoneYet = "The chronicle does not name them yet.";
+        public static string Heading => Strings.Get("story.heading");
+        public static string NoneYet => Strings.Get("story.none");
 
         /// <summary>The most entries the panel draws; older ones are counted, and the Chronicle tab holds them all.</summary>
         public const int MaxShown = 8;
@@ -40,7 +40,7 @@ namespace SimWorldHost.UI
             {
                 ChronicleLine h = history[i];
                 string date = when?.Invoke(h.Tick);
-                lines.Add(new DetailLine(string.IsNullOrEmpty(date) ? h.Text : date + ": " + h.Text, null,
+                lines.Add(new DetailLine(string.IsNullOrEmpty(date) ? h.Text : Strings.Format("story.dated", date, h.Text), null,
                     h.Kind == ChronicleKind.Death ? DetailTone.Bad : DetailTone.Neutral));
             }
             return lines;
@@ -49,7 +49,7 @@ namespace SimWorldHost.UI
         /// <summary>"1 earlier entry is in the Chronicle." / "5 earlier entries are in the Chronicle."</summary>
         public static string EarlierText(int count) =>
             count == 1
-                ? "1 earlier entry is in the Chronicle."
-                : count.ToString(CultureInfo.InvariantCulture) + " earlier entries are in the Chronicle.";
+                ? Strings.Format("story.earlier.one", count)
+                : Strings.Format("story.earlier.many", count.ToString(CultureInfo.InvariantCulture));
     }
 }

@@ -19,7 +19,8 @@ namespace SimWorldHost.UI
     /// </summary>
     public static class LossTally
     {
-        public const string Head = "Lost so far: ";
+        /// <summary>The start of the line, "Lost so far: ", as the table words it.</summary>
+        public static string Head => Strings.Format("loss.line", string.Empty);
 
         /// <summary>The line for <paramref name="losses"/>; null when nothing has been lost (or no summary).</summary>
         public static string Line(LossSummary losses)
@@ -63,33 +64,25 @@ namespace SimWorldHost.UI
         public static string Line(int deaths, IReadOnlyList<KeyValuePair<DeathCause, int>> causes, int buildings, int foodDays)
         {
             if (deaths <= 0 && buildings <= 0 && foodDays <= 0) return null;
-            var b = new StringBuilder(Head, 128);
+            var parts = new List<string>(3);
             if (deaths > 0)
             {
-                b.Append(Count(deaths, "person", "people"));
+                string people = Count(deaths, "loss.people");
                 List<KeyValuePair<DeathCause, int>> ranked = Ranked(causes);
                 if (ranked.Count > 0)
                 {
-                    b.Append(" (");
-                    for (int i = 0; i < ranked.Count; i++)
-                    {
-                        if (i > 0) b.Append(", ");
-                        b.Append(ranked[i].Value.ToString(CultureInfo.InvariantCulture)).Append(" to ").Append(CauseWords(ranked[i].Key));
-                    }
-                    b.Append(')');
+                    var each = new List<string>(ranked.Count);
+                    foreach (KeyValuePair<DeathCause, int> c in ranked)
+                        each.Add(Strings.Format("loss.causeCount", c.Value.ToString(CultureInfo.InvariantCulture), CauseWords(c.Key)));
+                    people = Strings.Format("loss.peopleCauses", people, Strings.List(each));
                 }
+                parts.Add(people);
             }
-            if (buildings > 0)
-            {
-                if (deaths > 0) b.Append("  ·  ");
-                b.Append(Count(buildings, "building", "buildings"));
-            }
-            if (foodDays > 0)
-            {
-                if (deaths > 0 || buildings > 0) b.Append("  ·  ");
-                b.Append(FoodText(foodDays));
-            }
-            return b.ToString();
+            if (buildings > 0) parts.Add(Count(buildings, "loss.buildings"));
+            if (foodDays > 0) parts.Add(FoodText(foodDays));
+            string joined = null;
+            foreach (string part in parts) joined = joined == null ? part : Strings.Format("loss.partPair", joined, part);
+            return Strings.Format("loss.line", joined);
         }
 
         /// <summary>The hover: who and what took them, one source to a line, most first ("Maddened beasts: 3
@@ -137,7 +130,7 @@ namespace SimWorldHost.UI
         }
 
         /// <summary>"food for 1 day", "food for 40 days".</summary>
-        public static string FoodText(int days) => "food for " + Count(days, "day", "days");
+        public static string FoodText(int days) => Strings.Format("loss.food", Count(days, "loss.days"));
 
         /// <summary>As <see cref="Tip(LossSummary, Func{string, string})"/>, from the counts themselves.</summary>
         public static string Tip(IReadOnlyList<KeyValuePair<string, int>> people, IReadOnlyList<KeyValuePair<string, int>> buildings,
@@ -152,13 +145,13 @@ namespace SimWorldHost.UI
             IReadOnlyList<KeyValuePair<string, int>> buildings, Func<string, string> label)
         {
             var b = new StringBuilder(128);
-            AppendSources(b, people, "person", "people", label);
+            AppendSources(b, people, "loss.people", label);
             if (unattributedDeaths > 0)
             {
                 if (b.Length > 0) b.Append('\n');
-                b.Append("Other causes: ").Append(Count(unattributedDeaths, "person", "people"));
+                b.Append(Strings.Format("loss.otherCauses", Count(unattributedDeaths, "loss.people")));
             }
-            AppendSources(b, buildings, "building", "buildings", label);
+            AppendSources(b, buildings, "loss.buildings", label);
             return b.Length == 0 ? null : b.ToString();
         }
 
@@ -167,17 +160,17 @@ namespace SimWorldHost.UI
         {
             switch (cause)
             {
-                case DeathCause.Age: return "old age";
-                case DeathCause.Starvation: return "hunger";
-                case DeathCause.Disease: return "sickness";
-                case DeathCause.Injury: return "wounds";
-                case DeathCause.Exposure: return "cold or heat";
-                case DeathCause.Childbirth: return "childbirth";
-                default: return "other causes";
+                case DeathCause.Age: return Strings.Get("loss.cause.Age");
+                case DeathCause.Starvation: return Strings.Get("loss.cause.Starvation");
+                case DeathCause.Disease: return Strings.Get("loss.cause.Disease");
+                case DeathCause.Injury: return Strings.Get("loss.cause.Injury");
+                case DeathCause.Exposure: return Strings.Get("loss.cause.Exposure");
+                case DeathCause.Childbirth: return Strings.Get("loss.cause.Childbirth");
+                default: return Strings.Get("loss.cause.Other");
             }
         }
 
-        private static void AppendSources(StringBuilder b, IReadOnlyList<KeyValuePair<string, int>> sources, string one, string many,
+        private static void AppendSources(StringBuilder b, IReadOnlyList<KeyValuePair<string, int>> sources, string countKey,
             Func<string, string> label)
         {
             if (sources == null) return;
@@ -189,7 +182,7 @@ namespace SimWorldHost.UI
             {
                 if (b.Length > 0) b.Append('\n');
                 string name = label != null ? label(s.Key) : s.Key;
-                b.Append(QuestTerms.Sentence(string.IsNullOrEmpty(name) ? s.Key : name)).Append(": ").Append(Count(s.Value, one, many));
+                b.Append(Strings.Format("loss.source", QuestTerms.Sentence(string.IsNullOrEmpty(name) ? s.Key : name), Count(s.Value, countKey)));
             }
         }
 
@@ -210,7 +203,6 @@ namespace SimWorldHost.UI
             return sorted;
         }
 
-        private static string Count(int n, string one, string many) =>
-            n.ToString(CultureInfo.InvariantCulture) + " " + (n == 1 ? one : many);
+        private static string Count(int n, string key) => Strings.Count(key, n);
     }
 }

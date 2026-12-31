@@ -80,13 +80,10 @@ namespace SimWorldHost.UI
 
         /// <summary>The key as the line shows it: the order of the four words and what a blank cell means. The rest
         /// (<see cref="Legend"/>) is on its hover, read once (UI round 2, batch 4).</summary>
-        public const string LegendShort = "First > Soon > Later > Last. Blank: not done";
+        public static string LegendShort => Strings.Get("work.legendShort");
 
         /// <summary>The grid's key, in the core's words for <see cref="WorkPriorityRow.ManualPriorities"/>.</summary>
-        public const string Legend =
-            "First before Soon, Soon before Later, Later before Last. Blank: not done.\n"
-            + "Grey: this citizen's work is only switched on or off, not put in order; picking an order for one orders it.\n"
-            + "Click: next order. Right click: back.";
+        public static string Legend => Strings.Get("work.legend");
 
         public string ShownFeedback => _feedbackRow != null && _feedbackRow.activeSelf ? _feedback.text : null;
 
@@ -111,7 +108,7 @@ namespace SimWorldHost.UI
         {
             if (priority <= 0) return "";
             string word = WorkPriorityTable.PriorityWord(priority);
-            return char.ToUpperInvariant(word[0]) + word.Substring(1);
+            return Strings.Capitalise(word);
         }
 
         /// <summary>"Name cannot do A, B: reason" — one line per citizen and reason, in column order.</summary>
@@ -138,8 +135,9 @@ namespace SimWorldHost.UI
 
         public static string BarredLine(string name, IReadOnlyList<string> workLabels, string reason)
         {
-            string line = name + " cannot do " + string.Join(", ", workLabels);
-            return string.IsNullOrEmpty(reason) ? line + "." : line + ": " + reason;
+            return string.IsNullOrEmpty(reason)
+                ? Strings.Format("work.barred", name, Strings.List(workLabels))
+                : Strings.Format("work.barredWhy", name, Strings.List(workLabels), reason);
         }
 
         /// <summary>The edicts that stand above the grid: every one in force or suspended, with the core's reason.</summary>
@@ -189,7 +187,7 @@ namespace SimWorldHost.UI
             cornerPin.sizeDelta = new Vector2(UiStyle.Padding + NameWidth, 0f);
             UiStyle.AddFill(cornerPin.gameObject, UiStyle.PanelFill).raycastTarget = false;
             TextMeshProUGUI cornerText = UiStyle.CreateText("Text", cornerPin, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Bold);
-            cornerText.text = "Citizen";
+            cornerText.text = Strings.Get("work.citizen");
             cornerText.alignment = TextAlignmentOptions.BottomLeft;
             RectTransform ct = (RectTransform)cornerText.transform;
             ct.anchorMin = Vector2.zero;
@@ -220,7 +218,7 @@ namespace SimWorldHost.UI
             UiStyle.AddVerticalStack(_pinned.gameObject, UiStyle.Padding, 1f);
             _pinned.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             TextMeshProUGUI corner = UiStyle.CreateText("Corner", _headerRow, UiStyle.SmallSize, UiStyle.MutedInk, FontStyles.Bold);
-            corner.text = "Citizen";
+            corner.text = Strings.Get("work.citizen");
             corner.alignment = TextAlignmentOptions.BottomLeft;
             UiStyle.Size(corner.gameObject, NameWidth, HeaderHeight);
             UiStyle.Size(_headerRow.gameObject, -1f, HeaderHeight);
@@ -267,8 +265,8 @@ namespace SimWorldHost.UI
 
             _shownOrders.AddRange(StandingOrders(edicts));
             _orders.text = _shownOrders.Count == 0
-                ? "No edicts in force: these priorities decide routine work"
-                : "Edicts in force come first:\n" + string.Join("\n", _shownOrders);
+                ? Strings.Get("work.noEdicts")
+                : Strings.Get("work.edictsFirst") + "\n" + string.Join("\n", _shownOrders);
 
             int columns = table != null ? table.WorkTypes.Count : 0;
             while (_headers.Count < columns)
@@ -300,7 +298,7 @@ namespace SimWorldHost.UI
             }
 
             _shownBarred.AddRange(table != null ? BarredLines(table) : new List<string>());
-            _barred.text = table == null ? "No settlement is open." : string.Join("\n", _shownBarred);
+            _barred.text = table == null ? Strings.Get("roles.noSettlement") : string.Join("\n", _shownBarred);
             _barred.gameObject.SetActive(table == null || _shownBarred.Count > 0);
         }
 

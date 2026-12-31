@@ -22,7 +22,9 @@ namespace SimWorldHost.UI
     /// once, and for a while the player may change it (<see cref="ResearchOverview.AwaitingResearchPick"/>). The core
     /// lists that as a decision; its card opens this notice in pick mode (<see cref="ShowPick"/>): the scholars'
     /// choice and the time left, Keep (which confirms it), and the alternatives under it. Both answer through
-    /// <see cref="GodCommands.SetResearchProject"/>. It stays up until the choice is made or the window closes.
+    /// <see cref="GodCommands.SetResearchProject"/>. It stays up until the choice is made, the window closes, or the
+    /// player closes it with its cross or Escape (<see cref="Close"/>): the scholars' choice then stands, as ignoring it
+    /// would, and the next finished research brings the notice back.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class ResearchNotice : MonoBehaviour
@@ -87,9 +89,9 @@ namespace SimWorldHost.UI
         public static string NoticeText(IReadOnlyList<string> labels)
         {
             if (labels == null || labels.Count == 0) return null;
-            if (labels.Count <= 3) return "Research done: " + string.Join(", ", labels);
-            return "Research done: " + string.Join(", ", new List<string>(labels).GetRange(0, 3)) + " +"
-                + (labels.Count - 3).ToString(System.Globalization.CultureInfo.InvariantCulture) + " more";
+            if (labels.Count <= 3) return Strings.Format("rnotice.done", Strings.List(labels));
+            return Strings.Format("rnotice.doneMore", Strings.List(new List<string>(labels).GetRange(0, 3)),
+                (labels.Count - 3).ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
 
         /// <summary>
@@ -132,7 +134,10 @@ namespace SimWorldHost.UI
         {
             if (_text != null) return;
             RectTransform inner = UiStyle.DecoratePanel(gameObject, UiStyle.PanelFill, fitContent: true);
-            UiStyle.AddVerticalStack(inner.gameObject, UiStyle.Padding, UiStyle.Spacing);
+            VerticalLayoutGroup stack = UiStyle.AddVerticalStack(inner.gameObject, UiStyle.Padding, UiStyle.Spacing);
+            // Room either side for the close cross, so the centred line never runs under it.
+            stack.padding.left = stack.padding.right = Mathf.RoundToInt(UiStyle.Padding + AffairsUi.CloseSize);
+            UiTip.Set(AffairsUi.CornerClose(inner, Lever.CloseResearchNotice, Close, UiStyle.Ink), Strings.Get("rnotice.closeTip"));
             _text = UiStyle.CreateText("Text", inner, UiStyle.BodySize, UiStyle.GoodInk, FontStyles.Bold);
             _text.alignment = TextAlignmentOptions.Center;
             _window = UiStyle.CreateText("Window", inner, UiStyle.SmallSize, UiStyle.MutedInk);
@@ -160,6 +165,25 @@ namespace SimWorldHost.UI
             _answer.gameObject.SetActive(false);
             gameObject.SetActive(false);
         }
+
+        /// <summary>Whether the notice is up (a finished research, or the pick).</summary>
+        public bool Showing => gameObject.activeSelf;
+
+        /// <summary>The cross (and Escape): closes the notice. In pick mode the scholars' choice stands; the next
+        /// finished research brings the notice back.</summary>
+        public void Close()
+        {
+            _pickMode = false;
+            _names.Clear();
+            // The pick's line and its Keep button go with it, or the next finished research would show them stale and a
+            // press would switch the study to the old suggestion.
+            if (_window != null) _window.gameObject.SetActive(false);
+            if (_keep != null) _keep.gameObject.SetActive(false);
+            gameObject.SetActive(false);
+        }
+
+        /// <summary>Whether the pick's Keep button is switched on (for a test: it never outlives the pick).</summary>
+        public bool KeepButtonOn => _keep != null && _keep.gameObject.activeSelf;
 
         /// <summary>Forgets the finished set: the next read is a new game's baseline.</summary>
         public void Forget()
@@ -224,10 +248,10 @@ namespace SimWorldHost.UI
             _suggested = research.SuggestedProjectDefName;
             string label = Label(research, _suggested);
             if (!gameObject.activeSelf) _names.Clear();
-            _text.text = NoticeText(_names) ?? "Pick the next research";
+            _text.text = NoticeText(_names) ?? Strings.Get("rnotice.pick");
             _window.text = ResearchTerms.PickLine(label, Option(research, _suggested), research.ResearchPickTimeLeftText);
             _window.gameObject.SetActive(true);
-            _keep.GetComponentInChildren<TextMeshProUGUI>(true).text = "Keep " + label;
+            _keep.GetComponentInChildren<TextMeshProUGUI>(true).text = Strings.Format("rnotice.keep", label);
             _keep.gameObject.SetActive(_suggested != null);
             _answer.gameObject.SetActive(false);
             ShowPicks(snapshot);
@@ -252,7 +276,7 @@ namespace SimWorldHost.UI
 
         private static string Label(ResearchOverview research, string defName)
         {
-            if (defName == null) return "nothing";
+            if (defName == null) return Strings.Get("rnotice.nothing");
             foreach (ResearchProjectOption o in research.Projects) if (o.DefName == defName) return o.Label;
             return defName;
         }

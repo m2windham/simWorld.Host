@@ -72,8 +72,8 @@ namespace SimWorldHost.UI
 
         // ---------------------------------------------------------------- what a zone is called
 
-        /// <summary>After a field's name when its sowing is stopped, on the map and in the inspector alike.</summary>
-        public const string SowingStopped = " (sowing stopped)";
+        /// <summary>A field's name, marked when its sowing is stopped, on the map and in the inspector alike.</summary>
+        public static string WithSowing(string name, bool allowSow) => allowSow ? name : Strings.Format("zone.sowingStopped", name);
 
         /// <summary>
         /// The name a zone wears on the map. A field is called by its crop ("Rice field"), and says so when sowing
@@ -86,10 +86,10 @@ namespace SimWorldHost.UI
             if (zone.Kind == ZoneKind.Growing)
             {
                 string crop = zone.PlantDefToGrow != null ? CropWord(labelOf(zone.PlantDefToGrow)) : null;
-                string name = string.IsNullOrEmpty(crop) ? "Field" : crop + " field";
-                return zone.AllowSow ? name : name + SowingStopped;
+                string name = string.IsNullOrEmpty(crop) ? Strings.Get("zone.field") : Strings.Format("zone.cropField", crop);
+                return WithSowing(name, zone.AllowSow);
             }
-            if (!string.IsNullOrEmpty(zone.Label) && zone.Label != "Stockpile") return zone.Label;
+            if (!string.IsNullOrEmpty(zone.Label) && zone.Label != "Stockpile") return zone.Label; // not player text: the core's default name
             var kept = new List<string>(zone.Allowed.Count);
             foreach (DefOption o in zone.Allowed) kept.Add(o.DefName);
             return StoreName(kept);
@@ -101,11 +101,11 @@ namespace SimWorldHost.UI
         {
             if (string.IsNullOrWhiteSpace(label)) return null;
             string w = label.Trim();
-            foreach (string tail in new[] { " crop", " plant", " bush" })
+            foreach (string tail in new[] { " crop", " plant", " bush" }) // not player text: the core's English labels
             {
                 if (w.EndsWith(tail, StringComparison.OrdinalIgnoreCase)) w = w.Substring(0, w.Length - tail.Length);
             }
-            return char.ToUpper(w[0], CultureInfo.InvariantCulture) + w.Substring(1);
+            return Strings.Capitalise(w);
         }
 
         /// <summary>
@@ -115,7 +115,7 @@ namespace SimWorldHost.UI
         /// </summary>
         public static string StoreName(IReadOnlyCollection<string> kept)
         {
-            if (kept == null || kept.Count == 0) return "Store: nothing";
+            if (kept == null || kept.Count == 0) return Strings.Get("zone.storeNothing");
             var set = new HashSet<string>(kept);
             var groups = new List<string>();
             foreach ((string name, string[] defNames) in BuildPanel.GoodsGroups)
@@ -123,14 +123,15 @@ namespace SimWorldHost.UI
                 foreach (string d in defNames)
                 {
                     if (!set.Contains(d)) continue;
-                    groups.Add(name.ToLower(CultureInfo.InvariantCulture));
+                    groups.Add(BuildPanel.GoodsNameInLine(name));
                     break;
                 }
             }
-            if (groups.Count == BuildPanel.GoodsGroups.Length) return "Store: everything";
-            if (groups.Count == 0) return "Store: other goods";
-            if (groups.Count > 2) return "Store: " + groups[0] + ", " + groups[1] + " and " + (groups.Count - 2).ToString(CultureInfo.InvariantCulture) + " more";
-            return "Store: " + string.Join(", ", groups);
+            if (groups.Count == BuildPanel.GoodsGroups.Length) return Strings.Get("zone.storeEverything");
+            if (groups.Count == 0) return Strings.Get("zone.storeOther");
+            if (groups.Count > 2)
+                return Strings.Format("zone.storeMore", groups[0], groups[1], (groups.Count - 2).ToString(CultureInfo.InvariantCulture));
+            return Strings.Format("zone.store", Strings.List(groups));
         }
 
         /// <summary>The zone's cell nearest its middle, so a name sits inside even an L or a ring of a zone.</summary>

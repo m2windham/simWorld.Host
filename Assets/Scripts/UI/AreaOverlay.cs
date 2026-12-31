@@ -179,10 +179,10 @@ namespace SimWorldHost.UI
 
         private bool CreateMaterials()
         {
-            Shader unlit = Shader.Find("Universal Render Pipeline/Unlit");
+            Shader unlit = Shader.Find("Universal Render Pipeline/Unlit"); // not player text: a shader name or log line
             if (unlit == null)
             {
-                Debug.LogWarning("AreaOverlay: no 'Universal Render Pipeline/Unlit' shader in this build; areas are not drawn.");
+                Debug.LogWarning("AreaOverlay: no 'Universal Render Pipeline/Unlit' shader in this build; areas are not drawn."); // not player text: a shader name or log line
                 enabled = false;
                 return false;
             }

@@ -14,11 +14,11 @@ namespace SimWorldHost.UI
     /// </summary>
     public static class KinTerms
     {
-        public const string Heading = "Kin and friends";
-        public const string NoneHere = "No kin or friends in the town.";
+        public static string Heading => Strings.Get("kin.heading");
+        public static string NoneHere => Strings.Get("kin.none");
 
         /// <summary>The name drawn for someone the core has no live record of: dead, gone, or never met.</summary>
-        public const string Gone = "someone no longer here";
+        public static string Gone => Strings.Get("kin.gone");
 
         // Closest ties first, the way a family is named: household, then blood, then the rest.
         private static readonly string[] Order = { "Spouse", "Lover", "Parent", "Child", "Sibling", "ExSpouse", "Friend", "Rival" };

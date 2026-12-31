@@ -40,10 +40,10 @@ namespace SimWorldHost.UI
         public static bool IsNewEra(bool seen, string known, string reached) =>
             seen && reached != null && reached != known;
 
-        public static string TitleText(string label) => "A new era: " + label;
+        public static string TitleText(string label) => Strings.Format("banner.title", label);
 
         public static string NextText(string next) =>
-            next == null ? "Final era" : "Next era: " + next;
+            next == null ? Strings.Get("banner.final") : Strings.Format("banner.next", next);
 
         /// <summary>The core's lines about the era, one per line.</summary>
         public static string OpensText(System.Collections.Generic.IReadOnlyList<string> lines) =>
@@ -69,10 +69,10 @@ namespace SimWorldHost.UI
             _next.alignment = TextAlignmentOptions.Center;
 
             Button close = UiStyle.CreateButton("Close", inner, UiStyle.Plank, UiStyle.Plaster, out TextMeshProUGUI label);
-            label.text = "Onward";
+            label.text = Strings.Get("banner.onward");
             // A tick, with the word on hover; the word where there is no art.
             UiGlyph.Set(close, label, UiArt.Icon(UiArt.Actions, "Check"), UiStyle.Plaster, 5f);
-            UiTip.Set(close, "Onward");
+            UiTip.Set(close, Strings.Get("banner.onward"));
             UiStyle.Size(close.gameObject, -1f, 30f);
             UiLever.Tag(close, Lever.CloseEraBanner);
             close.onClick.AddListener(Close);

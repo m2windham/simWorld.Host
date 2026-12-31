@@ -33,17 +33,17 @@ namespace SimWorldHost.UI
         private static readonly Dictionary<string, string> ByCategory = Build(
             (Conflict, new[]
             {
-                "Raid", "Raid ended", "Raiders settled", "War party sighted", "War party turned back", "War party lost", "Strike lost",
-                "War declared", "War out of reach", "Call to arms", "Send fighters", "Lay down arms", "Home from the war",
-                "Strike", "Strike called off", "Strike beaten off", "Feud", "Rivals", "Bad blood", "Maddened beasts",
-                "Captive died",
+                "Raid", "Raid ended", "Raiders settled", "War party sighted", "War party turned back", "War party lost", "Strike lost", // not player text: the core's category
+                "War declared", "War out of reach", "Call to arms", "Send fighters", "Lay down arms", "Home from the war", // not player text: the core's category
+                "Strike", "Strike called off", "Strike beaten off", "Feud", "Rivals", "Bad blood", "Maddened beasts", // not player text: the core's category
+                "Captive died", // not player text: the core's category
             }),
             (Diplomacy, new[]
             {
-                "Alliance", "Alliance broken", "Treaty", "Treaty signed", "Peace", "Tribute paid", "Tribute refused",
-                "Tribute lapsed", "Ransom paid", "Ransomed home", "Ransom not raised", "Paid our share", "Caravan",
-                "Refugees", "Wanderer", "Migration", "News from beyond", "Word reaches you late", "Quest offered",
-                "Quest reward", "Reward", "Rival civilizations", "Sold away", "Search party",
+                "Alliance", "Alliance broken", "Treaty", "Treaty signed", "Peace", "Tribute paid", "Tribute refused", // not player text: the core's category
+                "Tribute lapsed", "Ransom paid", "Ransomed home", "Ransom not raised", "Paid our share", "Caravan", // not player text: the core's category
+                "Refugees", "Wanderer", "Migration", "News from beyond", "Word reaches you late", "Quest offered", // not player text: the core's category
+                "Quest reward", "Reward", "Rival civilizations", "Sold away", "Search party", // not player text: the core's category
             }),
             (Life, new[]
             {
@@ -52,19 +52,19 @@ namespace SimWorldHost.UI
             (Death, new[] { "Death", "Deaths" }),
             (Food, new[]
             {
-                "Hunger", "Starving", "Short harvest", "Harvest home", "Food short", "Dearth", "Stores nearly empty",
-                "The stores hold again", "The stores will hold", "Living hand to mouth", "Hand to mouth", "Stored",
+                "Hunger", "Starving", "Short harvest", "Harvest home", "Food short", "Dearth", "Stores nearly empty", // not player text: the core's category
+                "The stores hold again", "The stores will hold", "Living hand to mouth", "Hand to mouth", "Stored", // not player text: the core's category
             }),
             (Progress, new[]
             {
-                "Era reached", "Milestone", "Research finished", "Research done", "Path chosen", "Path confirmed",
-                "Founding", "Renown", "Comeback", "Recovery", "Pit dwellings", "Houses to learn",
+                "Era reached", "Milestone", "Research finished", "Research done", "Path chosen", "Path confirmed", // not player text: the core's category
+                "Founding", "Renown", "Comeback", "Recovery", "Pit dwellings", "Houses to learn", // not player text: the core's category
             }),
-            (Edict, new[] { "Edict issued", "Edict rescinded", "Edict ran its course", "New edicts" }),
+            (Edict, new[] { "Edict issued", "Edict rescinded", "Edict ran its course", "New edicts" }), // not player text: the core's category
             (Nature, new[]
             {
-                "Winter", "Spring", "The rains", "The rains pass", "The polar night", "The sun returns",
-                "The hard months", "Eclipse", "The tracks dry", "Outbreak", "Spreading", "Lull",
+                "Winter", "Spring", "The rains", "The rains pass", "The polar night", "The sun returns", // not player text: the core's category
+                "The hard months", "Eclipse", "The tracks dry", "Outbreak", "Spreading", "Lull", // not player text: the core's category
             }));
 
         // An incident's line carries its defName as its category; these words in it say the family.

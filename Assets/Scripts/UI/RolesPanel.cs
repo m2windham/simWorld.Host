@@ -36,10 +36,10 @@ namespace SimWorldHost.UI
         private const float EverywhereWidth = 240f;
         private const float StripeWidth = 4f;
 
-        public const string EverywhereLabel = "Assign in all towns";
-        public const string ClearEverywhereLabel = "Clear in all towns";
-        public const string NoRoleLabel = "No role";
-        public const string NoSettlement = "No settlement is open.";
+        public static string EverywhereLabel => Strings.Get("roles.everywhere");
+        public static string ClearEverywhereLabel => Strings.Get("roles.clearEverywhere");
+        public static string NoRoleLabel => Strings.Get("roles.noRole");
+        public static string NoSettlement => Strings.Get("roles.noSettlement");
 
         private readonly List<Row> _rows = new List<Row>();
         private readonly List<string> _shown = new List<string>();
@@ -64,41 +64,40 @@ namespace SimWorldHost.UI
         /// came; none is "no role".</summary>
         public static string RoleLabel(string roleDefName, IReadOnlyList<RoleOption> roles)
         {
-            if (roleDefName == null) return "no role";
+            if (roleDefName == null) return Strings.Get("roles.noRoleLower");
             foreach (RoleOption r in roles) if (r.DefName == roleDefName) return r.Label;
             return roleDefName;
         }
 
         public static string EmphasisText(RoleOption role) =>
-            role.EmphasizedWorkTypeLabels.Count == 0 ? "emphasises no work" : "emphasises " + string.Join(", ", role.EmphasizedWorkTypeLabels);
+            role.EmphasizedWorkTypeLabels.Count == 0 ? Strings.Get("roles.emphasisNone")
+                : Strings.Format("roles.emphasis", Strings.List(role.EmphasizedWorkTypeLabels));
 
         /// <summary>"office role (Chief)": the office by its content label (<see cref="DefLabels.LabelOf"/>), never its
         /// defName; empty for an ordinary role.</summary>
         public static string OfficeText(RoleOption role) =>
-            role.OfficeDefName == null ? "" : "office role (" + DefLabels.LabelOf(role.OfficeDefName) + ")";
+            role.OfficeDefName == null ? "" : Strings.Format("roles.office", DefLabels.LabelOf(role.OfficeDefName));
 
         /// <summary>"Assign to 12 here"; for the No role row (<paramref name="clears"/>), "Clear 12 here".
         /// The count is everyone listed in the open settlement: the core skips children too young to work and anyone
         /// whose role is their seat (<see cref="HereTip"/> says so).</summary>
         public static string HereLabel(int listed, bool clears) =>
-            (clears ? "Clear " : "Assign to ") + listed.ToString(CultureInfo.InvariantCulture) + " here";
+            Strings.Format(clears ? "roles.clearHere" : "roles.assignHere", listed.ToString(CultureInfo.InvariantCulture));
 
         /// <summary>The Everywhere button's face.</summary>
         public static string EverywhereText(bool clears) => clears ? ClearEverywhereLabel : EverywhereLabel;
 
         /// <summary>The faces after the first press.</summary>
-        public static string HereConfirm(int listed) => UiConfirm.ConfirmText("all " + listed.ToString(CultureInfo.InvariantCulture) + " here");
+        public static string HereConfirm(int listed) => UiConfirm.ConfirmText(Strings.Format("confirm.allHere", listed.ToString(CultureInfo.InvariantCulture)));
 
-        public static readonly string EverywhereConfirm = UiConfirm.ConfirmText("every settlement");
+        public static string EverywhereConfirm => UiConfirm.ConfirmText(Strings.Get("confirm.everySettlement"));
 
         /// <summary>The hovers on the two buttons: who it reaches and that it replaces what each had.</summary>
         public static string HereTip(string role, bool clears) =>
-            (clears ? "Clear the role of every worker here" : "Assign " + role + " to every worker here")
-            + ", replacing their role. Office holders keep theirs; young children are skipped";
+            clears ? Strings.Get("roles.hereTipClear") : Strings.Format("roles.hereTip", role);
 
         public static string EverywhereTip(string role, bool clears) =>
-            (clears ? "Clear the role of every worker in all towns" : "Assign " + role + " to every worker in all towns")
-            + ", replacing their role. Office holders keep theirs";
+            clears ? Strings.Get("roles.everywhereTipClear") : Strings.Format("roles.everywhereTip", role);
 
         /// <summary>How many listed citizens hold <paramref name="roleDefName"/> (null: none).</summary>
         public static int HeldBy(string roleDefName, SettlementRoster roster)
@@ -114,10 +113,10 @@ namespace SimWorldHost.UI
         public static string HoldersText(SettlementRoster roster, IReadOnlyList<RoleOption> roles)
         {
             if (roster == null) return NoSettlement;
-            if (roster.Citizens.Count == 0) return "Nobody is listed in this settlement.";
-            var sb = new StringBuilder("Who holds what:");
+            if (roster.Citizens.Count == 0) return Strings.Get("roles.nobody");
+            var sb = new StringBuilder(Strings.Get("roles.holders"));
             for (int i = 0; i < roster.Citizens.Count; i++)
-                sb.Append('\n').Append(roster.Citizens[i].Name).Append(": ").Append(RoleLabel(roster.Citizens[i].RoleDefName, roles));
+                sb.Append('\n').Append(Strings.Format("roles.holder", roster.Citizens[i].Name, RoleLabel(roster.Citizens[i].RoleDefName, roles)));
             return sb.ToString();
         }
 
@@ -168,9 +167,9 @@ namespace SimWorldHost.UI
             row.Label.text = role != null ? role.Label : NoRoleLabel;
             row.Office.text = role != null ? OfficeText(role) : "";
             row.Office.gameObject.SetActive(office);
-            row.Emphasis.text = role != null ? EmphasisText(role) : "clears the role";
+            row.Emphasis.text = role != null ? EmphasisText(role) : Strings.Get("roles.clears");
             int held = HeldBy(row.RoleDefName, roster);
-            row.Held.text = roster == null ? "" : "held by " + held.ToString(CultureInfo.InvariantCulture) + " here";
+            row.Held.text = roster == null ? "" : Strings.Format("roles.heldBy", held.ToString(CultureInfo.InvariantCulture));
             row.Stripe.color = office ? UiStyle.Copper : role == null ? UiStyle.Daub : UiStyle.Thatch;
             row.Here.gameObject.SetActive(_tile.HasValue);
             bool describe = role != null && !string.IsNullOrEmpty(role.Description);
