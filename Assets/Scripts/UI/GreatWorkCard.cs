@@ -91,6 +91,11 @@ namespace SimWorldHost.UI
             return work.DefName + ":" + phase;
         }
 
+        /// <summary>Whether the progress card stands for a work in <paramref name="status"/>. A raised work has its
+        /// celebration card, which names it and its day; a second card reading "Complete" under it said the same thing
+        /// twice (DougPC recap check, 2027-01-01).</summary>
+        public static bool ShowsProgress(GreatWorkStatus status) => status != GreatWorkStatus.Finished;
+
         public void Build(Transform stack)
         {
             if (_card != null) return;
@@ -133,7 +138,7 @@ namespace SimWorldHost.UI
             if (_watch.Read(work != null, work != null ? work.StartedDay : 0, finished)) Celebrate(work);
             // A page open is not the work going away: the key is read either way, so a closed card stays closed.
             _key = StateKey(live);
-            bool shows = _aside.Shows(_key);
+            bool shows = _aside.Shows(_key) && (work == null || ShowsProgress(work.Status));
             if (!shows) work = null;
             AffairsUi.Show(_card, work != null);
             if (work == null)

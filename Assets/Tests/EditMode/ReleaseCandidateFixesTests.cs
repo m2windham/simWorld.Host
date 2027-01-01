@@ -7,7 +7,8 @@ namespace SimWorldHost.Tests
     /// <summary>
     /// Three small findings from the release candidate run on DougPC (2026-12-31): the "is finished" card sat over the
     /// Research page's lower rows, the load prompt warned that progress would be lost straight after a save and on the
-    /// title, and "Storyteller" broke mid-word in the new-world box.
+    /// title, and "Storyteller" broke mid-word in the new-world box. From the recap check (2027-01-01): a raised great work
+    /// showed its celebration and a second card reading "Complete".
     /// </summary>
     public sealed class ReleaseCandidateFixesTests
     {
@@ -55,6 +56,14 @@ namespace SimWorldHost.Tests
             StringAssert.DoesNotContain("nsaved", saved, "Nothing to lose: no warning.");
             StringAssert.Contains("Slot 1", saved);
             StringAssert.Contains("F9", saved, "It still says how to confirm.");
+        }
+
+        [Test]
+        public void ARaisedGreatWorkShowsOneCardNotTwo()
+        {
+            Assert.IsFalse(GreatWorkCard.ShowsProgress(SimWorld.God.View.GreatWorkStatus.Finished),
+                "Raised: the celebration card alone, not a second card reading Complete.");
+            Assert.IsTrue(GreatWorkCard.ShowsProgress(SimWorld.God.View.GreatWorkStatus.NotStarted));
         }
 
         [Test]
