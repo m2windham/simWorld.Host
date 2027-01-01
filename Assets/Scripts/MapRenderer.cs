@@ -205,6 +205,7 @@ namespace SimWorldHost
         private readonly List<RoofBlocks.Block> _roofShown = new List<RoofBlocks.Block>();
         private readonly List<Material> _roofBlockMats = new List<Material>(); // per roof palette entry
         private readonly HouseKitLayer _houseKit = new HouseKitLayer(); // kit roofs, chimneys, windows (HouseKit)
+        private readonly BuildingKitLayer _buildingKit = new BuildingKitLayer(); // public buildings' dressing (BuildingKit)
         private readonly List<RoofBlocks.Block> _roofBlocks = new List<RoofBlocks.Block>();
         private readonly List<RoofBlocks.Plot> _plots = new List<RoofBlocks.Plot>(); // dwelling plots, for the berms
         private readonly List<WallLooks.HousePlot> _housePlots = new List<WallLooks.HousePlot>(); // for wall looks
@@ -654,6 +655,7 @@ namespace SimWorldHost
             if (_roofMesh != null) { Destroy(_roofMesh); _roofMesh = null; }
             _roofBlocks.Clear();
             _houseKit.Clear();
+            _buildingKit.Clear();
             _roofLayer = null;
             _roofCut = -1;
             _plots.Clear();
@@ -2418,6 +2420,7 @@ namespace SimWorldHost
             _cutting = selected.HasValue && viewSize <= CutawayMaxViewSize;
             if (_cutting) _cutFocus = new Vector2Int(selected.Value.x, selected.Value.z);
             if (roofs && _roofMesh != null) _houseKit.Draw(bounds, viewSize, _cutting, _cutFocus);
+            _buildingKit.Draw(bounds, viewSize, _cutting, _cutFocus, roofs);
 
             if (_drawThings)
             {

@@ -90,6 +90,7 @@ namespace SimWorldHost.UI
         private bool _heritageKeep;
         private TextMeshProUGUI _feedback;
         private BenchBillsPanel _bills;
+        private BuildingCard _building;
         private OrdersPanel _orders;
         private int _x = int.MinValue;
         private int _z = int.MinValue;
@@ -172,6 +173,9 @@ namespace SimWorldHost.UI
             UiStyle.AddHorizontalRun(header.gameObject, UiStyle.Padding, 0f);
             UiStyle.Size(header.gameObject, -1f, 30f);
             _title = UiStyle.CreateText("Title", header, UiStyle.TitleSize, UiStyle.HeaderInk, FontStyles.Bold);
+            _building = UiStyle.CreateRect("Building", inner).gameObject.AddComponent<BuildingCard>(); // a public building's card
+            _building.Build();
+            _building.gameObject.SetActive(false);
 
             // The lines scroll inside a view whose height is capped (MaxHeight), so a tall cell never runs the
             // panel up over the left column's Register buttons.
@@ -349,6 +353,7 @@ namespace SimWorldHost.UI
             SettlementRoster roster = snapshot.HasMap ? GodViewSnapshot.CitizensOf(snapshot.Tile) : null;
             // A slow-clock read, as the core asks: on a click and on the inspector's own refresh, never per frame.
             SettlementBuildings buildings = inBounds ? MapViewSnapshot.CaptureBuildings(snapshot.Tile) : null;
+            _building.Render(buildings, x, z);
             Describe(snapshot, x, z, _lines, temperature, id => GearOf(roster, id), buildings);
             if (snapshot.HasMap) DescribeHouseholds(snapshot, roster, x, z, _lines);
             if (snapshot.HasMap)
@@ -505,6 +510,13 @@ namespace SimWorldHost.UI
         public static void DescribeBuilding(MapViewSnapshot s, BuildingView b, List<InspectorLine> into)
         {
             into.Add(new InspectorLine(null, Capitalised(b.Label), nameof(BuildingView.Label), heading: true));
+            if (b.Role == BuildingRole.Public)
+            {
+                // BuildingCard shows its kind, age and whether it is finished as icons; the lines keep its size and roof.
+                into.Add(new InspectorLine("Size", SizeText(b), nameof(BuildingView.BoundsSize)));
+                if (b.IsComplete && !b.Roofed) into.Add(new InspectorLine(null, Strings.Get("insp.notRoofed"), nameof(BuildingView.Roofed)));
+                return;
+            }
             if (!string.Equals(b.RoleLabel, b.Label, System.StringComparison.OrdinalIgnoreCase))
             {
                 into.Add(new InspectorLine("Kind", b.RoleLabel, nameof(BuildingView.RoleLabel)));

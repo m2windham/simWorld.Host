@@ -24,6 +24,10 @@ TextSize (the Settings rows' marks).
 Story recap (2026-12-28): Recap/<stat key> for the totals row (peak, born, died, raids, built, research, ages, days)
 and Recap/<highlight kind> for the chapter moments (Founding, First, CloseCall, Comeback, GreatLoss, Death, Renown,
 End, GreatWork), chosen by StoryRecapCard.cs; Recap/Outlaws for the outlaw row.
+
+Public buildings (2026-12-31): Buildings/<Family> for the building card's family mark (Forge, Workshop, Care, Market,
+Money, Learning, Hall, Faith) and Buildings/Renewal for a building being replaced, chosen by BuildingCard.cs. No
+creed's emblem on Faith (a lamp's flame) and no medical emblem on Care (a leaf, the herbalist's mark).
 """
 
 from __future__ import annotations
@@ -590,6 +594,92 @@ def _r_outlaws(g: Glyph) -> None:
     # A masked face.
     g.ring(12, 12, 8.5)
     g.line([(4.5, 10), (19.5, 10), (19.5, 13), (4.5, 13)], closed=True)
+
+
+@glyph("Buildings/Forge")
+def _b_forge(g: Glyph) -> None:
+    # An anvil on its block.
+    g.line([(3.5, 7.5), (17, 7.5), (20.5, 9), (17, 10.5), (15, 10.5), (15, 13), (9, 13), (9, 10.5), (6, 10.5)], closed=True)
+    g.line([(10, 13), (10, 17), (14, 17), (14, 13)])
+    g.line([(7, 20), (17, 20)])
+    g.line([(9, 17), (8, 20)])
+    g.line([(15, 17), (16, 20)])
+
+
+@glyph("Buildings/Workshop")
+def _b_workshop(g: Glyph) -> None:
+    # A mallet over a plank.
+    g.line([(5, 5), (11, 11)])
+    g.line([(9.5, 13.5), (14.5, 8.5), (17.5, 11.5), (12.5, 16.5)], closed=True)
+    g.line([(3, 20), (21, 20)])
+    g.line([(3, 20), (3, 18), (21, 18), (21, 20)])
+
+
+@glyph("Buildings/Care")
+def _b_care(g: Glyph) -> None:
+    # A leaf with its vein: the herbalist's mark.
+    g.line(_leaf((5, 19), (19, 5), 5.5), closed=True)
+    g.line([(4, 20), (15, 9)])
+
+
+@glyph("Buildings/Market")
+def _b_market(g: Glyph) -> None:
+    # A stall: a scalloped awning on two posts over a counter.
+    g.line([(3, 9), (5, 4.5), (19, 4.5), (21, 9)])
+    g.line(_arc(6, 9, 3, 0, 180, 12) + _arc(12, 9, 3, 0, 180, 12) + _arc(18, 9, 3, 0, 180, 12))
+    g.line([(4.5, 11), (4.5, 20)])
+    g.line([(19.5, 11), (19.5, 20)])
+    g.line([(4.5, 15), (19.5, 15)])
+
+
+@glyph("Buildings/Money")
+def _b_money(g: Glyph) -> None:
+    # A stack of coins, side on: the top coin's face, then each coin's rim below it.
+    def ell(cy: float, a0: float, a1: float) -> list[tuple[float, float]]:
+        return [(12 + 7 * math.cos(math.radians(a0 + (a1 - a0) * i / 24)), cy + 2.6 * math.sin(math.radians(a0 + (a1 - a0) * i / 24)))
+                for i in range(25)]
+
+    g.line(ell(6.5, 0, 360), closed=True)
+    g.line([(5, 6.5), (5, 17.5)])
+    g.line([(19, 6.5), (19, 17.5)])
+    for cy in (10.2, 13.9, 17.5):
+        g.line(ell(cy, 0, 180))
+
+
+@glyph("Buildings/Learning")
+def _b_learning(g: Glyph) -> None:
+    # A scroll, rolled at both ends.
+    g.line([(7, 4), (19, 4), (19, 17)])
+    g.line([(5, 20), (17, 20), (17, 7)])
+    g.ring(7, 5.5, 1.6)
+    g.ring(18, 18.5, 1.6)
+    g.line([(9.5, 9), (14.5, 9)])
+    g.line([(9.5, 12.5), (14.5, 12.5)])
+
+
+@glyph("Buildings/Hall")
+def _b_hall(g: Glyph) -> None:
+    # A pediment on four columns over a step.
+    g.line([(3, 8), (12, 3.5), (21, 8)], closed=True)
+    for x in (5.5, 9.8, 14.2, 18.5):
+        g.line([(x, 10), (x, 17.5)])
+    g.line([(3, 20), (21, 20)])
+
+
+@glyph("Buildings/Faith")
+def _b_faith(g: Glyph) -> None:
+    # A lamp's flame over its bowl.
+    g.line(_leaf((12, 14), (12, 3), 3.5), closed=True)
+    g.line([(6, 15), (18, 15)] + _arc(12, 15, 6, 0, 180, 24))
+
+
+@glyph("Buildings/Renewal")
+def _b_renewal(g: Glyph) -> None:
+    # Two arrows round a circle: one thing giving way to another.
+    g.line(_arc(12, 12, 7.5, 200, 340, 30))
+    g.line(_arc(12, 12, 7.5, 20, 160, 30))
+    _arrowhead(g, (12 + 7.5 * math.cos(math.radians(340)), 12 + 7.5 * math.sin(math.radians(340))), (0.5, 1.0))
+    _arrowhead(g, (12 + 7.5 * math.cos(math.radians(160)), 12 + 7.5 * math.sin(math.radians(160))), (-0.5, -1.0))
 
 
 def render(path: str) -> Image.Image:
