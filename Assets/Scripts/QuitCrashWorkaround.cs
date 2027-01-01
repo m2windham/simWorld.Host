@@ -38,13 +38,19 @@ namespace SimWorldHost
     /// player still alive <see cref="QuitDeadlineMs"/> after <c>quitting</c> has hung, and ends its own process.
     /// A clean quit takes well under that, and nothing the game keeps is written after <c>quitting</c> (player
     /// prefs are saved first).
+    ///
+    /// <para/>The deadline was 15 seconds until the release candidate run of 2026-12-31: on DougPC every quit then
+    /// hung (the window gone at once, the process alive in the background until the watchdog), the Dec 19 and Dec 22
+    /// builds the same, with several UI Automation clients running. A process that lingers that long after its window
+    /// closes reads as still running to a launcher, and a second start waits on it. A clean quit is done well inside
+    /// five seconds, so a player still alive then has hung.
     /// </summary>
     public static class QuitCrashWorkaround
     {
         private const uint WM_GETOBJECT = 0x003D;
         private const int UiaRootObjectId = -25;
         private const int GWLP_WNDPROC = -4;
-        private const int QuitDeadlineMs = 15000;
+        private const int QuitDeadlineMs = 5000;
 
         private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
         private delegate IntPtr WndProc(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);

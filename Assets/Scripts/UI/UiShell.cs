@@ -1060,7 +1060,7 @@ namespace SimWorldHost.UI
         {
             if (_built == null) return;
             int tile = snapshot.ContentLoaded && snapshot.FocusedSettlementTile.HasValue && !TitleOpen ? snapshot.FocusedSettlementTile.Value : -1;
-            _built.Tick(tile, Time.unscaledTime);
+            _built.Tick(tile, Time.unscaledTime, PageOpen);
             PlaceBuilt();
         }
 

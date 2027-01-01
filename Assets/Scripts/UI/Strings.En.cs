@@ -122,6 +122,7 @@ namespace SimWorldHost.UI
             ["menu.overwriteAsk"] = "Overwrite {0}? Press F5 again to confirm",
             ["menu.overwriteAskWhen"] = "Overwrite {0} (saved {1})? Press F5 again to confirm",
             ["menu.loadAsk"] = "Load {0}? Unsaved progress is lost. Press F9 again to confirm",
+            ["menu.loadAskSaved"] = "Load {0}? Press F9 again to confirm",
             ["menu.newWorldTitle"] = "Start a new world?",
             ["menu.newWorldWarn"] = "The running world ends. Save it first if you want it back.",
             ["menu.seed"] = "Seed",
