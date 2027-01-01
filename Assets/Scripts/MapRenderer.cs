@@ -207,7 +207,10 @@ namespace SimWorldHost
         private readonly HouseKitLayer _houseKit = new HouseKitLayer(); // kit roofs, chimneys, windows (HouseKit)
         private readonly BuildingKitLayer _buildingKit = new BuildingKitLayer(); // public buildings' dressing (BuildingKit)
         private readonly List<RoofBlocks.Block> _roofBlocks = new List<RoofBlocks.Block>();
-        private readonly List<RoofBlocks.Plot> _plots = new List<RoofBlocks.Plot>(); // dwelling plots, for the berms
+        private readonly List<RoofBlocks.Plot> _plots = new List<RoofBlocks.Plot>(); // dwelling plots, then public ones
+        private int _dwellingPlots;            // how many of _plots are dwellings; the public buildings' follow
+        private int _publicPlotsVersion = -1;  // the building kit's Version the public plots were last taken at
+        private string _tallKey = "";          // what the stacked walls were last drawn for (Storeys.KeyOf)
         private readonly List<WallLooks.HousePlot> _housePlots = new List<WallLooks.HousePlot>(); // for wall looks
         private string _housePlotsKey = "";   // what the wall looks were last drawn for
         private int _sizeX;
@@ -659,6 +662,9 @@ namespace SimWorldHost
             _roofLayer = null;
             _roofCut = -1;
             _plots.Clear();
+            _dwellingPlots = 0;
+            _tallKey = "";
+            PublicPlots = System.Array.Empty<RoofBlocks.Plot>();
             if (_waterTex != null) { Destroy(_waterTex); _waterTex = null; }
             _hasWater = false;
             _snow.Clear();
@@ -1063,8 +1069,7 @@ namespace SimWorldHost
             {
                 for (int i = 0; i < _plots.Count; i++)
                 {
-                    RoofBlocks.Plot p = _plots[i];
-                    _plots[i] = new RoofBlocks.Plot(p.MinX, p.MinZ, p.Width, p.Depth, p.FrontNorth, ProbeRoofStyle.Value);
+                    _plots[i] = _plots[i].WithStyle(ProbeRoofStyle.Value);
                 }
             }
             RebuildRoofBlocks(_roofLayer);
@@ -1136,7 +1141,46 @@ namespace SimWorldHost
         {
             _plots.Clear();
             for (int i = 0; i < dwellings.Count; i++) _plots.Add(PlotFor(dwellings[i]));
+            _dwellingPlots = _plots.Count;
+            AppendPublicPlots();
             SetHousePlots(dwellings);
+            RestackIfTaller();
+        }
+
+        /// <summary>The public buildings' plots (<see cref="BuildingKitLayer.Plots"/>: roof style by age and family,
+        /// floors), as the roof mesh and the stacked walls read them; the cell picker reads the same list.</summary>
+        public static IReadOnlyList<RoofBlocks.Plot> PublicPlots { get; private set; } = System.Array.Empty<RoofBlocks.Plot>();
+
+        private void AppendPublicPlots()
+        {
+            _plots.RemoveRange(_dwellingPlots, _plots.Count - _dwellingPlots);
+            _plots.AddRange(_buildingKit.Plots);
+            PublicPlots = _buildingKit.Plots;
+            _publicPlotsVersion = _buildingKit.Version;
+        }
+
+        /// <summary>The building kit read the public buildings again and one changed: their roofs are laid again with
+        /// the style and height of their plots, and the walls drawn again if a building's floors changed.</summary>
+        private void ApplyPublicPlots()
+        {
+            AppendPublicPlots();
+            if (_roofLayer != null)
+            {
+                if (ProbeRoofStyle.HasValue) RebuildRoofsNow();
+                else BuildRoofMesh();
+            }
+            RestackIfTaller();
+        }
+
+        /// <summary>Draws every chunk again when the plots taller than one floor change, so their walls stack to the
+        /// new height (<see cref="Storeys"/>). Buildings gain floors rarely: on a new plan, a renewal or a load.</summary>
+        private void RestackIfTaller()
+        {
+            string k = Storeys.KeyOf(_plots);
+            if (string.Equals(k, _tallKey, System.StringComparison.Ordinal)) return;
+            _tallKey = k;
+            foreach (KeyValuePair<int, MapViewChunk> kv in _chunkViews)
+                if (!_pendingChunks.ContainsKey(kv.Key)) QueueChunk(_pendingChunks, _pendingOrder, kv.Value);
         }
 
         /// <summary>
@@ -1163,11 +1207,13 @@ namespace SimWorldHost
                 if (!_pendingChunks.ContainsKey(kv.Key)) QueueChunk(_pendingChunks, _pendingOrder, kv.Value);
         }
 
-        /// <summary>A dwelling as the roof mesh reads it: its plot, its facing and its roof style. Shared with
+        /// <summary>A dwelling as the roof mesh reads it: its plot, its facing, its roof style (a dense home's by its
+        /// age, <see cref="BuildingRoofs.ForDwelling"/>) and its floors. Shared with
         /// <see cref="SimWorldHost.UI.CellPicker"/>, which must meet the roof as it is drawn.</summary>
         public static RoofBlocks.Plot PlotFor(DwellingView d) =>
             new RoofBlocks.Plot(d.OccupiedMin.x, d.OccupiedMin.z, d.OccupiedSize.x, d.OccupiedSize.z,
-                frontNorth: d.Rotation == Rot4.South, style: ProbeRoofStyle ?? RoofBlocks.StyleFor(d.DefName));
+                frontNorth: d.Rotation == Rot4.South, style: ProbeRoofStyle ?? BuildingRoofs.ForDwelling(d.DefName, d.EraDefName),
+                storeys: d.Storeys);
 
         /// <summary>A built roof in 3D, on top of its walls (<see cref="RoofBlocks"/>): what makes a house read as
         /// a house at the play zoom. Rebuilt only when the roof version moves, as the overlay is.</summary>
@@ -1698,6 +1744,8 @@ namespace SimWorldHost
             Bounds cull = ChunkBounds(chunk.MinX, chunk.MinZ, chunk.Width, chunk.Height);
 
             IReadOnlyList<ThingView> things = chunk.Things;
+            List<(ThingView, int, int)> tallDoors = null;              // doors of tall buildings: thing, turns, floors
+            Dictionary<int, (string, Vector4)> tallWalls = null;       // cell -> batch key and tint of a tall wall
             for (int i = 0; i < things.Count; i++)
             {
                 ThingView t = things[i];
@@ -1809,6 +1857,17 @@ namespace SimWorldHost
                     ? FrameHeightScale(t.BuildProgress)
                     : 1f;
 
+                // A wall of a building taller than one floor stands again on every floor above (Storeys); a door
+                // stays one floor high and the wall goes on above it, once the chunk's walls are known.
+                int floors = _tallKey.Length > 0 && t.Category == ThingCategory.Building
+                    && (Storeys.IsWall(t.DefName) || Storeys.IsDoor(t.DefName))
+                    ? Storeys.At(_plots, t.Position.x, t.Position.z) : 1;
+                if (floors > 1 && Storeys.IsDoor(t.DefName))
+                {
+                    if (tallDoors == null) tallDoors = new List<(ThingView, int, int)>();
+                    tallDoors.Add((t, quarterTurns, floors));
+                }
+
                 if (_prefabByBatchKey.ContainsKey(key))
                 {
                     // A model is authored at one unit per cell, base on the ground, centred on its unrotated
@@ -1820,6 +1879,12 @@ namespace SimWorldHost
                     var centre = new Vector3(t.OccupiedMin.x + sx * 0.5f, 0f, t.OccupiedMin.z + sz * 0.5f);
                     list.Add(Matrix4x4.TRS(centre, Quaternion.Euler(0f, 90f * quarterTurns, 0f), new Vector3(grow, grow * rise, grow))
                         * ModelMatrixFor(key));
+                    if (floors > 1 && Storeys.IsWall(t.DefName))
+                    {
+                        AddFloors(batches, stuffTints, key, list[list.Count - 1], WallTopFor(key), stuffTint, floors, ref cull);
+                        if (tallWalls == null) tallWalls = new Dictionary<int, (string, Vector4)>();
+                        tallWalls[t.Position.z * _sizeX + t.Position.x] = (key, stuffTint);
+                    }
                     continue;
                 }
 
@@ -1830,7 +1895,15 @@ namespace SimWorldHost
                 var pos = new Vector3(t.OccupiedMin.x + sx * 0.5f, height * 0.5f, t.OccupiedMin.z + sz * 0.5f);
                 list.Add(Matrix4x4.TRS(pos, Quaternion.identity,
                     new Vector3(loose ? ItemFallbackSize : sx, height, loose ? ItemFallbackSize : sz)));
+                if (floors > 1 && Storeys.IsWall(t.DefName) && height > 0f)
+                {
+                    AddFloors(batches, stuffTints, key, list[list.Count - 1], height, stuffTint, floors, ref cull);
+                    if (tallWalls == null) tallWalls = new Dictionary<int, (string, Vector4)>();
+                    tallWalls[t.Position.z * _sizeX + t.Position.x] = (key, stuffTint);
+                }
             }
+
+            if (tallDoors != null) AddWallOverDoors(batches, stuffTints, tallDoors, tallWalls, ref cull);
 
             _chunkBounds[chunk.Index] = cull;
             _chunkSignatures[chunk.Index] = InPlaceSignature(things);
@@ -1862,6 +1935,97 @@ namespace SimWorldHost
                 new Vector3(minX - ChunkCullPad, 0f, minZ - ChunkCullPad),
                 new Vector3(minX + width + ChunkCullPad, ChunkCullHeight, minZ + height + ChunkCullPad));
             return b;
+        }
+
+        // ------------------------------------------------------------------ tall buildings (Storeys)
+
+        private readonly Dictionary<string, float> _wallTopByKey = new Dictionary<string, float>();
+
+        /// <summary>How high the model of batch <paramref name="key"/> stands, drawn at its ground matrix: its visual
+        /// mesh's top (the exporter's child transform included), read once per key; 1 with no model.</summary>
+        private float WallTopFor(string key)
+        {
+            if (_wallTopByKey.TryGetValue(key, out float top)) return top;
+            top = 1f;
+            MeshRenderer r = VisualRendererFor(key);
+            MeshFilter f = r != null ? r.GetComponent<MeshFilter>() : null;
+            if (f != null && f.sharedMesh != null)
+            {
+                Bounds local = f.sharedMesh.bounds;
+                Matrix4x4 m = ModelMatrixFor(key);
+                top = float.MinValue;
+                for (int i = 0; i < 8; i++)
+                {
+                    var corner = new Vector3((i & 1) == 0 ? local.min.x : local.max.x, (i & 2) == 0 ? local.min.y : local.max.y,
+                        (i & 4) == 0 ? local.min.z : local.max.z);
+                    top = Mathf.Max(top, m.MultiplyPoint3x4(corner).y);
+                }
+            }
+            _wallTopByKey[key] = top;
+            return top;
+        }
+
+        /// <summary>The floors above the ground of a wall drawn at <paramref name="ground"/> in batch
+        /// <paramref name="key"/>, with its tint kept parallel, and the chunk's cull box raised to their top.</summary>
+        private static void AddFloors(Dictionary<string, List<Matrix4x4>> batches, Dictionary<string, List<Vector4>> stuffTints,
+            string key, Matrix4x4 ground, float modelTop, Vector4 tint, int floors, ref Bounds cull)
+        {
+            if (!batches.TryGetValue(key, out List<Matrix4x4> list)) batches[key] = list = new List<Matrix4x4>();
+            if (!stuffTints.TryGetValue(key, out List<Vector4> tints) && tint.w > 0f) stuffTints[key] = tints = new List<Vector4>();
+            int from = list.Count;
+            Storeys.AddFloors(ground, modelTop, floors, list);
+            if (tints != null)
+            {
+                while (tints.Count < from) tints.Add(Vector4.zero);
+                while (tints.Count < list.Count) tints.Add(tint);
+            }
+            Vector4 at = ground.GetColumn(3);
+            cull.Encapsulate(new Vector3(at.x, Storeys.WallTop(modelTop, floors), at.z));
+        }
+
+        /// <summary>
+        /// The wall above each door of a tall building: the floors above the ground of the wall beside it (the first
+        /// of its four neighbours this chunk drew as a tall wall), so it wears that wall's model, stuff and age; with no
+        /// wall beside it in the chunk, the wall the door's own stuff would make. Its ground floor is the door.
+        /// </summary>
+        private void AddWallOverDoors(Dictionary<string, List<Matrix4x4>> batches, Dictionary<string, List<Vector4>> stuffTints,
+            List<(ThingView, int, int)> doors, Dictionary<int, (string, Vector4)> walls, ref Bounds cull)
+        {
+            foreach ((ThingView t, int turns, int floors) in doors)
+            {
+                int x = t.Position.x, z = t.Position.z;
+                string key = null;
+                Vector4 tint = Vector4.zero;
+                if (walls != null)
+                {
+                    int[] around = { z * _sizeX + x - 1, z * _sizeX + x + 1, (z - 1) * _sizeX + x, (z + 1) * _sizeX + x };
+                    foreach (int c in around)
+                    {
+                        if (c < 0 || !walls.TryGetValue(c, out (string k, Vector4 v) w)) continue;
+                        key = w.k;
+                        tint = w.v;
+                        break;
+                    }
+                }
+                if (key == null)
+                {
+                    string family = StuffModelFor("Wall", t.StuffDefName);
+                    if (family == null || VisualRegistry.Resolve(family, t.ThingId) == null)
+                    {
+                        string houseEra = WallLooks.HouseEraAt(_housePlots, x, z, out bool inHouse);
+                        family = WallLooks.FamilyFor("Wall", t.StuffDefName, houseEra, inHouse, _drawnEra);
+                    }
+                    key = BatchKeyFor(family, t.ThingId);
+                    tint = IsStuffBuilt(family) ? StuffTintFor(t.StuffDefName) : Vector4.zero;
+                }
+                _wallKeys.Add(key); // cut away with the walls
+                var centre = new Vector3(x + 0.5f, 0f, z + 0.5f);
+                bool model = _prefabByBatchKey.ContainsKey(key);
+                Matrix4x4 ground = model
+                    ? Matrix4x4.TRS(centre, Quaternion.Euler(0f, 90f * turns, 0f), Vector3.one) * ModelMatrixFor(key)
+                    : Matrix4x4.TRS(centre + Vector3.up * 0.5f, Quaternion.identity, Vector3.one);
+                AddFloors(batches, stuffTints, key, ground, model ? WallTopFor(key) : 1f, tint, floors, ref cull);
+            }
         }
 
         /// <summary>
@@ -2421,6 +2585,7 @@ namespace SimWorldHost
             if (_cutting) _cutFocus = new Vector2Int(selected.Value.x, selected.Value.z);
             if (roofs && _roofMesh != null) _houseKit.Draw(bounds, viewSize, _cutting, _cutFocus);
             _buildingKit.Draw(bounds, viewSize, _cutting, _cutFocus, roofs);
+            if (_buildingKit.Version != _publicPlotsVersion) ApplyPublicPlots();
 
             if (_drawThings)
             {
@@ -2676,11 +2841,10 @@ namespace SimWorldHost
                     }
                     if (cut)
                     {
-                        // Squashed about the ground (walls stand on y 0), only in the copy drawn this frame.
+                        // Squashed about the ground (walls stand on y 0), only in the copy drawn this frame; an upper
+                        // floor of a tall building is taken away instead (Storeys.Cut).
                         for (int i = 0; i < n; i++)
-                        {
-                            if (CutsAway(Scratch[i].GetColumn(3), _cutFocus)) Scratch[i] = CutawaySquash * Scratch[i];
-                        }
+                            Scratch[i] = Storeys.Cut(Scratch[i], _cutFocus, CutawaySquash, CutawayDepth, CutawayHalfWidth);
                     }
                     Graphics.RenderMeshInstanced(rp, mesh, 0, Scratch, n);
                 }

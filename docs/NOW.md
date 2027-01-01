@@ -4,7 +4,41 @@ This is the one file that changes as the work moves. `AGENTS.md` is the standing
 brief. It does not change often, and its §4 table is a snapshot from before lane
 zero, so do not plan from it. Plan from this file.
 
-_Updated 2026-12-31._
+_Updated 2027-01-01._
+
+## Public roofs by age, tall buildings (2027-01-01, branch `lane/h1-buildings`, core `pzod/project-thread-pmmn25`)
+
+Follows the kit below and fixes its two open points. Compile-checked outside Unity (Runtime, Editor, Tests, PlayMode: 0
+errors, 0 warnings); the pure tests (`TallBuildingTests`, `BuildingKitTests`, `HouseKitTests`, `BuildingCardTests`)
+pass headless. Not yet run in the Editor.
+
+- **Roofs** (`BuildingRoofs.cs`, pure): a public building is a roof plot with the style of its age and family, one of
+  the house styles, so no new material. Thatch only for the first ages' humble buildings (shrine; Bronze smith, craft
+  shop, scribes' school, chief's hall); the Bronze temple and every Classical building in clay tile; steep slate on
+  medieval ones; slate on Industrial ones; flat from Information on. A dense home (`Home_*`) takes its age's house
+  style (row house plaster hip, shop house medieval slate, terrace and tenement slate), the apartment block flat. On a
+  public roof the house kit lays its covering but no cottage chimney, a stone gable under tile or slate, and no house
+  windows or posts.
+- **Storeys** (`Storeys.cs`, pure): `RoofBlocks.Plot` carries `Storeys` and `IsPublic`. The roof's eaves lift one
+  `Storeys.Step` (1.0) a floor (`RoofBlocks.FormOf`, so the mesh, the house kit, the building kit and the cell picker
+  all meet the same roof). Walls in a tall plot are stacked in `MapRenderer.EmitChunk`: each floor above is the wall's
+  own model again, stretched to one step and set on the top of the one below (its top read from the mesh, so a 0.89
+  stone wall and a 1.03 brick one both close up), and the top keeps the one-storey gap under the eaves. A door stays
+  one floor; the wall above it is the floors of the wall beside it. Dense homes get windows on every floor, none on
+  party walls, and taller corner posts. String courses at each floor line (`Storeys.Step`).
+- **Cutaway**: the ground floor is squashed as before; an upper floor in front of the selected cell is taken away
+  (drawn as a speck under the ground), reaching further back the higher it stands (`Storeys.Cut`), in the map and
+  both kit layers. The lifted roof and the roof pieces on the selected building are as before.
+- **Wiring**: `BuildingKitLayer.Plots`/`Version` from its slow read; `MapRenderer` appends them after the dwelling
+  plots, rebuilds the roof mesh when they change, and redraws every chunk when the set of tall plots changes
+  (`Storeys.KeyOf`). `MapRenderer.PublicPlots` for `CellPicker`, whose wall columns also rise with the floors.
+- **Look at in the Editor** (ViewSize 12 and 30): a Classical forum and market hall in tile, a medieval guildhall and
+  great church in slate (stone gables, the tower's deck over the steeper ridge), an Industrial town hall and bank in
+  slate with the clock tower and portico, an Information civic centre flat; a terrace, a tenement (4) and an
+  apartment block (6): seams between floors (none should show, fidelity textures included), the stretched floor on
+  stone walls, the wall over each door, windows on every floor and none on party walls; the roof sitting on the top
+  floor; the cutaway on a tall building (nothing left hanging); clicking a tall roof picks the cell under it; frame
+  cost with a town of tall buildings.
 
 ## Public buildings kit and building card (2026-12-31, branch `lane/h1-buildings`, core `pzod/project-thread-pmmn25`)
 
@@ -22,9 +56,7 @@ types. Not yet run in the Editor.
   grammar school and the schoolhouse. Hall: steps at each door, a portico on the forum and the town hall (columns on
   the lines between cells, so no column stands in a doorway), a clock tower from Industrial. Faith: finials (Bronze,
   Classical), a corner bell tower and spire on the medieval great church, scaled so its deck clears the ridge.
-- **Storeys**: string courses only where the walls are drawn that tall. The map draws every wall one storey high, so
-  none show yet; raising a public building's walls and roof to `BuildingView.Storeys` is a `MapRenderer` and
-  `RoofBlocks` change for whoever holds those files, and then `BuildingKitLayer` passes the taller wall top.
+- **Storeys**: string courses only where the walls are drawn that tall (now drawn: see the section above).
 - **Layer** (`BuildingKitLayer.cs`): `CaptureBuildings()` every 2.5 s, a new layout only when a public building
   changes (doors from one full map read then), instanced draw. Roof pieces hide with the roofs and on the building
   whose roof is lifted for the selection; wall pieces come down in the cutaway; signs, windows, doors and bands are
@@ -36,8 +68,7 @@ types. Not yet run in the Editor.
   public building: family mark and word, era icon and name, finished or being built, and what replaces it or what it
   replaces; the rest on hover. The inspector's lines keep the size and the roof for a public building.
 - **Look at in the Editor**: every piece in its place on each plan and facing (the kit frames are from the recipe's
-  docstring, not measured after import); the thatch the house kit lays over every public roof (style 0) under a
-  bell, clock tower or stack; the great church's corner tower against its walls; the portico's columns against the
+  docstring, not measured after import); the great church's corner tower against its walls; the portico's columns against the
   door models; the card at 100% and 120% text; frame cost with a town of public buildings.
 
 ## Cards that close, research page (2026-12-30, branch `lane/ui-dec30` on PR 88)

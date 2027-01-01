@@ -130,16 +130,36 @@ namespace SimWorldHost.UI
             return heights;
         }
 
+        /// <summary>The plots taller than one floor (<see cref="Storeys"/>), homes and public buildings, whose walls
+        /// stand taller; null when there are none.</summary>
+        private static List<RoofBlocks.Plot> TallPlotsOf(MapViewSnapshot s)
+        {
+            List<RoofBlocks.Plot> tall = null;
+            for (int i = 0; i < s.Dwellings.Count; i++)
+            {
+                if (s.Dwellings[i].Storeys <= 1) continue;
+                (tall ??= new List<RoofBlocks.Plot>()).Add(MapRenderer.PlotFor(s.Dwellings[i]));
+            }
+            for (int i = 0; i < MapRenderer.PublicPlots.Count; i++)
+            {
+                if (MapRenderer.PublicPlots[i].Storeys > 1) (tall ??= new List<RoofBlocks.Plot>()).Add(MapRenderer.PublicPlots[i]);
+            }
+            return tall;
+        }
+
         /// <summary>The column heights with no roof on any cell, into <paramref name="reuse"/> when it fits.</summary>
         private static float[] BareHeightsOf(MapViewSnapshot s, float[] reuse)
         {
             if (!s.HasMap) return null;
             float[] heights = reuse != null && reuse.Length == s.SizeX * s.SizeZ ? reuse : new float[s.SizeX * s.SizeZ];
             if (heights == reuse) Array.Clear(heights, 0, heights.Length);
+            List<RoofBlocks.Plot> tall = TallPlotsOf(s);
             foreach (ThingView t in s.AllThings())
             {
                 float h = HeightOf(t);
                 if (h <= 0f) continue;
+                if (tall != null && (Storeys.IsWall(t.DefName) || Storeys.IsDoor(t.DefName)))
+                    h += Storeys.Lift(Storeys.At(tall, t.Position.x, t.Position.z)); // a tall building's wall, as drawn
                 int sx = Mathf.Max(1, t.OccupiedSize.x);
                 int sz = Mathf.Max(1, t.OccupiedSize.z);
                 for (int z = t.OccupiedMin.z; z < t.OccupiedMin.z + sz; z++)
@@ -158,8 +178,9 @@ namespace SimWorldHost.UI
         /// <summary>
         /// Raises every cell under a built roof to the top of the roof drawn over its centre, read into blocks and
         /// forms exactly as <see cref="MapRenderer"/> reads them (<see cref="RoofBlocks.Find"/>,
-        /// <see cref="MapRenderer.PlotFor"/>, <see cref="RoofBlocks.FormOf"/>). <paramref name="blockOf"/>, when
-        /// given, receives each cell's block index (-1 for none). Returns the highest roof top, 0 for none.
+        /// <see cref="MapRenderer.PlotFor"/>, <see cref="MapRenderer.PublicPlots"/>, <see cref="RoofBlocks.FormOf"/>).
+        /// <paramref name="blockOf"/>, when given, receives each cell's block index (-1 for none). Returns the highest
+        /// roof top, 0 for none.
         /// </summary>
         public static float AddRoofs(MapViewSnapshot s, float[] heights, int[] blockOf)
         {
@@ -173,8 +194,9 @@ namespace SimWorldHost.UI
                 natural[i] = roofs.Palette[i].IsNatural;
                 earthen[i] = roofs.Palette[i].IsEarthen;
             }
-            var plots = new List<RoofBlocks.Plot>(s.Dwellings.Count);
+            var plots = new List<RoofBlocks.Plot>(s.Dwellings.Count + MapRenderer.PublicPlots.Count);
             for (int i = 0; i < s.Dwellings.Count; i++) plots.Add(MapRenderer.PlotFor(s.Dwellings[i]));
+            plots.AddRange(MapRenderer.PublicPlots); // the public buildings' roofs, in their style and at their height
 
             float highest = 0f;
             List<RoofBlocks.Block> blocks = RoofBlocks.Find(roofs.SizeX, roofs.SizeZ, roofs.Cells, natural);

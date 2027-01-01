@@ -43,8 +43,9 @@ namespace SimWorldHost
             {
                 RoofBlocks.Block b = shown[i];
                 bool earthen = b.PaletteIndex < earthenByPalette.Count && earthenByPalette[b.PaletteIndex];
-                int style = earthen || !b.IsRectangle ? 0 : RoofBlocks.StyleOver(b, plots);
-                HouseKit.PlaceRoof(b, RoofBlocks.FormOf(b, earthen, plots), style, earthen, _placed);
+                bool over = RoofBlocks.PlotOver(b, plots, out RoofBlocks.Plot plot);
+                int style = earthen || !b.IsRectangle || !over ? 0 : plot.Style;
+                HouseKit.PlaceRoof(b, RoofBlocks.FormOf(b, earthen, plots), style, earthen, _placed, over && plot.IsPublic);
             }
             if (plots != null)
             {
@@ -53,7 +54,8 @@ namespace SimWorldHost
                     for (int i = 0; i < shown.Count; i++)
                     {
                         if (!plots[p].Overlaps(shown[i])) continue;
-                        HouseKit.PlaceWalls(plots[p], _placed);
+                        HouseKit.PlaceWalls(plots[p], _placed, HouseKit.SharesSide(plots[p], plots, true),
+                            HouseKit.SharesSide(plots[p], plots, false));
                         break;
                     }
                 }
@@ -97,9 +99,7 @@ namespace SimWorldHost
                     if (wall && cutting)
                     {
                         for (int i = 0; i < n; i++)
-                        {
-                            if (MapRenderer.CutsAway(_scratch[i].GetColumn(3), focus)) _scratch[i] = squash * _scratch[i];
-                        }
+                            _scratch[i] = Storeys.Cut(_scratch[i], focus, squash, MapRenderer.CutawayDepth, MapRenderer.CutawayHalfWidth);
                     }
                     Graphics.RenderMeshInstanced(rp, art.Mesh, 0, _scratch, n);
                 }

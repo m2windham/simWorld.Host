@@ -326,12 +326,12 @@ namespace SimWorldHost.Tests
         {
             BuildingKit.Site s = Site("Hall", "Medieval", 11, 9, BuildingKit.Facing.North, 3, doors: new[] { 5 });
             Assert.AreEqual(0, Count(Place(s), BuildingKit.StoreyBand), "walls drawn one storey high carry no band");
-            List<BuildingKit.Piece> tall = Place(s, 3f * RoofBlocks.EaveHeight);
+            List<BuildingKit.Piece> tall = Place(s, Storeys.EaveFor(3));
             Assert.AreEqual(2 * 4, Count(tall, BuildingKit.StoreyBand), "two floor lines round four walls");
             foreach (BuildingKit.Piece band in tall.Where(p => p.Key == BuildingKit.StoreyBand))
             {
                 float y = At(band).y;
-                Assert.IsTrue(Mathf.Approximately(y, RoofBlocks.EaveHeight) || Mathf.Approximately(y, 2f * RoofBlocks.EaveHeight), $"{y}");
+                Assert.IsTrue(Mathf.Approximately(y, Storeys.Step) || Mathf.Approximately(y, 2f * Storeys.Step), $"{y}: on a floor line");
                 float length = band.Matrix.MultiplyVector(Vector3.right).magnitude;
                 Vector3 z = band.Matrix.MultiplyVector(Vector3.forward);
                 float face = Mathf.Abs(z.x) > 0.5f ? s.SizeZ : s.SizeX;

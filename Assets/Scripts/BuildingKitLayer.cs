@@ -43,6 +43,17 @@ namespace SimWorldHost
         /// <summary>How many pieces the last layout placed, art or not. For a test.</summary>
         public int Placed { get; private set; }
 
+        private readonly List<RoofBlocks.Plot> _plots = new List<RoofBlocks.Plot>();
+
+        /// <summary>Every public building's plot (<see cref="BuildingRoofs.TryPlot"/>: its roof style and floors), for the
+        /// roof mesh and the stacked walls, as of the last read. Finished or not: a building going up already has the
+        /// height of its plan.</summary>
+        public IReadOnlyList<RoofBlocks.Plot> Plots => _plots;
+
+        /// <summary>Moves whenever <see cref="Plots"/> may have changed, so the map knows to lay its roofs and walls
+        /// again.</summary>
+        public int Version { get; private set; }
+
         public void Clear()
         {
             _sites.Clear();
@@ -53,6 +64,8 @@ namespace SimWorldHost
             _nextRead = 0f;
             _lifted = int.MinValue;
             Placed = 0;
+            if (_plots.Count > 0) Version++;
+            _plots.Clear();
         }
 
         /// <summary>Reads the buildings when it is time, then draws every piece. <paramref name="roofs"/> is whether the
@@ -106,9 +119,7 @@ namespace SimWorldHost
                 if (cutting)
                 {
                     for (int i = 0; i < n; i++)
-                    {
-                        if (MapRenderer.CutsAway(_scratch[i].GetColumn(3), focus)) _scratch[i] = squash * _scratch[i];
-                    }
+                        _scratch[i] = Storeys.Cut(_scratch[i], focus, squash, MapRenderer.CutawayDepth, MapRenderer.CutawayHalfWidth);
                 }
                 Graphics.RenderMeshInstanced(rp, art.Mesh, 0, _scratch, n);
             }
@@ -167,14 +178,17 @@ namespace SimWorldHost
         {
             _sites.Clear();
             _pieces.Clear();
+            _plots.Clear();
+            Version++;
             Placed = 0;
             if (list != null)
             {
                 for (int i = 0; i < list.Count; i++)
                 {
+                    if (BuildingRoofs.TryPlot(list[i], out RoofBlocks.Plot plot)) _plots.Add(plot);
                     if (!BuildingKit.TrySite(list[i], doors, out BuildingKit.Site site)) continue;
                     var pieces = new List<BuildingKit.Piece>();
-                    BuildingKit.Place(site, RoofBlocks.EaveHeight, pieces);
+                    BuildingKit.Place(site, Storeys.EaveFor(site.Storeys), pieces);
                     _sites.Add(site);
                     _pieces.Add(pieces);
                     Placed += pieces.Count;

@@ -24,7 +24,10 @@ namespace SimWorldHost
     /// house, a steep slate gable on a stone town house, and so on up the ladder, each its own shape and swatch, so
     /// the rung a town has reached shows from the top. A roof on no plot (a dormitory, a workshop) and every earthen
     /// roof keep the look of their roof def. The styles are built here, from the same gable, hip and slab the roofs
-    /// always used; over a gable, <see cref="HouseKit"/> lays kit pieces (thatch, tile, slate) on top.
+    /// always used; over a gable, <see cref="HouseKit"/> lays kit pieces (thatch, tile, slate) on top. A public
+    /// building and a dense home are plots too, with the style of their age and family (<see cref="BuildingRoofs"/>),
+    /// so a bank is not thatched; and a plot of more than one floor lifts its roof to the top of its walls
+    /// (<see cref="SimWorldHost.Storeys"/>).
     /// </summary>
     public static class RoofBlocks
     {
@@ -136,7 +139,8 @@ namespace SimWorldHost
         /// side). A plan is laid facing North (front on its low-z edge) or South (front on its high-z edge) only.</summary>
         public readonly struct Plot
         {
-            public Plot(int minX, int minZ, int width, int depth, bool frontNorth, int style = 0)
+            public Plot(int minX, int minZ, int width, int depth, bool frontNorth, int style = 0, int storeys = 1,
+                bool isPublic = false)
             {
                 MinX = minX;
                 MinZ = minZ;
@@ -144,10 +148,23 @@ namespace SimWorldHost
                 Depth = depth;
                 FrontNorth = frontNorth;
                 Style = style;
+                Storeys = storeys < 1 ? 1 : storeys;
+                IsPublic = isPublic;
             }
 
             /// <summary>The house's roof style, an index into <see cref="Styles"/>; 0 for the roof def's own look.</summary>
             public int Style { get; }
+
+            /// <summary>How many floors it is drawn with (<see cref="SimWorldHost.Storeys"/>): its walls and roof rise by
+            /// the rest. 1 for a house.</summary>
+            public int Storeys { get; }
+
+            /// <summary>A public building's footprint (<see cref="BuildingRoofs"/>), not a home: the house kit gives it
+            /// no chimney, windows or timber posts of a house; the building kit dresses it.</summary>
+            public bool IsPublic { get; }
+
+            /// <summary>The same plot under roof style <paramref name="style"/>.</summary>
+            public Plot WithStyle(int style) => new Plot(MinX, MinZ, Width, Depth, FrontNorth, style, Storeys, IsPublic);
 
             public int MinX { get; }
             public int MinZ { get; }
@@ -273,15 +290,27 @@ namespace SimWorldHost
             earthen ? Mathf.Min(span * HipPitch, MaxHipRise) : Mathf.Min(span * GablePitch, MaxGableRise);
 
         /// <summary>The style of the first plot in <paramref name="plots"/> that overlaps <paramref name="b"/>, or 0.</summary>
-        public static int StyleOver(Block b, IReadOnlyList<Plot> plots)
+        public static int StyleOver(Block b, IReadOnlyList<Plot> plots) => PlotOver(b, plots, out Plot p) ? p.Style : 0;
+
+        /// <summary>The first plot in <paramref name="plots"/> that overlaps <paramref name="b"/>: the one whose style and
+        /// floors its roof takes. False for none.</summary>
+        public static bool PlotOver(Block b, IReadOnlyList<Plot> plots, out Plot plot)
         {
-            if (plots == null) return 0;
+            plot = default;
+            if (plots == null) return false;
             for (int i = 0; i < plots.Count; i++)
             {
-                if (plots[i].Overlaps(b)) return plots[i].Style;
+                if (!plots[i].Overlaps(b)) continue;
+                plot = plots[i];
+                return true;
             }
-            return 0;
+            return false;
         }
+
+        /// <summary>The floors a constructed roof over <paramref name="b"/> stands on: its plot's, or 1. An earthen roof
+        /// is always on the ground floor.</summary>
+        public static int StoreysOver(Block b, bool earthen, IReadOnlyList<Plot> plots) =>
+            !earthen && PlotOver(b, plots, out Plot p) ? SimWorldHost.Storeys.Clamp(p.Storeys) : 1;
 
         /// <summary>The form a block's roof is drawn in: a slab at the eaves, or a pitched roof of a rise over them.</summary>
         public readonly struct Form
@@ -305,21 +334,24 @@ namespace SimWorldHost
         /// <summary>
         /// The form <see cref="BuildMesh"/> draws block <paramref name="b"/> in: a slab when it is not a rectangle; the
         /// style of a house plot over it (constructed roofs only); else the roof def's own look, a gable or, for earth,
-        /// a low hip. One answer for the mesh and the cell picker, so a click meets the roof that is drawn.
+        /// a low hip. On a plot of more than one floor the eaves are lifted by the floors above the ground
+        /// (<see cref="SimWorldHost.Storeys.Lift"/>). One answer for the mesh and the cell picker, so a click meets the
+        /// roof that is drawn.
         /// </summary>
         public static Form FormOf(Block b, bool earthen, IReadOnlyList<Plot> plots)
         {
-            if (!b.IsRectangle) return new Form(true, EaveFor(earthen), 0f, false);
+            float lift = SimWorldHost.Storeys.Lift(StoreysOver(b, earthen, plots));
+            if (!b.IsRectangle) return new Form(true, EaveFor(earthen) + lift, 0f, false);
             int style = earthen ? 0 : StyleOver(b, plots);
             if (style > 0)
             {
                 RoofStyle rs = Styles[style];
                 float span = Mathf.Min(b.Width, b.Depth) + 2f * Overhang;
-                return new Form(false, EaveHeight, rs.Rise(span), rs.Shape == RoofShape.Hip);
+                return new Form(false, EaveHeight + lift, rs.Rise(span), rs.Shape == RoofShape.Hip);
             }
             bool alongX = b.Width >= b.Depth;
             float ownSpan = (alongX ? b.Depth : b.Width) + 2f * Overhang;
-            return new Form(false, EaveFor(earthen), Rise(ownSpan, earthen), earthen);
+            return new Form(false, EaveFor(earthen) + lift, Rise(ownSpan, earthen), earthen);
         }
 
         /// <summary>

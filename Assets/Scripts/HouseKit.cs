@@ -145,9 +145,11 @@ namespace SimWorldHost
         /// <summary>Thatch wraps round the verge; tile and slate end at a board.</summary>
         public static bool HasBarge(Covering c) => c == Covering.Tile || c == Covering.Slate;
 
-        /// <summary>A timber-framed gable under thatch and on a medieval house; masonry under tile and the terrace's slate.</summary>
-        public static string GableOf(Covering c, int style) =>
-            c == Covering.None ? null : c == Covering.Thatch || Dwelling(style) == "House_Medieval" ? GableDaub : GableStone;
+        /// <summary>A timber-framed gable under thatch and on a medieval house; masonry under tile and the terrace's
+        /// slate, and on every public building under tile or slate (a church or a guildhall is stone to the ridge).</summary>
+        public static string GableOf(Covering c, int style, bool isPublic = false) =>
+            c == Covering.None ? null
+            : c == Covering.Thatch || (!isPublic && Dwelling(style) == "House_Medieval") ? GableDaub : GableStone;
 
         /// <summary>One piece to draw: its key (a piece name) and where.</summary>
         public readonly struct Placed
@@ -169,8 +171,10 @@ namespace SimWorldHost
         /// stretched far from its own proportions; a ridge cap per bay; the gable's end wall at both ends, under the
         /// slopes; and, for tile and slate, an edge board up both verges. Uses the same frame as
         /// <see cref="RoofBlocks"/>' pitched roof, so a covering lies on the surface <see cref="RoofBlocks.TopAt"/> answers.
+        /// Over a public building (<paramref name="isPublic"/>) no house chimney: its stacks are the building kit's.
         /// </summary>
-        public static void PlaceRoof(RoofBlocks.Block b, RoofBlocks.Form f, int style, bool earthen, List<Placed> into)
+        public static void PlaceRoof(RoofBlocks.Block b, RoofBlocks.Form f, int style, bool earthen, List<Placed> into,
+            bool isPublic = false)
         {
             Covering c = CoveringFor(style, earthen);
             if (c == Covering.None || f.Slab || f.Hip || f.Rise <= 0f || !b.IsRectangle) return;
@@ -218,7 +222,7 @@ namespace SimWorldHost
                 into.Add(new Placed(ridge, Frame(along * bay, Vector3.up, across, P(u0 + (i + 0.5f) * bay, top, vc))));
 
             // The end wall, just outside the roof's own gable triangle and tucked under the slopes.
-            string gable = GableOf(c, style);
+            string gable = GableOf(c, style, isPublic);
             float hb = half - 0.15f;
             float h = f.Rise * hb / half - 0.04f;
             if (gable != null && hb > 0f && h > 0f)
@@ -227,7 +231,7 @@ namespace SimWorldHost
                 into.Add(new Placed(gable, Frame(across * (2f * hb), Vector3.up * h, along, P(u1 + 0.02f, e, vc))));
             }
 
-            if (ChimneyFor(style))
+            if (!isPublic && ChimneyFor(style))
             {
                 // On the ridge a quarter of the way along, as a stack rising from a hearth against the end wall.
                 float baseY = e - 0.05f;
@@ -241,37 +245,68 @@ namespace SimWorldHost
         /// The dressing on the walls of a house plot <paramref name="p"/> whose roof is laid (so its walls stand):
         /// windows along the back and both sides, never on the front, where the door is, nor at a corner; and corner
         /// posts where the style has them. Walls are the plot's edge cells; a window sits on a wall's outer face
-        /// (<see cref="WallFace"/>) and stands on the ground, as the wall does.
+        /// (<see cref="WallFace"/>) and stands on the ground, as the wall does, and again on every floor above
+        /// (<see cref="Storeys"/>), where the corner posts reach up too. A side shared with the next home of a row
+        /// (<paramref name="sharedLow"/>: the low-x side; <paramref name="sharedHigh"/>: the high-x side) is a party wall
+        /// and has no window. Nothing on a public building, which the building kit dresses.
         /// </summary>
-        public static void PlaceWalls(RoofBlocks.Plot p, List<Placed> into)
+        public static void PlaceWalls(RoofBlocks.Plot p, List<Placed> into, bool sharedLow = false, bool sharedHigh = false)
         {
+            if (p.IsPublic) return;
+            int floors = SimWorldHost.Storeys.Clamp(p.Storeys);
             WindowKind w = WindowsFor(p.Style);
             if (w != WindowKind.None && p.Width >= 3 && p.Depth >= 3)
             {
                 string key = w == WindowKind.Sash ? WindowSash : WindowShutter;
                 int every = WindowSpacing(p.Style);
                 int x0 = p.MinX, x1 = p.MinX + p.Width - 1, z0 = p.MinZ, z1 = p.MinZ + p.Depth - 1;
-                // The back is the edge opposite the front.
-                if (p.FrontNorth) Row(key, every, x0, x1, z0, true, new Vector3(0f, 0f, -1f), into);
-                else Row(key, every, x0, x1, z1, true, new Vector3(0f, 0f, 1f), into);
-                Row(key, every, z0, z1, x0, false, new Vector3(-1f, 0f, 0f), into);
-                Row(key, every, z0, z1, x1, false, new Vector3(1f, 0f, 0f), into);
+                for (int k = 0; k < floors; k++)
+                {
+                    float y = k * SimWorldHost.Storeys.Step;
+                    // The back is the edge opposite the front.
+                    if (p.FrontNorth) Row(key, every, x0, x1, z0, true, new Vector3(0f, 0f, -1f), y, into);
+                    else Row(key, every, x0, x1, z1, true, new Vector3(0f, 0f, 1f), y, into);
+                    if (!sharedLow) Row(key, every, z0, z1, x0, false, new Vector3(-1f, 0f, 0f), y, into);
+                    if (!sharedHigh) Row(key, every, z0, z1, x1, false, new Vector3(1f, 0f, 0f), y, into);
+                }
             }
 
             if (CornerPostsFor(p.Style))
             {
                 float ax = p.MinX + 0.5f - WallFace, bx = p.MinX + p.Width - 0.5f + WallFace;
                 float az = p.MinZ + 0.5f - WallFace, bz = p.MinZ + p.Depth - 0.5f + WallFace;
-                into.Add(new Placed(CornerPost, Matrix4x4.Translate(new Vector3(ax, 0f, az))));
-                into.Add(new Placed(CornerPost, Matrix4x4.Translate(new Vector3(bx, 0f, az))));
-                into.Add(new Placed(CornerPost, Matrix4x4.Translate(new Vector3(ax, 0f, bz))));
-                into.Add(new Placed(CornerPost, Matrix4x4.Translate(new Vector3(bx, 0f, bz))));
+                var tall = new Vector3(1f, SimWorldHost.Storeys.EaveFor(floors) / RoofBlocks.EaveHeight, 1f);
+                into.Add(new Placed(CornerPost, Matrix4x4.TRS(new Vector3(ax, 0f, az), Quaternion.identity, tall)));
+                into.Add(new Placed(CornerPost, Matrix4x4.TRS(new Vector3(bx, 0f, az), Quaternion.identity, tall)));
+                into.Add(new Placed(CornerPost, Matrix4x4.TRS(new Vector3(ax, 0f, bz), Quaternion.identity, tall)));
+                into.Add(new Placed(CornerPost, Matrix4x4.TRS(new Vector3(bx, 0f, bz), Quaternion.identity, tall)));
             }
+        }
+
+        /// <summary>Whether the low-x (<paramref name="low"/>) or high-x side of plot <paramref name="p"/> is shared
+        /// with another home in <paramref name="plots"/>: one whose plot touches or overlaps that side along the depth
+        /// both share, as the units of a terrace or a tenement block do.</summary>
+        public static bool SharesSide(RoofBlocks.Plot p, IReadOnlyList<RoofBlocks.Plot> plots, bool low)
+        {
+            if (plots == null) return false;
+            int edge = low ? p.MinX : p.MinX + p.Width - 1;
+            for (int i = 0; i < plots.Count; i++)
+            {
+                RoofBlocks.Plot o = plots[i];
+                if (o.IsPublic || (o.MinX == p.MinX && o.MinZ == p.MinZ && o.Width == p.Width && o.Depth == p.Depth)) continue;
+                if (o.MinZ > p.MinZ + p.Depth - 1 || o.MinZ + o.Depth - 1 < p.MinZ) continue;
+                int oLo = o.MinX, oHi = o.MinX + o.Width - 1;
+                bool touches = low ? oHi == edge || oHi == edge - 1 : oLo == edge || oLo == edge + 1;
+                bool beside = low ? oLo < edge : oHi > edge;
+                if (touches && beside) return true;
+            }
+            return false;
         }
 
         /// <summary>Windows along one wall, cells <paramref name="a"/>..<paramref name="b"/> on line
         /// <paramref name="line"/>, corners left bare, spaced <paramref name="every"/> and centred on the wall.</summary>
-        private static void Row(string key, int every, int a, int b, int line, bool alongX, Vector3 outward, List<Placed> into)
+        private static void Row(string key, int every, int a, int b, int line, bool alongX, Vector3 outward, float y,
+            List<Placed> into)
         {
             int inner = b - a - 1; // cells between the corners
             if (inner < 1) return;
@@ -282,7 +317,7 @@ namespace SimWorldHost
             for (int k = 0; k < count; k++)
             {
                 int c = first + k * every;
-                Vector3 centre = alongX ? new Vector3(c + 0.5f, 0f, line + 0.5f) : new Vector3(line + 0.5f, 0f, c + 0.5f);
+                Vector3 centre = alongX ? new Vector3(c + 0.5f, y, line + 0.5f) : new Vector3(line + 0.5f, y, c + 0.5f);
                 into.Add(new Placed(key, Frame(tangent, Vector3.up, outward, centre + outward * WallFace)));
             }
         }

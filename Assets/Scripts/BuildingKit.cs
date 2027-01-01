@@ -23,10 +23,10 @@ namespace SimWorldHost
     /// <para/><b>Finished buildings only.</b> Signs, porches and columns went up last, so nothing is laid on a
     /// building still being raised; a roof piece needs the roof (an open market place has none).
     ///
-    /// <para/><b>Storeys.</b> A string course marks each upper floor line (<see cref="StoreyBand"/>), but only where the
-    /// walls are drawn that tall: the map draws every wall one storey high today, so <see cref="Place"/> takes the
-    /// height the walls stand to and lays no band above it. When the renderer raises a public building's walls to its
-    /// <see cref="BuildingView.Storeys"/>, pass the taller wall top and the bands appear.
+    /// <para/><b>Storeys.</b> A string course marks each upper floor line (<see cref="StoreyBand"/>), where the walls
+    /// stand that tall: the map raises a public building's walls and roof to its <see cref="BuildingView.Storeys"/>
+    /// (<see cref="SimWorldHost.Storeys"/>), and <see cref="Place"/> takes the height its eaves stand at and lays no band
+    /// above it.
     ///
     /// <para/>Pieces live in <c>Resources/Kits/Building</c>, built by simWorld.Model (<c>recipes/kit_building.py</c>),
     /// each in its own kit frame. Pure placement functions, so a test can check where a piece lands without art or a
@@ -295,9 +295,9 @@ namespace SimWorldHost
         // ------------------------------------------------------------------ placement
 
         /// <summary>
-        /// Every piece for <paramref name="s"/>, whose walls stand to <paramref name="wallTop"/> (today
-        /// <see cref="RoofBlocks.EaveHeight"/>, one storey), into <paramref name="into"/>. Nothing until it is
-        /// finished; roof pieces only under a roof.
+        /// Every piece for <paramref name="s"/>, whose eaves stand at <paramref name="wallTop"/>
+        /// (<see cref="SimWorldHost.Storeys.EaveFor"/> of its floors; <see cref="RoofBlocks.EaveHeight"/> for one), into
+        /// <paramref name="into"/>. Nothing until it is finished; roof pieces only under a roof.
         /// </summary>
         public static void Place(Site s, float wallTop, List<Piece> into)
         {
@@ -560,7 +560,7 @@ namespace SimWorldHost
         {
             for (int k = 1; k < s.Storeys; k++)
             {
-                float y = k * RoofBlocks.EaveHeight;
+                float y = k * SimWorldHost.Storeys.Step;
                 if (y > wallTop - BandBelowTop) break;
                 foreach (Side side in new[] { Side.Front, Side.Back, Side.Left, Side.Right })
                 {
@@ -579,7 +579,7 @@ namespace SimWorldHost
         /// </summary>
         public static void Tower(Site s, float wallTop, List<Piece> into)
         {
-            float ridge = wallTop + RoofBlocks.Rise(Mathf.Min(s.SizeX, s.SizeZ) + 2f * RoofBlocks.Overhang, false);
+            float ridge = RoofOver(s, wallTop).Top;
             float k = Mathf.Max(1f, (ridge + TowerOverRidge) / TowerDeck);
             Vector3 at = Centre(s, 0f, 0f);
             into.Add(new Piece(TowerStone, Frame(s, Side.Front, at, 1f, k), true));
@@ -599,12 +599,13 @@ namespace SimWorldHost
         }
 
         /// <summary>The roof the map draws over the building: the footprint's block as <see cref="RoofBlocks"/> draws
-        /// it (a plain gable, the ridge along the longer side), lifted to <paramref name="wallTop"/>.</summary>
+        /// it under the building's own plot (<see cref="BuildingRoofs.PlotOf"/>: the style of its age and family, the
+        /// ridge along the longer side), its eaves at <paramref name="wallTop"/>.</summary>
         public static Roof RoofOver(Site s, float wallTop)
         {
             var b = new RoofBlocks.Block { MinX = s.MinX, MinZ = s.MinZ, MaxX = s.MinX + s.SizeX - 1, MaxZ = s.MinZ + s.SizeZ - 1 };
             for (int k = 0; k < s.SizeX * s.SizeZ; k++) b.Cells.Add(k);
-            return new Roof(b, RoofBlocks.FormOf(b, false, null), wallTop);
+            return new Roof(b, RoofBlocks.FormOf(b, false, new[] { BuildingRoofs.PlotOf(s) }), wallTop);
         }
 
         /// <summary>A roof's ridge and surface, in (u along the ridge, v across it) as <see cref="RoofBlocks"/> works.</summary>
