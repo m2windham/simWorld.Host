@@ -60,23 +60,55 @@ namespace SimWorldHost.Tests
             Assert.AreEqual(4, e.Depth);
         }
 
-        [Test]
-        public void Every_piece_is_a_proper_turn_and_every_family_places_something()
+        /// <summary>The core's plans as their layouts draw them (<c>Data/Core/Defs/BuildingPlanDefs</c>, 2026-12-31): name,
+        /// family, era, width along the front, depth, storeys, and the front columns that are doors. A copy, so this
+        /// test pins the kit against the buildings that exist; a new plan is covered by the family and era rules.</summary>
+        private static readonly (string plan, string family, string era, int width, int depth, int storeys, int[] doors)[] Plans =
         {
-            foreach (string family in new[] { "Forge", "Workshop", "Care", "Market", "Money", "Learning", "Hall", "Faith" })
+            ("Plan_HealingHouse", "Care", "Classical", 6, 6, 1, new[] { 2 }),
+            ("Plan_Hospital", "Care", "Medieval", 13, 6, 1, new[] { 6 }),
+            ("Plan_GeneralHospital", "Care", "Industrial", 17, 7, 1, new[] { 8 }),
+            ("Plan_Shrine", "Faith", "Agrarian", 5, 4, 1, new[] { 2 }),
+            ("Plan_Temple", "Faith", "Bronze", 7, 9, 1, new[] { 3 }),
+            ("Plan_GreatTemple", "Faith", "Medieval", 9, 15, 3, new[] { 3, 4, 5 }),
+            ("Plan_SmithsWorkshop", "Forge", "Bronze", 5, 4, 1, new[] { 2 }),
+            ("Plan_GuildWorkshop", "Forge", "Medieval", 7, 5, 1, new[] { 3 }),
+            ("Plan_Ironworks", "Forge", "Industrial", 11, 7, 2, new[] { 5 }),
+            ("Plan_ChiefsHall", "Hall", "Bronze", 11, 7, 1, new[] { 5 }),
+            ("Plan_ForumHall", "Hall", "Classical", 13, 9, 2, new[] { 4, 8 }),
+            ("Plan_Guildhall", "Hall", "Medieval", 11, 9, 2, new[] { 5 }),
+            ("Plan_TownHall", "Hall", "Industrial", 13, 11, 2, new[] { 6 }),
+            ("Plan_CivicCentre", "Hall", "Information", 13, 11, 3, new[] { 5, 7 }),
+            ("Plan_ScribesSchool", "Learning", "Bronze", 6, 6, 1, new[] { 2 }),
+            ("Plan_Library", "Learning", "Classical", 9, 7, 1, new[] { 4 }),
+            ("Plan_GrammarSchool", "Learning", "Medieval", 11, 7, 1, new[] { 5 }),
+            ("Plan_Schoolhouse", "Learning", "Industrial", 13, 8, 1, new[] { 6 }),
+            ("Plan_School", "Learning", "Information", 17, 9, 2, new[] { 8 }),
+            ("Plan_MarketPlace", "Market", "Bronze", 13, 10, 1, new[] { 5, 6, 7 }),
+            ("Plan_MarketHall", "Market", "Classical", 15, 10, 1, new[] { 5, 9 }),
+            ("Plan_CountingHouse", "Money", "Medieval", 9, 8, 1, new[] { 4 }),
+            ("Plan_Bank", "Money", "Industrial", 13, 10, 2, new[] { 6 }),
+            ("Plan_CraftWorkshop", "Workshop", "Bronze", 7, 5, 1, new[] { 3 }),
+            ("Plan_GuildCraftWorkshop", "Workshop", "Medieval", 9, 7, 2, new[] { 4 }),
+            ("Plan_Factory", "Workshop", "Industrial", 13, 8, 2, new[] { 6 }),
+        };
+
+        [Test]
+        public void Every_plan_but_the_shrine_is_dressed_and_every_piece_is_a_proper_turn()
+        {
+            foreach (var plan in Plans)
             {
-                foreach (string era in new[] { "Bronze", "Classical", "Medieval", "Industrial" })
+                foreach (BuildingKit.Facing f in Facings)
                 {
-                    foreach (BuildingKit.Facing f in Facings)
+                    bool open = plan.plan == "Plan_MarketPlace"; // painted no-roof by the core
+                    List<BuildingKit.Piece> pieces = Place(Site(plan.family, plan.era, plan.width, plan.depth, f, plan.storeys, roofed: !open, doors: plan.doors));
+                    foreach (BuildingKit.Piece p in pieces)
                     {
-                        List<BuildingKit.Piece> pieces = Place(Site(family, era, 9, 7, f, 2, doors: new[] { 4 }));
-                        foreach (BuildingKit.Piece p in pieces)
-                        {
-                            Assert.Greater(p.Matrix.determinant, 0f, $"{family} {era} {f}: {p.Key} is mirrored");
-                            CollectionAssert.Contains(BuildingKit.Pieces, p.Key, "a placed piece the layer would never load");
-                        }
-                        Assert.IsNotEmpty(pieces, $"{family} {era} {f}");
+                        Assert.Greater(p.Matrix.determinant, 0f, $"{plan.plan} {f}: {p.Key} is mirrored");
+                        CollectionAssert.Contains(BuildingKit.Pieces, p.Key, "a placed piece the layer would never load");
                     }
+                    if (plan.plan == "Plan_Shrine") Assert.IsEmpty(pieces, "a village shrine is bare");
+                    else Assert.IsNotEmpty(pieces, $"{plan.plan} {f}");
                 }
             }
         }

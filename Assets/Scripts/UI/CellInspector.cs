@@ -407,7 +407,14 @@ namespace SimWorldHost.UI
             LayoutRebuilder.ForceRebuildLayoutImmediate(_body);
             float natural = LayoutUtility.GetPreferredHeight(_body);
             float actions = _actions != null ? LayoutUtility.GetPreferredHeight(_actions) : 0f;
-            float h = BodyHeight(natural, MaxHeight, HeaderHeight + 2f * UiStyle.TrimWidth, actions);
+            float card = 0f;
+            if (_building != null && _building.gameObject.activeSelf)
+            {
+                // The building card stands between the header and the lines, so the cap leaves the lines less.
+                LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)_building.transform);
+                card = LayoutUtility.GetPreferredHeight((RectTransform)_building.transform);
+            }
+            float h = BodyHeight(natural, MaxHeight, HeaderHeight + 2f * UiStyle.TrimWidth + card, actions);
             _bodyView.minHeight = h;
             _bodyView.preferredHeight = h;
         }

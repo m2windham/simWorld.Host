@@ -4,7 +4,41 @@ This is the one file that changes as the work moves. `AGENTS.md` is the standing
 brief. It does not change often, and its §4 table is a snapshot from before lane
 zero, so do not plan from it. Plan from this file.
 
-_Updated 2026-12-30._
+_Updated 2026-12-31._
+
+## Public buildings kit and building card (2026-12-31, branch `lane/h1-buildings`, core `pzod/project-thread-pmmn25`)
+
+Lane H1 of the buildings plan (simworld backlog 138-147). Needs the core's `BuildingRole.Public` (buildings lanes
+B1-B6). Compile-checked outside Unity (Runtime, Editor, Tests, PlayMode: 0 errors, 0 warnings); the pure tests
+(`BuildingKitTests`, `BuildingCardTests`, and `HouseKitTests` as a control) pass headless against stand-in vector
+types. Not yet run in the Editor.
+
+- **Kit** (`BuildingKit.cs`, pure): the `Kit_Bldg_*` pieces over a finished public building, by family and the era
+  of its plan, on its wall faces by `Facing` and bounds; doors from the map (front middle when none is known). Forge:
+  stone stack to Medieval, brick stack and works stack from Industrial, open forge beside the door before the works,
+  anvil sign. Care: porch over each door, leaf sign, tall windows on the Industrial hospital. Market: stalls on the
+  open Bronze market place, an arcade on the Classical hall. Money: iron-banded door, barred windows, portico on the
+  Industrial bank. Learning: book sign (not Information), tall windows from Classical, a bell on the ridge of the
+  grammar school and the schoolhouse. Hall: steps at each door, a portico on the forum and the town hall (columns on
+  the lines between cells, so no column stands in a doorway), a clock tower from Industrial. Faith: finials (Bronze,
+  Classical), a corner bell tower and spire on the medieval great church, scaled so its deck clears the ridge.
+- **Storeys**: string courses only where the walls are drawn that tall. The map draws every wall one storey high, so
+  none show yet; raising a public building's walls and roof to `BuildingView.Storeys` is a `MapRenderer` and
+  `RoofBlocks` change for whoever holds those files, and then `BuildingKitLayer` passes the taller wall top.
+- **Layer** (`BuildingKitLayer.cs`): `CaptureBuildings()` every 2.5 s, a new layout only when a public building
+  changes (doors from one full map read then), instanced draw. Roof pieces hide with the roofs and on the building
+  whose roof is lifted for the selection; wall pieces come down in the cutaway; signs, windows, doors and bands are
+  left out past ViewSize 40. Three lines in `MapRenderer`.
+- **Art**: `Resources/Kits/Building/Kit_Bldg_*.fbx` (29, from simWorld.Model `out/building_kit`), **without .meta
+  files**: refresh the Editor and commit the metas it writes. `Icons/Buildings/<Family>` and `Renewal` glyphs
+  (`tools/art2d/glyphs.py`, metas included).
+- **Card** (`UI/BuildingCard.cs`, words in `UI/BuildingTerms.cs`, keys `bcard.*`): at the top of the inspector for a
+  public building: family mark and word, era icon and name, finished or being built, and what replaces it or what it
+  replaces; the rest on hover. The inspector's lines keep the size and the roof for a public building.
+- **Look at in the Editor**: every piece in its place on each plan and facing (the kit frames are from the recipe's
+  docstring, not measured after import); the thatch the house kit lays over every public roof (style 0) under a
+  bell, clock tower or stack; the great church's corner tower against its walls; the portico's columns against the
+  door models; the card at 100% and 120% text; frame cost with a town of public buildings.
 
 ## Cards that close, research page (2026-12-30, branch `lane/ui-dec30` on PR 88)
 
