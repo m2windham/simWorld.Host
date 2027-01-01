@@ -510,14 +510,16 @@ namespace SimWorldHost
         /// <summary>
         /// The calendar date and hour of a past game tick (a letter's arrival, a chronicle entry), in the form
         /// <see cref="GodViewSnapshot.DateTimeLabel"/> gives for now: the core's own
-        /// <see cref="GenDate.DateFullStringAt"/> on the absolute tick, at longitude 0, as the snapshot does.
+        /// <see cref="GenDate.DateFullStringAt"/> on the absolute tick, at longitude 0 and the town's latitude
+        /// (<see cref="GodViewSnapshot.CalendarLatitude"/>: south of the tropics the quarter names shift with the
+        /// seasons), as the snapshot does.
         /// The seam hands out game ticks but not the game's start on the calendar, so the harness, the one
         /// host class that holds the tick manager, adds it. Null with no game running.
         /// </summary>
         public static string DateTimeLabelAt(int ticksGame)
         {
             TickManager tm = Find.CurrentGame != null ? Find.TickManager : null;
-            return tm == null ? null : GenDate.DateFullStringAt(tm.GameStartAbsTick + (long)ticksGame, 0f);
+            return tm == null ? null : GenDate.DateFullStringAt(tm.GameStartAbsTick + (long)ticksGame, 0f, GodViewSnapshot.CalendarLatitude());
         }
 
         /// <summary>As <see cref="DateTimeLabelAt"/>, short: "15 Frosttide, 18h", the form
@@ -526,7 +528,7 @@ namespace SimWorldHost
         public static string DateShortLabelAt(int ticksGame)
         {
             TickManager tm = Find.CurrentGame != null ? Find.TickManager : null;
-            return tm == null ? null : GenDate.DateShortStringAt(tm.GameStartAbsTick + (long)ticksGame, 0f);
+            return tm == null ? null : GenDate.DateShortStringAt(tm.GameStartAbsTick + (long)ticksGame, 0f, GodViewSnapshot.CalendarLatitude());
         }
 
         /// <summary>Which season of the calendar a past game tick falls in, as a running count of quadrums from the
